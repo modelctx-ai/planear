@@ -17,7 +17,7 @@ async function requireAuthor(tx: Tx, sessionId: string) {
     .where("id", "=", sessionId)
     .executeTakeFirstOrThrow();
   if (author.member_id !== tx.member.id) {
-    throw new PlanearError("not_allowed", "只有作者能编辑", { authorId: author.member_id });
+    throw new PlanearError("not_allowed", "只有作者能编辑", { ownerId: author.member_id });
   }
 }
 

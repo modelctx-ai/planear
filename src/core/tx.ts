@@ -11,7 +11,7 @@ export const newId = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-
 
 export async function requireMember(db: Db, id: string): Promise<Row<"member">> {
   const member = await db.selectFrom("member").selectAll().where("id", "=", id).executeTakeFirst();
-  if (!member) throw new PlanearError("not_found", "成员不存在", { member: id });
+  if (!member) throw new PlanearError("not_found", "成员不存在", { ref: id });
   return member;
 }
 

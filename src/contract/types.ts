@@ -266,17 +266,3 @@ export const Notices = z.object({
   unmetDependencies: z.array(DependencyCondition),
 });
 export type Notices = z.infer<typeof Notices>;
-
-export const HistoryEntry = z.object({
-  seq: z.number().int(),
-  id: z.string(),
-  commitId: z.string(),
-  type: z.string(),
-  projectId: z.string().nullable(),
-  issueId: z.string().nullable(),
-  by: SessionRef.nullable(),
-  causeId: z.string().nullable(),
-  payload: z.record(z.string(), z.unknown()),
-  at: Timestamp,
-});
-export type HistoryEntry = z.infer<typeof HistoryEntry>;

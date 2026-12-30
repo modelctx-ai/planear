@@ -45,7 +45,8 @@ function overGraphql(service: PlanearService, db: Db): PlanearService {
       errors?: { message: string; extensions: { code: never; facts: Record<string, unknown> } }[];
     };
     const error = errors?.[0];
-    if (error) throw new PlanearError(error.extensions.code, error.message, error.extensions.facts);
+    if (error)
+      throw new PlanearError(error.extensions.code, error.message, error.extensions.facts as never);
     return data?.[field] as never;
   }
 

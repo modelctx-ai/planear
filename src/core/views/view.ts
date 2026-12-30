@@ -58,7 +58,7 @@ export async function findView(db: Db, id: string): Promise<SavedView | undefine
 export async function readView(db: Db, id: string, memberId: string): Promise<SavedView> {
   const view = await findView(db, id);
   if (!view || (view.visibility === "private" && view.ownerId !== memberId)) {
-    throw new PlanearError("not_found", "视图不存在", { view: id });
+    throw new PlanearError("not_found", "视图不存在", { ref: id });
   }
   return view;
 }

@@ -293,7 +293,7 @@ test("标签：改名不影响视图，停用后保留引用并标明，改单�
     { group: area, exclusive: true },
     "invalid_input",
   );
-  assert.deepEqual([...(facts.issues ?? [])].sort(), ["API-7", "WEB-41", "WEB-42"]);
+  assert.deepEqual([...(facts.refs ?? [])].sort(), ["API-7", "WEB-41", "WEB-42"]);
   const type = groups.find((g) => g.name === "类型")?.id ?? "";
   const { group } = await lead.do("label_group.update", {
     group: type,

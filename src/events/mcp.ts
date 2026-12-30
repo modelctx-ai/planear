@@ -8,11 +8,15 @@ import { z } from "zod";
 import {
   type Actor,
   type ErrorCode,
+  type EventType,
   EventTypes,
-  HistoryEntry,
+  eventSchema,
+  type HistoryEntry,
+  LISTED_EVENTS,
   PlanearError,
   type PlanearService,
   type QueryInput,
+  type ViewChange,
 } from "../contract/index.ts";
 
 /** 连接的身份。Agent 未提供会话标识时 session 为空。 */
@@ -32,7 +36,12 @@ export interface EventsExtensionOptions {
   checkIntervalMs?: number;
 }
 
-const Payload = HistoryEntry.omit({ id: true, at: true });
+/** 事件编号和时间由协议自身携带。 */
+const payloadOf = <T extends EventType>(type: T) => eventSchema(type).omit({ id: true, at: true });
+const FeedPayload = z.discriminatedUnion(
+  "type",
+  LISTED_EVENTS.map(payloadOf) as [ReturnType<typeof payloadOf>],
+);
 const POLL_MS = 5000;
 
 /** MCP Events 扩展。poll 与 push 由 SDK 调用同一个读取函数。 */
@@ -56,7 +65,7 @@ export function createEventsExtension(options: EventsExtensionOptions): EventsEx
     extension.registerEvent(`view.${type}`, {
       description: `${description}。先用 view.snapshot 读取当前成员`,
       inputSchema: z.object({ view: z.string().describe("视图 ID") }),
-      payloadSchema: Payload,
+      payloadSchema: payloadOf(`view.${type as keyof typeof views}`),
       check: (ctx, args, cursor) =>
         guard(async () => {
           const { data } = await service.query(callerOf(ctx), "view.changes", {
@@ -93,14 +102,14 @@ export function createEventsExtension(options: EventsExtensionOptions): EventsEx
     "discussion.updated": {
       description: "项目讨论的创建、编辑和回复",
       inputSchema: z.object({ project: z.string().optional().describe("项目短码或 ID") }),
-      preset: { types: ["discussion.updated"] },
+      preset: { types: ["discussion.updated" as const] },
     },
   };
   for (const [name, { description, inputSchema, preset }] of Object.entries(feeds)) {
     extension.registerEvent(name, {
       description: `${description}。不含本会话自己的操作`,
       inputSchema,
-      payloadSchema: Payload,
+      payloadSchema: FeedPayload,
       check: (ctx, args, cursor) =>
         guard(() => readFeed(service, ctx, { ...args, ...preset }, cursor)),
     });
@@ -133,7 +142,7 @@ async function readFeed(
   return { events: others.map(occurrence), cursor: String(page.position), hasMore: page.hasMore };
 }
 
-function occurrence(entry: HistoryEntry) {
+function occurrence(entry: HistoryEntry | ViewChange) {
   const { id, at, ...data } = entry;
   return { eventId: id, timestamp: at, data };
 }
@@ -158,7 +167,7 @@ async function guard<T>(run: () => Promise<T>): Promise<T> {
       not_found: "notFound",
       not_allowed: "forbidden",
     };
-    const kind = kinds[error.code] ?? "invalidParams";
+    const kind = kinds[error.code as ErrorCode] ?? "invalidParams";
     throw new EventsError(kind, error.message, { ...error.facts, planearCode: error.code });
   }
 }

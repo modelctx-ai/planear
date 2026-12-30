@@ -5,6 +5,9 @@
 ## 决定
 
 - 每个操作和查询对应一个工具，由 `src/contract/operations.ts` 生成，新增操作自动出现。点号换成下划线，如 `issue.claim_next` 为 `issue_claim_next`，因为模型接口的工具名不允许点号。
+- 每个操作属于一个域，写在 `src/contract/domains.ts`，漏写无法通过类型检查。清单按域排列，说明以域名开头，供客户端的工具搜索匹配。
+- 领取到交付这条主线上的工具标记 `anthropic/alwaysLoad`，Claude Code 不必先搜索。其余工具由客户端按需载入，服务端不提供通用的 `call` 工具。
+- `question_answer` 和 `claim_revoke` 只有人能用，不列给 Agent。直接调用仍返回 `human_required`。
 - 会话标识依次取自请求头或环境变量、Codex 随调用发送的 `_meta`、参数 `session`。都没有时拒绝调用并提示补上，不会替客户端编一个，否则同一 Agent 的两次调用会被当成两个会话。
 - 返回 Issue 的分页列表默认只带编号、标题、项目、状态、优先级、标签、经办人、是否阻塞、最近活动时间和版本，用 `fields` 改选。GraphQL 本来就能选字段，所以只在 MCP 处理。
 - 未知参数返回 `invalid_input`，不会忽略。忽略会让拼错的参数看起来已生效。
@@ -16,6 +19,26 @@
 - **成功**：写操作返回 `data`、`commitId`、`position`、`notices`，查询返回 `data`、`position`。
 - **业务拒绝**：结果带 `isError`，正文为 `code`、`message`、`facts`，与 GraphQL 相同。
 - **意外错误**：返回协议错误「服务内部错误」，细节只写入服务端日志。
+
+## 等待人处理
+
+`question_get` 和 `delivery_get` 接受 `wait: true`。对方尚未处理且客户端支持 [Tasks](https://modelcontextprotocol.io/extensions/tasks/overview) 时返回任务，客户端约每 10 秒查一次，答复或验收后得到与直接调用相同的结果。已有结果或客户端不支持时立即返回当前状态。
+
+任务编号由查询名和对象 ID 组成，每次从数据库读取状态，服务重启不影响等待。取消只表示不再等，不撤回提问或交付。
+
+## Skills
+
+`src/mcp/skills/` 随服务下发，客户端无需安装。
+
+| Skill | 用途 | Claude Code 中的写法 |
+| --- | --- | --- |
+| `work` | 领取一条 Issue 并做到交付 | `/planear:work WEB-42` |
+| `plan` | 把目标拆成项目、Issue 和依赖 | `/planear:plan` |
+| `review` | 验收待审核的交付 | `/planear:review WEB-42` |
+
+## 资源
+
+`issue://WEB-42`、`project://WEB`、`view://<ID>` 返回 Markdown，可在对话中用 `@` 引用。清单列出分配给自己的未完成 Issue、全部项目和可见视图，其他 Issue 靠补全搜索。
 
 ## 接入
 

@@ -285,7 +285,7 @@ test("活动回顾由近到远翻页，未知事件类型被拒绝", async () =>
     more = data.hasMore;
   }
   assert.deepEqual(seen, all.data.events.map((e) => e.seq).reverse());
-  for (const input of [{ types: ["question.answer"] }, { after: 0, before: 9 }]) {
+  for (const input of [{ types: ["question.answer" as never] }, { after: 0, before: 9 }]) {
     await assert.rejects(service.query(codex, "event.list", input), { code: "invalid_input" });
   }
 });

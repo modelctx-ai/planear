@@ -86,6 +86,9 @@ export class TypeBuilder {
     if (schema instanceof z.ZodArray) {
       return new GraphQLList(this.outputField(schema.element as z.ZodType, path).type);
     }
+    if (schema instanceof z.ZodDiscriminatedUnion) {
+      return this.#output(merge(schema), exportedNames.get(schema.def) ?? path);
+    }
     if (!(schema instanceof z.ZodObject)) return this.#leaf(schema, path);
     const name = exportedNames.get(schema.def) ?? path;
     return remember(
@@ -132,10 +135,13 @@ export class TypeBuilder {
     if (schema instanceof z.ZodString || schema instanceof z.ZodStringFormat) return GraphQLString;
     if (schema instanceof z.ZodBoolean) return GraphQLBoolean;
     if (schema instanceof z.ZodNumber) return schema.isInt ? GraphQLInt : GraphQLFloat;
+    if (schema instanceof z.ZodLiteral) return GraphQLString;
     if (schema instanceof z.ZodEnum) {
-      // 取值相同的枚举共用一个类型，入参与返回因此一致。
       const values = schema.options.map(String);
       const name = exportedNames.get(schema.def) ?? path;
+      // 事件类型含点号，不是合法的 GraphQL 枚举值，由业务层校验。
+      if (!values.every((value) => /^[_A-Za-z]\w*$/.test(value))) return GraphQLString;
+      // 取值相同的枚举共用一个类型，入参与返回因此一致。
       return remember(
         this.#enums,
         values.join(),
@@ -161,6 +167,22 @@ export class TypeBuilder {
     }
     throw new Error(`${path} 的类型 ${schema.def.type} 无法转成 GraphQL`);
   }
+}
+
+/** GraphQL 的联合要求逐个分支选择字段，这里合成一个对象，各分支不同的字段成为 JSON。 */
+function merge(union: z.ZodDiscriminatedUnion): z.ZodObject {
+  const options = union.options as z.ZodObject[];
+  const [first] = options;
+  if (!first) throw new Error("联合没有分支");
+  const shape = Object.entries(first.shape as z.ZodRawShape).map(([key, field]) => {
+    const same = options.every(
+      (option) =>
+        field instanceof z.ZodLiteral ||
+        (option.shape[key] as z.ZodType).def === (field as z.ZodType).def,
+    );
+    return [key, same ? field : z.unknown()] as const;
+  });
+  return z.object(Object.fromEntries(shape) as z.ZodRawShape);
 }
 
 function mapShape<T>(

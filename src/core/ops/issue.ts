@@ -69,7 +69,7 @@ async function rejectCycle(tx: Tx, message: string, path: string[]): Promise<nev
 async function resolveParent(tx: Tx, projectId: string, issueId: string | null, ref: string) {
   const parent = await findIssue(tx.db, ref);
   if (parent.project_id !== projectId) {
-    throw new PlanearError("invalid_input", "父任务必须在同一项目", { parent: parent.identifier });
+    throw new PlanearError("invalid_input", "父任务必须在同一项目", { refs: [parent.identifier] });
   }
   if (issueId) {
     const path = await findPath(parent.id, issueId, async (id) => {
@@ -190,7 +190,8 @@ async function changeLabels(
     }
   }
   const conflict = add.find((id) => remove.includes(id));
-  if (conflict) throw new PlanearError("invalid_input", "同一标签不能既添加又移除", { conflict });
+  if (conflict)
+    throw new PlanearError("invalid_input", "同一标签不能既添加又移除", { refs: [conflict] });
   const kept = await loadLabels(
     tx.db,
     before.filter((id) => !remove.includes(id)),
@@ -199,13 +200,13 @@ async function changeLabels(
   const chosen = new Map<string, string>();
   for (const label of adding) {
     if (label.disabled && !before.includes(label.id)) {
-      throw new PlanearError("invalid_input", `标签「${label.name}」已停用`, { label: label.id });
+      throw new PlanearError("invalid_input", `标签「${label.name}」已停用`, { refs: [label.id] });
     }
     if (label.group?.exclusive) {
       const other = chosen.get(label.group.id);
       if (other) {
         throw new PlanearError("invalid_input", `「${label.group.name}」只能选一个标签`, {
-          labels: [other, label.id],
+          refs: [other, label.id],
         });
       }
       chosen.set(label.group.id, label.id);

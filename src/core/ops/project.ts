@@ -32,7 +32,8 @@ export const projectOps: Handlers<
       .select("id")
       .where("key", "=", args.key)
       .executeTakeFirst();
-    if (existing) throw new PlanearError("invalid_input", `短码 ${args.key} 已被使用`, existing);
+    if (existing)
+      throw new PlanearError("invalid_input", `短码 ${args.key} 已被使用`, { refs: [existing.id] });
     const id = newId("prj");
     const lead = args.lead ? await findMember(tx.db, args.lead, tx.member) : null;
     await tx.db
@@ -136,7 +137,10 @@ export const projectOps: Handlers<
       .select("id")
       .where("name", "=", args.name)
       .executeTakeFirst();
-    if (existing) throw new PlanearError("invalid_input", `标签组「${args.name}」已存在`, existing);
+    if (existing)
+      throw new PlanearError("invalid_input", `标签组「${args.name}」已存在`, {
+        refs: [existing.id],
+      });
     const group = { id: newId("lgr"), name: args.name, exclusive: args.exclusive };
     await tx.db
       .insertInto("label_group")
@@ -160,7 +164,10 @@ export const projectOps: Handlers<
       .where("name", "=", args.name)
       .where("group_id", args.group ? "=" : "is", args.group ?? null)
       .executeTakeFirst();
-    if (existing) throw new PlanearError("invalid_input", `标签「${args.name}」已存在`, existing);
+    if (existing)
+      throw new PlanearError("invalid_input", `标签「${args.name}」已存在`, {
+        refs: [existing.id],
+      });
     const id = newId("lbl");
     await tx.db
       .insertInto("label")

@@ -1,16 +1,26 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
 import { toNodeHandler } from "@modelcontextprotocol/node";
 import {
   type AuthInfo,
   createMcpHandler as createSdkHandler,
   type Transport,
 } from "@modelcontextprotocol/server";
+import { loadSkills } from "@modelcontextprotocol/server/ext/skills/node";
 import { type StdioServerHandle, serveStdio } from "@modelcontextprotocol/server/stdio";
 import { createMcpServer, type McpOptions } from "./server.ts";
 import type { Caller } from "./tools.ts";
 
 export type { McpOptions } from "./server.ts";
 export type { Caller } from "./tools.ts";
+export { createWaits } from "./waits.ts";
+
+/** 随服务下发的工作方法，每个目录一份。 */
+export const loadPlanearSkills = () =>
+  loadSkills(fileURLToPath(new URL("./skills", import.meta.url)), {
+    strict: true,
+    cacheHint: { ttlMs: 300_000, cacheScope: "public" },
+  });
 
 export type McpHandler = (
   req: IncomingMessage,

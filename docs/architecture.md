@@ -5,14 +5,14 @@
 TypeScript 运行在 Node.js 22.18 以上，直接执行源码，无需构建。数据库为 SQLite，经 Kysely 访问。
 
 ```text
-src/contract/   操作与查询的入参、返回、错误码、事件、筛选条件
+src/contract/   操作与查询的入参、返回、错误码、事件、筛选条件、能力分域
 src/db/         表结构与迁移
 src/core/       业务规则，GraphQL、MCP 和测试的唯一入口
   filter/       筛选条件编译、排序与分页，见 design/filter.md
   views/        保存视图、分组、完成率与总览，见 design/classification-and-views.md
   exchange/     提及、引用、讨论与收件箱，见 design/exchange.md
 src/graphql/    GraphQL 接口
-src/mcp/        MCP 工具，约定见 mcp-tools.md
+src/mcp/        MCP 工具、等待、Skills 与资源，约定见 mcp-tools.md
 src/events/     视图进出、增量读取与订阅，见 design/events.md
 src/server/     进程入口、HTTP、凭据认证
 ```
@@ -23,6 +23,7 @@ src/server/     进程入口、HTTP、凭据认证
 
 - 接口层只调用 `PlanearService` 的 `execute` 和 `query`，遍历 `operations`、`queries` 生成接口，不写业务规则，不直接改表。
 - `Actor` 由认证层给出。成员身份来自凭据，不能来自参数。人的会话标识固定为 `web`。
+- 事件的 `payload` 和错误的 `facts` 按类型写在 `src/contract/events.ts`、`errors.ts`，新增一种时先在那里定义结构。
 - 业务拒绝抛出 `PlanearError`，接口层原样返回 `code`、`message`、`facts`。
 - 一次操作是一个写事务。业务数据和 `event` 记录一起提交，`seq` 与提交顺序一致，可作游标。
 - 依赖是否满足、是否可领取只在数据库视图 `dependency_fact` 和 `issue_fact` 中判断，其他代码读取结果。

@@ -1,0 +1,37 @@
+---
+
+name: work
+description: 在 Planear 领取一条 Issue 并做到交付。用户给出编号（如 WEB-42）、说“领一条任务”或“继续做”时使用。
+---
+
+# 领取到交付
+
+参数是 Issue 编号。没有编号就领取下一条可做的任务。
+
+1. 调用 `claim_mine`。本会话已有领取时继续做它，不再领新的。
+2. 有编号用 `issue_claim`，没有用 `issue_claim_next`。被拒绝时：
+   - `already_claimed`、`assigned_to_other`：告诉用户，换一条或停下。用户明确要求才用 `claim_takeover`。
+   - `blocked`：列出缺少的条件，换一条或停下。
+3. 领取响应已含描述、验收标准、依赖、历次交付、人的评论和上次的交接说明。逐条读完再动手。上次交付被退回时，先处理退回原因。
+4. 进展有实质变化时用 `progress_report` 写一句现状。
+5. 每次写操作后看 `notices.unseen`，那是人的新输入，优先处理。
+6. 做事时发现范围外的工作，用 `issue_create` 记录并填 `discoveredFrom`，不顺手做掉。
+
+## 需要人拍板
+
+用 `question_ask`，写清背景，给 2–4 个选项和推荐项。答案会改变接下来做法的设 `blocking: true`。
+
+- 还有不受影响的部分就先做。
+- 没有可做的了，调用 `question_get` 并设 `wait: true`。人在网页答复后会得到结果。
+- 立即返回且 `state` 仍是 `open`，说明客户端不支持等待：告诉用户问题已提交，然后停下。
+
+不要自己代答，也不要在对话里得到口头答案后当作正式答复。
+
+## 交付
+
+1. 对照验收标准逐条自查。
+2. `delivery_submit`：`readUpTo` 填最近一次响应的 `position`，`note` 写做了什么和如何验证，`evidence` 放 PR、报告等链接。下游依赖结果字段时填 `result`。
+3. 返回 `unseen_changes` 时先处理其中的内容，再重新交付。
+4. 需要根据验收结论继续时，调用 `delivery_get` 并设 `wait: true`。被退回就重新领取，处理退回原因。
+
+做不完时用 `claim_release` 写明做到哪里、卡在哪里、下一步是什么。`claim_lost` 表示领取已结束，立即停止写入。

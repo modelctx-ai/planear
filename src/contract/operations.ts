@@ -9,7 +9,7 @@ import {
   StatusKey,
   text,
 } from "./define.ts";
-import { LISTED_EVENTS } from "./events.ts";
+import { HistoryEntry, LISTED_EVENTS, ViewChange } from "./events.ts";
 import { exchangeOperations, exchangeQueries } from "./exchange.ts";
 import { Filter, Sort } from "./filter.ts";
 import { organizeOperations, organizeQueries } from "./organize.ts";
@@ -17,7 +17,6 @@ import {
   Claim,
   Comment,
   Delivery,
-  HistoryEntry,
   Issue,
   IssueDetail,
   Label,
@@ -65,10 +64,7 @@ const issueFields = {
   reviewMode: ReviewMode.nullable().describe("为空时沿用项目默认值"),
 };
 
-export const EventTypes = z
-  .array(text.refine((type) => LISTED_EVENTS.includes(type), { message: "没有这个事件类型" }))
-  .min(1)
-  .describe(`只返回这些类型：${LISTED_EVENTS.join("、")}`);
+export const EventTypes = z.array(z.enum(LISTED_EVENTS)).min(1).describe("只返回这些类型");
 
 const IssueResult = z.object({ issue: Issue });
 const ClaimResult = z.object({ claim: Claim, issue: IssueDetail });
@@ -349,12 +345,14 @@ export const queries = {
       limit: page.limit,
     }),
     z.object({
-      events: z.array(HistoryEntry),
+      events: z.array(ViewChange),
       cursor: z.string().describe("下次从这里继续"),
       hasMore: z.boolean(),
       resync: z.boolean().describe("历史不可用，需重新读取快照"),
     }),
   ),
+  "question.get": define("提问与历次答复", z.object({ question: text }), Question),
+  "delivery.get": define("交付与验收结论", z.object({ delivery: text }), Delivery),
   "comment.list": define(
     "Issue 的评论",
     z.object({

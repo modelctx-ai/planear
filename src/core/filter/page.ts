@@ -75,7 +75,7 @@ function decode(cursor: string, order: string, length: number): (string | number
   } catch {
     // 落到下方的统一错误。
   }
-  throw new PlanearError("invalid_input", "游标无效，或与当前排序不符", { cursor });
+  throw new PlanearError("invalid_input", "游标无效，或与当前排序不符");
 }
 
 /** 按字典序排在 values 之后。 */

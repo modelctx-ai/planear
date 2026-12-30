@@ -30,12 +30,14 @@ import {
   activeClaim,
   loadClaim,
   loadComments,
+  loadDeliveries,
   loadHistory,
   loadIssue,
   loadIssueDetail,
   loadIssues,
   loadNotices,
   loadProjects,
+  loadQuestions,
   loadVocabulary,
   toMemberProfile,
 } from "./read.ts";
@@ -90,6 +92,16 @@ const readers: Readers<Exclude<QueryName, EventQuery>> = {
   },
   "issue.history": async ({ db }, args) =>
     loadHistory(db, (await findIssue(db, args.issue)).id, args.after, args.limit),
+  "question.get": async ({ db }, args) => {
+    const [question] = await loadQuestions(db, { questionId: args.question });
+    if (!question) throw new PlanearError("not_found", "提问不存在", { ref: args.question });
+    return question;
+  },
+  "delivery.get": async ({ db }, args) => {
+    const [delivery] = await loadDeliveries(db, { deliveryId: args.delivery });
+    if (!delivery) throw new PlanearError("not_found", "交付不存在", { ref: args.delivery });
+    return delivery;
+  },
   "comment.list": async ({ db }, args) =>
     loadComments(db, { issueId: (await findIssue(db, args.issue)).id, after: args.after }),
   "claim.mine": async ({ db, me, sessionKey: key, now }, args) => {

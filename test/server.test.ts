@@ -92,6 +92,18 @@ async function graphql(query: string, variables = {}, headers: Record<string, st
   return { status: response.status, body: (await response.json()) as Body };
 }
 
+const HOLDER = {
+  claimId: "c9",
+  session: {
+    id: "s9",
+    key: "b",
+    name: null,
+    member: { id: "m9", handle: "codex", name: "codex", kind: "agent" },
+  },
+  startedAt: "2026-01-01T00:00:00.000Z",
+  mine: false,
+} as const;
+
 test("每个操作和查询都有对应字段", async () => {
   const { body } = await graphql(
     "{ __schema { queryType { fields { name } } mutationType { fields { name } } } }",
@@ -144,13 +156,13 @@ test("入参都可省略或有默认值时，整个 input 可省略", async () =
 test("业务拒绝保留错误码与事实，内部错误不外泄", async () => {
   const error = mock.method(console, "error", () => {});
   respond = () => {
-    throw new PlanearError("already_claimed", "已被领取", { holder: "codex/a" });
+    throw new PlanearError("already_claimed", "已被领取", { holder: HOLDER });
   };
   const rejected = await graphql('mutation { issueClaim(input: { issue: "A-1" }) { position } }');
   assert.equal(rejected.body.errors[0].message, "已被领取");
   assert.deepEqual(rejected.body.errors[0].extensions, {
     code: "already_claimed",
-    facts: { holder: "codex/a" },
+    facts: { holder: HOLDER },
   });
 
   respond = () => {

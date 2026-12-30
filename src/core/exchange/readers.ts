@@ -121,7 +121,7 @@ function decodeCursor(cursor: string, types: string[]): (string | number)[] {
   } catch {
     // 落到下方的统一错误。
   }
-  throw new PlanearError("invalid_input", "游标无效", { cursor });
+  throw new PlanearError("invalid_input", "游标无效");
 }
 
 export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {

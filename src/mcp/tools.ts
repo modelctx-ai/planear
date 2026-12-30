@@ -1,0 +1,208 @@
+import type { ServerContext, Tool } from "@modelcontextprotocol/server";
+import { z } from "zod";
+import {
+  type Actor,
+  type Definition,
+  Issue,
+  Notices,
+  operations,
+  PlanearError,
+  type PlanearService,
+  queries,
+} from "../contract/index.ts";
+import { describeIssues } from "./issues.ts";
+
+/** 已通过认证的调用者。session 为空表示客户端没有提供会话标识。 */
+export interface Caller {
+  memberId: string;
+  session: Actor["session"] | null;
+}
+
+type Args = Record<string, unknown>;
+
+interface PlanearTool {
+  descriptor: Tool;
+  call(service: PlanearService, actor: Actor, args: Args): Promise<Record<string, unknown>>;
+}
+
+/** 列表默认字段，见 docs/mcp-events.md 第 1 节。 */
+const LIST_FIELDS = [
+  "identifier",
+  "title",
+  "projectKey",
+  "status",
+  "priority",
+  "labels",
+  "assignee",
+  "blocked",
+  "updatedAt",
+  "version",
+] as const satisfies (keyof Issue)[];
+
+const FieldNames = z
+  .array(z.enum(Object.keys(Issue.shape) as [keyof Issue, ...(keyof Issue)[]]))
+  .min(1)
+  .optional()
+  .describe(`每条返回哪些字段，默认 ${LIST_FIELDS.join("、")}`);
+
+const writeOptions = {
+  idempotencyKey: z.string().min(1).optional().describe("重试时用同一个键，得到原来的结果"),
+  readUpTo: z.number().int().optional().describe("确认已读到的位置，取自响应的 position"),
+};
+
+const SessionKey = z.string().trim().min(1);
+const sessionArgument = {
+  session: SessionKey.optional().describe(
+    "本次对话的标识。自拟一个不易重复的值，整个对话中每次调用都填同一个",
+  ),
+};
+
+export const toolName = (name: string) => name.replaceAll(".", "_");
+
+/** 加上接口层参数，并拒绝未知参数。操作自身已有同名参数时以操作为准。 */
+function extendInput(definition: Definition, extra: z.ZodRawShape): z.ZodObject {
+  const input = definition.input as z.ZodObject;
+  const added = Object.entries(extra).filter(([key]) => !(key in input.shape));
+  return input.safeExtend(Object.fromEntries(added)).strict();
+}
+
+const jsonSchema = (schema: z.ZodType, io: "input" | "output") =>
+  z.toJSONSchema(schema, { io, reused: "ref" }) as Tool["inputSchema"];
+
+function parse(schema: z.ZodType, args: Args): Args {
+  const parsed = schema.safeParse(args);
+  if (!parsed.success) {
+    const issues = describeIssues(parsed.error.issues);
+    const message = issues.map((i) => (i.path ? `${i.path}：${i.message}` : i.message)).join("；");
+    throw new PlanearError("invalid_input", message, { issues });
+  }
+  return parsed.data as Args;
+}
+
+/** 取出接口层参数，其余原样交给业务层，默认值由业务层填入。 */
+function without(args: Args, keys: string[]): Args {
+  return Object.fromEntries(Object.entries(args).filter(([key]) => !keys.includes(key)));
+}
+
+function operationTool(name: keyof typeof operations): PlanearTool {
+  const definition: Definition = operations[name];
+  const input = extendInput(definition, { ...writeOptions, ...sessionArgument });
+  const own = (definition.input as z.ZodObject).shape;
+  const extra = [...Object.keys(writeOptions), "session"].filter((key) => !(key in own));
+  return {
+    descriptor: {
+      name: toolName(name),
+      description: definition.summary,
+      inputSchema: jsonSchema(input, "input"),
+      outputSchema: jsonSchema(
+        z.object({
+          data: definition.output,
+          commitId: z.string().nullable(),
+          position: z.number().int(),
+          notices: Notices.nullable(),
+        }),
+        "output",
+      ),
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    async call(service, actor, args) {
+      const { idempotencyKey, readUpTo } = parse(input, args) as {
+        idempotencyKey?: string;
+        readUpTo?: number;
+      };
+      const options = {
+        ...(idempotencyKey !== undefined && { idempotencyKey }),
+        ...(readUpTo !== undefined && { readUpTo }),
+      };
+      return { ...(await service.execute(actor, name, without(args, extra) as never, options)) };
+    },
+  };
+}
+
+/** 返回 Issue 分页列表的查询，可选字段。 */
+const listsIssues = (output: z.ZodType) =>
+  output instanceof z.ZodObject &&
+  output.shape.items instanceof z.ZodArray &&
+  output.shape.items.element === Issue;
+
+function queryTool(name: keyof typeof queries): PlanearTool {
+  const definition: Definition = queries[name];
+  const selectable = listsIssues(definition.output);
+  const input = extendInput(definition, {
+    ...(selectable && { fields: FieldNames }),
+    ...sessionArgument,
+  });
+  const own = (definition.input as z.ZodObject).shape;
+  const extra = ["fields", "session"].filter((key) => !(key in own));
+  const output = selectable
+    ? (definition.output as z.ZodObject).extend({
+        items: z.array(Issue.partial().required({ identifier: true })),
+      })
+    : definition.output;
+  return {
+    descriptor: {
+      name: toolName(name),
+      description: definition.summary,
+      inputSchema: jsonSchema(input, "input"),
+      outputSchema: jsonSchema(z.object({ data: output, position: z.number().int() }), "output"),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async call(service, actor, args) {
+      const parsed = parse(input, args);
+      const result = await service.query(actor, name, without(args, extra) as never);
+      if (!selectable) return { ...result };
+      const fields = new Set<string>([
+        "identifier",
+        ...((parsed.fields as string[] | undefined) ?? LIST_FIELDS),
+      ]);
+      const page = result.data as { items: Issue[] };
+      const items = page.items.map((issue) =>
+        Object.fromEntries(Object.entries(issue).filter(([key]) => fields.has(key))),
+      );
+      return { ...result, data: { ...page, items } };
+    },
+  };
+}
+
+export const tools = new Map<string, PlanearTool>();
+for (const tool of [
+  ...(Object.keys(operations) as (keyof typeof operations)[]).map(operationTool),
+  ...(Object.keys(queries) as (keyof typeof queries)[]).map(queryTool),
+]) {
+  if (tools.has(tool.descriptor.name)) throw new Error(`工具重名：${tool.descriptor.name}`);
+  tools.set(tool.descriptor.name, tool);
+}
+
+/** 会话已由客户端提供时，不再展示 session 参数。 */
+export function listTools(caller: Caller): Tool[] {
+  return [...tools.values()].map(({ descriptor }) => {
+    if (!caller.session) return descriptor;
+    const { session: _, ...properties } = descriptor.inputSchema.properties ?? {};
+    return { ...descriptor, inputSchema: { ...descriptor.inputSchema, properties } };
+  });
+}
+
+/** Codex 在每次工具调用的 _meta 中附带本次对话的标识。 */
+function codexSession(meta: Record<string, unknown> | undefined): string | undefined {
+  const turn = meta?.["x-codex-turn-metadata"] as { session_id?: unknown } | undefined;
+  return SessionKey.safeParse(turn?.session_id).data;
+}
+
+export function resolveActor(
+  caller: Caller,
+  meta: ServerContext["mcpReq"]["_meta"],
+  args: Args,
+): Actor {
+  if (caller.session) return { memberId: caller.memberId, session: caller.session };
+  const key = codexSession(meta) ?? SessionKey.safeParse(args.session).data;
+  if (key === undefined) {
+    throw new PlanearError(
+      "invalid_input",
+      "缺少会话标识。请在参数 session 中填写本次对话的标识，并在之后每次调用中使用同一个值",
+      { issues: [{ path: "session", message: "必填" }] },
+    );
+  }
+  // web 专指人在网页上的操作。
+  if (key === "web") throw new PlanearError("invalid_input", "会话标识不能为 web");
+  return { memberId: caller.memberId, session: { key } };
+}

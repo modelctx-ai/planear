@@ -1,0 +1,51 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import {
+  type AuthInfo,
+  createMcpHandler as createSdkHandler,
+  type Transport,
+} from "@modelcontextprotocol/server";
+import { type StdioServerHandle, serveStdio } from "@modelcontextprotocol/server/stdio";
+import { createMcpServer, type McpOptions } from "./server.ts";
+import type { Caller } from "./tools.ts";
+
+export type { McpOptions } from "./server.ts";
+export type { Caller } from "./tools.ts";
+
+export type McpHandler = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  caller: Caller,
+) => Promise<void>;
+
+/** HTTP 入口。凭据由调用方校验，身份经 authInfo.extra.caller 传到每次请求。 */
+export function createMcpHandler(options: McpOptions): McpHandler {
+  const { onerror = console.error } = options;
+  const handler = toNodeHandler(
+    createSdkHandler(
+      ({ authInfo }) => createMcpServer(options, authInfo?.extra?.caller as Caller),
+      { onerror },
+    ),
+    { onerror },
+  );
+  return (req, res, caller) => {
+    const auth: AuthInfo = {
+      token: "",
+      clientId: caller.memberId,
+      scopes: [],
+      extra: { caller },
+    };
+    return handler(Object.assign(req, { auth }), res);
+  };
+}
+
+/** stdio 入口。整个进程只服务一个身份。 */
+export function serveMcpStdio(
+  options: McpOptions & { caller: Caller; transport?: Transport },
+): StdioServerHandle {
+  const { caller, transport, onerror = console.error } = options;
+  return serveStdio(() => createMcpServer(options, caller), {
+    onerror,
+    ...(transport && { transport }),
+  });
+}

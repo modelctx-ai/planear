@@ -226,8 +226,7 @@ async function changeLabels(
 
 function reviewModePatch(tx: Tx, issue: IssueRow, mode: ReviewMode | null) {
   const next = { review_mode: mode, review_mode_by_human: mode && tx.isHuman ? 1 : 0 };
-  const current = effectiveReviewMode(issue);
-  if (isLooser(effectiveReviewMode({ ...issue, ...next }), current)) {
+  if (isLooser(mode ?? issue.default_review_mode, effectiveReviewMode(issue))) {
     tx.requireHuman("只有人能把验收方式改得更宽松");
   }
   // 与现值相同时不改写是谁设置的，避免 Agent 的无效修改抹掉人的决定。

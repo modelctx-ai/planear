@@ -69,3 +69,5 @@ stdio 可用环境变量 `PLANEAR_SESSION`、`PLANEAR_SESSION_NAME` 指定会话
 ## 验证情况
 
 2026-12-30 用 Claude Code 2.1.358（stdio）和 Codex 0.180.0（HTTP）连接真实服务，各自领取任务并查回本会话的领取，会话标识均正确。两者的模型由本机假服务代替，因此没有验证真实模型是否会按说明工作，也没有用 Claude Code 验证事件推送。
+
+同日用 Claude Code 2.1.358 核对工具载入：主线的 9 个工具直接可见，其余按需搜索。等待、Skills 和资源用官方 SDK 客户端验证。Claude Code 在自定义模型地址下不启用 MCP Skills，`/planear:work` 因此尚未在 Claude Code 中实际运行过。它还要求 2.1.331 以上版本，团队和企业账号须由管理员开启，见[使用条件](https://code.claude.com/docs/en/mcp#where-mcp-skills-are-supported)。

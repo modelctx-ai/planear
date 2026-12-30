@@ -1,0 +1,71 @@
+import type { AddressInfo } from "node:net";
+import type { TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { type Browser, chromium, type Page } from "playwright-core";
+import { createEventsExtension, projectViews, withEvents } from "../../src/events/index.ts";
+import { createMcpHandler, createWaits, loadPlanearSkills } from "../../src/mcp/index.ts";
+import { createCredential, withCredentials } from "../../src/server/auth.ts";
+import { createHttpServer } from "../../src/server/http.ts";
+import { World } from "../core/world.ts";
+
+/** 标准样例加上真实的 HTTP 服务与构建好的网页。先运行 npm run build。 */
+export async function startApp() {
+  World.transport = (service, db) => withCredentials(db, withEvents(db, service));
+  const world = await World.sample(projectViews);
+  const { db, service } = world;
+  const server = createHttpServer({
+    db,
+    service,
+    mcp: createMcpHandler({
+      service,
+      extensions: [createEventsExtension({ service }), await loadPlanearSkills()],
+      waits: createWaits(service),
+    }),
+    web: fileURLToPath(new URL("../../dist/web", import.meta.url)),
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const human = await createCredential(db, "lead", "web");
+  const agent = await createCredential(db, "frontend", "mcp");
+  return {
+    world,
+    url,
+    human,
+    agent,
+    close: async () => {
+      server.closeAllConnections();
+      server.close();
+      await db.destroy();
+    },
+  };
+}
+export type App = Awaited<ReturnType<typeof startApp>>;
+
+/** 未指定路径时使用系统安装的 Chrome。 */
+export function launch(): Promise<Browser> {
+  const executablePath = process.env.CHROMIUM_PATH;
+  return chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+}
+
+export async function signIn(page: Page, app: App) {
+  await page.goto(app.url);
+  await page.getByLabel("令牌").fill(app.human.token);
+  await page.getByRole("button", { name: "登录" }).click();
+  await page.getByRole("heading", { name: "等我处理" }).waitFor();
+}
+
+/** 每个测试一个独立的数据库、服务和页面，页面报错即失败。 */
+export async function openApp(t: TestContext, browser: Browser) {
+  const app = await startApp();
+  const context = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+  const page = await context.newPage();
+  const errors: Error[] = [];
+  page.on("pageerror", (error) => errors.push(error));
+  t.after(async () => {
+    await context.close();
+    await app.close();
+    if (errors.length) throw errors[0];
+  });
+  await signIn(page, app);
+  return { app, world: app.world, page, context };
+}

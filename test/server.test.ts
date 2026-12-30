@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
+import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,13 +60,20 @@ let human: string;
 let agent: string;
 let mcpCaller: Caller | undefined;
 
+const web = mkdtempSync(join(tmpdir(), "planear-web-"));
+after(() => rmSync(web, { recursive: true }));
+
 before(async () => {
+  mkdirSync(join(web, "assets"));
+  writeFileSync(join(web, "index.html"), "<title>Planear</title>");
+  writeFileSync(join(web, "assets/app-1.js"), "1");
   db = await openDatabase(":memory:");
   human = (await createMember(db, { handle: "lead", kind: "human" })).token;
   agent = (await createMember(db, { handle: "codex", kind: "agent" })).token;
   server = createHttpServer({
     db,
     service,
+    web,
     mcp: async (_req, res, caller) => {
       mcpCaller = caller;
       res.end("mcp");
@@ -269,7 +278,7 @@ test("命令行创建成员后可以启动服务并登录", async () => {
       const [line] = await once(child.stdout, "data");
       const url = /http:\S+/.exec(String(line))?.[0] ?? "";
       const token = /pln_\S+/.exec(created.stdout)?.[0];
-      const response = await fetch(url, {
+      const response = await fetch(`${url}/graphql`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
         body: JSON.stringify({ query: "{ __typename }" }),
@@ -282,4 +291,57 @@ test("命令行创建成员后可以启动服务并登录", async () => {
   } finally {
     await rm(directory, { recursive: true });
   }
+});
+
+const signIn = (token: string, origin = base) =>
+  fetch(`${base}/session`, { method: "POST", headers: { origin }, body: token });
+
+test("网页登录：只接受人的令牌，拒绝跨站", async () => {
+  assert.equal((await signIn("wrong")).status, 401);
+  assert.equal((await signIn(agent)).status, 401);
+  assert.equal((await signIn(human, "https://evil.example")).status, 403);
+  assert.equal((await fetch(`${base}/session`, { method: "POST", body: human })).status, 403);
+  const response = await signIn(human);
+  assert.equal(response.status, 204);
+  const cookie = response.headers.get("set-cookie") ?? "";
+  assert.match(cookie, /HttpOnly; SameSite=Strict/);
+  const out = await fetch(`${base}/session`, { method: "DELETE", headers: { origin: base } });
+  assert.match(out.headers.get("set-cookie") ?? "", /Max-Age=0/);
+});
+
+test("Cookie 只能从同源页面调用 GraphQL，不能用于 MCP；撤销令牌即失效", async () => {
+  const issued = await createCredential(db, "lead", "web");
+  const cookie = (await signIn(issued.token)).headers.get("set-cookie")?.split(";")[0] ?? "";
+  const call = async (path: string, headers: Record<string, string>) =>
+    (
+      await fetch(base + path, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie, ...headers },
+        body: JSON.stringify({ query: "{ memberMe { position } }" }),
+      })
+    ).status;
+  assert.equal(await call("/graphql", { origin: base }), 200);
+  assert.equal(await call("/graphql", {}), 401);
+  assert.equal(await call("/graphql", { origin: "https://evil.example" }), 401);
+  assert.equal(await call("/mcp", { origin: base }), 401);
+  await revokeCredential(db, issued.id);
+  assert.equal(await call("/graphql", { origin: base }), 401);
+});
+
+test("网页文件：页面路径返回首页，缺少的文件为 404，不能越出目录", async () => {
+  const page = await fetch(`${base}/issue/WEB-42`);
+  assert.match(await page.text(), /Planear/);
+  assert.match(page.headers.get("content-security-policy") ?? "", /default-src 'self'/);
+  const asset = await fetch(`${base}/assets/app-1.js`);
+  assert.match(asset.headers.get("cache-control") ?? "", /immutable/);
+  assert.equal((await fetch(`${base}/assets/none.js`)).status, 404);
+  // fetch 会先化简路径，这里直接发送原样的 ".."。
+  const status = await new Promise((resolve) => {
+    const { port } = server.address() as AddressInfo;
+    request({ host: "127.0.0.1", port, path: "/../../package.html" }, (res) => {
+      res.resume();
+      resolve(res.statusCode);
+    }).end();
+  });
+  assert.equal(status, 404);
 });

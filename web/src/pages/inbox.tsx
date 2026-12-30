@@ -1,0 +1,101 @@
+import { CheckCheck } from "lucide-react";
+import { useState } from "react";
+import type { InboxReason, InboxTopic } from "../../../src/contract/index.ts";
+import { useRead, write } from "../api.ts";
+import { Avatar, PhaseIcon, sessionName, Time } from "../bits.tsx";
+import { attempt, Empty, Failed, IconButton, useKeys } from "../ui.tsx";
+import { Thread } from "./discussions.tsx";
+import { IssuePage } from "./issue.tsx";
+
+const REASONS: Record<InboxReason, string> = {
+  mention: "提到了你",
+  reply: "回复了你",
+  question: "向你提问",
+  follow: "有更新",
+};
+const keyOf = (topic: InboxTopic) => topic.issue?.id ?? topic.discussion?.id;
+
+/** 打开即标已读。 */
+export function InboxPage() {
+  const { data, error } = useRead("inbox.list", { unreadOnly: false, limit: 100 });
+  const [chosen, setChosen] = useState<string>();
+  const topics = data?.topics ?? [];
+  const selected = topics.find((t) => keyOf(t) === chosen);
+  const open = (topic: InboxTopic | undefined) => {
+    if (!topic) return;
+    setChosen(keyOf(topic));
+    const items = topic.items.filter((i) => !i.read).map((i) => i.id);
+    if (items.length) void attempt(() => write("inbox.mark_read", { items }));
+  };
+  const step = (by: number) => {
+    const index = topics.findIndex((t) => keyOf(t) === chosen);
+    open(topics[index < 0 ? 0 : Math.max(0, Math.min(topics.length - 1, index + by))]);
+  };
+  useKeys({
+    j: () => step(1),
+    k: () => step(-1),
+    ArrowDown: () => step(1),
+    ArrowUp: () => step(-1),
+    Escape: () => setChosen(undefined),
+  });
+  return (
+    <div className={selected ? "split chosen inbox" : "split inbox"}>
+      <div className="split-list">
+        <header className="page-header">
+          <h1>收件箱</h1>
+          <span className="grow" />
+          <IconButton
+            label="全部标为已读"
+            onClick={() => void attempt(() => write("inbox.mark_read", {}))}
+          >
+            <CheckCheck />
+          </IconButton>
+        </header>
+        <Failed error={error} />
+        {data && topics.length === 0 && <Empty>没有消息</Empty>}
+        {topics.map((topic) => {
+          const [latest] = topic.items;
+          return (
+            <button
+              key={keyOf(topic)}
+              type="button"
+              className={topic.unread ? "topic unread" : "topic"}
+              aria-current={topic === selected ? "true" : undefined}
+              onClick={() => open(topic)}
+            >
+              <Avatar member={latest?.by?.member ?? null} />
+              <span className="grow">
+                <span className="topic-title">
+                  <span className="truncate grow">
+                    {topic.issue
+                      ? `${topic.issue.identifier} ${topic.issue.title}`
+                      : topic.discussion?.title}
+                  </span>
+                  {topic.issue && <PhaseIcon phase={topic.issue.phase} />}
+                </span>
+                {latest && (
+                  <span className="topic-title muted">
+                    <span className="truncate grow">
+                      {latest.by && sessionName(latest.by)} {REASONS[latest.reason]}：
+                      {latest.excerpt}
+                    </span>
+                    <Time at={latest.at} />
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+      {selected && (
+        <div className="split-detail">
+          {selected.issue ? (
+            <IssuePage key={selected.issue.id} id={selected.issue.id} />
+          ) : (
+            selected.discussion && <Thread id={selected.discussion.id} />
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

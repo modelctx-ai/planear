@@ -56,8 +56,41 @@ export function withCredentials(db: Db, service: PlanearService): PlanearService
   };
 }
 
-export async function authenticate(db: Db, headers: IncomingHttpHeaders): Promise<Caller | null> {
-  const token = /^Bearer +(\S+)$/i.exec(headers.authorization ?? "")?.[1];
+const COOKIE = "planear_token";
+const COOKIE_ATTRIBUTES = "Path=/; HttpOnly; SameSite=Strict";
+const COOKIE_SECONDS = 365 * 24 * 60 * 60;
+
+/** 网页登录。Cookie 存放令牌本身，因此撤销令牌即退出。Agent 的令牌返回空。 */
+export async function login(db: Db, token: string, secure: boolean): Promise<string | null> {
+  const member = await verifyToken(db, token);
+  if (member?.kind !== "human") return null;
+  const flags = secure ? `${COOKIE_ATTRIBUTES}; Secure` : COOKIE_ATTRIBUTES;
+  return `${COOKIE}=${token}; ${flags}; Max-Age=${COOKIE_SECONDS}`;
+}
+export const LOGOUT_COOKIE = `${COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`;
+
+const bearerToken = (headers: IncomingHttpHeaders) =>
+  /^Bearer +(\S+)$/i.exec(headers.authorization ?? "")?.[1];
+const cookieToken = (headers: IncomingHttpHeaders) =>
+  headers.cookie
+    ?.split(/; */)
+    .find((pair) => pair.startsWith(`${COOKIE}=`))
+    ?.slice(COOKIE.length + 1);
+
+/** 浏览器对跨站请求会带上 Origin。只有依靠 Cookie 的请求需要检查。 */
+export function sameOrigin({ origin, host }: IncomingHttpHeaders): boolean {
+  return origin !== undefined && URL.canParse(origin) && new URL(origin).host === host;
+}
+
+export type CredentialSource = "bearer" | "cookie";
+
+export async function authenticate(
+  db: Db,
+  headers: IncomingHttpHeaders,
+  accepts: readonly CredentialSource[] = ["bearer"],
+): Promise<Caller | null> {
+  let token = bearerToken(headers);
+  if (!token && accepts.includes("cookie") && sameOrigin(headers)) token = cookieToken(headers);
   const member = token ? await verifyToken(db, token) : null;
   if (!member) return null;
   return { ...member, session: member.kind === "human" ? { key: "web" } : sessionFrom(headers) };

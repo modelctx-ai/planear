@@ -24,7 +24,7 @@ export const FilterCondition = z.union([
     values: z.array(Priority).min(1),
   }),
   z.strictObject({
-    field: z.enum(["creator", "claimant"]),
+    field: z.enum(["creator", "claimant", "follower"]),
     op: z.enum(["in", "not_in"]),
     values: members,
   }),
@@ -67,7 +67,9 @@ export const FilterCondition = z.union([
     op: z.literal("empty").describe("有未答复提问且未指定答复对象，任何人都可答复"),
   }),
   z.strictObject({
-    field: z.enum(["created", "updated", "due"]),
+    field: z
+      .enum(["created", "updated", "ended", "due"])
+      .describe("ended 为进入已完成或已取消的日期"),
     op: z.literal("between"),
     ...dateRange,
   }),

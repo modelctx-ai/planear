@@ -15,10 +15,12 @@ import {
   type WriteResult,
 } from "../contract/index.ts";
 import { type Db, readOnly } from "../db/open.ts";
+import { documentReaders } from "./documents/readers.ts";
 import { exchangeReaders } from "./exchange/readers.ts";
 import { pageIssues } from "./filter/index.ts";
 import { claimOps } from "./ops/claim.ts";
 import { deliveryOps } from "./ops/delivery.ts";
+import { documentOps } from "./ops/document.ts";
 import { exchangeOps } from "./ops/exchange.ts";
 import { issueOps } from "./ops/issue.ts";
 import { projectOps } from "./ops/project.ts";
@@ -66,6 +68,7 @@ const handlers: Handlers<OperationName> = {
   ...vocabularyOps,
   ...viewOps,
   ...exchangeOps,
+  ...documentOps,
 };
 
 /** 由 src/events 的 withEvents 处理。 */
@@ -74,6 +77,7 @@ type EventQuery = "event.list" | "view.snapshot" | "view.changes";
 const readers: Readers<Exclude<QueryName, EventQuery>> = {
   ...organizeReaders,
   ...exchangeReaders,
+  ...documentReaders,
   "member.me": async ({ me }) => toMemberProfile(me),
   "member.list": async ({ db }) =>
     (await db.selectFrom("member").selectAll().orderBy("handle").execute()).map(toMemberProfile),

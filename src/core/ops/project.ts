@@ -1,4 +1,4 @@
-import type { Changes, Phase, ReviewMode } from "../../contract/index.ts";
+import type { Changes, Phase, ProjectState, ReviewMode } from "../../contract/index.ts";
 import { PlanearError } from "../../contract/index.ts";
 import { isLooser, loadProjects, loadVocabulary } from "../read.ts";
 import { findMember, findProject } from "../refs.ts";
@@ -13,6 +13,8 @@ const DEFAULT_STATUSES: [name: string, phase: Phase][] = [
   ["已完成", "done"],
   ["已取消", "canceled"],
 ];
+
+const isClosed = (state: ProjectState) => state === "completed" || state === "canceled";
 
 const projectOutcome = (tx: Tx, id: string) => ({
   data: async () => {
@@ -46,6 +48,10 @@ export const projectOps: Handlers<
         description: args.description,
         links: JSON.stringify(args.links),
         state: args.state,
+        priority: args.priority,
+        health: null,
+        start_date: args.startDate,
+        ended_at: isClosed(args.state) ? tx.at : null,
         target_date: args.targetDate,
         lead_id: lead?.id ?? null,
         review_mode: args.reviewMode,
@@ -96,6 +102,9 @@ export const projectOps: Handlers<
       description: args.description,
       links: args.links && JSON.stringify(args.links),
       state: args.state,
+      priority: args.priority,
+      health: args.health,
+      start_date: args.startDate,
       target_date: args.targetDate,
       lead_id: lead,
       review_mode: args.reviewMode as ReviewMode | undefined,
@@ -108,6 +117,9 @@ export const projectOps: Handlers<
       description: "description",
       links: "links",
       state: "state",
+      priority: "priority",
+      health: "health",
+      start_date: "startDate",
       target_date: "targetDate",
       lead_id: "lead",
       review_mode: "reviewMode",
@@ -123,7 +135,12 @@ export const projectOps: Handlers<
     if (Object.keys(changes).length) {
       await tx.db
         .updateTable("project")
-        .set({ ...next, version: project.version + 1, updated_at: tx.at })
+        .set({
+          ...next,
+          ...(next.state && { ended_at: isClosed(next.state) ? tx.at : null }),
+          version: project.version + 1,
+          updated_at: tx.at,
+        })
         .where("id", "=", project.id)
         .execute();
       await tx.emit("project.updated", { projectId: project.id }, { changes });

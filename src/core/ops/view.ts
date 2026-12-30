@@ -23,6 +23,7 @@ async function resolveProjects(tx: Tx, refs: string[]) {
 const resolveDisplay = async (tx: Tx, display: ViewDisplay): Promise<ViewDisplay> => ({
   ...display,
   groupBy: display.groupBy && (await resolveGroupBy(tx.db, display.groupBy)),
+  subGroupBy: display.subGroupBy && (await resolveGroupBy(tx.db, display.subGroupBy)),
 });
 
 async function insertView(

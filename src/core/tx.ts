@@ -92,7 +92,7 @@ export class Tx {
   /** 追加事件并返回序号。issue 事件带字段变更时附上变更后的版本，用于说明版本冲突。 */
   async emit<T extends EventType>(
     type: T,
-    target: { projectId: string; issue?: { id: string; version: number } },
+    target: { projectId: string | null; issue?: { id: string; version: number } },
     payload: EventPayloads[T],
     causeId: string | null = null,
   ): Promise<number> {

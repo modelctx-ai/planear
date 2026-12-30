@@ -88,7 +88,10 @@ export async function patchIssue(
     const field = FIELD_NAMES[column];
     if (field) changes[field] = [issue[column], value];
   }
-  if (phase && phase !== issue.phase) changes.phase = [issue.phase, phase];
+  if (phase && phase !== issue.phase) {
+    changes.phase = [issue.phase, phase];
+    set.ended_at = isEnded(phase) ? tx.at : null;
+  }
   Object.assign(changes, extra);
   if (!Object.keys(set).length && !Object.keys(changes).length) return {};
   Object.assign(issue, set, phase ? { phase } : {}, {
@@ -269,4 +272,33 @@ export async function withDownstream(tx: Tx, issue: IssueRow, change: () => Prom
       await touch(tx, current.issue as IssueRow);
     }
   });
+}
+
+/** 编辑前保留原文，供 text.revisions 读取。 */
+export async function keepRevision(tx: Tx, targetId: string, title: string | null, body: string) {
+  const last = await tx.db
+    .selectFrom("text_revision")
+    .select((eb) => eb.fn.max("number").as("number"))
+    .where("target_id", "=", targetId)
+    .executeTakeFirst();
+  await tx.db
+    .insertInto("text_revision")
+    .values({
+      target_id: targetId,
+      number: Number(last?.number ?? 0) + 1,
+      title,
+      body,
+      replaced_at: tx.at,
+    })
+    .execute();
+}
+
+/** 内容发出后删除它的草稿。草稿可能已在别处删掉，不算错误。 */
+export async function spendDraft(tx: Tx, id: string | undefined) {
+  if (!id) return;
+  await tx.db
+    .deleteFrom("draft")
+    .where("id", "=", id)
+    .where("member_id", "=", tx.member.id)
+    .execute();
 }

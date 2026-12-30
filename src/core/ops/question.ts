@@ -3,7 +3,7 @@ import { publish, type ReplyTo } from "../exchange/publish.ts";
 import { loadComments, loadIssue, loadQuestions } from "../read.ts";
 import { findIssue, findMember, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
-import { type Handlers, requirePhase, target, touch, UNFINISHED } from "./shared.ts";
+import { type Handlers, requirePhase, spendDraft, target, touch, UNFINISHED } from "./shared.ts";
 
 const questionOutcome = (tx: Tx, issue: IssueRow, id: string) => ({
   issueId: issue.id,
@@ -151,6 +151,7 @@ export const questionOps: Handlers<
 
   async "comment.create"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
+    await spendDraft(tx, args.draft);
     let replyTo: ReplyTo | null = null;
     if (args.parent) {
       const parent = await tx.db

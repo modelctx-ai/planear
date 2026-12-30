@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   type Definition,
+  DraftKey,
   define,
   IssueKey,
   MemberKey,
@@ -9,6 +10,7 @@ import {
   StatusKey,
   text,
 } from "./define.ts";
+import { documentOperations, documentQueries } from "./documents.ts";
 import { HistoryEntry, LISTED_EVENTS, ViewChange } from "./events.ts";
 import { exchangeOperations, exchangeQueries } from "./exchange.ts";
 import { Filter, Sort } from "./filter.ts";
@@ -24,6 +26,7 @@ import {
   Member,
   Priority,
   Project,
+  ProjectHealth,
   ProjectState,
   Question,
   type ResultFields,
@@ -81,6 +84,8 @@ export const operations = {
       description: z.string().default(""),
       links: Links.default([]),
       state: ProjectState.default("active"),
+      priority: Priority.default("none"),
+      startDate: date.nullable().default(null),
       targetDate: date.nullable().default(null),
       lead: MemberKey.optional().describe("项目负责人"),
       reviewMode: ReviewMode.default("peer"),
@@ -89,7 +94,7 @@ export const operations = {
     z.object({ project: Project }),
   ),
   "project.update": define(
-    "修改项目属性或一句话现状。只有人能修改默认验收方式",
+    "修改项目属性、健康度或一句话现状。只有人能修改默认验收方式",
     z.object({
       project: ProjectKey,
       version: z.number().int(),
@@ -98,6 +103,9 @@ export const operations = {
       description: z.string().optional(),
       links: Links.optional(),
       state: ProjectState.optional(),
+      priority: Priority.optional(),
+      health: ProjectHealth.nullable().optional(),
+      startDate: date.nullable().optional(),
       targetDate: date.nullable().optional(),
       lead: MemberKey.nullable().optional(),
       reviewMode: ReviewMode.optional(),
@@ -139,6 +147,7 @@ export const operations = {
       dependencies: issueFields.dependencies.optional(),
       discoveredFrom: IssueKey.optional().describe("在做哪条 Issue 时发现"),
       reviewMode: ReviewMode.optional(),
+      draft: DraftKey,
     }),
     IssueResult,
   ),
@@ -273,10 +282,11 @@ export const operations = {
 
   "comment.create": define(
     "评论 Issue 或回复评论",
-    z.object({ issue: IssueKey, body: text, parent: text.optional() }),
+    z.object({ issue: IssueKey, body: text, parent: text.optional(), draft: DraftKey }),
     z.object({ comment: Comment, issue: Issue }),
   ),
 
+  ...documentOperations,
   ...organizeOperations,
   ...exchangeOperations,
 } as const satisfies Record<string, Definition>;
@@ -367,6 +377,7 @@ export const queries = {
     z.array(z.object({ claim: Claim, issue: Issue })),
   ),
 
+  ...documentQueries,
   ...organizeQueries,
   ...exchangeQueries,
 } as const satisfies Record<string, Definition>;

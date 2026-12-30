@@ -15,8 +15,12 @@ export type MemberKind = z.infer<typeof MemberKind>;
 export const ReviewMode = z.enum(["peer", "human", "none"]);
 export type ReviewMode = z.infer<typeof ReviewMode>;
 
-export const ProjectState = z.enum(["planned", "active", "paused", "completed"]);
+export const ProjectState = z.enum(["planned", "active", "paused", "completed", "canceled"]);
 export type ProjectState = z.infer<typeof ProjectState>;
+
+/** 正常、有风险、偏离。由人或 Agent 填写。 */
+export const ProjectHealth = z.enum(["on_track", "at_risk", "off_track"]);
+export type ProjectHealth = z.infer<typeof ProjectHealth>;
 
 export const ClaimEndReason = z.enum([
   "released",
@@ -83,6 +87,9 @@ export const Project = z.object({
   description: z.string(),
   links: z.array(LinkItem),
   state: ProjectState,
+  priority: Priority,
+  health: ProjectHealth.nullable(),
+  startDate: z.string().nullable(),
   targetDate: z.string().nullable(),
   lead: MemberRef.nullable(),
   reviewMode: ReviewMode,
@@ -93,6 +100,7 @@ export const Project = z.object({
   version: z.number().int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
+  endedAt: Timestamp.nullable().describe("进入已完成或已取消的时间"),
 });
 export type Project = z.infer<typeof Project>;
 
@@ -122,8 +130,12 @@ export const Issue = IssueRef.extend({
   status: StatusRef,
   priority: Priority,
   labels: z.array(LabelRef),
+  creator: MemberRef,
   assignee: MemberRef.nullable(),
   parentId: z.string().nullable(),
+  subIssues: z
+    .object({ done: z.number().int(), total: z.number().int() })
+    .describe("直接子任务的完成数，不含已归档和已取消"),
   dueDate: z.string().nullable(),
   blocked: z.boolean(),
   claimable: z.boolean(),
@@ -131,6 +143,7 @@ export const Issue = IssueRef.extend({
   stalled: z.boolean(),
   openQuestions: z.number().int(),
   claim: Claim.nullable().describe("当前有效领取"),
+  endedAt: Timestamp.nullable().describe("进入已完成或已取消的时间"),
   archivedAt: Timestamp.nullable(),
   version: z.number().int(),
   createdAt: Timestamp,
@@ -225,7 +238,6 @@ export type Comment = z.infer<typeof Comment>;
 export const IssueDetail = Issue.extend({
   description: z.string(),
   acceptance: z.string(),
-  creator: MemberRef,
   reviewMode: z.object({ override: ReviewMode.nullable(), effective: ReviewMode }),
   parent: IssueRef.nullable(),
   ancestors: z.array(IssueRef).describe("父级路径，最上层在前"),
@@ -246,6 +258,9 @@ export const IssueDetail = Issue.extend({
     })
     .nullable(),
   humanComments: z.array(Comment).describe("人的评论，按发生顺序"),
+  documents: z
+    .array(z.object({ id: z.string(), title: z.string() }))
+    .describe("正文提到该 Issue 的文档，用 document.get 读取"),
   followers: z.array(MemberRef).describe("关注者，创建、评论或被提及后自动关注"),
   pastClaims: z.array(Claim).describe("已结束的领取，含交接说明，最近的在前"),
 });

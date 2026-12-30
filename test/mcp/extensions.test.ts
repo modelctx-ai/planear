@@ -114,7 +114,7 @@ test("工具清单：Agent 看不到只有人能用的工具，直接调用仍�
   const domains = tools.map((tool) => tool._meta?.["planear/domain"]);
   assert.deepEqual(
     [...new Set(domains)],
-    ["work", "plan", "review", "organize", "exchange", "observe"],
+    ["work", "plan", "review", "document", "organize", "exchange", "observe"],
   );
   assert.deepEqual(
     domains,

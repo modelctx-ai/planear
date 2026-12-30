@@ -1,10 +1,12 @@
 import type { ColumnType } from "kysely";
 import type {
   ClaimEndReason,
+  DraftKind,
   InboxReason,
   MemberKind,
   Phase,
   Priority,
+  ProjectHealth,
   ProjectState,
   ReviewMode,
   TextSource,
@@ -49,6 +51,10 @@ export interface Database {
     description: string;
     links: string;
     state: ProjectState;
+    priority: Defaulted<Priority>;
+    health: ProjectHealth | null;
+    start_date: string | null;
+    ended_at: string | null;
     target_date: string | null;
     lead_id: string | null;
     review_mode: ReviewMode;
@@ -88,6 +94,8 @@ export interface Database {
     review_mode_by_human: Defaulted<Flag>;
     accepted_delivery_id: string | null;
     archived_at: string | null;
+    /** 进入已完成或已取消的时间，重新打开后清空。 */
+    ended_at: string | null;
     version: number;
     created_at: string;
     updated_at: string;
@@ -212,6 +220,29 @@ export interface Database {
     created_at: string;
     edited_at: string | null;
   };
+  document: {
+    id: string;
+    project_id: string | null;
+    title: string;
+    body: string;
+    session_id: string;
+    edited_by: string;
+    version: number;
+    created_at: string;
+    updated_at: string;
+    archived_at: string | null;
+  };
+  draft: {
+    id: string;
+    member_id: string;
+    kind: DraftKind;
+    target_id: string | null;
+    project_id: string | null;
+    title: string;
+    body: string;
+    fields: string;
+    updated_at: string;
+  };
   text_revision: {
     target_id: string;
     number: number;
@@ -234,6 +265,7 @@ export interface Database {
     reason: InboxReason;
     issue_id: string | null;
     discussion_id: string | null;
+    document_id: string | null;
     source_kind: TextSource["kind"];
     source_id: string;
     excerpt: string;

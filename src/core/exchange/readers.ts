@@ -6,6 +6,7 @@ import type {
 } from "../../contract/index.ts";
 import { PlanearError } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
+import { decodeCursor, encodeCursor } from "../cursor.ts";
 import { loadIssueRefs, sessionsById } from "../read.ts";
 import type { Readers } from "../readers.ts";
 import { findIssue, findProject } from "../refs.ts";
@@ -93,7 +94,17 @@ function required<T>(map: Map<string, T>, id: string): T {
   return value;
 }
 
-async function refsById(db: Db, issueIds: string[], discussionIds: string[]) {
+interface Topic {
+  issueId?: string | null;
+  discussionId?: string | null;
+  documentId?: string | null;
+}
+
+/** 按 ID 取出话题的引用，返回逐个话题的查找函数。 */
+async function topicRefs(db: Db, topics: Topic[]) {
+  const issueIds = present(topics.map((t) => t.issueId));
+  const discussionIds = present(topics.map((t) => t.discussionId));
+  const documentIds = present(topics.map((t) => t.documentId));
   const discussions = discussionIds.length
     ? await db
         .selectFrom("discussion")
@@ -101,28 +112,25 @@ async function refsById(db: Db, issueIds: string[], discussionIds: string[]) {
         .where("id", "in", discussionIds)
         .execute()
     : [];
-  const issues = issueIds.length ? await loadIssueRefs(db, [...new Set(issueIds)]) : [];
-  return {
-    issues: new Map(issues.map((i) => [i.id, i])),
-    discussions: new Map(discussions.map((d) => [d.id, toRef(d)])),
-  };
+  const documents = documentIds.length
+    ? await db
+        .selectFrom("document")
+        .select(["id", "project_id", "title"])
+        .where("id", "in", documentIds)
+        .execute()
+    : [];
+  const issues = await loadIssueRefs(db, [...new Set(issueIds)]);
+  return (topic: Topic) => ({
+    issue: issues.find((i) => i.id === topic.issueId) ?? null,
+    discussion: discussions.map(toRef).find((d) => d.id === topic.discussionId) ?? null,
+    document:
+      documents
+        .map((d) => ({ id: d.id, projectId: d.project_id, title: d.title }))
+        .find((d) => d.id === topic.documentId) ?? null,
+  });
 }
 
-const present = (ids: (string | null)[]) => ids.filter((id) => id !== null);
-
-const encodeCursor = (values: unknown[]) =>
-  Buffer.from(JSON.stringify(values)).toString("base64url");
-function decodeCursor(cursor: string, types: string[]): (string | number)[] {
-  try {
-    const values = JSON.parse(Buffer.from(cursor, "base64url").toString());
-    if (types.length === values.length && types.every((type, i) => typeof values[i] === type)) {
-      return values;
-    }
-  } catch {
-    // 落到下方的统一错误。
-  }
-  throw new PlanearError("invalid_input", "游标无效");
-}
+const present = (ids: (string | null | undefined)[]) => ids.filter((id) => id != null);
 
 export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
   "discussion.list": async ({ db }, args) => {
@@ -188,33 +196,25 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
       toTextSource(r.source_kind, r.source_id, {
         issue_id: r.source_kind === "issue" ? r.source_id : (r.c_issue ?? r.q_issue),
         discussion_id: r.source_kind === "discussion" ? r.source_id : r.dc_topic,
+        document_id: r.source_kind === "document" ? r.source_id : null,
       }),
     );
-    const refs = await refsById(
-      db,
-      present(sources.map((s) => s.issueId)),
-      present(sources.map((s) => s.discussionId)),
-    );
-    return sources.map((source) => ({
-      source,
-      issue: refs.issues.get(source.issueId ?? "") ?? null,
-      discussion: refs.discussions.get(source.discussionId ?? "") ?? null,
-    }));
+    const refs = await topicRefs(db, sources);
+    return sources.map((source) => ({ source, ...refs(source) }));
   },
 
   "follow.list": async ({ db, me }) => {
     const rows = await db
       .selectFrom("follow")
-      .select(["issue_id", "discussion_id"])
+      .select(["issue_id as issueId", "discussion_id as discussionId"])
       .where("member_id", "=", me.id)
       .where("following", "=", 1)
       .execute();
-    const refs = await refsById(
-      db,
-      present(rows.map((r) => r.issue_id)),
-      present(rows.map((r) => r.discussion_id)),
-    );
-    return { issues: [...refs.issues.values()], discussions: [...refs.discussions.values()] };
+    const topics = rows.map(await topicRefs(db, rows));
+    return {
+      issues: topics.flatMap((t) => t.issue ?? []),
+      discussions: topics.flatMap((t) => t.discussion ?? []),
+    };
   },
 
   "inbox.list": async ({ db, me }, args) => {
@@ -223,8 +223,9 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
       .where("inbox_item.member_id", "=", me.id)
       .$if(args.unreadOnly, (q) => q.where("inbox_item.read_at", "is", null));
     let topicsQuery = mine
-      .select((eb) => ["issue_id", "discussion_id", eb.fn.max<number>("seq").as("latest")])
-      .groupBy(["issue_id", "discussion_id"])
+      .select(["issue_id", "discussion_id", "document_id"])
+      .select((eb) => eb.fn.max<number>("seq").as("latest"))
+      .groupBy(["issue_id", "discussion_id", "document_id"])
       .orderBy("latest", "desc")
       .limit(args.limit + 1);
     if (args.cursor) {
@@ -233,16 +234,18 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
     }
     const found = await topicsQuery.execute();
     const page = found.slice(0, args.limit);
-    const refs = await refsById(
-      db,
-      present(page.map((t) => t.issue_id)),
-      present(page.map((t) => t.discussion_id)),
-    );
+    const topicOf = (t: (typeof page)[number]) => ({
+      issueId: t.issue_id,
+      discussionId: t.discussion_id,
+      documentId: t.document_id,
+    });
+    const refs = await topicRefs(db, page.map(topicOf));
     const topics = [];
     for (const topic of page) {
-      const inTopic = topic.issue_id
-        ? mine.where("inbox_item.issue_id", "=", topic.issue_id)
-        : mine.where("inbox_item.discussion_id", "=", topic.discussion_id);
+      const inTopic = mine
+        .where("inbox_item.issue_id", topic.issue_id ? "=" : "is", topic.issue_id)
+        .where("inbox_item.discussion_id", topic.discussion_id ? "=" : "is", topic.discussion_id)
+        .where("inbox_item.document_id", topic.document_id ? "=" : "is", topic.document_id);
       const rows = await inTopic
         .innerJoin("event", "event.id", "inbox_item.event_id")
         .selectAll("inbox_item")
@@ -259,8 +262,7 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
         rows.map((r) => r.session_id),
       );
       topics.push({
-        issue: refs.issues.get(topic.issue_id ?? "") ?? null,
-        discussion: refs.discussions.get(topic.discussion_id ?? "") ?? null,
+        ...refs(topicOf(topic)),
         unread: Number(unread.count),
         items: rows.map((r) => ({
           id: r.id,

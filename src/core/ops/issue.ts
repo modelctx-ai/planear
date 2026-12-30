@@ -28,6 +28,7 @@ import {
   patchIssue,
   requireActive,
   requirePhase,
+  spendDraft,
   target,
   UNFINISHED,
   withDownstream,
@@ -318,6 +319,7 @@ export const issueOps: Handlers<
         updated_at: tx.at,
       })
       .execute();
+    await spendDraft(tx, args.draft);
     const issue = await findIssue(tx.db, id);
     if (args.labels.length) await changeLabels(tx, issue, args.labels, []);
     if (args.related.length) await replaceRelated(tx, issue, args.related);

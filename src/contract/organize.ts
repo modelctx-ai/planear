@@ -30,11 +30,37 @@ export const GroupBy = z
   });
 export type GroupBy = z.infer<typeof GroupBy>;
 
+export const DisplayProperty = z.enum([
+  "identifier",
+  "status",
+  "priority",
+  "project",
+  "labels",
+  "subIssues",
+  "dueDate",
+  "creator",
+  "claimant",
+  "assignee",
+  "created",
+  "updated",
+]);
+export type DisplayProperty = z.infer<typeof DisplayProperty>;
+
+/** 已结束的任务显示多久以内的。 */
+export const EndedRange = z.enum(["all", "day", "week", "month", "none"]);
+export type EndedRange = z.infer<typeof EndedRange>;
+
+/** 只影响网页怎么显示。读取视图、领取和订阅都不受它影响。 */
 export const ViewDisplay = z.object({
   layout: ViewLayout.default("list"),
   groupBy: GroupBy.nullable().default(null),
+  subGroupBy: GroupBy.nullable().default(null).describe("列表中的第二层分组"),
   sort: z.array(Sort).default([]),
-  columns: z.array(z.string()).default([]).describe("为空时由客户端决定"),
+  ended: EndedRange.default("all"),
+  subIssues: z.boolean().default(true).describe("显示子任务"),
+  nested: z.boolean().default(false).describe("列表中把子任务缩进到父任务之下"),
+  emptyGroups: z.boolean().default(false).describe("列表中显示空分组"),
+  properties: z.array(DisplayProperty).nullable().default(null).describe("为空时由客户端决定"),
 });
 export type ViewDisplay = z.infer<typeof ViewDisplay>;
 
@@ -181,7 +207,7 @@ export const organizeOperations = {
       visibility: ViewVisibility.default("private"),
       projects: Projects.default([]),
       filter: Filter.default({ all: [] }),
-      display: ViewDisplay.default({ layout: "list", groupBy: null, sort: [], columns: [] }),
+      display: ViewDisplay.prefault({}),
     }),
     ViewResult,
   ),

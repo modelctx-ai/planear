@@ -136,6 +136,12 @@ function condition(c: FilterCondition, facts: Facts): Where {
       );
     case "claimant":
       return membership(c.op, activeClaim(sql`cs.member_id in (${members(c.values)})`));
+    case "follower":
+      return membership(
+        c.op,
+        sql`exists (select 1 from follow w where w.issue_id = issue.id
+          and w.following = 1 and w.member_id in (${members(c.values)}))`,
+      );
     case "claimant_session":
       return activeClaim(sql`cs.id in (${list(c.values)})`);
     case "creator_kind":
@@ -157,9 +163,11 @@ function condition(c: FilterCondition, facts: Facts): Where {
       return sql`exists (select 1 from question q where q.issue_id = issue.id and q.state = 'open'
         and ${"values" in c ? sql`q.addressee_id in (${members(c.values)})` : sql`q.addressee_id is null`})`;
     case "created":
-    case "updated": {
+    case "updated":
+    case "ended": {
       const column = sql.ref(`issue.${c.field}_at`);
       return and([
+        sql`${column} is not null`,
         c.from ? sql`${column} >= ${startOfDay(c.from, facts.timeZone)}` : TRUE,
         c.to ? sql`${column} < ${startOfDay(c.to, facts.timeZone, 1)}` : TRUE,
       ]);

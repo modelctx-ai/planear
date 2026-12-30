@@ -5,7 +5,7 @@ import {
   type QueryOutput,
   type ViewChange,
 } from "../contract/index.ts";
-import { compileFilter, conditions, isTimeDependent } from "../core/filter/index.ts";
+import { changesWithoutEvents, compileFilter, conditions } from "../core/filter/index.ts";
 import { loadIssues, toHistory } from "../core/index.ts";
 import { latestSeq, newId, type Row } from "../core/tx.ts";
 import { findView, readView, type SavedView } from "../core/views/index.ts";
@@ -271,8 +271,8 @@ async function withWatch<T>(
 ): Promise<T> {
   const find = async (tx: Db) => {
     const view = await readView(tx, ref, actor.memberId);
-    if (isTimeDependent(view.filter)) {
-      throw new PlanearError("invalid_input", "含「停滞」条件的视图不能订阅");
+    if (changesWithoutEvents(view.filter)) {
+      throw new PlanearError("invalid_input", "含「停滞」或「关注者」条件的视图不能订阅");
     }
     const key = { view_id: view.id, viewer_id: isPersonal(view) ? actor.memberId : "" };
     const watch = await tx

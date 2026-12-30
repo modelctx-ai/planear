@@ -2,6 +2,7 @@ import { Bot, Clipboard, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type {
+  Draft,
   Issue,
   IssueDetail,
   LinkItem,
@@ -11,7 +12,7 @@ import type {
   ReviewMode,
   StatusRef,
 } from "../../src/contract/index.ts";
-import { ApiError, read, readWithPosition, write } from "./api.ts";
+import { ApiError, read, readWithPosition, saveDraft, write } from "./api.ts";
 import { Avatar, Dot, labelColor, PhaseIcon, PriorityIcon } from "./bits.tsx";
 import { PRIORITIES, REVIEW_MODES } from "./names.ts";
 import {
@@ -298,7 +299,8 @@ export async function memberItems(
       run: () => run(null),
     },
     ...ordered.map((member) => ({
-      key: member.handle,
+      key: member.id,
+      words: member.handle,
       label: member.name,
       icon: <Avatar member={member} />,
       selected: member.id === current,
@@ -469,6 +471,7 @@ export interface IssueDefaults {
   project?: string | undefined;
   parent?: string;
   status?: StatusRef;
+  draft?: Draft;
 }
 
 export async function createIssue(defaults: IssueDefaults = {}) {
@@ -501,37 +504,64 @@ function CreateIssue({
   members: Awaited<ReturnType<typeof read<"member.list">>>;
   defaults: IssueDefaults;
 }) {
+  const { draft } = defaults;
+  // GraphQL 把草稿中没填的属性返回为 null。
+  const fields = draft?.fields ?? {};
+  const parent = defaults.parent ?? fields.parent ?? undefined;
+  const wanted = draft?.projectId ?? defaults.project;
   const [projectId, setProject] = useState(
-    projects.find((p) => p.id === defaults.project || p.key === defaults.project)?.id ??
-      projects[0]?.id ??
-      "",
+    projects.find((p) => p.id === wanted || p.key === wanted)?.id ?? projects[0]?.id ?? "",
   );
-  const [chosen, setChosen] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<string[]>(fields.labels ?? []);
   const statuses = projects
     .find((p) => p.id === projectId)
     ?.statuses.filter((s) => isOpen(s.phase));
   const initial = isOpen(defaults.status?.phase ?? "done")
     ? defaults.status
-    : statuses?.find((s) => s.phase === "todo");
+    : (statuses?.find((s) => s.id === fields.status) ?? statuses?.find((s) => s.phase === "todo"));
+  const contentOf = (form: FormData) => {
+    const assignee = textOf(form, "assignee");
+    return {
+      acceptance: textOf(form, "acceptance"),
+      status: textOf(form, "status"),
+      priority: textOf(form, "priority") as Priority,
+      labels: chosen,
+      ...(assignee && { assignee }),
+      ...(parent && { parent }),
+    };
+  };
+  /** 关掉时写过的内容存为草稿。 */
+  const keep = (form: FormData) => {
+    const [title, body] = [textOf(form, "title"), textOf(form, "description")];
+    const own = contentOf(form);
+    if (!title && !body && !own.acceptance) return;
+    void attempt(async () => {
+      await saveDraft({
+        ...(draft && { draft: draft.id }),
+        kind: "issue",
+        project: projectId,
+        title,
+        body,
+        fields: own,
+      });
+      toast("已存为草稿");
+    });
+  };
   return (
     <Dialog
-      title={defaults.parent ? "新建子任务" : "新建任务"}
+      onDismiss={keep}
+      title={parent ? "新建子任务" : "新建任务"}
       submit="新建"
       onSubmit={async (form) => {
-        const assignee = textOf(form, "assignee");
         const { issue } = await write("issue.create", {
           project: projectId,
           title: textOf(form, "title"),
           description: textOf(form, "description"),
-          acceptance: textOf(form, "acceptance"),
-          status: textOf(form, "status"),
-          priority: textOf(form, "priority") as Priority,
-          labels: chosen,
-          ...(assignee && { assignee }),
-          ...(defaults.parent && { parent: defaults.parent }),
+          ...contentOf(form),
+          ...(draft && { draft: draft.id }),
         });
         toast(`已新建 ${issue.identifier}`);
-        if (!defaults.parent) navigate(`/issue/${issue.identifier}`);
+        if (!parent) navigate(`/issue/${issue.identifier}`);
       }}
     >
       <input
@@ -541,14 +571,27 @@ function CreateIssue({
         data-focus
         aria-label="标题"
         placeholder="标题"
+        defaultValue={draft?.title}
       />
-      <textarea name="description" rows={5} aria-label="描述" placeholder="描述" />
-      <textarea name="acceptance" rows={3} aria-label="验收标准" placeholder="验收标准" />
+      <textarea
+        name="description"
+        rows={5}
+        aria-label="描述"
+        placeholder="描述"
+        defaultValue={draft?.body}
+      />
+      <textarea
+        name="acceptance"
+        rows={3}
+        aria-label="验收标准"
+        placeholder="验收标准"
+        defaultValue={fields.acceptance ?? ""}
+      />
       <div className="properties-row">
         <select
           aria-label="项目"
           value={projectId}
-          disabled={Boolean(defaults.parent)}
+          disabled={Boolean(parent)}
           onChange={(event) => setProject(event.target.value)}
         >
           {projects.map((p) => (
@@ -564,14 +607,14 @@ function CreateIssue({
             </option>
           ))}
         </select>
-        <select name="priority" aria-label="优先级" defaultValue="none">
+        <select name="priority" aria-label="优先级" defaultValue={fields.priority ?? "none"}>
           {(Object.keys(PRIORITIES) as Priority[]).map((p) => (
             <option key={p} value={p}>
               {PRIORITIES[p]}
             </option>
           ))}
         </select>
-        <select name="assignee" aria-label="经办人" defaultValue="">
+        <select name="assignee" aria-label="经办人" defaultValue={fields.assignee ?? ""}>
           <option value="">无经办人</option>
           {members.map((m) => (
             <option key={m.id} value={m.id}>

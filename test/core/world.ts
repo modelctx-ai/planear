@@ -130,13 +130,14 @@ export class World {
     return result;
   }
 
-  /** 进行中 ⇔ 一个有效领取；待审核 ⇔ 一次待验收的交付。 */
+  /** 进行中 ⇔ 一个有效领取；待审核 ⇔ 一次待验收的交付；已结束 ⇔ 有结束时间。 */
   async checkInvariants() {
     const rows = await this.db
       .selectFrom("issue")
       .innerJoin("status", "status.id", "issue.status_id")
       .select((eb) => [
         "status.phase",
+        "issue.ended_at",
         eb
           .selectFrom("claim")
           .select((c) => c.fn.countAll<number>().as("n"))
@@ -153,6 +154,7 @@ export class World {
       .execute();
     for (const row of rows) {
       assert.equal(row.claims, row.phase === "in_progress" ? 1 : 0);
+      assert.equal(row.ended_at !== null, row.phase === "done" || row.phase === "canceled");
       assert.equal(row.pending, row.phase === "in_review" ? 1 : 0);
     }
   }

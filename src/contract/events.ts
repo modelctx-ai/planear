@@ -96,6 +96,11 @@ const payloads = {
     action: z.enum(["created", "edited", "replied"]),
     commentId: z.string().nullable(),
   }),
+  "document.updated": z.object({
+    documentId: z.string(),
+    title: z.string(),
+    action: z.enum(["created", "edited", "archived", "restored"]),
+  }),
   "view.entered": viewChange,
   "view.left": viewChange,
   "view.changed": viewChange,

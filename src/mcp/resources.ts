@@ -6,6 +6,7 @@ import {
 } from "@modelcontextprotocol/server";
 import {
   type Actor,
+  type DocumentRef,
   type Filter,
   type IssueDetail,
   type IssueRef,
@@ -27,7 +28,7 @@ const UNFINISHED: Filter = {
 };
 const MINE: Filter = { all: [UNFINISHED, { field: "assignee", op: "in", values: ["me"] }] };
 
-/** 可用 @ 引用的只读内容：issue://WEB-42、project://WEB、view://<ID>。 */
+/** 可用 @ 引用的只读内容：issue://WEB-42、project://WEB、view://<ID>、document://<ID>。 */
 export function registerResources(mcp: McpServer, service: PlanearService, caller: Caller) {
   // 读取不区分会话。
   const actor: Actor = { ...caller, session: caller.session ?? { key: "" } };
@@ -94,7 +95,8 @@ export function registerResources(mcp: McpServer, service: PlanearService, calle
         all: [UNFINISHED, { field: "project", op: "in", values: [data.id] }],
       };
       const open = await search(filter);
-      return projectText(data, open.items, open.total);
+      const { data: documents } = await service.query(actor, "document.list", { project });
+      return projectText(data, open.items, open.total, documents.items);
     },
   });
 
@@ -109,10 +111,26 @@ export function registerResources(mcp: McpServer, service: PlanearService, calle
       return viewText(view, data.items, data.total);
     },
   });
+
+  const documents = async (search?: string) =>
+    (await service.query(actor, "document.list", search ? { search } : {})).data.items;
+  add("document", "文档", {
+    list: async () => (await documents()).map((d) => ({ key: d.id, name: d.title })),
+    complete: async (value) => {
+      const word = value.trim();
+      const found = word.startsWith("doc_") ? await documents() : await documents(word);
+      return found.map((d) => d.id).filter((id) => !word.startsWith("doc_") || id.startsWith(word));
+    },
+    read: async (document) => {
+      const { data } = await service.query(actor, "document.get", { document });
+      return `# ${data.title}\n\n${data.body}`;
+    },
+  });
 }
 
 const by = ({ member, name, key }: SessionRef) =>
   member.kind === "human" ? `@${member.handle}` : `@${member.handle}/${name ?? key}`;
+const documentLine = (d: Pick<DocumentRef, "id" | "title">) => `- ${d.title}（document://${d.id}）`;
 const line = (i: IssueRef) => `- ${i.identifier} ${i.title}（${i.phase}）`;
 const section = (title: string, body: string | string[]) => {
   const text = Array.isArray(body) ? body.join("\n") : body.trim();
@@ -146,6 +164,7 @@ function issueText(i: IssueDetail): string {
         return `- ${c.upstream.identifier} ${expected}（${state}）`;
       }),
     ),
+    ...section("文档", i.documents.map(documentLine)),
     ...section("子任务", i.children.map(line)),
     ...section("下游", i.dependents.map(line)),
     ...section("现状", i.progress ? `${i.progress.text}（${by(i.progress.by)}）` : ""),
@@ -175,13 +194,15 @@ function issueText(i: IssueDetail): string {
   ].join("\n\n");
 }
 
-const projectText = (p: Project, open: IssueRef[], total: number) =>
+const projectText = (p: Project, open: IssueRef[], total: number, documents: DocumentRef[]) =>
   [
     `# ${p.key} ${p.name}`,
     [
       `- 状态：${p.state}`,
       `- 完成：${p.completion.done}/${p.completion.total}`,
       `- 负责人：${p.lead ? `@${p.lead.handle}` : "无"}`,
+      ...(p.health ? [`- 健康度：${p.health}`] : []),
+      ...(p.startDate ? [`- 开始：${p.startDate}`] : []),
       ...(p.targetDate ? [`- 目标日期：${p.targetDate}`] : []),
       ...(p.progress ? [`- 现状：${p.progress}`] : []),
     ].join("\n"),
@@ -191,6 +212,7 @@ const projectText = (p: Project, open: IssueRef[], total: number) =>
       "链接",
       p.links.map((l) => `- [${l.title}](${l.url})`),
     ),
+    ...section("文档", documents.map(documentLine)),
     ...section("未完成", listing(open, total)),
   ].join("\n\n");
 

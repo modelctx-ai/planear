@@ -3,8 +3,9 @@ import { useState } from "react";
 import type { InboxReason, InboxTopic } from "../../../src/contract/index.ts";
 import { useRead, write } from "../api.ts";
 import { Avatar, PhaseIcon, sessionName, Time } from "../bits.tsx";
-import { attempt, Empty, Failed, IconButton, useKeys } from "../ui.tsx";
+import { attempt, Empty, Failed, IconButton, PageHeader, useKeys } from "../ui.tsx";
 import { Thread } from "./discussions.tsx";
+import { DocumentPage } from "./documents.tsx";
 import { IssuePage } from "./issue.tsx";
 
 const REASONS: Record<InboxReason, string> = {
@@ -13,7 +14,7 @@ const REASONS: Record<InboxReason, string> = {
   question: "向你提问",
   follow: "有更新",
 };
-const keyOf = (topic: InboxTopic) => topic.issue?.id ?? topic.discussion?.id;
+const keyOf = (topic: InboxTopic) => topic.issue?.id ?? topic.discussion?.id ?? topic.document?.id;
 
 /** 打开即标已读。 */
 export function InboxPage() {
@@ -41,16 +42,17 @@ export function InboxPage() {
   return (
     <div className={selected ? "split chosen inbox" : "split inbox"}>
       <div className="split-list">
-        <header className="page-header">
-          <h1>收件箱</h1>
-          <span className="grow" />
-          <IconButton
-            label="全部标为已读"
-            onClick={() => void attempt(() => write("inbox.mark_read", {}))}
-          >
-            <CheckCheck />
-          </IconButton>
-        </header>
+        <PageHeader
+          title={<h1>收件箱</h1>}
+          actions={
+            <IconButton
+              label="全部标为已读"
+              onClick={() => void attempt(() => write("inbox.mark_read", {}))}
+            >
+              <CheckCheck />
+            </IconButton>
+          }
+        />
         <Failed error={error} />
         {data && topics.length === 0 && <Empty>没有消息</Empty>}
         {topics.map((topic) => {
@@ -69,7 +71,7 @@ export function InboxPage() {
                   <span className="truncate grow">
                     {topic.issue
                       ? `${topic.issue.identifier} ${topic.issue.title}`
-                      : topic.discussion?.title}
+                      : (topic.discussion ?? topic.document)?.title}
                   </span>
                   {topic.issue && <PhaseIcon phase={topic.issue.phase} />}
                 </span>
@@ -89,10 +91,10 @@ export function InboxPage() {
       </div>
       {selected && (
         <div className="split-detail">
-          {selected.issue ? (
-            <IssuePage key={selected.issue.id} id={selected.issue.id} />
-          ) : (
-            selected.discussion && <Thread id={selected.discussion.id} />
+          {selected.issue && <IssuePage key={selected.issue.id} id={selected.issue.id} />}
+          {selected.discussion && <Thread id={selected.discussion.id} />}
+          {selected.document && (
+            <DocumentPage key={selected.document.id} id={selected.document.id} />
           )}
         </div>
       )}

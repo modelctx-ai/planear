@@ -16,7 +16,7 @@
 ## 数据
 
 - `discussion` 属于一个项目，`discussion_comment` 属于一个讨论；`text_revision` 保存编辑前的原文。
-- `inbox_item` 指向产生它的事件和成员，每个事件对每个成员至多一条。
+- `inbox_item` 属于一个话题（Issue、讨论或文档），指向产生它的事件和成员，每个事件对每个成员至多一条。
 - `follow` 记录关注或明确取消关注。
 - `issue_reference` 记录某处正文引用了哪条 Issue，每次写入正文时整体重算。
 

@@ -1,5 +1,5 @@
-import type { Filter, View, ViewDisplay, ViewProblem, Workspace } from "../../contract/index.ts";
-import { PlanearError } from "../../contract/index.ts";
+import type { Filter, View, ViewProblem, Workspace } from "../../contract/index.ts";
+import { PlanearError, ViewDisplay } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import type { Database } from "../../db/schema.ts";
 import { conditions, resolveFilter } from "../filter/index.ts";
@@ -35,7 +35,8 @@ function toSavedView(row: Database["saved_view"]): SavedView {
     filter: projects.length
       ? { all: [{ field: "project", op: "in", values: projects }, ownFilter] }
       : ownFilter,
-    display: JSON.parse(row.display),
+    // 旧视图缺少后来增加的选项，由契约补上默认值。
+    display: ViewDisplay.parse(JSON.parse(row.display)),
     queryVersion: row.query_version,
     version: row.version,
     createdAt: row.created_at,

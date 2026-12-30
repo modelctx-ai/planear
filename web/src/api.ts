@@ -59,6 +59,13 @@ export const read = async <N extends QueryName>(name: N, input: QueryInput<N>) =
 
 let seen = 0;
 
+/** 草稿只影响草稿列表，边写边存时不刷新其他数据。 */
+export async function saveDraft(input: OperationInput<"draft.save">): Promise<string> {
+  const { data } = await send<WriteResult<OperationOutput<"draft.save">>>("draft.save", { input });
+  void queryClient.invalidateQueries({ queryKey: ["draft.list"] });
+  return data.draft.id;
+}
+
 /** 写入成功后刷新页面上的全部数据。 */
 export async function write<N extends OperationName>(name: N, input: OperationInput<N>) {
   const result = await send<WriteResult<OperationOutput<N>>>(name, { input });

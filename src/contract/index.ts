@@ -1,4 +1,5 @@
 export type { Definition } from "./define.ts";
+export * from "./documents.ts";
 export * from "./domains.ts";
 export * from "./errors.ts";
 export * from "./events.ts";

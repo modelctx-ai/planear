@@ -84,7 +84,7 @@ export const vocabularyOps: Handlers<
     if (timeZone !== current.timeZone) {
       // 自然日的边界变了，按日期筛选的视图等于换了条件。
       for (const view of await allViews(tx.db)) {
-        if (!usesField(view.ownFilter, "created", "updated")) continue;
+        if (!usesField(view.ownFilter, "created", "updated", "ended")) continue;
         await tx.db
           .updateTable("saved_view")
           .set({ query_version: view.queryVersion + 1 })

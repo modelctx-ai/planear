@@ -187,8 +187,17 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
     .execute();
   const members = await membersById(
     db,
-    rows.map((i) => i.assignee_id),
+    rows.flatMap((i) => [i.assignee_id, i.creator_id]),
   );
+  const children = await db
+    .selectFrom("issue")
+    .innerJoin("status", "status.id", "issue.status_id")
+    .select((eb) => ["issue.parent_id", "status.phase", eb.fn.countAll<number>().as("count")])
+    .where("issue.parent_id", "in", ids)
+    .where("issue.archived_at", "is", null)
+    .where("status.phase", "!=", "canceled")
+    .groupBy(["issue.parent_id", "status.phase"])
+    .execute();
   const labelRows = await db
     .selectFrom("issue_label")
     .selectAll()
@@ -216,6 +225,11 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
   const byId = new Map<string, Issue>();
   for (const i of rows) {
     const claim = claimByIssue.get(i.id);
+    const subIssues = { done: 0, total: 0 };
+    for (const { phase, count } of children.filter((c) => c.parent_id === i.id)) {
+      subIssues.total += Number(count);
+      if (phase === "done") subIssues.done += Number(count);
+    }
     const labelIds = new Set(labelRows.filter((l) => l.issue_id === i.id).map((l) => l.label_id));
     byId.set(i.id, {
       id: i.id,
@@ -227,8 +241,10 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
       status: { id: i.status_id, name: i.status_name, phase: i.phase },
       priority: i.priority,
       labels: labels.filter((l) => labelIds.has(l.id)),
+      creator: get(members, i.creator_id),
       assignee: i.assignee_id ? get(members, i.assignee_id) : null,
       parentId: i.parent_id,
+      subIssues,
       dueDate: i.due_date,
       blocked: i.blocked === 1,
       claimable: i.claimable === 1,
@@ -239,6 +255,7 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
         now.getTime() - Date.parse(claim.last_write_at) > i.stall_minutes * 60_000,
       openQuestions: i.open_questions,
       claim: claim ? toClaim(claim, sessions) : null,
+      endedAt: i.ended_at,
       archivedAt: i.archived_at,
       version: i.version,
       createdAt: i.created_at,
@@ -545,7 +562,6 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
     progress?.session_id ?? null,
     ...claims.map((c) => c.session_id),
   ]);
-  const creators = await membersById(db, [row.creator_id]);
   const deliveries = await loadDeliveries(db, { issueId: id });
   const accepted = deliveries.find((d) => d.id === row.accepted_delivery_id);
   const ancestors = await loadAncestors(db, row.parent_id);
@@ -555,7 +571,6 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
     ...issue,
     description: row.description,
     acceptance: row.acceptance,
-    creator: get(creators, row.creator_id),
     reviewMode: { override: row.review_mode, effective: effectiveReviewMode(row) },
     parent: ancestors.at(-1) ?? null,
     ancestors,
@@ -591,6 +606,15 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
         }
       : null,
     humanComments: await loadComments(db, { issueId: id, humanOnly: true }),
+    documents: await db
+      .selectFrom("issue_reference")
+      .innerJoin("document", "document.id", "issue_reference.source_id")
+      .select(["document.id", "document.title"])
+      .where("issue_reference.source_kind", "=", "document")
+      .where("issue_reference.issue_id", "=", id)
+      .where("document.archived_at", "is", null)
+      .orderBy("document.updated_at", "desc")
+      .execute(),
     followers: await loadFollowers(db, id),
     pastClaims: claims.map((c) => toClaim(c, sessions)),
   };
@@ -632,6 +656,9 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
       description: p.description,
       links: JSON.parse(p.links),
       state: p.state,
+      priority: p.priority,
+      health: p.health,
+      startDate: p.start_date,
       targetDate: p.target_date,
       lead: p.lead_id ? get(leads, p.lead_id) : null,
       reviewMode: p.review_mode,
@@ -646,6 +673,7 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
       version: p.version,
       createdAt: p.created_at,
       updatedAt: p.updated_at,
+      endedAt: p.ended_at,
     };
   });
 }

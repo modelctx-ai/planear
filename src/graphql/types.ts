@@ -44,7 +44,8 @@ function unwrap(outer: z.ZodType): Unwrapped {
   while (
     schema instanceof z.ZodNullable ||
     schema instanceof z.ZodOptional ||
-    schema instanceof z.ZodDefault
+    schema instanceof z.ZodDefault ||
+    schema instanceof z.ZodPrefault
   ) {
     if (schema instanceof z.ZodNullable) nullable = true;
     else if (schema instanceof z.ZodOptional) optional = true;

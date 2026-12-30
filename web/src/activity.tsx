@@ -33,6 +33,7 @@ export const TIMELINE: ListedEventType[] = [
   "delivery.accepted",
   "delivery.rejected",
   "discussion.updated",
+  "document.updated",
 ];
 
 function changesText(changes: Changes, memberName: (id: unknown) => string): string[] {
@@ -65,6 +66,8 @@ function changesText(changes: Changes, memberName: (id: unknown) => string): str
     goal: "目标",
     links: "链接",
     state: "项目状态",
+    health: "健康度",
+    startDate: "开始日期",
     targetDate: "目标日期",
     lead: "负责人",
     stallMinutes: "停滞时限",
@@ -122,6 +125,13 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
       return { created: "发起了讨论", edited: "编辑了讨论", replied: "回复了讨论" }[
         event.payload.action
       ];
+    case "document.updated":
+      return {
+        created: "新建了文档",
+        edited: "编辑了文档",
+        archived: "归档了文档",
+        restored: "恢复了文档",
+      }[event.payload.action];
     case "comment.created":
       return "发表了评论";
     case "comment.updated":
@@ -143,12 +153,14 @@ export function EventLine({
 }): ReactNode {
   const text = describe(event, (id) => members.find((m) => m.id === id)?.name ?? "未知成员");
   if (!text) return null;
-  const subject =
-    event.type === "discussion.updated" ? (
-      <DiscussionLink id={event.payload.discussionId} />
-    ) : (
-      issue && <Link href={`/issue/${issue.identifier}`}>{issue.identifier}</Link>
-    );
+  let subject: ReactNode = issue && (
+    <Link href={`/issue/${issue.identifier}`}>{issue.identifier}</Link>
+  );
+  if (event.type === "discussion.updated") {
+    subject = <DiscussionLink id={event.payload.discussionId} />;
+  } else if (event.type === "document.updated") {
+    subject = <Link href={`/document/${event.payload.documentId}`}>{event.payload.title}</Link>;
+  }
   return (
     <li className="event">
       {event.by ? <Avatar member={event.by.member} /> : <span className="avatar system" />}

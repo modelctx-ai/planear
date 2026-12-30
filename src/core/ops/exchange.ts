@@ -4,7 +4,7 @@ import { findDiscussion, loadDiscussion, loadDiscussionComments } from "../excha
 import { loadComments } from "../read.ts";
 import { findIssue, findProject } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
-import { type Handlers, target, touch } from "./shared.ts";
+import { type Handlers, keepRevision, spendDraft, target, touch } from "./shared.ts";
 
 const discussionOutcome = (tx: Tx, id: string) => ({
   data: async () => ({ discussion: await loadDiscussion(tx.db, id) }),
@@ -19,24 +19,6 @@ async function requireAuthor(tx: Tx, sessionId: string) {
   if (author.member_id !== tx.member.id) {
     throw new PlanearError("not_allowed", "只有作者能编辑", { ownerId: author.member_id });
   }
-}
-
-async function keepRevision(tx: Tx, targetId: string, title: string | null, body: string) {
-  const last = await tx.db
-    .selectFrom("text_revision")
-    .select((eb) => eb.fn.max("number").as("number"))
-    .where("target_id", "=", targetId)
-    .executeTakeFirst();
-  await tx.db
-    .insertInto("text_revision")
-    .values({
-      target_id: targetId,
-      number: Number(last?.number ?? 0) + 1,
-      title,
-      body,
-      replaced_at: tx.at,
-    })
-    .execute();
 }
 
 async function touchDiscussion(tx: Tx, id: string) {
@@ -112,6 +94,7 @@ export const exchangeOps: Handlers<
 > = {
   async "discussion.create"(tx, args) {
     const project = await findProject(tx.db, args.project);
+    await spendDraft(tx, args.draft);
     const id = newId("dsc");
     const discussion = await tx.db
       .insertInto("discussion")
@@ -179,6 +162,7 @@ export const exchangeOps: Handlers<
 
   async "discussion.reply"(tx, args) {
     const discussion = await findDiscussion(tx.db, args.discussion);
+    await spendDraft(tx, args.draft);
     let replyTo: ReplyTo | null = null;
     if (args.parent) {
       const parent = await tx.db

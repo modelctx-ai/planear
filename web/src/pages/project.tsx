@@ -1,47 +1,69 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { type ReactNode, useMemo } from "react";
-import { Link, useLocation } from "wouter";
-import type { Filter, Project, ProjectState, ReviewMode } from "../../../src/contract/index.ts";
-import { memberItems } from "../actions.tsx";
+import { Settings } from "lucide-react";
+import { Fragment, type ReactNode, useMemo } from "react";
+import { Link } from "wouter";
+import type { Filter, Project } from "../../../src/contract/index.ts";
 import { EventLine, TIMELINE } from "../activity.tsx";
 import { read, useIssues, useRead, write } from "../api.ts";
-import { Avatar, Progress } from "../bits.tsx";
+import { Avatar, HealthIcon, PriorityIcon, Progress, StateIcon } from "../bits.tsx";
 import { Browser, type Query } from "../browser.tsx";
+import { DISPLAY } from "../display.tsx";
 import { Editable } from "../editable.tsx";
-import { PROJECT_STATES, REVIEW_MODES } from "../names.ts";
-import { attempt, Failed, openMenu } from "../ui.tsx";
+import { openFieldMenu, PROJECT_FIELDS, type ProjectField, updateProject } from "../fields.tsx";
+import { HEALTH, PRIORITIES, PROJECT_STATES } from "../names.ts";
+import { Failed, PageHeader, Tabs } from "../ui.tsx";
 
-export function ProjectTabs({ project, actions }: { project: string; actions?: ReactNode }) {
-  const [location] = useLocation();
-  const { data } = useRead("project.get", { project });
-  const base = `/project/${project}`;
-  const tabs = [
-    [base, "概览"],
-    [`${base}/issues`, "任务"],
-    [`${base}/discussions`, "讨论"],
-    [`${base}/activity`, "活动"],
-  ] as const;
+export function ProjectHeader({
+  project,
+  actions,
+  tools,
+}: {
+  project: string;
+  actions?: ReactNode;
+  tools?: ReactNode;
+}) {
   return (
-    <>
+    <PageHeader
+      title={<ProjectTitle project={project} />}
+      actions={actions}
+      tabs={<ProjectTabs project={project} />}
+      tools={tools}
+    />
+  );
+}
+
+function ProjectTitle({ project }: { project: string }) {
+  const { data } = useRead("project.get", { project });
+  return (
+    <nav className="crumbs" aria-label="位置">
+      <Link href="/projects">项目</Link>
       <h1>{data?.name ?? project}</h1>
-      <nav className="tabs" aria-label="项目">
-        {tabs.map(([href, name]) => {
-          const current = href === base ? location === base : location.startsWith(href);
-          return (
-            <Link key={href} href={href} aria-current={current ? "page" : undefined}>
-              {name}
-            </Link>
-          );
-        })}
-      </nav>
-      {actions}
-    </>
+      <Link href={`/settings/project/${project}`} aria-label="项目设置" title="项目设置">
+        <Settings />
+      </Link>
+    </nav>
+  );
+}
+
+function ProjectTabs({ project }: { project: string }) {
+  const base = `/project/${project}`;
+  return (
+    <Tabs
+      label="项目"
+      items={[
+        { href: base, name: "概览", exact: true },
+        { href: `${base}/issues`, name: "任务" },
+        { href: `${base}/documents`, name: "文档" },
+        { href: `${base}/discussions`, name: "讨论" },
+        { href: `${base}/activity`, name: "活动" },
+      ]}
+    />
   );
 }
 
 const BOARD: Query = {
   filter: { all: [] },
-  display: { layout: "board", groupBy: { field: "phase" }, sort: [] },
+  display: { ...DISPLAY, layout: "board", groupBy: { field: "phase" }, ended: "month" },
 };
 
 export function ProjectIssues({ project }: { project: string }) {
@@ -51,7 +73,8 @@ export function ProjectIssues({ project }: { project: string }) {
   );
   return (
     <Browser
-      title={<ProjectTabs project={project} />}
+      title={<ProjectTitle project={project} />}
+      tabs={<ProjectTabs project={project} />}
       scope={scope}
       defaults={BOARD}
       project={project}
@@ -62,46 +85,44 @@ export function ProjectIssues({ project }: { project: string }) {
 export function ProjectOverview({ project: key }: { project: string }) {
   const { data: project, error } = useRead("project.get", { project: key });
   if (!project) return <Failed error={error} />;
-  const update = (version: number, change: Partial<Project>) =>
-    write("project.update", {
-      project: project.id,
-      version,
-      ...(change as { name?: string }),
-    });
-  const set = (change: Partial<Project>) => void attempt(() => update(project.version, change));
+  const save =
+    (field: "name" | "goal" | "description" | "progress") => (value: string, version: number) =>
+      write("project.update", {
+        project: project.id,
+        version,
+        [field]: field === "progress" ? value || null : value,
+      });
   return (
     <>
-      <header className="page-header">
-        <ProjectTabs project={key} />
-      </header>
+      <ProjectHeader project={key} />
       <div className="detail">
         <article className="content">
           <Editable
             label="项目名称"
             value={project.name}
             version={project.version}
-            save={(name, version) => update(version, { name })}
+            save={save("name")}
             title
           />
           <Editable
             label="现状"
             value={project.progress ?? ""}
             version={project.version}
-            save={(progress, version) => update(version, { progress: progress || null })}
+            save={save("progress")}
           />
           <h2>目标</h2>
           <Editable
             label="目标"
             value={project.goal}
             version={project.version}
-            save={(goal, version) => update(version, { goal })}
+            save={save("goal")}
           />
           <h2>说明</h2>
           <Editable
             label="说明"
             value={project.description}
             version={project.version}
-            save={(description, version) => update(version, { description })}
+            save={save("description")}
           />
           {project.links.length > 0 && (
             <ul className="links">
@@ -121,44 +142,31 @@ export function ProjectOverview({ project: key }: { project: string }) {
             {project.completion.done}/{project.completion.total}
           </div>
           <dl>
-            <dt>状态</dt>
+            {(Object.keys(PROJECT_FIELDS) as ProjectField[]).map((field) => (
+              <Fragment key={field}>
+                <dt>{PROJECT_FIELDS[field]}</dt>
+                <dd>
+                  <button
+                    type="button"
+                    aria-label={PROJECT_FIELDS[field]}
+                    onClick={(event) => void openFieldMenu(project, field, event.currentTarget)}
+                  >
+                    <FieldValue project={project} field={field} />
+                  </button>
+                </dd>
+              </Fragment>
+            ))}
+            <dt>开始日期</dt>
             <dd>
-              <button
-                type="button"
-                onClick={(event) =>
-                  openMenu({
-                    anchor: event.currentTarget,
-                    placeholder: "项目状态",
-                    items: (Object.keys(PROJECT_STATES) as ProjectState[]).map((state) => ({
-                      key: state,
-                      label: PROJECT_STATES[state],
-                      selected: state === project.state,
-                      run: () => set({ state }),
-                    })),
-                  })
+              <input
+                type="date"
+                aria-label="开始日期"
+                className={project.startDate ? undefined : "unset"}
+                value={project.startDate ?? ""}
+                onChange={(event) =>
+                  void updateProject(project, { startDate: event.target.value || null })
                 }
-              >
-                {PROJECT_STATES[project.state]}
-              </button>
-            </dd>
-            <dt>负责人</dt>
-            <dd>
-              <button
-                type="button"
-                onClick={(event) => {
-                  const anchor = event.currentTarget;
-                  void attempt(async () => {
-                    const items = await memberItems(
-                      project.lead?.id ?? null,
-                      (lead) => set({ lead } as never),
-                      "无负责人",
-                    );
-                    openMenu({ anchor, placeholder: "负责人", items });
-                  });
-                }}
-              >
-                <Avatar member={project.lead} /> {project.lead?.name}
-              </button>
+              />
             </dd>
             <dt>目标日期</dt>
             <dd>
@@ -167,34 +175,45 @@ export function ProjectOverview({ project: key }: { project: string }) {
                 aria-label="目标日期"
                 className={project.targetDate ? undefined : "unset"}
                 value={project.targetDate ?? ""}
-                onChange={(event) => set({ targetDate: event.target.value || null })}
-              />
-            </dd>
-            <dt>验收方式</dt>
-            <dd>
-              <button
-                type="button"
-                onClick={(event) =>
-                  openMenu({
-                    anchor: event.currentTarget,
-                    placeholder: "验收方式",
-                    items: (Object.keys(REVIEW_MODES) as ReviewMode[]).map((reviewMode) => ({
-                      key: reviewMode,
-                      label: REVIEW_MODES[reviewMode],
-                      selected: reviewMode === project.reviewMode,
-                      run: () => set({ reviewMode }),
-                    })),
-                  })
+                onChange={(event) =>
+                  void updateProject(project, { targetDate: event.target.value || null })
                 }
-              >
-                {REVIEW_MODES[project.reviewMode]}
-              </button>
+              />
             </dd>
           </dl>
         </aside>
       </div>
     </>
   );
+}
+
+function FieldValue({ project, field }: { project: Project; field: ProjectField }) {
+  switch (field) {
+    case "state":
+      return (
+        <>
+          <StateIcon state={project.state} /> {PROJECT_STATES[project.state]}
+        </>
+      );
+    case "health":
+      return (
+        <>
+          <HealthIcon health={project.health} /> {project.health && HEALTH[project.health]}
+        </>
+      );
+    case "priority":
+      return (
+        <>
+          <PriorityIcon priority={project.priority} /> {PRIORITIES[project.priority]}
+        </>
+      );
+    case "lead":
+      return (
+        <>
+          <Avatar member={project.lead} /> {project.lead?.name ?? "无"}
+        </>
+      );
+  }
 }
 
 const LATEST = 2 ** 31 - 1;
@@ -226,9 +245,7 @@ export function ActivityPage({ project }: { project: string }) {
   });
   return (
     <>
-      <header className="page-header">
-        <ProjectTabs project={project} />
-      </header>
+      <ProjectHeader project={project} />
       <Failed error={error} />
       <ol className="activity page">
         {data?.pages

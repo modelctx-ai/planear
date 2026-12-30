@@ -214,11 +214,16 @@ test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢�
   await page.getByRole("link", { name: "活动" }).click();
   await page.locator(".event", { hasText: "回复了讨论" }).waitFor();
   await page.goto(`${app.url}/issues`);
+  await page.getByRole("button", { name: "显示", exact: true }).click();
   await page.getByRole("button", { name: "表格" }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("columnheader", { name: "优先级" }).waitFor();
 
   await page.setViewportSize({ width: 390, height: 800 });
-  for (const path of ["/", "/issues", "/issue/WEB-43", "/project/WEB", "/inbox"]) {
+  const paths = ["/", "/issues", "/issue/WEB-43", "/project/WEB", "/inbox", "/my/created"];
+  paths.push("/projects", "/documents", "/drafts", "/views");
+  paths.push("/settings", "/settings/labels", "/settings/project/WEB");
+  for (const path of paths) {
     await page.goto(app.url + path);
     await page.locator(".page-header").first().waitFor();
     const overflow = await page.evaluate(
@@ -226,6 +231,173 @@ test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢�
     );
     assert.equal(overflow, 0, path);
   }
+});
+
+test("显示选项：嵌套子任务、隐藏已结束，存入视图后原样打开", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issues`);
+  await page.getByRole("button", { name: "移除条件" }).click();
+  await card(page, "WEB-44").waitFor();
+  await page.getByRole("button", { name: "显示", exact: true }).click();
+  const panel = page.getByRole("dialog", { name: "显示" });
+  await panel.getByLabel("子分组").selectOption({ label: "优先级" });
+  await panel.getByLabel("已结束的任务").selectOption({ label: "不显示" });
+  await panel.getByRole("switch", { name: "嵌套子任务" }).click();
+  await panel.getByRole("button", { name: "创建者" }).click();
+  await page.keyboard.press("Escape");
+  await card(page, "WEB-44").waitFor({ state: "detached" });
+  await page.getByText("2 条被显示选项隐藏").waitFor();
+  // WEB-42 的父任务在另一组，淡显在它上方。
+  assert.match((await page.locator(".row.context").textContent()) ?? "", /WEB-40/);
+
+  await page.getByRole("button", { name: "保存视图" }).click();
+  await page.getByRole("option", { name: "保存为视图" }).click();
+  await page.getByLabel("名称").fill("按层级");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.waitForURL(/\/view\//);
+  await page.locator(".row.context").waitFor();
+  const view = (await world.as("lead").read("view.list", {})).find((v) => v.name === "按层级");
+  assert.deepEqual(view?.display.subGroupBy, { field: "priority" });
+  assert.deepEqual([view?.display.ended, view?.display.nested], ["none", true]);
+  assert.ok(view?.display.properties?.includes("creator"));
+  // 显示选项不改变视图成员。
+  const { total } = await world.as("lead").read("view.issues", { view: view?.id ?? "" });
+  assert.equal(total, 8);
+});
+
+test("设置：标签、项目状态与工作空间", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  await page.goto(`${app.url}/settings`);
+  await page.getByLabel("时区").fill("Mars/Base");
+  await page.keyboard.press("Enter");
+  await page.getByText("无效的时区").waitFor();
+  assert.equal(await page.getByLabel("时区").inputValue(), "UTC");
+  await page.getByLabel("时区").fill("Asia/Shanghai");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction("document.activeElement === document.body");
+
+  await page.getByRole("link", { name: "标签" }).click();
+  await page.getByLabel("新标签组").fill("平台");
+  await page.keyboard.press("Enter");
+  const group = page.locator(".settings section", { has: page.locator('input[value="平台"]') });
+  await group.getByLabel("新标签").fill("安卓");
+  await page.keyboard.press("Enter");
+  await group.locator('input[value="安卓"]').waitFor();
+  await group.getByRole("button", { name: "停用" }).click();
+  await group.getByRole("button", { name: "启用" }).waitFor();
+  const label = (await lead.read("label.list", {})).find((l) => l.name === "安卓");
+  assert.deepEqual([label?.group?.name, label?.disabled], ["平台", true]);
+  assert.equal((await lead.read("workspace.get", {})).timeZone, "Asia/Shanghai");
+
+  await page.goto(`${app.url}/project/WEB`);
+  await page.getByRole("link", { name: "项目设置" }).click();
+  await page.getByRole("button", { name: "在待办阶段新增状态" }).click();
+  await page.getByPlaceholder("状态名称").fill("已排期");
+  await page.keyboard.press("Enter");
+  const status = (name: string) => page.locator(`[data-status="${name}"]`);
+  await status("已排期").dragTo(status("待办"));
+  await page.waitForFunction(
+    `[...document.querySelectorAll("[data-status]")].map((e) => e.dataset.status).indexOf("已排期") === 1`,
+  );
+  await page.getByRole("button", { name: "待办的操作" }).click();
+  await page.getByRole("option", { name: "删除" }).click();
+  await page.getByRole("option", { name: "已排期" }).click();
+  await status("待办").waitFor({ state: "detached" });
+  assert.equal((await world.issue("WEB-45")).status.name, "已排期");
+});
+
+test("项目：改健康度、看板拖动、时间线，选项下次沿用", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/projects`);
+  const project = page.locator('[data-project="WEB"]');
+  await project.getByRole("button", { name: "未填写健康度" }).click();
+  await page.getByRole("option", { name: "有风险" }).click();
+  await project.getByRole("img", { name: "有风险" }).waitFor();
+  const show = async (layout: string) => {
+    await page.getByRole("button", { name: "显示", exact: true }).click();
+    await page.getByRole("button", { name: layout, exact: true }).click();
+    await page.keyboard.press("Escape");
+  };
+  await show("看板");
+  await project.dragTo(column(page, "已暂停"));
+  await column(page, "已暂停").locator('[data-project="WEB"]').waitFor();
+  const saved = await world.as("lead").read("project.get", { project: "WEB" });
+  assert.deepEqual([saved.state, saved.health], ["paused", "at_risk"]);
+  await show("时间线");
+  await page.reload();
+  await page.locator(".timeline [data-project]").first().waitFor();
+  // 日期都已过去的项目，打开时仍在画面里。
+  const lead = world.as("lead");
+  for (const { key, version } of await lead.read("project.list", {}))
+    await lead.do("project.update", {
+      project: key,
+      version,
+      startDate: "2020-01-10",
+      targetDate: "2020-03-10",
+    });
+  await page.reload();
+  const bar = page.locator('.timeline [data-project="WEB"] .span');
+  await bar.waitFor();
+  const name = await page.locator('.timeline [data-project="WEB"] .timeline-name').boundingBox();
+  const span = await bar.boundingBox();
+  assert.ok(name && span && span.x + span.width > name.x + name.width);
+});
+
+test("草稿：评论自动保存，关闭新建任务时保存，发出后消失", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  await page.goto(`${app.url}/issue/WEB-42`);
+  const comment = page.getByRole("textbox", { name: "评论" });
+  await comment.fill("写到一半");
+  // 不等自动保存就离开。
+  await page.getByRole("link", { name: "草稿" }).click();
+  await page.getByRole("button", { name: /写到一半/ }).click();
+  await page.waitForFunction(`document.querySelector(".composer textarea")?.value === "写到一半"`);
+  await comment.fill("写完了");
+  await page.keyboard.press("Control+Enter");
+  await page.locator(".comment", { hasText: "写完了" }).waitFor();
+  assert.deepEqual(await lead.read("draft.list", {}), []);
+
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "新建任务 C" }).click();
+  await page.getByRole("textbox", { name: "标题" }).last().fill("补充埋点");
+  await page.getByLabel("优先级").selectOption({ label: "高" });
+  await page.keyboard.press("Escape");
+  await page.getByText("已存为草稿").waitFor();
+  await page.getByRole("link", { name: "草稿" }).click();
+  await page.getByRole("button", { name: "补充埋点" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  await page.waitForURL(/\/issue\//);
+  await page.getByRole("heading", { name: "补充埋点" }).waitFor();
+  const created = await world.issue(page.url().split("/").at(-1) ?? "");
+  assert.equal(created.priority, "high");
+  assert.deepEqual(await lead.read("draft.list", {}), []);
+});
+
+test("文档：新建、编辑、提到的任务列出它、恢复旧版本", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/project/WEB/documents`);
+  await page.getByRole("button", { name: "新建文档" }).click();
+  await page.getByRole("dialog").getByLabel("标题").fill("高亮规范");
+  await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  await page.waitForURL(/\/document\//);
+  const write = async (open: () => Promise<void>, text: string) => {
+    await open();
+    await page.getByRole("textbox", { name: "正文" }).fill(text);
+    await page.keyboard.press("Control+Enter");
+    await page.locator(".markdown", { hasText: text }).waitFor();
+  };
+  await write(() => page.getByRole("button", { name: "添加正文" }).click(), "WEB-42 按区间渲染");
+  await write(() => page.locator(".markdown").click({ position: { x: 300, y: 8 } }), "改没了");
+  assert.deepEqual((await world.issue("WEB-42")).documents, []);
+  await page.getByRole("button", { name: "更多操作" }).click();
+  await page.getByRole("option", { name: "历史版本" }).click();
+  await page.getByRole("option").first().click();
+  await page.getByRole("button", { name: "恢复为此版本" }).click();
+  await page.locator("article .markdown", { hasText: "按区间渲染" }).waitFor();
+  await page.getByRole("link", { name: "WEB-42" }).click();
+  await page.locator(".properties").getByRole("link", { name: "高亮规范" }).waitFor();
 });
 
 test("撤销令牌后网页回到登录", async (t) => {

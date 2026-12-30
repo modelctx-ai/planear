@@ -97,6 +97,7 @@ function lookups(db: Db) {
     creator: member,
     assignee: member,
     claimant: member,
+    follower: member,
     question_addressee: member,
     claimant_session: session,
   } satisfies Partial<Record<FilterCondition["field"], Lookup>>;
@@ -162,5 +163,6 @@ export function* conditions(filter: Filter, path = ""): Generator<[string, Filte
 export const usesField = (filter: Filter, ...fields: FilterCondition["field"][]): boolean =>
   [...conditions(filter)].some(([, condition]) => fields.includes(condition.field));
 
-/** 结果会随时间自行变化的筛选不能用于订阅。 */
-export const isTimeDependent = (filter: Filter): boolean => usesField(filter, "stalled");
+/** 停滞随时间变化，关注不产生事件，用到它们的筛选不能用于订阅。 */
+export const changesWithoutEvents = (filter: Filter): boolean =>
+  usesField(filter, "stalled", "follower");

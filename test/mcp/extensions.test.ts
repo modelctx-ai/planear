@@ -114,7 +114,7 @@ test("工具清单：Agent 看不到只有人能用的工具，直接调用仍�
   const domains = tools.map((tool) => tool._meta?.["planear/domain"]);
   assert.deepEqual(
     [...new Set(domains)],
-    ["work", "plan", "review", "organize", "exchange", "observe"],
+    ["work", "plan", "review", "document", "organize", "exchange", "observe"],
   );
   assert.deepEqual(
     domains,
@@ -156,6 +156,14 @@ test("Skills 与资源", async (t) => {
   const read = async (uri: string) => JSON.stringify((await client.readResource({ uri })).contents);
   assert.match(await read("issue://WEB-42"), /API-7 完成且 verdict = pass（未满足/);
   assert.match(await read("project://WEB"), /WEB-45 修复移动端菜单/);
+  const created = await client.callTool({
+    name: "document_create",
+    arguments: { project: "WEB", title: "高亮规范", body: "WEB-42 按区间渲染", session: "s" },
+  });
+  const { document } = (created.structuredContent as { data: { document: { id: string } } }).data;
+  assert.match(await read(`document://${document.id}`), /按区间渲染/);
+  assert.match(await read("issue://WEB-42"), new RegExp(`document://${document.id}`));
+  assert.match(await read("project://WEB"), /高亮规范/);
   const { completion } = await client.complete({
     ref: { type: "ref/resource", uri: "issue://{key}" },
     argument: { name: "key", value: "高亮" },

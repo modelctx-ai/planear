@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { MemberKind } from "../contract/index.ts";
 import { createService } from "../core/index.ts";
 import { type Db, openDatabase } from "../db/open.ts";
+import { createEventsExtension, projectViews, withEvents } from "../events/index.ts";
 import { createMcpHandler, serveMcpStdio } from "../mcp/index.ts";
 import {
   createCredential,
@@ -25,11 +26,18 @@ const USAGE = `用法：
 环境变量：PLANEAR_DB（默认 planear.db）、HOST（默认 127.0.0.1）、PORT（默认 4000）
 planear mcp 以 stdio 提供 MCP，用 PLANEAR_TOKEN 指定身份`;
 
+/** 接口层使用的完整服务。 */
+const createPlanear = (db: Db) => withEvents(db, createService({ db, onCommit: projectViews }));
+
 async function serve(db: Db) {
   const host = process.env.HOST ?? "127.0.0.1";
   const port = Number(process.env.PORT ?? 4000);
-  const service = createService({ db });
-  const server = createHttpServer({ db, service, mcp: createMcpHandler({ service }) });
+  const service = createPlanear(db);
+  const server = createHttpServer({
+    db,
+    service,
+    mcp: createMcpHandler({ service, extensions: [createEventsExtension({ service })] }),
+  });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, resolve);
@@ -56,10 +64,10 @@ async function serveMcp(db: Db) {
   const key = process.env.PLANEAR_SESSION || process.env.CLAUDE_CODE_SESSION_ID;
   const session = member.kind === "human" ? { key: "web" } : key ? { key } : null;
   const closed = new Promise((resolve) => process.stdin.once("close", resolve));
-  const handle = serveMcpStdio({
-    service: createService({ db }),
-    caller: { memberId: member.memberId, session },
-  });
+  const service = createPlanear(db);
+  const caller = { memberId: member.memberId, session };
+  const extensions = [createEventsExtension({ service, caller })];
+  const handle = serveMcpStdio({ service, caller, extensions });
   await closed;
   await handle.close();
 }

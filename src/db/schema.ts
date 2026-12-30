@@ -251,6 +251,20 @@ export interface Database {
     payload: string;
     created_at: string;
   };
+  view_watch: {
+    view_id: string;
+    viewer_id: Defaulted<string>;
+    query_version: number;
+    since_seq: number;
+  };
+  view_watch_issue: { view_id: string; viewer_id: Defaulted<string>; issue_id: string };
+  view_event: {
+    seq: number;
+    view_id: string;
+    viewer_id: Defaulted<string>;
+    issue_id: string;
+    type: "view.entered" | "view.left" | "view.changed";
+  };
   idempotency: {
     member_id: string;
     key: string;

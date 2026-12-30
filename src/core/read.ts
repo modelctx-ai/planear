@@ -702,6 +702,10 @@ export async function loadHistory(
     .orderBy("seq")
     .limit(limit)
     .execute();
+  return toHistory(db, rows);
+}
+
+export async function toHistory(db: Db, rows: Row<"event">[]): Promise<HistoryEntry[]> {
   const sessions = await sessionsById(
     db,
     rows.map((e) => e.session_id),

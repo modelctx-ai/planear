@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { sql } from "kysely";
 import {
   type Actor,
   type OperationInput,
@@ -15,7 +14,7 @@ import {
   type WriteOptions,
   type WriteResult,
 } from "../contract/index.ts";
-import type { Db } from "../db/open.ts";
+import { type Db, readOnly } from "../db/open.ts";
 import { exchangeReaders } from "./exchange/readers.ts";
 import { pageIssues } from "./filter/index.ts";
 import { claimOps } from "./ops/claim.ts";
@@ -67,7 +66,10 @@ const handlers: Handlers<OperationName> = {
   ...exchangeOps,
 };
 
-const readers: Readers<QueryName> = {
+/** 由 src/events 的 withEvents 处理。 */
+type EventQuery = "event.list" | "view.snapshot" | "view.changes";
+
+const readers: Readers<Exclude<QueryName, EventQuery>> = {
   ...organizeReaders,
   ...exchangeReaders,
   "member.me": async ({ me }) => toMember(me),
@@ -111,7 +113,7 @@ const readers: Readers<QueryName> = {
   },
 };
 
-function parse<T>(schema: { safeParse: (input: unknown) => unknown }, input: unknown): T {
+export function parse<T>(schema: { safeParse: (input: unknown) => unknown }, input: unknown): T {
   const parsed = schema.safeParse(input) as
     | { success: true; data: T }
     | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
@@ -219,27 +221,20 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
     },
 
     async query(actor, name, input) {
+      if (!Object.hasOwn(readers, name)) throw new Error(`${name} 须经 withEvents 调用`);
       const args = parse(queries[name].input, input);
-      // 只读事务：内容与 position 取自同一时点，且不占写锁。
-      return db.connection().execute(async (connection) => {
-        await sql`begin`.execute(connection);
-        try {
-          const me = await requireMember(connection, actor.memberId);
-          const reader = readers[name] as (c: QueryContext, a: unknown) => Promise<unknown>;
-          const context = {
-            db: connection,
-            me,
-            sessionKey: sessionKey(me, actor),
-            now: now(),
-          };
-          const result = {
-            data: await reader(context, args),
-            position: await latestSeq(connection),
-          };
-          return result as ReadResult<QueryOutput<typeof name>>;
-        } finally {
-          await sql`rollback`.execute(connection);
-        }
+      return readOnly(db, async (connection) => {
+        const me = await requireMember(connection, actor.memberId);
+        const reader = readers[name as keyof typeof readers] as (
+          c: QueryContext,
+          a: unknown,
+        ) => Promise<unknown>;
+        const context = { db: connection, me, sessionKey: sessionKey(me, actor), now: now() };
+        const result = {
+          data: await reader(context, args),
+          position: await latestSeq(connection),
+        };
+        return result as ReadResult<QueryOutput<typeof name>>;
       });
     },
   };

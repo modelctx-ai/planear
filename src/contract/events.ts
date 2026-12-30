@@ -1,6 +1,14 @@
 import type { TextSource } from "./exchange.ts";
 import type { ClaimEndReason, ResultFields, UnmetReason } from "./types.ts";
 
+interface ViewEvent {
+  viewId: string;
+  queryVersion: number;
+  issueId: string;
+  identifier: string;
+  issueVersion: number;
+}
+
 /** 字段变更：{ 字段名: [前值, 后值] }。 */
 export type Changes = Record<string, [before: unknown, after: unknown]>;
 
@@ -11,7 +19,7 @@ interface DependencyFact {
 
 /**
  * 业务层写入 event 表的事件与载荷，和业务数据在同一事务内提交。
- * 视图事件（view.*）由事件层补充。
+ * 视图事件（view.*）由 src/events 追加，issue_id 留空。
  */
 export interface EventPayloads {
   "project.created": { key: string };
@@ -48,6 +56,9 @@ export interface EventPayloads {
     changes: Changes;
   };
   "delivery.rejected": { deliveryId: string; reason: string; changes: Changes };
+  "view.entered": ViewEvent;
+  "view.left": ViewEvent;
+  "view.changed": ViewEvent;
   "comment.created": { commentId: string; parentId: string | null };
   "comment.updated": { commentId: string };
   "mention.created": { memberId: string; source: TextSource };

@@ -1,2 +1,2 @@
-export { loadIssue, loadIssueDetail, loadIssues } from "./read.ts";
+export { loadIssue, loadIssueDetail, loadIssues, toHistory } from "./read.ts";
 export { type CoreOptions, createService } from "./service.ts";

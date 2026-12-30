@@ -1,0 +1,47 @@
+import type { QueryArgs, QueryOutput, ReadResult } from "../contract/index.ts";
+import { PlanearError } from "../contract/index.ts";
+import { toHistory } from "../core/index.ts";
+import { findIssue, findProject } from "../core/refs.ts";
+import { latestSeq } from "../core/tx.ts";
+import type { Db } from "../db/open.ts";
+
+/** 操作事件的增量读取。视图事件因查看者而异，只能经 view.changes 读取。 */
+export async function listEvents(
+  db: Db,
+  memberId: string,
+  input: QueryArgs<"event.list">,
+): Promise<ReadResult<QueryOutput<"event.list">>> {
+  const issue = input.issue === undefined ? undefined : await findIssue(db, input.issue);
+  const project = input.project === undefined ? undefined : await findProject(db, input.project);
+  const position = await latestSeq(db);
+  const { after } = input;
+  if (after === undefined) {
+    return { data: { events: [], position, hasMore: false }, position };
+  }
+  if (after > position) {
+    throw new PlanearError("invalid_input", "位置晚于最新事件", { position });
+  }
+
+  let query = db
+    .selectFrom("event")
+    .selectAll()
+    .where("seq", ">", after)
+    .where("type", "not like", "view.%");
+  if (issue) query = query.where("issue_id", "=", issue.id);
+  if (project) query = query.where("project_id", "=", project.id);
+  if (input.types) query = query.where("type", "in", input.types);
+  if (input.inbox) {
+    query = query.where("id", "in", (eb) =>
+      eb.selectFrom("inbox_item").select("event_id").where("member_id", "=", memberId),
+    );
+  }
+  const rows = await query
+    .orderBy("seq")
+    .limit(input.limit + 1)
+    .execute();
+
+  const events = await toHistory(db, rows.slice(0, input.limit));
+  const hasMore = rows.length > input.limit;
+  const next = hasMore ? (events.at(-1)?.seq ?? position) : position;
+  return { data: { events, position: next, hasMore }, position };
+}

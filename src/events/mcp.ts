@@ -1,0 +1,159 @@
+import {
+  type CheckContext,
+  EventsError,
+  EventsExtension,
+} from "@modelcontextprotocol/server/ext/events";
+import { z } from "zod";
+import {
+  type Actor,
+  HistoryEntry,
+  PlanearError,
+  type PlanearService,
+  type QueryInput,
+} from "../contract/index.ts";
+
+/** 连接的身份。Agent 未提供会话标识时 session 为空。 */
+export interface Caller {
+  memberId: string;
+  session: Actor["session"] | null;
+}
+
+export interface EventsExtensionOptions {
+  /** withEvents 返回的服务。 */
+  service: PlanearService;
+  /** stdio 进程只有一个身份时传入。HTTP 从每次请求的 authInfo.extra.caller 读取。 */
+  caller?: Caller;
+  /** 推送的检查间隔。 */
+  checkIntervalMs?: number;
+}
+
+const Payload = HistoryEntry.omit({ id: true, at: true });
+const POLL_MS = 5000;
+
+/** MCP Events 扩展。poll 与 push 由 SDK 调用同一个读取函数。 */
+export function createEventsExtension(options: EventsExtensionOptions): EventsExtension {
+  const { service } = options;
+  const extension = new EventsExtension({
+    defaultNextPollMs: POLL_MS,
+    checkIntervalMs: options.checkIntervalMs ?? 2000,
+    getPrincipal: (ctx) => {
+      const caller = options.caller ?? (ctx.http?.authInfo?.extra?.caller as Caller | undefined);
+      return caller ? JSON.stringify(caller) : null;
+    },
+  });
+
+  const views = {
+    entered: "Issue 进入视图，例如依赖满足后变为可领取",
+    left: "Issue 离开视图，例如被领取或归档",
+    changed: "视图中的 Issue 有更新，但仍在视图中",
+  } as const;
+  for (const [type, description] of Object.entries(views)) {
+    extension.registerEvent(`view.${type}`, {
+      description: `${description}。先用 view.snapshot 读取当前成员`,
+      inputSchema: z.object({ view: z.string().describe("视图 ID") }),
+      payloadSchema: Payload,
+      check: (ctx, args, cursor) =>
+        guard(async () => {
+          const { data } = await service.query(callerOf(ctx), "view.changes", {
+            view: args.view,
+            types: [type as keyof typeof views],
+            ...(cursor === null ? {} : { cursor }),
+            ...limit(ctx),
+          });
+          return {
+            events: data.events.map(occurrence),
+            cursor: data.cursor,
+            hasMore: data.hasMore,
+            truncated: data.resync,
+          };
+        }),
+    });
+  }
+
+  const feeds = {
+    "issue.activity": {
+      description: "Issue 的领取、进展、提问、交付、验收、依赖和评论",
+      inputSchema: z.object({
+        issue: z.string().optional().describe("Issue 编号或 ID"),
+        project: z.string().optional().describe("项目短码或 ID"),
+        types: z
+          .array(z.string())
+          .min(1)
+          .optional()
+          .describe("只关注这些事件，如 question.answered"),
+      }),
+      preset: {},
+    },
+    "inbox.received": {
+      description: "送达我的提及、回复、提问和所关注话题的更新",
+      inputSchema: z.object({}),
+      preset: { inbox: true },
+    },
+    "discussion.updated": {
+      description: "项目讨论的创建、编辑和回复",
+      inputSchema: z.object({ project: z.string().optional().describe("项目短码或 ID") }),
+      preset: { types: ["discussion.updated"] },
+    },
+  };
+  for (const [name, { description, inputSchema, preset }] of Object.entries(feeds)) {
+    extension.registerEvent(name, {
+      description: `${description}。不含本会话自己的操作`,
+      inputSchema,
+      payloadSchema: Payload,
+      check: (ctx, args, cursor) =>
+        guard(() => readFeed(service, ctx, { ...args, ...preset }, cursor)),
+    });
+  }
+  return extension;
+}
+
+async function readFeed(
+  service: PlanearService,
+  ctx: CheckContext,
+  input: QueryInput<"event.list">,
+  cursor: string | null,
+) {
+  const actor = callerOf(ctx);
+  const read = async (range: object) =>
+    (await service.query(actor, "event.list", { ...input, ...range })).data;
+  if (cursor !== null && !/^\d+$/.test(cursor)) {
+    throw new EventsError("invalidParams", "游标无效");
+  }
+  const { position } = await read({});
+  if (cursor === null) return { events: [], cursor: String(position) };
+  // 数据库恢复到旧备份后，旧游标可能晚于当前位置。
+  if (Number(cursor) > position) {
+    return { events: [], cursor: String(position), truncated: true };
+  }
+  const page = await read({ after: Number(cursor), ...limit(ctx) });
+  const others = page.events.filter(
+    ({ by }) => by?.member.id !== actor.memberId || by.key !== actor.session.key,
+  );
+  return { events: others.map(occurrence), cursor: String(page.position), hasMore: page.hasMore };
+}
+
+function occurrence(entry: HistoryEntry) {
+  const { id, at, ...data } = entry;
+  return { eventId: id, timestamp: at, data };
+}
+
+function callerOf(ctx: CheckContext): Actor {
+  if (ctx.principal === null) throw new EventsError("forbidden", "需要身份");
+  const caller: Caller = JSON.parse(ctx.principal);
+  // 读取不区分会话。空标识不会与任何已登记的会话相同。
+  return { memberId: caller.memberId, session: caller.session ?? { key: "" } };
+}
+
+function limit(ctx: CheckContext) {
+  return ctx.maxEvents === undefined ? {} : { limit: Math.min(ctx.maxEvents, 200) };
+}
+
+async function guard<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (!(error instanceof PlanearError)) throw error;
+    const kind = error.code === "not_found" ? "notFound" : "invalidParams";
+    throw new EventsError(kind, error.message, { ...error.facts, planearCode: error.code });
+  }
+}

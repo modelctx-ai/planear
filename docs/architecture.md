@@ -10,7 +10,7 @@ src/db/         表结构与迁移
 src/core/       业务规则，GraphQL、MCP 和测试的唯一入口
   filter/       筛选条件编译、排序与分页，见 design/filter.md
 src/graphql/    GraphQL 接口
-src/mcp/        MCP 工具
+src/mcp/        MCP 工具，约定见 mcp-tools.md
 src/events/     视图进出、增量读取与订阅
 src/server/     进程入口、HTTP、凭据认证
 ```

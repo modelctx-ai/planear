@@ -14,6 +14,7 @@ type Flag = number;
 type Defaulted<T> = ColumnType<T, T | undefined, T>;
 
 export interface Database {
+  workspace: { id: string; name: string; time_zone: string };
   member: {
     id: string;
     handle: string;

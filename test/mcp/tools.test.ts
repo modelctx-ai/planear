@@ -14,9 +14,9 @@ import {
   PlanearError,
   type PlanearService,
   queries,
-} from "../src/contract/index.ts";
-import { type Caller, createMcpHandler } from "../src/mcp/index.ts";
-import { INSTRUCTIONS } from "../src/mcp/server.ts";
+} from "../../src/contract/index.ts";
+import { type Caller, createMcpHandler } from "../../src/mcp/index.ts";
+import { INSTRUCTIONS } from "../../src/mcp/server.ts";
 
 type Call = { actor: Actor; name: string; input: unknown; options?: unknown };
 

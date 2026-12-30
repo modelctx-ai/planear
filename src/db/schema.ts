@@ -1,11 +1,13 @@
 import type { ColumnType } from "kysely";
 import type {
   ClaimEndReason,
+  InboxReason,
   MemberKind,
   Phase,
   Priority,
   ProjectState,
   ReviewMode,
+  TextSource,
   UnmetReason,
 } from "../contract/index.ts";
 
@@ -172,6 +174,70 @@ export interface Database {
     body: string;
     seq: number;
     created_at: string;
+    edited_at: Defaulted<string | null>;
+  };
+  saved_view: {
+    id: string;
+    name: string;
+    visibility: "private" | "shared";
+    owner_id: string | null;
+    projects: string;
+    filter: string;
+    display: string;
+    query_version: number;
+    version: number;
+    created_at: string;
+    updated_at: string;
+    deleted_at: string | null;
+  };
+  view_favorite: { member_id: string; view_id: string };
+  discussion: {
+    id: string;
+    project_id: string;
+    title: string;
+    body: string;
+    session_id: string;
+    version: number;
+    created_at: string;
+    updated_at: string;
+    edited_at: string | null;
+  };
+  discussion_comment: {
+    id: string;
+    discussion_id: string;
+    parent_id: string | null;
+    session_id: string;
+    body: string;
+    seq: number;
+    created_at: string;
+    edited_at: string | null;
+  };
+  text_revision: {
+    target_id: string;
+    number: number;
+    title: string | null;
+    body: string;
+    replaced_at: string;
+  };
+  follow: {
+    member_id: string;
+    issue_id: string | null;
+    discussion_id: string | null;
+    following: Flag;
+  };
+  issue_reference: { source_kind: TextSource["kind"]; source_id: string; issue_id: string };
+  inbox_item: {
+    id: string;
+    member_id: string;
+    event_id: string;
+    seq: number;
+    reason: InboxReason;
+    issue_id: string | null;
+    discussion_id: string | null;
+    source_kind: TextSource["kind"];
+    source_id: string;
+    excerpt: string;
+    read_at: string | null;
   };
   event: {
     seq: number;

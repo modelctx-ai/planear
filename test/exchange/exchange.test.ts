@@ -1,0 +1,223 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { QueryOutput } from "../../src/contract/index.ts";
+import { World } from "../core/world.ts";
+
+const inbox = async (w: World, who: string) =>
+  (await w.as(who).read("inbox.list", {})).topics.map((t) => [
+    t.issue?.identifier ?? t.discussion?.title,
+    t.unread,
+    t.items.map((i) => i.reason).join(),
+  ]);
+
+test("提问进入答复对象的收件箱；标已读不改变任务", async () => {
+  const w = await World.sample();
+  assert.deepEqual(await inbox(w, "lead"), [["WEB-43", 1, "question"]]);
+  const before = await w.issue("WEB-43");
+  const result = await w.step(() => w.as("lead").do("inbox.mark_read", {}), []);
+  assert.deepEqual(result, { marked: 1 });
+  assert.deepEqual(await inbox(w, "lead"), []);
+  assert.deepEqual(await w.issue("WEB-43"), before);
+  const all = await w.as("lead").read("inbox.list", { unreadOnly: false });
+  assert.deepEqual([all.unread, all.topics[0]?.items[0]?.read], [0, true]);
+});
+
+test("没有负责人的项目，提问送达所有人", async () => {
+  const w = await World.empty();
+  await w.as("codex/a").do("project.create", { key: "X", name: "无负责人" });
+  await w.as("codex/a").do("issue.create", { project: "X", title: "事项" });
+  await w.as("codex/a").do("question.ask", { issue: "X-1", body: "选哪个？" });
+  assert.deepEqual(await inbox(w, "lead"), [["X-1", 1, "question"]]);
+  assert.equal((await w.as("lead").read("overview", {})).awaitingAnswer.count, 1);
+});
+
+test("评论：提及、回复、关注各送一条，不通知自己", async () => {
+  const w = await World.sample();
+  const issue = "API-8";
+  const comment = (who: string, body: string, parent?: string) =>
+    w.as(who).do("comment.create", { issue, body, ...(parent && { parent }) });
+  await w.as("lead").do("inbox.mark_read", {});
+
+  const { comment: first } = await w.step(
+    () => comment("codex/a", "请 @review 看一下，`@design` 不算，@nobody 不存在，参考 WEB-42"),
+    ["comment.created", "mention.created"],
+  );
+  assert.deepEqual(await inbox(w, "review/a"), [["API-8", 1, "mention"]]);
+  assert.deepEqual(await inbox(w, "design/a"), []);
+  // lead 建了这条任务，因此自动关注。
+  assert.deepEqual(await inbox(w, "lead"), [["API-8", 1, "follow"]]);
+  assert.deepEqual(await inbox(w, "codex/a"), []);
+
+  await w.step(
+    () => comment("review/a", "@codex 可以", first.id),
+    ["comment.created", "mention.created", "reply.created"],
+  );
+  assert.deepEqual(await inbox(w, "codex/a"), [["API-8", 1, "mention"]]);
+  await w.step(() => comment("review/a", "补充", first.id), ["comment.created", "reply.created"]);
+  assert.deepEqual(await inbox(w, "codex/a"), [["API-8", 2, "reply,mention"]]);
+
+  await w.as("lead").do("follow.set", { issue, follow: false });
+  await comment("lead", "我说一句");
+  await comment("codex/a", "收到");
+  assert.deepEqual(await inbox(w, "lead"), [["API-8", 3, "follow,follow,follow"]]);
+  await comment("codex/a", "@lead 请确认");
+  assert.deepEqual((await inbox(w, "lead"))[0]?.[1], 4);
+
+  const references = await w.as("lead").read("issue.references", { issue: "WEB-42" });
+  assert.deepEqual(
+    references.map((r) => [r.source.kind, r.source.id, r.issue?.identifier]),
+    [["comment", first.id, "API-8"]],
+  );
+  const later = await w.as("lead").read("comment.list", { issue, after: first.seq });
+  assert.equal(later.length, 5);
+});
+
+test("编辑评论：保留旧文，只通知新增的提及，人的编辑须读到才能交付", async () => {
+  const w = await World.sample();
+  const claim = await w.claim("codex/a", "API-8");
+  const { comment } = await w
+    .as("lead")
+    .do("comment.create", { issue: "API-8", body: "@review 保留旧错误码" });
+  const readUpTo = await w.seq();
+  const edit = { comment: comment.id, body: "@review @design 保留旧错误码一个版本，见 WEB-42" };
+  await w.as("codex/a").rejected("comment.update", edit, "not_allowed");
+  await w.step(
+    () => w.as("lead").do("comment.update", edit),
+    ["comment.updated", "mention.created"],
+  );
+  assert.equal((await inbox(w, "review/a"))[0]?.[1], 1);
+  assert.equal((await inbox(w, "design/a"))[0]?.[1], 1);
+  await w.step(() => w.as("lead").do("comment.update", edit), []);
+  const revisions = await w.as("review/a").read("text.revisions", { id: comment.id });
+  assert.deepEqual(
+    revisions.map((r) => r.body),
+    ["@review 保留旧错误码"],
+  );
+  const facts = await w
+    .as("codex/a")
+    .rejected("delivery.submit", { claim, readUpTo, note: "完成" }, "unseen_changes");
+  assert.partialDeepStrictEqual(facts, {
+    unseen: [{ type: "comment", content: { commentId: comment.id, body: edit.body } }],
+  });
+});
+
+test("描述中的提及与引用随编辑更新", async () => {
+  const w = await World.sample();
+  const { issue } = await w.step(
+    () =>
+      w.as("codex/a").do("issue.create", {
+        project: "WEB",
+        title: "新任务",
+        description: "源于 API-7，请 @frontend 关注",
+        status: "待整理",
+      }),
+    ["issue.created", "mention.created"],
+  );
+  const sources = async (ref: string) =>
+    (await w.as("lead").read("issue.references", { issue: ref })).map((r) => r.issue?.identifier);
+  assert.deepEqual(await sources("API-7"), [issue.identifier]);
+  await w.step(
+    () =>
+      w.as("codex/a").do("issue.update", {
+        issue: issue.id,
+        version: issue.version,
+        description: "改为参考 API-8，请 @frontend 关注",
+      }),
+    ["issue.updated"],
+  );
+  assert.deepEqual([await sources("API-7"), await sources("API-8")], [[], [issue.identifier]]);
+});
+
+test("项目讨论：发起、回复、编辑与增量读取", async () => {
+  const w = await World.sample();
+  const lead = w.as("lead");
+  const codex = w.as("codex/a");
+  await lead.do("inbox.mark_read", {});
+  const { discussion } = await w.step(
+    () =>
+      lead.do("discussion.create", {
+        project: "WEB",
+        title: "高亮字段命名",
+        body: "统一为 `highlight`，涉及 API-7 与 WEB-42。@codex 有意见吗？",
+      }),
+    ["discussion.updated", "mention.created"],
+  );
+  const { comment } = await w.step(
+    () => codex.do("discussion.reply", { discussion: discussion.id, body: "同意" }),
+    ["discussion.updated"],
+  );
+  await w.step(
+    () =>
+      lead.do("discussion.reply", {
+        discussion: discussion.id,
+        body: "那就定了",
+        parent: comment.id,
+      }),
+    ["discussion.updated", "reply.created"],
+  );
+  assert.deepEqual(await inbox(w, "lead"), [["高亮字段命名", 1, "follow"]]);
+  assert.deepEqual(await inbox(w, "codex/a"), [["高亮字段命名", 2, "reply,mention"]]);
+
+  const read = await codex.read("discussion.get", {
+    discussion: discussion.id,
+    after: comment.seq,
+  });
+  assert.deepEqual(
+    [read.discussion.replyCount, read.comments.map((c) => c.body)],
+    [2, ["那就定了"]],
+  );
+
+  const edit = { discussion: discussion.id, version: 1, title: "字段命名" };
+  await codex.rejected("discussion.update", edit, "not_allowed");
+  await w.step(() => lead.do("discussion.update", edit), ["discussion.updated"]);
+  await lead.rejected("discussion.update", edit, "version_conflict");
+  await codex.do("comment.update", { comment: comment.id, body: "同意，已核对" });
+  assert.equal((await lead.read("text.revisions", { id: comment.id })).length, 1);
+
+  const references = await lead.read("issue.references", { issue: "API-7" });
+  assert.deepEqual(
+    references.map((r) => [r.source.kind, r.discussion?.title]),
+    [["discussion", "字段命名"]],
+  );
+  const follows = await codex.read("follow.list", {});
+  assert.deepEqual(
+    follows.discussions.map((d) => d.id),
+    [discussion.id],
+  );
+  await codex.rejected(
+    "discussion.reply",
+    { discussion: discussion.id, body: "x", parent: "没有" },
+    "not_found",
+  );
+});
+
+test("讨论与收件箱翻页", async () => {
+  const w = await World.sample();
+  for (const title of ["一", "二", "三"]) {
+    await w.as("codex/a").do("discussion.create", { project: "API", title, body: "@design 看看" });
+  }
+  const titles: (string | undefined)[] = [];
+  let cursor: string | null = null;
+  do {
+    const page: QueryOutput<"discussion.list"> = await w
+      .as("lead")
+      .read("discussion.list", { project: "API", limit: 2, ...(cursor && { cursor }) });
+    titles.push(...page.items.map((d) => d.title));
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.deepEqual(titles, ["三", "二", "一"]);
+
+  const topics: (string | undefined)[] = [];
+  do {
+    const page: QueryOutput<"inbox.list"> = await w
+      .as("design/a")
+      .read("inbox.list", { limit: 1, ...(cursor && { cursor }) });
+    assert.equal(page.unread, 3);
+    topics.push(page.topics[0]?.discussion?.title);
+    cursor = page.nextCursor;
+  } while (cursor);
+  assert.deepEqual(topics, ["三", "二", "一"]);
+  await assert.rejects(w.as("design/a").read("inbox.list", { cursor: "坏" }), {
+    code: "invalid_input",
+  });
+});

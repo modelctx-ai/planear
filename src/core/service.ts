@@ -7,7 +7,6 @@ import {
   operations,
   PlanearError,
   type PlanearService,
-  type QueryArgs,
   type QueryName,
   type QueryOutput,
   queries,
@@ -16,13 +15,17 @@ import {
   type WriteResult,
 } from "../contract/index.ts";
 import { type Db, readOnly } from "../db/open.ts";
+import { exchangeReaders } from "./exchange/readers.ts";
 import { pageIssues } from "./filter/index.ts";
 import { claimOps } from "./ops/claim.ts";
 import { deliveryOps } from "./ops/delivery.ts";
+import { exchangeOps } from "./ops/exchange.ts";
 import { issueOps } from "./ops/issue.ts";
 import { projectOps } from "./ops/project.ts";
 import { questionOps } from "./ops/question.ts";
 import type { Handlers, Outcome } from "./ops/shared.ts";
+import { viewOps } from "./ops/view.ts";
+import { vocabularyOps } from "./ops/vocabulary.ts";
 import {
   activeClaim,
   loadClaim,
@@ -31,13 +34,15 @@ import {
   loadIssue,
   loadIssueDetail,
   loadIssues,
-  loadLabels,
   loadNotices,
   loadProjects,
+  loadVocabulary,
   toMember,
 } from "./read.ts";
+import type { QueryContext, Readers } from "./readers.ts";
 import { findIssue, findProject } from "./refs.ts";
 import { latestSeq, type Row, requireMember, sessionKey, Tx } from "./tx.ts";
+import { organizeReaders } from "./views/readers.ts";
 
 export interface CoreOptions {
   db: Db;
@@ -56,24 +61,17 @@ const handlers: Handlers<OperationName> = {
   ...claimOps,
   ...questionOps,
   ...deliveryOps,
+  ...vocabularyOps,
+  ...viewOps,
+  ...exchangeOps,
 };
-
-interface QueryContext {
-  db: Db;
-  me: Row<"member">;
-  sessionKey: string;
-  now: Date;
-}
 
 /** 由 src/events 的 withEvents 处理。 */
 type EventQuery = "event.list" | "view.snapshot" | "view.changes";
 
-const readers: {
-  [N in Exclude<QueryName, EventQuery>]: (
-    context: QueryContext,
-    args: QueryArgs<N>,
-  ) => Promise<QueryOutput<N>>;
-} = {
+const readers: Readers<Exclude<QueryName, EventQuery>> = {
+  ...organizeReaders,
+  ...exchangeReaders,
   "member.me": async ({ me }) => toMember(me),
   "member.list": async ({ db }) =>
     (await db.selectFrom("member").selectAll().orderBy("handle").execute()).map(toMember),
@@ -83,7 +81,7 @@ const readers: {
     if (!project) throw new Error("项目不存在");
     return project;
   },
-  "label.list": ({ db }) => loadLabels(db),
+  "label.list": ({ db }) => loadVocabulary(db),
   "issue.get": async ({ db, now }, args) =>
     loadIssueDetail(db, (await findIssue(db, args.issue)).id, now),
   "issue.list": async ({ db, me, now }, args) => {
@@ -93,7 +91,7 @@ const readers: {
   "issue.history": async ({ db }, args) =>
     loadHistory(db, (await findIssue(db, args.issue)).id, args.after, args.limit),
   "comment.list": async ({ db }, args) =>
-    loadComments(db, { issueId: (await findIssue(db, args.issue)).id }),
+    loadComments(db, { issueId: (await findIssue(db, args.issue)).id, after: args.after }),
   "claim.mine": async ({ db, me, sessionKey: key, now }, args) => {
     const rows = await db
       .selectFrom("claim")

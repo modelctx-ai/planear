@@ -70,35 +70,66 @@ export function createEventsExtension(options: EventsExtensionOptions): EventsEx
     });
   }
 
-  extension.registerEvent("issue.activity", {
-    description: "Issue 的领取、进展、提问、交付、验收、依赖和评论。不含本会话自己的操作",
-    inputSchema: z.object({
-      issue: z.string().optional().describe("Issue 编号或 ID"),
-      project: z.string().optional().describe("项目短码或 ID"),
-      types: z.array(z.string()).min(1).optional().describe("只关注这些事件，如 question.answered"),
-    }),
-    payloadSchema: Payload,
-    check: (ctx, args, cursor) =>
-      guard(async () => {
-        const actor = callerOf(ctx);
-        const read = (input: QueryInput<"event.list">) => service.query(actor, "event.list", input);
-        const start = (await read({ ...args })).data.position;
-        if (cursor === null) return { events: [], cursor: String(start) };
-        if (!/^\d+$/.test(cursor)) throw new EventsError("invalidParams", "游标无效");
-        // 数据库恢复到旧备份后，旧游标可能晚于当前位置。
-        if (Number(cursor) > start) return { events: [], cursor: String(start), truncated: true };
-        const { data } = await read({ ...args, after: Number(cursor), ...limit(ctx) });
-        const others = data.events.filter(
-          (event) => event.by?.member.id !== actor.memberId || event.by.key !== actor.session.key,
-        );
-        return {
-          events: others.map(occurrence),
-          cursor: String(data.position),
-          hasMore: data.hasMore,
-        };
+  const feeds = {
+    "issue.activity": {
+      description: "Issue 的领取、进展、提问、交付、验收、依赖和评论",
+      inputSchema: z.object({
+        issue: z.string().optional().describe("Issue 编号或 ID"),
+        project: z.string().optional().describe("项目短码或 ID"),
+        types: z
+          .array(z.string())
+          .min(1)
+          .optional()
+          .describe("只关注这些事件，如 question.answered"),
       }),
-  });
+      preset: {},
+    },
+    "inbox.received": {
+      description: "送达我的提及、回复、提问和所关注话题的更新",
+      inputSchema: z.object({}),
+      preset: { inbox: true },
+    },
+    "discussion.updated": {
+      description: "项目讨论的创建、编辑和回复",
+      inputSchema: z.object({ project: z.string().optional().describe("项目短码或 ID") }),
+      preset: { types: ["discussion.updated"] },
+    },
+  };
+  for (const [name, { description, inputSchema, preset }] of Object.entries(feeds)) {
+    extension.registerEvent(name, {
+      description: `${description}。不含本会话自己的操作`,
+      inputSchema,
+      payloadSchema: Payload,
+      check: (ctx, args, cursor) =>
+        guard(() => readFeed(service, ctx, { ...args, ...preset }, cursor)),
+    });
+  }
   return extension;
+}
+
+async function readFeed(
+  service: PlanearService,
+  ctx: CheckContext,
+  input: QueryInput<"event.list">,
+  cursor: string | null,
+) {
+  const actor = callerOf(ctx);
+  const read = async (range: object) =>
+    (await service.query(actor, "event.list", { ...input, ...range })).data;
+  if (cursor !== null && !/^\d+$/.test(cursor)) {
+    throw new EventsError("invalidParams", "游标无效");
+  }
+  const { position } = await read({});
+  if (cursor === null) return { events: [], cursor: String(position) };
+  // 数据库恢复到旧备份后，旧游标可能晚于当前位置。
+  if (Number(cursor) > position) {
+    return { events: [], cursor: String(position), truncated: true };
+  }
+  const page = await read({ after: Number(cursor), ...limit(ctx) });
+  const others = page.events.filter(
+    ({ by }) => by?.member.id !== actor.memberId || by.key !== actor.session.key,
+  );
+  return { events: others.map(occurrence), cursor: String(page.position), hasMore: page.hasMore };
 }
 
 function occurrence(entry: HistoryEntry) {

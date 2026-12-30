@@ -4,10 +4,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { EventsClientExtension } from "@modelcontextprotocol/client/ext/events";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { Actor, Filter, PlanearService, QueryInput } from "../../src/contract/index.ts";
-import { compileFilter, isTimeDependent } from "../../src/core/filter/index.ts";
-import { loadIssues } from "../../src/core/index.ts";
-import { createEventsExtension, viewProjector, withEvents } from "../../src/events/index.ts";
-import type { ViewSource } from "../../src/events/views.ts";
+import { createEventsExtension, projectViews, withEvents } from "../../src/events/index.ts";
 import { World } from "../core/world.ts";
 
 const lead: Actor = { memberId: "lead", session: { key: "web" } };
@@ -15,53 +12,37 @@ const codex: Actor = { memberId: "codex", session: { key: "a" } };
 
 let w: World;
 let service: PlanearService;
-let views: Record<string, { version: number; filter: Filter }>;
+/** 测试用名到视图 ID。 */
+let views: Record<string, string>;
 
-const source: ViewSource = {
-  async find(tx, _memberId, id) {
-    const view = await source.load(tx, id);
-    assert.ok(view);
-    return view;
-  },
-  async load(_tx, id) {
-    const view = views[id];
-    return (
-      view && {
-        id,
-        queryVersion: view.version,
-        personal: JSON.stringify(view.filter).includes('"me"'),
-        timeDependent: isTimeDependent(view.filter),
-      }
-    );
-  },
-  async match(tx, view, memberId, issueIds) {
-    const where = await compileFilter(tx, views[view.id]?.filter, { memberId, now: new Date() });
-    let query = tx.selectFrom("issue").select("issue.id").where(where);
-    if (issueIds) query = query.where("issue.id", "in", issueIds);
-    return (await query.execute()).map((row) => row.id);
-  },
-  issues: (tx, ids) => loadIssues(tx, ids, new Date()),
-};
+const saveView = async (filter: Filter) =>
+  (await w.as("lead").do("view.create", { name: "测试", visibility: "shared", filter })).view;
 
 async function changes(input: QueryInput<"view.changes">, actor = lead) {
-  const { data } = await service.query(actor, "view.changes", input);
+  const { data } = await service.query(actor, "view.changes", {
+    ...input,
+    view: views[input.view] ?? input.view,
+  });
   const list = data.events.map((e) => `${e.type.slice(5)} ${e.payload.identifier}`);
   return { ...data, list };
 }
 
 async function snapshot(input: QueryInput<"view.snapshot">, actor = lead) {
-  const { data } = await service.query(actor, "view.snapshot", input);
+  const { data } = await service.query(actor, "view.snapshot", {
+    ...input,
+    view: views[input.view] ?? input.view,
+  });
   return { ...data, list: data.items.map((i) => i.identifier).sort() };
 }
 
 beforeEach(async () => {
+  w = await World.sample(projectViews);
+  service = withEvents(w.db, w.service);
   views = {
-    claimable: { version: 1, filter: { field: "claimable", op: "is", value: true } },
-    mine: { version: 1, filter: { field: "assignee", op: "in", values: ["me"] } },
-    leaf: { version: 1, filter: { field: "leaf", op: "is", value: true } },
+    claimable: "claimable",
+    mine: (await saveView({ field: "assignee", op: "in", values: ["me"] })).id,
+    leaf: (await saveView({ field: "leaf", op: "is", value: true })).id,
   };
-  w = await World.sample(viewProjector(source));
-  service = withEvents(w.db, w.service, source);
 });
 afterEach(() => w.db.destroy());
 
@@ -80,16 +61,15 @@ test("断线期间的进出按序补读（S22）", async () => {
 });
 
 test("依赖条件的重放验收", async () => {
-  views.fe = {
-    version: 1,
-    filter: {
+  views.fe = (
+    await saveView({
       all: [
         { field: "phase", op: "in", values: ["todo"] },
         { field: "label", op: "any", values: ["领域/前端"] },
         { field: "dependencies_satisfied", op: "is", value: true },
       ],
-    },
-  };
+    })
+  ).id;
   const start = await snapshot({ view: "fe" });
   assert.deepEqual(start.list, ["WEB-45"]);
   const accept = async (verdict: string) =>
@@ -170,9 +150,16 @@ test("「我」按订阅者区分", async () => {
 });
 
 test("条件变化要求重新读取，不伪装成任务变更", async () => {
-  const view = "claimable";
+  const saved = await saveView({ field: "claimable", op: "is", value: true });
+  const view = saved.id;
   const { cursor } = await changes({ view });
-  views[view] = { version: 2, filter: { field: "project", op: "in", values: ["WEB"] } };
+  const update = async (input: { name?: string; filter?: Filter }) => {
+    const version = (await w.as("lead").read("view.get", { view })).version;
+    await w.as("lead").do("view.update", { view, version, ...input });
+  };
+  await update({ name: "改名不影响订阅" });
+  assert.equal((await changes({ view, cursor })).resync, false);
+  await update({ filter: { field: "project", op: "in", values: ["WEB"] } });
   await w.claim("codex/a", "API-8");
   const stale = await changes({ view, cursor });
   assert.equal(stale.resync, true);
@@ -182,17 +169,20 @@ test("条件变化要求重新读取，不伪装成任务变更", async () => {
 });
 
 test("失效或已删除的视图不影响业务写入", async () => {
-  await changes({ view: "claimable" });
-  await changes({ view: "leaf" });
-  views.claimable = { version: 1, filter: { field: "project", op: "in", values: ["GONE"] } };
-  delete views.leaf;
+  const { mine: broken = "", leaf: deleted = "" } = views;
+  await changes({ view: broken });
+  await changes({ view: deleted });
+  const filter = JSON.stringify({ field: "project", op: "in", values: ["GONE"] });
+  await w.db.updateTable("saved_view").set({ filter }).where("id", "=", broken).execute();
+  await w.as("lead").do("view.delete", { view: deleted });
   await w.claim("codex/a", "API-8");
+  await assert.rejects(changes({ view: deleted }), { code: "not_found" });
+  await assert.rejects(changes({ view: broken }), { code: "not_found" });
   assert.deepEqual(await w.db.selectFrom("view_watch").selectAll().execute(), []);
 });
 
 test("含停滞的视图不能订阅", async () => {
-  views.claimable = { version: 1, filter: { field: "stalled", op: "is", value: true } };
-  await assert.rejects(changes({ view: "claimable" }), { code: "invalid_input" });
+  await assert.rejects(changes({ view: "stalled" }), { code: "invalid_input" });
 });
 
 test("操作事件按位置增量读取，不含视图事件", async () => {
@@ -212,6 +202,22 @@ test("操作事件按位置增量读取，不含视图事件", async () => {
   assert.deepEqual((await read({ after: first.position })).types, ["comment.created"]);
   await assert.rejects(read({ issue: "WEB-999" }), { code: "not_found" });
   await assert.rejects(read({ after: 1e6 }), { code: "invalid_input" });
+});
+
+test("收件箱事件只给接收人，他人的个人视图不可订阅", async () => {
+  const { position } = (await service.query(codex, "event.list", {})).data;
+  await w.as("lead").do("comment.create", { issue: "WEB-45", body: "@codex 看一下" });
+  await w.as("lead").do("comment.create", { issue: "WEB-45", body: "被提及后自动关注" });
+  const inbox = async (actor: Actor) => {
+    const input = { after: position, inbox: true };
+    const { data } = await service.query(actor, "event.list", input);
+    return data.events.map((e) => e.type);
+  };
+  assert.deepEqual(await inbox(codex), ["mention.created", "comment.created"]);
+  assert.deepEqual(await inbox({ memberId: "review", session: { key: "a" } }), []);
+
+  const { view } = await w.as("lead").do("view.create", { name: "个人" });
+  await assert.rejects(changes({ view: view.id }, codex), { code: "not_found" });
 });
 
 test("MCP Events：轮询与推送得到相同事件", async () => {

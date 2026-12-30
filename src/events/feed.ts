@@ -8,6 +8,7 @@ import type { Db } from "../db/open.ts";
 /** 操作事件的增量读取。视图事件因查看者而异，只能经 view.changes 读取。 */
 export async function listEvents(
   db: Db,
+  memberId: string,
   input: QueryArgs<"event.list">,
 ): Promise<ReadResult<QueryOutput<"event.list">>> {
   const issue = input.issue === undefined ? undefined : await findIssue(db, input.issue);
@@ -29,6 +30,11 @@ export async function listEvents(
   if (issue) query = query.where("issue_id", "=", issue.id);
   if (project) query = query.where("project_id", "=", project.id);
   if (input.types) query = query.where("type", "in", input.types);
+  if (input.inbox) {
+    query = query.where("id", "in", (eb) =>
+      eb.selectFrom("inbox_item").select("event_id").where("member_id", "=", memberId),
+    );
+  }
   const rows = await query
     .orderBy("seq")
     .limit(input.limit + 1)

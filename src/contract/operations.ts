@@ -1,5 +1,17 @@
 import { z } from "zod";
+import {
+  type Definition,
+  define,
+  IssueKey,
+  MemberKey,
+  ProjectKey,
+  page,
+  StatusKey,
+  text,
+} from "./define.ts";
+import { exchangeOperations, exchangeQueries } from "./exchange.ts";
 import { Filter, Sort } from "./filter.ts";
+import { organizeOperations, organizeQueries } from "./organize.ts";
 import {
   Claim,
   Comment,
@@ -7,7 +19,7 @@ import {
   HistoryEntry,
   Issue,
   IssueDetail,
-  LabelRef,
+  Label,
   LinkItem,
   MemberRef,
   Priority,
@@ -24,12 +36,7 @@ import {
  * 不在接口层添加业务规则。
  */
 
-const text = z.string().trim().min(1);
 const date = z.iso.date();
-const IssueKey = text.describe("Issue 的 ID 或编号，如 WEB-42");
-const ProjectKey = text.describe("项目的 ID 或短码，如 WEB");
-const MemberKey = text.describe('成员的 ID、@handle，或 "me"');
-const StatusKey = text.describe("状态 ID，或该项目内的状态名称");
 export const LinkInput = LinkItem.extend({ title: text, url: z.url({ protocol: /^https?$/ }) });
 const Links = z.array(LinkInput);
 const FieldName = text.max(64);
@@ -56,18 +63,6 @@ const issueFields = {
   dependencies: DependenciesInput.describe("整体替换"),
   reviewMode: ReviewMode.nullable().describe("为空时沿用项目默认值"),
 };
-
-export interface Definition<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
-  summary: string;
-  input: I;
-  output: O;
-}
-
-const define = <I extends z.ZodType, O extends z.ZodType>(
-  summary: string,
-  input: I,
-  output: O,
-): Definition<I, O> => ({ summary, input, output });
 
 const IssueResult = z.object({ issue: Issue });
 const ClaimResult = z.object({ claim: Claim, issue: IssueDetail });
@@ -122,7 +117,7 @@ export const operations = {
       color: z.string().optional(),
       description: z.string().default(""),
     }),
-    z.object({ label: LabelRef }),
+    z.object({ label: Label }),
   ),
 
   "issue.create": define(
@@ -275,19 +270,17 @@ export const operations = {
     z.object({ issue: IssueKey, body: text, parent: text.optional() }),
     z.object({ comment: Comment, issue: Issue }),
   ),
-} as const satisfies Record<string, Definition>;
 
-const page = {
-  limit: z.number().int().min(1).max(200).default(50),
-  cursor: z.string().optional(),
-};
+  ...organizeOperations,
+  ...exchangeOperations,
+} as const satisfies Record<string, Definition>;
 
 export const queries = {
   "member.me": define("当前身份", z.object({}), MemberRef),
   "member.list": define("空间成员", z.object({}), z.array(MemberRef)),
   "project.list": define("项目目录", z.object({}), z.array(Project)),
   "project.get": define("项目详情", z.object({ project: ProjectKey }), Project),
-  "label.list": define("标签词表", z.object({}), z.array(LabelRef)),
+  "label.list": define("标签词表", z.object({}), z.array(Label)),
   "issue.get": define("Issue 详情", z.object({ issue: IssueKey }), IssueDetail),
   "issue.list": define(
     "按条件查询 Issue",
@@ -306,6 +299,7 @@ export const queries = {
       issue: IssueKey.optional(),
       project: ProjectKey.optional(),
       types: z.array(text).min(1).optional().describe("事件类型，如 question.answered"),
+      inbox: z.boolean().default(false).describe("只返回送达我收件箱的事件"),
       limit: page.limit,
     }),
     z.object({
@@ -345,12 +339,22 @@ export const queries = {
       resync: z.boolean().describe("历史不可用，需重新读取快照"),
     }),
   ),
-  "comment.list": define("Issue 的评论", z.object({ issue: IssueKey }), z.array(Comment)),
+  "comment.list": define(
+    "Issue 的评论",
+    z.object({
+      issue: IssueKey,
+      after: z.number().int().default(0).describe("只返回此位置之后的评论"),
+    }),
+    z.array(Comment),
+  ),
   "claim.mine": define(
     "有效领取，默认为本会话",
     z.object({ scope: z.enum(["session", "member"]).default("session") }),
     z.array(z.object({ claim: Claim, issue: Issue })),
   ),
+
+  ...organizeQueries,
+  ...exchangeQueries,
 } as const satisfies Record<string, Definition>;
 
 export type Operations = typeof operations;

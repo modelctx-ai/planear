@@ -1,5 +1,6 @@
 import type { Changes, OperationArgs, ReviewMode } from "../../contract/index.ts";
 import { PlanearError } from "../../contract/index.ts";
+import { publish } from "../exchange/publish.ts";
 import {
   activeClaim,
   effectiveReviewMode,
@@ -320,10 +321,15 @@ export const issueOps: Handlers<
     if (args.labels.length) await changeLabels(tx, issue, args.labels, []);
     if (args.related.length) await replaceRelated(tx, issue, args.related);
     if (args.dependencies) await replaceDependencies(tx, issue, args.dependencies);
-    await tx.emit("issue.created", target(issue), {
+    const seq = await tx.emit("issue.created", target(issue), {
       identifier: issue.identifier,
       phase: issue.phase,
       title: issue.title,
+    });
+    await publish(tx, {
+      source: { kind: "issue", id, issue },
+      after: [args.description, args.acceptance],
+      seq,
     });
     return issueOutcome(tx, issue);
   },
@@ -347,6 +353,7 @@ export const issueOps: Handlers<
       });
     }
 
+    const written = [issue.description, issue.acceptance];
     const changes: Changes = {};
     if (args.addLabels || args.removeLabels) {
       Object.assign(
@@ -379,7 +386,15 @@ export const issueOps: Handlers<
       changes,
     );
     if (Object.keys(applied).length) {
-      await tx.emit("issue.updated", target(issue), { changes: applied });
+      const seq = await tx.emit("issue.updated", target(issue), { changes: applied });
+      if ("description" in applied || "acceptance" in applied) {
+        await publish(tx, {
+          source: { kind: "issue", id: issue.id, issue },
+          before: written,
+          after: [issue.description, issue.acceptance],
+          seq,
+        });
+      }
     }
     return issueOutcome(tx, issue);
   },

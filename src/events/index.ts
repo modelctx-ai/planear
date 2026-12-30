@@ -8,23 +8,23 @@ import {
 import { parse } from "../core/service.ts";
 import { type Db, readOnly } from "../db/open.ts";
 import { listEvents } from "./feed.ts";
-import { type ViewSource, viewChanges, viewSnapshot } from "./views.ts";
+import { viewChanges, viewSnapshot } from "./views.ts";
 
-export { type Caller, createEventsExtension } from "./mcp.ts";
-export { viewProjector } from "./views.ts";
+export { createEventsExtension } from "./mcp.ts";
+export { projectViews } from "./views.ts";
 
 /** 给业务服务加上事件查询，其余原样转交。接口层使用返回的服务。 */
-export function withEvents(db: Db, service: PlanearService, source: ViewSource): PlanearService {
+export function withEvents(db: Db, service: PlanearService): PlanearService {
   const query = async (
     ...[actor, name, input]: Parameters<PlanearService["query"]>
   ): Promise<ReadResult<unknown>> => {
     switch (name) {
       case "event.list":
-        return readOnly(db, (tx) => listEvents(tx, args("event.list", input)));
+        return readOnly(db, (tx) => listEvents(tx, actor.memberId, args("event.list", input)));
       case "view.snapshot":
-        return viewSnapshot(db, source, actor, args("view.snapshot", input));
+        return viewSnapshot(db, actor, args("view.snapshot", input));
       case "view.changes":
-        return viewChanges(db, source, actor, args("view.changes", input));
+        return viewChanges(db, actor, args("view.changes", input));
       default:
         return service.query(actor, name, input);
     }

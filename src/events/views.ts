@@ -1,37 +1,31 @@
-import {
-  type Actor,
-  type Issue,
-  PlanearError,
-  type QueryArgs,
-  type QueryOutput,
-} from "../contract/index.ts";
-import { toHistory } from "../core/index.ts";
+import { type Actor, PlanearError, type QueryArgs, type QueryOutput } from "../contract/index.ts";
+import { compileFilter, conditions, isTimeDependent } from "../core/filter/index.ts";
+import { loadIssues, toHistory } from "../core/index.ts";
 import { latestSeq, newId, type Row } from "../core/tx.ts";
+import { findView, readView, type SavedView } from "../core/views/index.ts";
 import { type Db, readOnly } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
 
 type EventRow = Row<"event">;
 type ViewEventType = Database["view_event"]["type"];
 
-/** 订阅所需的视图事实。 */
-export interface WatchedView {
-  id: string;
-  /** 只在范围、筛选或归档条件变化时增加。 */
-  queryVersion: number;
-  /** 筛选含「我」，各人成员不同。 */
-  personal: boolean;
-  /** 筛选含「停滞」，随时间变化。 */
-  timeDependent: boolean;
+/** 含「我」的视图各人成员不同。 */
+const isPersonal = (view: SavedView): boolean =>
+  [...conditions(view.filter)].some(
+    ([, condition]) => "values" in condition && (condition.values as string[]).includes("me"),
+  );
+
+/** 命中视图的 Issue ID。给出 issueIds 时只判断这些。 */
+async function matchView(db: Db, view: SavedView, memberId: string, issueIds?: string[]) {
+  const where = await compileFilter(db, view.filter, { memberId, now: new Date() });
+  let query = db.selectFrom("issue").select("issue.id").where(where);
+  if (issueIds) query = query.where("issue.id", "in", issueIds);
+  return (await query.execute()).map((row) => row.id);
 }
 
-export interface ViewSource {
-  /** 校验可见性，不可见或已删除时抛出 not_found。 */
-  find(db: Db, memberId: string, view: string): Promise<WatchedView>;
-  /** 供写事务使用，不校验可见性。已删除返回 undefined。 */
-  load(db: Db, viewId: string): Promise<WatchedView | undefined>;
-  /** 命中视图的 Issue ID。给出 issueIds 时只判断这些。条件失效时抛出 PlanearError。 */
-  match(db: Db, view: WatchedView, memberId: string, issueIds?: string[]): Promise<string[]>;
-  issues(db: Db, issueIds: string[]): Promise<Issue[]>;
+interface Commit {
+  commitId: string;
+  events: EventRow[];
 }
 
 interface Watch {
@@ -40,42 +34,40 @@ interface Watch {
 }
 
 /** 在写事务提交前调用，把本次提交造成的视图进出追加到同一事务。 */
-export function viewProjector(source: ViewSource) {
-  return async (tx: Db, commit: { commitId: string; events: EventRow[] }): Promise<void> => {
-    const touched = new Set(commit.events.flatMap((e) => e.issue_id ?? []));
-    if (touched.size === 0) return;
-    const watches = await tx.selectFrom("view_watch").selectAll().execute();
-    if (watches.length === 0) return;
+export async function projectViews(tx: Db, commit: Commit): Promise<void> {
+  const touched = new Set(commit.events.flatMap((e) => e.issue_id ?? []));
+  if (touched.size === 0) return;
+  const watches = await tx.selectFrom("view_watch").selectAll().execute();
+  if (watches.length === 0) return;
 
-    const affected = await affectedIssues(tx, touched, commit.events);
-    let seq = await latestSeq(tx);
-    for (const watch of watches) {
-      const view = await source.load(tx, watch.view_id);
-      if (!view) {
-        await dropWatch(tx, watch);
-        continue;
-      }
-      // 条件已变的名单由下一次读取重建。
-      if (view.queryVersion !== watch.query_version) continue;
-
-      let matched: Set<string>;
-      try {
-        matched = new Set(await source.match(tx, view, watch.viewer_id, affected));
-      } catch (error) {
-        // 失效的视图不能挡住业务写入。订阅者下次读取时得到具体原因。
-        if (!(error instanceof PlanearError)) throw error;
-        await dropWatch(tx, watch);
-        continue;
-      }
-      const before = new Set(await members(tx, watch, affected));
-      for (const issueId of affected) {
-        const type = transition(before.has(issueId), matched.has(issueId), touched.has(issueId));
-        if (!type) continue;
-        seq += 1;
-        await record(tx, { watch, view, type, issueId, seq, commit });
-      }
+  const affected = await affectedIssues(tx, touched, commit.events);
+  let seq = await latestSeq(tx);
+  for (const watch of watches) {
+    const view = await findView(tx, watch.view_id);
+    if (!view) {
+      await dropWatch(tx, watch);
+      continue;
     }
-  };
+    // 条件已变的名单由下一次读取重建。
+    if (view.queryVersion !== watch.query_version) continue;
+
+    let matched: Set<string>;
+    try {
+      matched = new Set(await matchView(tx, view, watch.viewer_id, affected));
+    } catch (error) {
+      // 失效的视图不能挡住业务写入。订阅者下次读取时得到具体原因。
+      if (!(error instanceof PlanearError)) throw error;
+      await dropWatch(tx, watch);
+      continue;
+    }
+    const before = new Set(await members(tx, watch, affected));
+    for (const issueId of affected) {
+      const type = transition(before.has(issueId), matched.has(issueId), touched.has(issueId));
+      if (!type) continue;
+      seq += 1;
+      await record(tx, { watch, view, type, issueId, seq, commit });
+    }
+  }
 }
 
 /** 每条 Issue 在同一视图中最多一种变化。 */
@@ -115,11 +107,11 @@ async function record(
   tx: Db,
   change: {
     watch: Watch;
-    view: WatchedView;
+    view: SavedView;
     type: ViewEventType;
     issueId: string;
     seq: number;
-    commit: { commitId: string; events: EventRow[] };
+    commit: Commit;
   },
 ): Promise<void> {
   const { watch, view, type, issueId, seq, commit } = change;
@@ -183,11 +175,10 @@ function causeOf(events: EventRow[], issueId: string): EventRow {
 /** 当前成员与游标。首次读取或条件变化后重建名单。 */
 export async function viewSnapshot(
   db: Db,
-  source: ViewSource,
   actor: Actor,
   input: QueryArgs<"view.snapshot">,
 ): Promise<{ data: QueryOutput<"view.snapshot">; position: number }> {
-  return withWatch(db, source, actor, input.view, async (tx, watch) => {
+  return withWatch(db, actor, input.view, async (tx, watch) => {
     const version = watch.query_version;
     const position = await latestSeq(tx);
     let cursor = formatCursor(version, position);
@@ -217,18 +208,17 @@ export async function viewSnapshot(
       .execute();
     const ids = rows.slice(0, input.limit).map((row) => row.issue_id);
     const nextPage = rows.length > input.limit ? `${cursor}~${ids.at(-1)}` : null;
-    return { data: { items: await source.issues(tx, ids), cursor, nextPage }, position };
+    return { data: { items: await loadIssues(tx, ids, new Date()), cursor, nextPage }, position };
   });
 }
 
 /** 游标之后的进出。不给游标时从现在开始。 */
 export async function viewChanges(
   db: Db,
-  source: ViewSource,
   actor: Actor,
   input: QueryArgs<"view.changes">,
 ): Promise<{ data: QueryOutput<"view.changes">; position: number }> {
-  return withWatch(db, source, actor, input.view, async (tx, watch) => {
+  return withWatch(db, actor, input.view, async (tx, watch) => {
     const version = watch.query_version;
     const position = await latestSeq(tx);
     const now = formatCursor(version, position);
@@ -268,17 +258,16 @@ export async function viewChanges(
 /** 名单存在且与当前条件一致时只读，否则在写事务里建立。 */
 async function withWatch<T>(
   db: Db,
-  source: ViewSource,
   actor: Actor,
   ref: string,
   read: (tx: Db, watch: Row<"view_watch">) => Promise<T>,
 ): Promise<T> {
   const find = async (tx: Db) => {
-    const view = await source.find(tx, actor.memberId, ref);
-    if (view.timeDependent) {
+    const view = await readView(tx, ref, actor.memberId);
+    if (isTimeDependent(view.filter)) {
       throw new PlanearError("invalid_input", "含「停滞」条件的视图不能订阅", { view: view.id });
     }
-    const key = { view_id: view.id, viewer_id: view.personal ? actor.memberId : "" };
+    const key = { view_id: view.id, viewer_id: isPersonal(view) ? actor.memberId : "" };
     const watch = await tx
       .selectFrom("view_watch")
       .selectAll()
@@ -297,15 +286,15 @@ async function withWatch<T>(
 
   return db.transaction().execute(async (tx) => {
     const found = await find(tx);
-    return read(tx, found.watch ?? (await createWatch(tx, source, found.view, found.key)));
+    return read(tx, found.watch ?? (await createWatch(tx, found.view, found.key)));
   });
 }
 
-async function createWatch(tx: Db, source: ViewSource, view: WatchedView, key: Watch) {
+async function createWatch(tx: Db, view: SavedView, key: Watch) {
   await dropWatch(tx, key);
   const watch = { ...key, query_version: view.queryVersion, since_seq: await latestSeq(tx) };
   await tx.insertInto("view_watch").values(watch).execute();
-  for (const issue_id of await source.match(tx, view, key.viewer_id)) {
+  for (const issue_id of await matchView(tx, view, key.viewer_id)) {
     await tx
       .insertInto("view_watch_issue")
       .values({ ...key, issue_id })

@@ -1,0 +1,24 @@
+import { z } from "zod";
+
+export interface Definition<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
+  summary: string;
+  input: I;
+  output: O;
+}
+
+export const define = <I extends z.ZodType, O extends z.ZodType>(
+  summary: string,
+  input: I,
+  output: O,
+): Definition<I, O> => ({ summary, input, output });
+
+export const text = z.string().trim().min(1);
+export const IssueKey = text.describe("Issue 的 ID 或编号，如 WEB-42");
+export const ProjectKey = text.describe("项目的 ID 或短码，如 WEB");
+export const MemberKey = text.describe('成员的 ID、@handle，或 "me"');
+export const StatusKey = text.describe("状态 ID，或该项目内的状态名称");
+
+export const page = {
+  limit: z.number().int().min(1).max(200).default(50),
+  cursor: z.string().optional(),
+};

@@ -42,11 +42,12 @@ interface Watch {
 /** 在写事务提交前调用，把本次提交造成的视图进出追加到同一事务。 */
 export async function projectViews(tx: Db, commit: Commit): Promise<void> {
   const touched = new Set(commit.events.flatMap((e) => e.issue_id ?? []));
-  if (touched.size === 0) return;
+  if (!touched.size && !commit.events.some((e) => isScopeEvent(e.type))) return;
   const watches = await tx.selectFrom("view_watch").selectAll().execute();
   if (watches.length === 0) return;
 
   const affected = await affectedIssues(tx, touched, commit.events);
+  if (affected.length === 0) return;
   let seq = await latestSeq(tx);
   for (const watch of watches) {
     const view = await findView(tx, watch.view_id);
@@ -86,26 +87,53 @@ export function transition(
   return after && touched ? "view.changed" : undefined;
 }
 
+const isScopeEvent = (type: string) => type === "cycle.updated" || type === "project.updated";
+
 /** 涉及的 Issue、它们的新旧父项（叶子身份会变）和下游（依赖会变）。 */
 async function affectedIssues(tx: Db, touched: Set<string>, events: EventRow[]): Promise<string[]> {
   const ids = [...touched];
+  // PG 不接受空的 in 列表。
+  const own = [...ids, ""];
   const parents = await tx
     .selectFrom("issue")
     .select("parent_id as id")
-    .where("id", "in", ids)
+    .where("id", "in", own)
     .where("parent_id", "is not", null)
     .execute();
   const dependents = await tx
     .selectFrom("dependency")
     .select("issue_id as id")
-    .where("upstream_id", "in", ids)
+    .where("upstream_id", "in", own)
     .execute();
+  // 任务自身没有事件，但它是否命中视图会随项目的团队、标签或当前周期改变。
+  const scoped = [];
+  for (const event of events) {
+    const payload = JSON.parse(event.payload);
+    if (event.type === "cycle.updated") {
+      const rows = await tx
+        .selectFrom("issue")
+        .innerJoin("cycle", "cycle.id", "issue.cycle_id")
+        .select("issue.id")
+        .where("cycle.team_id", "=", payload.teamId)
+        .where("cycle.closed_at", "is", null)
+        .execute();
+      scoped.push(...rows);
+    }
+    if (event.type === "project.updated" && (payload.changes.team || payload.changes.labels)) {
+      const rows = await tx
+        .selectFrom("issue")
+        .select("id")
+        .where("project_id", "=", event.project_id)
+        .execute();
+      scoped.push(...rows);
+    }
+  }
   const formerParents = events.flatMap((event) => {
     const before = JSON.parse(event.payload).changes?.parent?.[0];
     return typeof before === "string" ? [before] : [];
   });
   const all = new Set([...ids, ...formerParents]);
-  for (const { id } of [...parents, ...dependents]) if (id !== null) all.add(id);
+  for (const { id } of [...parents, ...dependents, ...scoped]) if (id !== null) all.add(id);
   return [...all].sort();
 }
 

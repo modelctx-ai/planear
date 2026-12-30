@@ -9,6 +9,7 @@ export const DOMAINS = {
   organize: "归类",
   exchange: "交流",
   observe: "观察",
+  people: "成员",
 } as const;
 export type Domain = keyof typeof DOMAINS;
 
@@ -40,6 +41,19 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "project.get": "plan",
   "project.create": "plan",
   "project.update": "plan",
+  "milestone.create": "plan",
+  "milestone.update": "plan",
+  "milestone.delete": "plan",
+  "cycle.list": "plan",
+  "cycle.get": "plan",
+  "cycle.create": "plan",
+  "cycle.update": "plan",
+  "cycle.close": "plan",
+  "cycle.delete": "plan",
+  "team.list": "plan",
+  "team.create": "plan",
+  "team.update": "plan",
+  "team.delete": "plan",
   "member.me": "plan",
   "member.list": "plan",
 
@@ -76,6 +90,11 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "view.copy": "organize",
   "view.delete": "organize",
   "view.favorite": "organize",
+  "project_view.list": "organize",
+  "project_view.create": "organize",
+  "project_view.update": "organize",
+  "project_view.delete": "organize",
+  "project_view.favorite": "organize",
   "workspace.get": "organize",
   "workspace.update": "organize",
 
@@ -100,10 +119,21 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "event.list": "observe",
   "view.snapshot": "observe",
   "view.changes": "observe",
+
+  "member.create": "people",
+  "member.update": "people",
+  "credential.list": "people",
+  "credential.create": "people",
+  "credential.revoke": "people",
 };
 
 /** 只有人能成功调用。不列给 Agent，直接调用仍由业务层拒绝。 */
-export const HUMAN_ONLY: ReadonlySet<string> = new Set<OperationName>([
+export const HUMAN_ONLY: ReadonlySet<string> = new Set<OperationName | QueryName>([
+  "member.create",
+  "member.update",
+  "credential.list",
+  "credential.create",
+  "credential.revoke",
   "question.answer",
   "claim.revoke",
 ]);

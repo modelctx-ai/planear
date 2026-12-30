@@ -68,6 +68,36 @@ function lookups(db: Db) {
     return index(rows.map((row) => ({ id: row.id, ref: `${row.key}/${row.name}` })));
   };
 
+  const team: Lookup = async (values) =>
+    index(
+      await db
+        .selectFrom("team")
+        .select(["id", "key as ref"])
+        .where((eb) => eb.or([eb("id", "in", values), eb("key", "in", values)]))
+        .execute(),
+    );
+
+  const milestone: Lookup = async () => {
+    const rows = await db
+      .selectFrom("milestone")
+      .innerJoin("project", "project.id", "milestone.project_id")
+      .select(["milestone.id", "milestone.name", "project.key"])
+      .execute();
+    return index(rows.map((row) => ({ id: row.id, ref: `${row.key}/${row.name}` })));
+  };
+
+  const cycle: Lookup = async () => {
+    const rows = await db
+      .selectFrom("cycle")
+      .innerJoin("team", "team.id", "cycle.team_id")
+      .select(["cycle.id", "cycle.number", "team.key"])
+      .execute();
+    return index(rows.map((row) => ({ id: row.id, ref: `${row.key}/${row.number}` }))).set(
+      "current",
+      "current",
+    );
+  };
+
   const label: Lookup = async () => {
     const rows = await db
       .selectFrom("label")
@@ -92,6 +122,10 @@ function lookups(db: Db) {
     project,
     status,
     label,
+    project_label: label,
+    team,
+    milestone,
+    cycle,
     label_group: labelGroup,
     parent: issue,
     creator: member,
@@ -103,7 +137,7 @@ function lookups(db: Db) {
   } satisfies Partial<Record<FilterCondition["field"], Lookup>>;
 }
 
-/** 把引用换成稳定 ID，保留 "me"。引用失效或条件没有值时指出具体条件，不忽略。 */
+/** 把引用换成稳定 ID，保留 "me" 和 "current"。引用失效或条件没有值时指出具体条件，不忽略。 */
 export async function resolveFilter(db: Db, filter: Filter): Promise<Filter> {
   const tables: Partial<Record<string, Lookup>> = lookups(db);
 

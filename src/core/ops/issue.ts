@@ -8,11 +8,12 @@ import {
   loadConditions,
   loadIssue,
   loadIssueRefs,
-  loadLabels,
 } from "../read.ts";
 import {
+  findActiveMember,
+  findCycle,
   findIssue,
-  findMember,
+  findMilestone,
   findProject,
   findStatus,
   firstStatus,
@@ -25,6 +26,7 @@ import {
   isEnded,
   issueOutcome,
   moveTo,
+  nextLabels,
   patchIssue,
   requireActive,
   requirePhase,
@@ -84,6 +86,13 @@ async function resolveParent(tx: Tx, projectId: string, issueId: string | null, 
     if (path) await rejectCycle(tx, "父子关系形成环路", [issueId, ...path]);
   }
   return parent.id;
+}
+
+async function resolveCycle(tx: Tx, teamId: string | null, ref: string): Promise<string> {
+  if (!teamId) throw new SignalError("invalid_input", "项目不属于任何团队，不能放入周期");
+  const cycle = await findCycle(tx.db, teamId, ref);
+  if (cycle.closed_at) throw new SignalError("invalid_input", `周期 ${cycle.number} 已结束`);
+  return cycle.id;
 }
 
 const dependencySummary = async (tx: Tx, issue: IssueRow, mode: string) => ({
@@ -183,39 +192,7 @@ async function changeLabels(
     .where("issue_id", "=", issue.id)
     .execute();
   const before = rows.map((r) => r.label_id).toSorted();
-  const adding = await loadLabels(tx.db, [...new Set(add)]);
-  for (const id of [...add, ...remove]) {
-    const known = add.includes(id) ? adding : await loadLabels(tx.db, [id]);
-    if (!known.some((l) => l.id === id)) {
-      throw new SignalError("not_found", "标签不存在", { ref: id });
-    }
-  }
-  const conflict = add.find((id) => remove.includes(id));
-  if (conflict)
-    throw new SignalError("invalid_input", "同一标签不能既添加又移除", { refs: [conflict] });
-  const kept = await loadLabels(
-    tx.db,
-    before.filter((id) => !remove.includes(id)),
-  );
-  const next = new Map(kept.map((l) => [l.id, l]));
-  const chosen = new Map<string, string>();
-  for (const label of adding) {
-    if (label.disabled && !before.includes(label.id)) {
-      throw new SignalError("invalid_input", `标签「${label.name}」已停用`, { refs: [label.id] });
-    }
-    if (label.group?.exclusive) {
-      const other = chosen.get(label.group.id);
-      if (other) {
-        throw new SignalError("invalid_input", `「${label.group.name}」只能选一个标签`, {
-          refs: [other, label.id],
-        });
-      }
-      chosen.set(label.group.id, label.id);
-      for (const l of next.values()) if (l.group?.id === label.group.id) next.delete(l.id);
-    }
-    next.set(label.id, label);
-  }
-  const after = [...next.keys()].toSorted();
+  const after = await nextLabels(tx, before, add, remove);
   if (JSON.stringify(before) === JSON.stringify(after)) return {};
   await tx.db.deleteFrom("issue_label").where("issue_id", "=", issue.id).execute();
   if (after.length) {
@@ -304,8 +281,14 @@ export const issueOps: Handlers<
         priority: args.priority,
         due_date: args.dueDate,
         creator_id: tx.member.id,
-        assignee_id: args.assignee ? (await findMember(tx.db, args.assignee, tx.member)).id : null,
+        assignee_id: args.assignee
+          ? (await findActiveMember(tx.db, args.assignee, tx.member)).id
+          : null,
         parent_id: args.parent ? await resolveParent(tx, project.id, null, args.parent) : null,
+        milestone_id: args.milestone
+          ? (await findMilestone(tx.db, project.id, args.milestone)).id
+          : null,
+        cycle_id: args.cycle ? await resolveCycle(tx, project.team_id, args.cycle) : null,
         discovered_from_id: args.discoveredFrom
           ? (await findIssue(tx.db, args.discoveredFrom)).id
           : null,
@@ -384,6 +367,18 @@ export const issueOps: Handlers<
           args.parent == null
             ? args.parent
             : await resolveParent(tx, issue.project_id, issue.id, args.parent),
+        milestone_id:
+          args.milestone == null
+            ? args.milestone
+            : (await findMilestone(tx.db, issue.project_id, args.milestone)).id,
+        cycle_id:
+          args.cycle == null
+            ? args.cycle
+            : await resolveCycle(
+                tx,
+                (await findProject(tx.db, issue.project_id)).team_id,
+                args.cycle,
+              ),
         ...(args.reviewMode === undefined ? {} : reviewModePatch(tx, issue, args.reviewMode)),
       },
       changes,
@@ -406,7 +401,7 @@ export const issueOps: Handlers<
     const issue = await findIssue(tx.db, args.issue);
     requirePhase(issue, UNFINISHED, "已结束的任务不能改经办人");
     const assignee =
-      args.assignee === null ? null : (await findMember(tx.db, args.assignee, tx.member)).id;
+      args.assignee === null ? null : (await findActiveMember(tx.db, args.assignee, tx.member)).id;
     const changes = await patchIssue(tx, issue, { assignee_id: assignee });
     if (Object.keys(changes).length) {
       await tx.emit("issue.assigned", target(issue), { changes });
@@ -492,9 +487,12 @@ export const issueOps: Handlers<
           .where("delivery.id", "=", issue.accepted_delivery_id)
           .executeTakeFirstOrThrow()
       : null;
+    // 已结束的周期里只有已结束的任务。
+    const cycle = issue.cycle_id ? await findCycle(tx.db, null, issue.cycle_id) : null;
     await withDownstream(tx, issue, async () => {
       const changes = await moveTo(tx, issue, "todo", {
         accepted_delivery_id: null,
+        ...(cycle?.closed_at && { cycle_id: null }),
         ...(deliverer ? { assignee_id: deliverer.member_id } : {}),
       });
       await tx.emit("issue.updated", target(issue), { changes, reason: args.reason });

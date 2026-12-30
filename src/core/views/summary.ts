@@ -87,6 +87,25 @@ export async function groupIssues(
       name: "issue.priority",
       position: "issue.priority",
     },
+    team: {
+      join: sql`join project p on p.id = issue.project_id left join team g on g.id = p.team_id`,
+      key: "g.id",
+      name: "g.name",
+      position: "g.key",
+    },
+    milestone: {
+      join: sql`left join milestone g on g.id = issue.milestone_id
+        left join project p on p.id = g.project_id`,
+      key: "g.id",
+      name: "p.key || '/' || g.name",
+      position: "g.position",
+    },
+    cycle: {
+      join: sql`left join cycle g on g.id = issue.cycle_id left join team t on t.id = g.team_id`,
+      key: "g.id",
+      name: "t.key || '/' || g.number",
+      position: "g.starts_on",
+    },
     label_group: {
       join: sql`left join (select il.issue_id, l.id, l.name from issue_label il
         join label l on l.id = il.label_id where l.group_id = ${labelGroup}) g

@@ -17,6 +17,9 @@ export const IssueKey = text.describe("Issue 的 ID 或编号，如 WEB-42");
 export const ProjectKey = text.describe("项目的 ID 或短码，如 WEB");
 export const MemberKey = text.describe('成员的 ID、@handle，或 "me"');
 export const StatusKey = text.describe("状态 ID，或该项目内的状态名称");
+export const TeamKey = text.describe("团队的 ID 或短码，如 FE");
+export const MilestoneKey = text.describe("里程碑 ID，或该项目内的里程碑名称");
+export const CycleKey = text.describe('周期 ID、团队内的编号，或 "current" 表示当前周期');
 export const DraftKey = text.optional().describe("由哪份草稿发出，成功后一并删除它");
 
 export const page = {

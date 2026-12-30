@@ -1,5 +1,15 @@
 import { z } from "zod";
-import { type Definition, define, IssueKey, MemberKey, ProjectKey, page, text } from "./define.ts";
+import {
+  CycleKey,
+  type Definition,
+  define,
+  IssueKey,
+  MemberKey,
+  MilestoneKey,
+  ProjectKey,
+  page,
+  text,
+} from "./define.ts";
 import { DiscussionRef, DocumentRef } from "./exchange.ts";
 import { IssueRef, Priority, SessionRef, Timestamp } from "./types.ts";
 
@@ -32,6 +42,8 @@ export const DraftFields = z.object({
   labels: z.array(z.string()).optional(),
   assignee: MemberKey.optional(),
   parent: IssueKey.optional(),
+  milestone: MilestoneKey.optional(),
+  cycle: CycleKey.optional(),
 });
 export type DraftFields = z.infer<typeof DraftFields>;
 

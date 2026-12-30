@@ -9,7 +9,7 @@ const dateRange = {
 };
 
 /** 单个条件。语义见 docs/views.md 第 2 节。引用可用 ID，也可用项目短码、@handle、Issue 编号、
- * WEB/状态名、标签组/标签名、@handle/会话标识。 */
+ * WEB/状态名、WEB/里程碑名、标签组/标签名、团队短码、FE/周期编号、@handle/会话标识。 */
 export const FilterCondition = z.union([
   z.strictObject({ field: z.literal("project"), op: z.enum(["in", "not_in"]), values: ids }),
   z.strictObject({
@@ -17,7 +17,23 @@ export const FilterCondition = z.union([
     op: z.enum(["in", "not_in"]),
     values: z.array(Phase).min(1),
   }),
-  z.strictObject({ field: z.literal("status"), op: z.enum(["in", "not_in"]), values: ids }),
+  z.strictObject({
+    field: z.enum(["status", "team"]),
+    op: z.enum(["in", "not_in"]),
+    values: ids,
+  }),
+  z.strictObject({
+    field: z.literal("cycle"),
+    op: z.enum(["in", "not_in"]),
+    values: ids.describe('周期引用，"current" 为各团队的当前周期'),
+  }),
+  z.strictObject({ field: z.literal("milestone"), op: z.enum(["in", "not_in"]), values: ids }),
+  z.strictObject({ field: z.enum(["cycle", "milestone"]), op: z.literal("empty") }),
+  z.strictObject({
+    field: z.literal("project_label").describe("所属项目的标签"),
+    op: z.enum(["any", "none"]),
+    values: ids,
+  }),
   z.strictObject({
     field: z.literal("priority"),
     op: z.enum(["in", "not_in"]),

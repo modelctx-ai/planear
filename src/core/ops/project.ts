@@ -1,9 +1,9 @@
 import type { Changes, Phase, ProjectState, ReviewMode } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
 import { isLooser, loadProjects, loadVocabulary } from "../read.ts";
-import { findMember, findProject } from "../refs.ts";
+import { findActiveMember, findProject, findTeam } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
-import type { Handlers } from "./shared.ts";
+import { type Handlers, nextLabels, patchEach } from "./shared.ts";
 
 const DEFAULT_STATUSES: [name: string, phase: Phase][] = [
   ["待整理", "backlog"],
@@ -24,6 +24,32 @@ const projectOutcome = (tx: Tx, id: string) => ({
   },
 });
 
+async function replaceLabels(tx: Tx, projectId: string, labels: string[]) {
+  await tx.db.deleteFrom("project_label").where("project_id", "=", projectId).execute();
+  if (!labels.length) return;
+  await tx.db
+    .insertInto("project_label")
+    .values(labels.map((label_id) => ({ project_id: projectId, label_id })))
+    .execute();
+}
+
+/** 任务不能留在其他团队未结束的周期里。 */
+async function leaveCycles(tx: Tx, projectId: string) {
+  const rows = await tx.db
+    .selectFrom("issue")
+    .innerJoin("cycle", "cycle.id", "issue.cycle_id")
+    .select("issue.id")
+    .where("issue.project_id", "=", projectId)
+    .where("cycle.closed_at", "is", null)
+    .orderBy("issue.number")
+    .execute();
+  await patchEach(
+    tx,
+    rows.map((row) => row.id),
+    { cycle_id: null },
+  );
+}
+
 export const projectOps: Handlers<
   "project.create" | "project.update" | "label_group.create" | "label.create"
 > = {
@@ -37,7 +63,7 @@ export const projectOps: Handlers<
     if (existing)
       throw new SignalError("invalid_input", `短码 ${args.key} 已被使用`, { refs: [existing.id] });
     const id = newId("prj");
-    const lead = args.lead ? await findMember(tx.db, args.lead, tx.member) : null;
+    const lead = args.lead ? await findActiveMember(tx.db, args.lead, tx.member) : null;
     await tx.db
       .insertInto("project")
       .values({
@@ -53,6 +79,7 @@ export const projectOps: Handlers<
         start_date: args.startDate,
         ended_at: isClosed(args.state) ? tx.at : null,
         target_date: args.targetDate,
+        team_id: args.team ? (await findTeam(tx.db, args.team)).id : null,
         lead_id: lead?.id ?? null,
         review_mode: args.reviewMode,
         stall_minutes: args.stallMinutes,
@@ -75,6 +102,7 @@ export const projectOps: Handlers<
         })),
       )
       .execute();
+    await replaceLabels(tx, id, await nextLabels(tx, [], args.labels, []));
     await tx.emit("project.created", { projectId: id }, { key: args.key });
     return projectOutcome(tx, id);
   },
@@ -95,7 +123,7 @@ export const projectOps: Handlers<
         ? undefined
         : args.lead === null
           ? null
-          : (await findMember(tx.db, args.lead, tx.member)).id;
+          : (await findActiveMember(tx.db, args.lead, tx.member)).id;
     const next = {
       name: args.name,
       goal: args.goal,
@@ -106,6 +134,7 @@ export const projectOps: Handlers<
       health: args.health,
       start_date: args.startDate,
       target_date: args.targetDate,
+      team_id: args.team ? (await findTeam(tx.db, args.team)).id : args.team,
       lead_id: lead,
       review_mode: args.reviewMode as ReviewMode | undefined,
       stall_minutes: args.stallMinutes,
@@ -121,6 +150,7 @@ export const projectOps: Handlers<
       health: "health",
       start_date: "startDate",
       target_date: "targetDate",
+      team_id: "team",
       lead_id: "lead",
       review_mode: "reviewMode",
       stall_minutes: "stallMinutes",
@@ -131,6 +161,19 @@ export const projectOps: Handlers<
       const value = next[column];
       if (value === undefined || value === project[column]) delete next[column];
       else changes[fields[column]] = [project[column], value];
+    }
+    if (args.addLabels || args.removeLabels) {
+      const rows = await tx.db
+        .selectFrom("project_label")
+        .select("label_id")
+        .where("project_id", "=", project.id)
+        .execute();
+      const before = rows.map((row) => row.label_id).toSorted();
+      const after = await nextLabels(tx, before, args.addLabels ?? [], args.removeLabels ?? []);
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        await replaceLabels(tx, project.id, after);
+        changes.labels = [before, after];
+      }
     }
     if (Object.keys(changes).length) {
       await tx.db
@@ -144,6 +187,7 @@ export const projectOps: Handlers<
         .where("id", "=", project.id)
         .execute();
       await tx.emit("project.updated", { projectId: project.id }, { changes });
+      if (changes.team) await leaveCycles(tx, project.id);
     }
     return projectOutcome(tx, project.id);
   },

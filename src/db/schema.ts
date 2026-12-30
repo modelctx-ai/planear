@@ -26,6 +26,8 @@ export interface Database {
     kind: MemberKind;
     scope: Defaulted<string>;
     created_at: string;
+    /** 停用后不能再指派，凭据已全部撤销。 */
+    disabled_at: Defaulted<string | null>;
   };
   credential: {
     id: string;
@@ -56,6 +58,7 @@ export interface Database {
     start_date: string | null;
     ended_at: string | null;
     target_date: string | null;
+    team_id: string | null;
     lead_id: string | null;
     review_mode: ReviewMode;
     stall_minutes: number;
@@ -65,6 +68,42 @@ export interface Database {
     created_at: string;
     updated_at: string;
   };
+  team: { id: string; key: string; name: string; description: string; created_at: string };
+  team_member: { team_id: string; member_id: string };
+  cycle: {
+    id: string;
+    team_id: string;
+    number: number;
+    name: string | null;
+    starts_on: string;
+    ends_on: string;
+    closed_at: string | null;
+    /** 结束时的数目，未结束时为空。 */
+    done: number | null;
+    total: number | null;
+    created_at: string;
+  };
+  milestone: {
+    id: string;
+    project_id: string;
+    name: string;
+    description: string;
+    target_date: string | null;
+    position: number;
+  };
+  project_label: { project_id: string; label_id: string };
+  project_view: {
+    id: string;
+    name: string;
+    visibility: "private" | "shared";
+    owner_id: string;
+    filter: string;
+    display: string;
+    version: number;
+    created_at: string;
+    updated_at: string;
+  };
+  project_view_favorite: { member_id: string; view_id: string };
   status: { id: string; project_id: string; name: string; phase: Phase; position: number };
   label_group: { id: string; name: string; exclusive: Flag };
   label: {
@@ -88,6 +127,8 @@ export interface Database {
     creator_id: string;
     assignee_id: string | null;
     parent_id: string | null;
+    milestone_id: string | null;
+    cycle_id: string | null;
     discovered_from_id: string | null;
     dependency_mode: "all" | "any";
     review_mode: ReviewMode | null;

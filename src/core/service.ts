@@ -5,6 +5,7 @@ import {
   type OperationName,
   type OperationOutput,
   operations,
+  type ProjectFilter,
   type QueryName,
   type QueryOutput,
   queries,
@@ -19,15 +20,21 @@ import { documentReaders } from "./documents/readers.ts";
 import { exchangeReaders } from "./exchange/readers.ts";
 import { pageIssues } from "./filter/index.ts";
 import { claimOps } from "./ops/claim.ts";
+import { cycleOps } from "./ops/cycle.ts";
 import { deliveryOps } from "./ops/delivery.ts";
 import { documentOps } from "./ops/document.ts";
 import { exchangeOps } from "./ops/exchange.ts";
 import { issueOps } from "./ops/issue.ts";
+import { milestoneOps } from "./ops/milestone.ts";
+import { peopleOps } from "./ops/people.ts";
 import { projectOps } from "./ops/project.ts";
+import { projectViewOps } from "./ops/project-view.ts";
 import { questionOps } from "./ops/question.ts";
 import type { Handlers, Outcome } from "./ops/shared.ts";
+import { teamOps } from "./ops/team.ts";
 import { viewOps } from "./ops/view.ts";
 import { vocabularyOps } from "./ops/vocabulary.ts";
+import { peopleReaders } from "./people.ts";
 import {
   activeClaim,
   loadClaim,
@@ -45,6 +52,13 @@ import {
 } from "./read.ts";
 import type { QueryContext, Readers } from "./readers.ts";
 import { findIssue, findProject } from "./refs.ts";
+import {
+  filterOf,
+  matchesProject,
+  readProjectView,
+  resolveProjectFilter,
+} from "./teams/project-views.ts";
+import { teamReaders } from "./teams/readers.ts";
 import { latestSeq, type Row, requireMember, sessionKey, Tx } from "./tx.ts";
 import { organizeReaders } from "./views/readers.ts";
 
@@ -69,6 +83,11 @@ const handlers: Handlers<OperationName> = {
   ...viewOps,
   ...exchangeOps,
   ...documentOps,
+  ...teamOps,
+  ...cycleOps,
+  ...milestoneOps,
+  ...projectViewOps,
+  ...peopleOps,
 };
 
 /** 由 src/events 的 withEvents 处理。 */
@@ -78,10 +97,19 @@ const readers: Readers<Exclude<QueryName, EventQuery>> = {
   ...organizeReaders,
   ...exchangeReaders,
   ...documentReaders,
+  ...teamReaders,
+  ...peopleReaders,
   "member.me": async ({ me }) => toMemberProfile(me),
   "member.list": async ({ db }) =>
     (await db.selectFrom("member").selectAll().orderBy("handle").execute()).map(toMemberProfile),
-  "project.list": ({ db }) => loadProjects(db),
+  "project.list": async ({ db, me }, args) => {
+    const filters: ProjectFilter[] = [];
+    if (args.view) filters.push(filterOf(await readProjectView(db, args.view, me.id)));
+    if (args.filter) filters.push(await resolveProjectFilter(db, args.filter, me));
+    return (await loadProjects(db)).filter((project) =>
+      filters.every((filter) => matchesProject(project, filter, me.id)),
+    );
+  },
   "project.get": async ({ db }, args) => {
     const [project] = await loadProjects(db, (await findProject(db, args.project)).id);
     if (!project) throw new Error("项目不存在");
@@ -203,8 +231,9 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
         .where("id", "=", claim.id)
         .execute();
     }
+    const data = await outcome.data();
     const result: WriteResult<unknown> = {
-      data: await outcome.data(),
+      data,
       commitId: changed ? tx.commitId : null,
       position: await latestSeq(trx),
       notices: claim ? await loadNotices(trx, claim) : null,
@@ -216,7 +245,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
           member_id: tx.member.id,
           key: idempotencyKey,
           request_hash: requestHash,
-          response: JSON.stringify(result),
+          response: JSON.stringify({ ...result, data: outcome.stored?.(data) ?? data }),
           created_at: tx.at,
         })
         .execute();

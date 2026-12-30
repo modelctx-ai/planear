@@ -148,6 +148,8 @@ function issueText(i: IssueDetail): string {
     `经办人：${i.assignee ? `@${i.assignee.handle}` : "无"}`,
     ...(i.claim ? [`领取：${by(i.claim.session)}`] : []),
     ...(i.labels.length ? [`标签：${i.labels.map((l) => l.name).join("、")}`] : []),
+    ...(i.milestone ? [`里程碑：${i.milestone.name}`] : []),
+    ...(i.cycle ? [`周期：${i.cycle.teamKey}/${i.cycle.number}`] : []),
     ...(i.dueDate ? [`截止：${i.dueDate}`] : []),
     ...(i.parent ? [`父任务：${i.parent.identifier} ${i.parent.title}`] : []),
   ];
@@ -201,6 +203,8 @@ const projectText = (p: Project, open: IssueRef[], total: number, documents: Doc
       `- 状态：${p.state}`,
       `- 完成：${p.completion.done}/${p.completion.total}`,
       `- 负责人：${p.lead ? `@${p.lead.handle}` : "无"}`,
+      ...(p.team ? [`- 团队：${p.team.key} ${p.team.name}`] : []),
+      ...(p.labels.length ? [`- 标签：${p.labels.map((l) => l.name).join("、")}`] : []),
       ...(p.health ? [`- 健康度：${p.health}`] : []),
       ...(p.startDate ? [`- 开始：${p.startDate}`] : []),
       ...(p.targetDate ? [`- 目标日期：${p.targetDate}`] : []),
@@ -211,6 +215,13 @@ const projectText = (p: Project, open: IssueRef[], total: number, documents: Doc
     ...section(
       "链接",
       p.links.map((l) => `- [${l.title}](${l.url})`),
+    ),
+    ...section(
+      "里程碑",
+      p.milestones.map((m) => {
+        const date = m.targetDate ? `，${m.targetDate}` : "";
+        return `- ${m.name}（${m.completion.done}/${m.completion.total}${date}）`;
+      }),
     ),
     ...section("文档", documents.map(documentLine)),
     ...section("未完成", listing(open, total)),

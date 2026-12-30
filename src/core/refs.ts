@@ -56,6 +56,72 @@ export async function findMember(db: Db, ref: string, me: Row<"member">): Promis
   return row;
 }
 
+/** 可以指派、负责或加入团队的成员。 */
+export async function findActiveMember(db: Db, ref: string, me: Row<"member">) {
+  const member = await findMember(db, ref, me);
+  if (member.disabled_at) {
+    throw new SignalError("invalid_input", `@${member.handle} 已停用`, { refs: [member.id] });
+  }
+  return member;
+}
+
+export async function findTeam(db: Db, ref: string): Promise<Row<"team">> {
+  const row = await db
+    .selectFrom("team")
+    .selectAll()
+    .where((eb) => eb.or([eb("id", "=", ref), eb("key", "=", ref.toUpperCase())]))
+    .executeTakeFirst();
+  if (!row) throw missing("团队", ref);
+  return row;
+}
+
+export async function findMilestone(
+  db: Db,
+  projectId: string,
+  ref: string,
+): Promise<Row<"milestone">> {
+  const row = await db
+    .selectFrom("milestone")
+    .selectAll()
+    .where("project_id", "=", projectId)
+    .where((eb) => eb.or([eb("id", "=", ref), eb("name", "=", ref)]))
+    .executeTakeFirst();
+  if (!row) throw missing("里程碑", ref);
+  return row;
+}
+
+/** 团队最早的未结束周期。 */
+export async function currentCycle(db: Db, teamId: string): Promise<Row<"cycle"> | undefined> {
+  return db
+    .selectFrom("cycle")
+    .selectAll()
+    .where("team_id", "=", teamId)
+    .where("closed_at", "is", null)
+    .orderBy("starts_on")
+    .limit(1)
+    .executeTakeFirst();
+}
+
+/** 编号和 current 只在给定团队内有意义，未给出团队时只认 ID。 */
+export async function findCycle(db: Db, teamId: string | null, ref: string): Promise<Row<"cycle">> {
+  if (!teamId && (ref === "current" || /^\d+$/.test(ref))) {
+    throw new SignalError("invalid_input", "用编号或 current 指定周期时须说明团队");
+  }
+  const row =
+    teamId && ref === "current"
+      ? await currentCycle(db, teamId)
+      : await db
+          .selectFrom("cycle")
+          .selectAll()
+          .$if(teamId !== null, (q) => q.where("team_id", "=", teamId ?? ""))
+          .where((eb) =>
+            /^\d{1,9}$/.test(ref) ? eb("number", "=", Number(ref)) : eb("id", "=", ref),
+          )
+          .executeTakeFirst();
+  if (!row) throw missing("周期", ref);
+  return row;
+}
+
 export async function findStatus(db: Db, projectId: string, ref: string): Promise<Row<"status">> {
   const row = await db
     .selectFrom("status")

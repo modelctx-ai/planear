@@ -1,7 +1,7 @@
 import { SignalError } from "../../contract/index.ts";
 import { publish, type ReplyTo } from "../exchange/publish.ts";
 import { loadComments, loadIssue, loadQuestions } from "../read.ts";
-import { findIssue, findMember, type IssueRow } from "../refs.ts";
+import { findActiveMember, findIssue, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
 import { type Handlers, requirePhase, spendDraft, target, touch, UNFINISHED } from "./shared.ts";
 
@@ -32,7 +32,7 @@ export const questionOps: Handlers<
     requirePhase(issue, UNFINISHED, "任务已结束，不能再提问");
     let addresseeId: string | null = null;
     if (args.addressee) {
-      const addressee = await findMember(tx.db, args.addressee, tx.member);
+      const addressee = await findActiveMember(tx.db, args.addressee, tx.member);
       if (addressee.kind !== "human") {
         throw new SignalError("invalid_input", "答复对象须为人", { refs: [addressee.handle] });
       }

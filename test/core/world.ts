@@ -130,7 +130,10 @@ export class World {
     return result;
   }
 
-  /** 进行中 ⇔ 一个有效领取；待审核 ⇔ 一次待验收的交付；已结束 ⇔ 有结束时间。 */
+  /**
+   * 进行中 ⇔ 一个有效领取；待审核 ⇔ 一次待验收的交付；已结束 ⇔ 有结束时间。
+   * 已结束的周期只含已结束的任务；其余周期与任务的项目同属一个团队。
+   */
   async checkInvariants() {
     const rows = await this.db
       .selectFrom("issue")
@@ -152,6 +155,17 @@ export class World {
           .as("pending"),
       ])
       .execute();
+    const cycled = await this.db
+      .selectFrom("issue")
+      .innerJoin("status", "status.id", "issue.status_id")
+      .innerJoin("project", "project.id", "issue.project_id")
+      .innerJoin("cycle", "cycle.id", "issue.cycle_id")
+      .select(["status.phase", "project.team_id", "cycle.closed_at", "cycle.team_id as owner_id"])
+      .execute();
+    for (const row of cycled) {
+      if (row.closed_at) assert.ok(row.phase === "done" || row.phase === "canceled");
+      else assert.equal(row.team_id, row.owner_id);
+    }
     for (const row of rows) {
       assert.equal(row.claims, row.phase === "in_progress" ? 1 : 0);
       assert.equal(row.ended_at !== null, row.phase === "done" || row.phase === "canceled");

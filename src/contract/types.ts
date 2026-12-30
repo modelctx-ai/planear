@@ -49,9 +49,10 @@ export const MemberRef = z.object({
 });
 export type MemberRef = z.infer<typeof MemberRef>;
 
-/** 成员目录中的一项，比引用多一份工作范围。 */
+/** 成员目录中的一项。 */
 export const Member = MemberRef.extend({
   scope: z.string().describe("工作范围说明，如负责前端"),
+  disabled: z.boolean().describe("已停用，不能再指派"),
 });
 export type Member = z.infer<typeof Member>;
 
@@ -79,6 +80,29 @@ export type LabelRef = z.infer<typeof LabelRef>;
 export const Label = LabelRef.extend({ description: z.string() });
 export type Label = z.infer<typeof Label>;
 
+export const Completion = z.object({ done: z.number().int(), total: z.number().int() });
+export type Completion = z.infer<typeof Completion>;
+
+export const TeamRef = z.object({ id: z.string(), key: z.string(), name: z.string() });
+export type TeamRef = z.infer<typeof TeamRef>;
+
+export const CycleRef = z.object({
+  id: z.string(),
+  number: z.number().int().describe("团队内的编号，从 1 开始"),
+  name: z.string().nullable(),
+  teamKey: z.string(),
+});
+export type CycleRef = z.infer<typeof CycleRef>;
+
+export const Milestone = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  targetDate: z.string().nullable(),
+  completion: Completion.describe("其中全部未取消、未归档的任务"),
+});
+export type Milestone = z.infer<typeof Milestone>;
+
 export const Project = z.object({
   id: z.string(),
   key: z.string(),
@@ -96,7 +120,10 @@ export const Project = z.object({
   stallMinutes: z.number().int(),
   progress: z.string().nullable().describe("一句话现状"),
   statuses: z.array(StatusRef),
-  completion: z.object({ done: z.number().int(), total: z.number().int() }),
+  team: TeamRef.nullable(),
+  labels: z.array(LabelRef),
+  milestones: z.array(Milestone),
+  completion: Completion,
   version: z.number().int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -133,10 +160,10 @@ export const Issue = IssueRef.extend({
   creator: MemberRef,
   assignee: MemberRef.nullable(),
   parentId: z.string().nullable(),
-  subIssues: z
-    .object({ done: z.number().int(), total: z.number().int() })
-    .describe("直接子任务的完成数，不含已归档和已取消"),
+  subIssues: Completion.describe("直接子任务的完成数，不含已归档和已取消"),
   dueDate: z.string().nullable(),
+  milestone: z.object({ id: z.string(), name: z.string() }).nullable(),
+  cycle: CycleRef.nullable(),
   blocked: z.boolean(),
   claimable: z.boolean(),
   unattendedSince: Timestamp.nullable().describe("未接手时，从何时开始等待"),

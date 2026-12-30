@@ -8,6 +8,7 @@ TypeScript 运行在 Node.js 22.18 以上，直接执行源码，无需构建。
 src/contract/   操作与查询的入参、返回、错误码、事件、筛选条件
 src/db/         表结构与迁移
 src/core/       业务规则，GraphQL、MCP 和测试的唯一入口
+  filter/       筛选条件编译、排序与分页，见 design/filter.md
 src/graphql/    GraphQL 接口
 src/mcp/        MCP 工具
 src/events/     视图进出、增量读取与订阅

@@ -2,7 +2,7 @@ import { type Expression, type RawBuilder, type SqlBool, sql } from "kysely";
 import type { Filter, FilterCondition } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import { startOfDay } from "./day.ts";
-import { resolveFilter, someCondition } from "./resolve.ts";
+import { resolveFilter, usesField } from "./resolve.ts";
 
 export interface Viewer {
   /** 条件中的 "me"。 */
@@ -10,7 +10,7 @@ export interface Viewer {
   now: Date;
 }
 
-interface Facts extends Viewer {
+export interface Facts extends Viewer {
   timeZone: string;
   /** 各项目用到的停滞时长。先算出截止时刻再比较，SQL 中不做日期运算。 */
   stallMinutes: number[];
@@ -150,8 +150,8 @@ function condition(c: FilterCondition, facts: Facts): Where {
     case "parent":
       return sql`(issue.parent_id is not null and issue.parent_id in (${list(c.values)}))`;
     case "question_addressee":
-      return sql`exists (select 1 from question q where q.issue_id = issue.id
-        and q.state = 'open' and q.addressee_id in (${members(c.values)}))`;
+      return sql`exists (select 1 from question q where q.issue_id = issue.id and q.state = 'open'
+        and ${"values" in c ? sql`q.addressee_id in (${members(c.values)})` : sql`q.addressee_id is null`})`;
     case "created":
     case "updated": {
       const column = sql.ref(`issue.${c.field}_at`);
@@ -178,10 +178,28 @@ function condition(c: FilterCondition, facts: Facts): Where {
   }
 }
 
-function build(filter: Filter, facts: Facts): Where {
+export function build(filter: Filter, facts: Facts): Where {
   if ("all" in filter) return and(filter.all.map((node) => build(node, facts)));
   if ("any" in filter) return or(filter.any.map((node) => build(node, facts)));
   return condition(filter, facts);
+}
+
+export const NOT_ARCHIVED = sql<SqlBool>`issue.archived_at is null`;
+
+/** 解析引用，并读取编译所需的时区和停滞时长。 */
+export async function prepareFilter(db: Db, filter: Filter, viewer: Viewer) {
+  const resolved = await resolveFilter(db, filter);
+  const { time_zone: timeZone } = await db
+    .selectFrom("workspace")
+    .select("time_zone")
+    .executeTakeFirstOrThrow();
+  const projects = await db.selectFrom("project").select("stall_minutes").distinct().execute();
+  const facts: Facts = {
+    ...viewer,
+    timeZone,
+    stallMinutes: projects.map((project) => project.stall_minutes),
+  };
+  return { filter: resolved, facts, excludesArchived: !usesField(resolved, "archived") };
 }
 
 /**
@@ -193,18 +211,8 @@ export async function compileFilter(
   filter: Filter | undefined,
   viewer: Viewer,
 ): Promise<Expression<SqlBool>> {
-  const notArchived = sql<SqlBool>`issue.archived_at is null`;
-  if (!filter) return notArchived;
-  const resolved = await resolveFilter(db, filter);
-  const { time_zone: timeZone } = await db
-    .selectFrom("workspace")
-    .select("time_zone")
-    .executeTakeFirstOrThrow();
-  const projects = await db.selectFrom("project").select("stall_minutes").distinct().execute();
-  const where = build(resolved, {
-    ...viewer,
-    timeZone,
-    stallMinutes: projects.map((project) => project.stall_minutes),
-  });
-  return someCondition(resolved, (c) => c.field === "archived") ? where : and([notArchived, where]);
+  if (!filter) return NOT_ARCHIVED;
+  const prepared = await prepareFilter(db, filter, viewer);
+  const where = build(prepared.filter, prepared.facts);
+  return prepared.excludesArchived ? and([NOT_ARCHIVED, where]) : where;
 }

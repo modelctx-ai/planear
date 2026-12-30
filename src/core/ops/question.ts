@@ -1,4 +1,5 @@
 import { PlanearError } from "../../contract/index.ts";
+import { publish, type ReplyTo } from "../exchange/publish.ts";
 import { loadComments, loadIssue, loadQuestions } from "../read.ts";
 import { findIssue, findMember, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
@@ -69,6 +70,12 @@ export const questionOps: Handlers<
       })
       .execute();
     await touch(tx, issue);
+    await publish(tx, {
+      source: { kind: "question", id, issue },
+      after: [args.body],
+      seq,
+      question: { addresseeId },
+    });
     return questionOutcome(tx, issue, id);
   },
 
@@ -144,15 +151,18 @@ export const questionOps: Handlers<
 
   async "comment.create"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
+    let replyTo: ReplyTo | null = null;
     if (args.parent) {
       const parent = await tx.db
         .selectFrom("comment")
-        .select("issue_id")
-        .where("id", "=", args.parent)
+        .innerJoin("session", "session.id", "comment.session_id")
+        .select(["comment.id", "comment.issue_id", "session.member_id"])
+        .where("comment.id", "=", args.parent)
         .executeTakeFirst();
       if (parent?.issue_id !== issue.id) {
         throw new PlanearError("not_found", "被回复的评论不存在", { ref: args.parent });
       }
+      replyTo = { commentId: parent.id, memberId: parent.member_id };
     }
     const id = newId("cmm");
     const parentId = args.parent ?? null;
@@ -170,6 +180,13 @@ export const questionOps: Handlers<
       })
       .execute();
     await touch(tx, issue);
+    await publish(tx, {
+      source: { kind: "comment", id, issue },
+      after: [args.body],
+      seq,
+      replyTo,
+      notifyFollowers: true,
+    });
     return {
       issueId: issue.id,
       data: async () => {

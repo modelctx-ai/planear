@@ -1,3 +1,4 @@
+import type { TextSource } from "./exchange.ts";
 import type { ClaimEndReason, ResultFields, UnmetReason } from "./types.ts";
 
 /** 字段变更：{ 字段名: [前值, 后值] }。 */
@@ -10,7 +11,7 @@ interface DependencyFact {
 
 /**
  * 业务层写入 event 表的事件与载荷，和业务数据在同一事务内提交。
- * 视图事件（view.*）和交流事件（mention.*、reply.*、discussion.*）由后续阶段补充。
+ * 视图事件（view.*）由事件层补充。
  */
 export interface EventPayloads {
   "project.created": { key: string };
@@ -48,6 +49,19 @@ export interface EventPayloads {
   };
   "delivery.rejected": { deliveryId: string; reason: string; changes: Changes };
   "comment.created": { commentId: string; parentId: string | null };
+  "comment.updated": { commentId: string };
+  "mention.created": { memberId: string; source: TextSource };
+  "reply.created": {
+    memberId: string;
+    commentId: string;
+    parentId: string;
+    discussionId: string | null;
+  };
+  "discussion.updated": {
+    discussionId: string;
+    action: "created" | "edited" | "replied";
+    commentId: string | null;
+  };
 }
 
 export type EventType = keyof EventPayloads;

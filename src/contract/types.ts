@@ -65,6 +65,10 @@ export const LabelRef = z.object({
 });
 export type LabelRef = z.infer<typeof LabelRef>;
 
+/** 词表中的标签，比挂在 Issue 上的多一份说明。 */
+export const Label = LabelRef.extend({ description: z.string() });
+export type Label = z.infer<typeof Label>;
+
 export const Project = z.object({
   id: z.string(),
   key: z.string(),
@@ -205,7 +209,9 @@ export const Comment = z.object({
   parentId: z.string().nullable(),
   by: SessionRef,
   body: z.string(),
+  seq: z.number().int().describe("增量读取的位置"),
   createdAt: Timestamp,
+  editedAt: Timestamp.nullable(),
 });
 export type Comment = z.infer<typeof Comment>;
 

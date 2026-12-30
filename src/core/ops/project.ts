@@ -1,6 +1,6 @@
 import type { Changes, Phase, ReviewMode } from "../../contract/index.ts";
 import { PlanearError } from "../../contract/index.ts";
-import { isLooser, loadLabels, loadProjects } from "../read.ts";
+import { isLooser, loadProjects, loadVocabulary } from "../read.ts";
 import { findMember, findProject } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
 import type { Handlers } from "./shared.ts";
@@ -174,7 +174,7 @@ export const projectOps: Handlers<
       .execute();
     return {
       data: async () => {
-        const [label] = await loadLabels(tx.db, [id]);
+        const [label] = await loadVocabulary(tx.db, id);
         if (!label) throw new Error(`标签不存在：${id}`);
         return { label };
       },

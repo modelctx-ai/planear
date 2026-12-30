@@ -148,13 +148,19 @@ export async function resolveFilter(db: Db, filter: Filter): Promise<Filter> {
   return visit(filter, "");
 }
 
-/** 条件树中是否有满足 test 的条件。 */
-export function someCondition(filter: Filter, test: (c: FilterCondition) => boolean): boolean {
-  if ("all" in filter) return filter.all.some((node) => someCondition(node, test));
-  if ("any" in filter) return filter.any.some((node) => someCondition(node, test));
-  return test(filter);
+/** 条件树中的全部条件及其位置。 */
+export function* conditions(filter: Filter, path = ""): Generator<[string, FilterCondition]> {
+  if ("all" in filter) {
+    for (const [i, node] of filter.all.entries()) yield* conditions(node, `${path}all[${i}].`);
+  } else if ("any" in filter) {
+    for (const [i, node] of filter.any.entries()) yield* conditions(node, `${path}any[${i}].`);
+  } else {
+    yield [path, filter];
+  }
 }
 
+export const usesField = (filter: Filter, ...fields: FilterCondition["field"][]): boolean =>
+  [...conditions(filter)].some(([, condition]) => fields.includes(condition.field));
+
 /** 结果会随时间自行变化的筛选不能用于订阅。 */
-export const isTimeDependent = (filter: Filter): boolean =>
-  someCondition(filter, (c) => c.field === "stalled");
+export const isTimeDependent = (filter: Filter): boolean => usesField(filter, "stalled");

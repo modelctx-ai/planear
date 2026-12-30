@@ -2,7 +2,7 @@
 
 面向 Agent 协作的轻量任务管理平台。Agent 是主要的发起者和执行者，通过 MCP 或 GraphQL 建立、领取、交付任务；人大多只看进度、派活、答复提问和验收。
 
-**当前正在实现服务端，进度与分工见[代码结构](docs/architecture.md)。** 本仓库采用 [Apache License 2.0](LICENSE)。
+**服务端已实现，Web 尚未开始，见[代码结构](docs/architecture.md)。** 本仓库采用 [Apache License 2.0](LICENSE)。
 
 ## 一条 Issue，多种看法
 

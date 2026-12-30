@@ -251,6 +251,10 @@ export const organizeQueries = {
   overview: define(
     "总览：需要处理的事项与各项目进度",
     z.object({ since: z.iso.datetime().optional().describe("上次查看的时间") }),
-    z.object({ ...attention, projects: z.array(ProjectOverview) }),
+    z.object({
+      ...attention,
+      completion: Completion.describe("全部项目合并后的完成数"),
+      projects: z.array(ProjectOverview),
+    }),
   ),
 } as const satisfies Record<string, Definition>;

@@ -12,6 +12,8 @@ import type { Notices } from "./types.ts";
 export interface Actor {
   memberId: string;
   session: { key: string; name?: string };
+  /** 长期连接附上所用凭据，撤销后随即失效。每次请求都重新认证的入口不必给。 */
+  credentialId?: string | undefined;
 }
 
 export interface WriteOptions {

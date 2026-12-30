@@ -273,3 +273,19 @@ test("MCP Events：轮询与推送得到相同事件", async () => {
   await client.close();
   await handler.close();
 });
+
+test("活动回顾由近到远翻页，未知事件类型被拒绝", async () => {
+  const { position } = (await service.query(codex, "event.list", { project: "WEB" })).data;
+  const all = await service.query(codex, "event.list", { project: "WEB", after: 0, limit: 200 });
+  const seen: number[] = [];
+  for (let before = position + 1, more = true; more; ) {
+    const { data } = await service.query(codex, "event.list", { project: "WEB", before, limit: 7 });
+    seen.push(...data.events.map((e) => e.seq));
+    before = data.position;
+    more = data.hasMore;
+  }
+  assert.deepEqual(seen, all.data.events.map((e) => e.seq).reverse());
+  for (const input of [{ types: ["question.answer"] }, { after: 0, before: 9 }]) {
+    await assert.rejects(service.query(codex, "event.list", input), { code: "invalid_input" });
+  }
+});

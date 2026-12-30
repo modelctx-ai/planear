@@ -11,23 +11,28 @@ import {
   type IssuedCredential,
   listMembers,
   revokeCredential,
+  updateMember,
   verifyToken,
+  withCredentials,
 } from "./auth.ts";
 import { createHttpServer } from "./http.ts";
 
 const USAGE = `用法：
   planear serve
   planear mcp
-  planear member create <handle> --kind human|agent [--name 显示名]
+  planear member create <handle> --kind human|agent [--name 显示名] [--scope 工作范围]
+  planear member update <handle> [--name 显示名] [--scope 工作范围]
   planear member list
   planear credential create <handle> [--name 用途]
   planear credential revoke <id>
 
 环境变量：PLANEAR_DB（默认 planear.db）、HOST（默认 127.0.0.1）、PORT（默认 4000）
-planear mcp 以 stdio 提供 MCP，用 PLANEAR_TOKEN 指定身份`;
+planear mcp 以 stdio 提供 MCP，用 PLANEAR_TOKEN 指定身份，
+用 PLANEAR_SESSION 和 PLANEAR_SESSION_NAME 指定会话标识和名称`;
 
 /** 接口层使用的完整服务。 */
-const createPlanear = (db: Db) => withEvents(db, createService({ db, onCommit: projectViews }));
+const createPlanear = (db: Db) =>
+  withCredentials(db, withEvents(db, createService({ db, onCommit: projectViews })));
 
 async function serve(db: Db) {
   const host = process.env.HOST ?? "127.0.0.1";
@@ -62,10 +67,12 @@ async function serveMcp(db: Db) {
   if (!member) throw new Error("环境变量 PLANEAR_TOKEN 缺失、错误或已撤销");
   // Claude Code 会把会话标识放进子进程的环境变量。
   const key = process.env.PLANEAR_SESSION || process.env.CLAUDE_CODE_SESSION_ID;
-  const session = member.kind === "human" ? { key: "web" } : key ? { key } : null;
+  const name = process.env.PLANEAR_SESSION_NAME;
+  const session =
+    member.kind === "human" ? { key: "web" } : key ? { key, ...(name && { name }) } : null;
   const closed = new Promise((resolve) => process.stdin.once("close", resolve));
   const service = createPlanear(db);
-  const caller = { memberId: member.memberId, session };
+  const caller = { memberId: member.memberId, credentialId: member.credentialId, session };
   const extensions = [createEventsExtension({ service, caller })];
   const handle = serveMcpStdio({ service, caller, extensions });
   await closed;
@@ -80,7 +87,7 @@ function printCredential({ id, token }: IssuedCredential) {
 function parseCommand(): ((db: Db) => Promise<void>) | null {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { name: { type: "string" }, kind: { type: "string" } },
+    options: { name: { type: "string" }, kind: { type: "string" }, scope: { type: "string" } },
   });
   const [group, action, target, ...rest] = positionals;
   if (rest.length > 0) return null;
@@ -96,8 +103,18 @@ function parseCommand(): ((db: Db) => Promise<void>) | null {
     if (!kind.success) return null;
     return async (db) =>
       printCredential(
-        await createMember(db, { handle: target, kind: kind.data, name: values.name }),
+        await createMember(db, {
+          handle: target,
+          kind: kind.data,
+          name: values.name,
+          scope: values.scope,
+        }),
       );
+  }
+  if (command === "member update") {
+    const { name, scope } = values;
+    if (name === undefined && scope === undefined) return null;
+    return (db) => updateMember(db, target, { name, scope });
   }
   if (command === "credential create") {
     return async (db) => printCredential(await createCredential(db, target, values.name ?? ""));

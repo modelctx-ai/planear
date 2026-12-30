@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
+import type { OperationInput } from "../../src/contract/index.ts";
 import { createService } from "../../src/core/index.ts";
 import { openDatabase } from "../../src/db/open.ts";
 import { World } from "./world.ts";
@@ -237,4 +238,44 @@ test("多个进程同时领取只有一个成功", async () => {
   } finally {
     await rm(directory, { recursive: true });
   }
+});
+
+test("按视图领取：范围与次序取自视图，附加条件只收窄", async () => {
+  const w = await World.sample();
+  const { view } = await w.as("codex/a").do("view.create", {
+    name: "先做编号小的",
+    filter: { field: "priority", op: "not_in", values: ["low"] },
+    display: { sort: [{ field: "identifier", direction: "asc" }] },
+  });
+  const next = (session: string, input: OperationInput<"issue.claim_next">) =>
+    w.as(session).do("issue.claim_next", input);
+  const urgent = { field: "priority", op: "in", values: ["low"] } as const;
+  assert.equal(await next("codex/a", { view: view.id, filter: urgent }), null);
+  assert.equal((await next("codex/a", { view: view.id }))?.issue.identifier, "API-8");
+  await w.as("review/a").rejected("issue.claim_next", { view: view.id }, "not_found");
+});
+
+test("详情给出完整父级路径和关注者", async () => {
+  const w = await World.sample();
+  const { issue } = await w.as("codex/a").do("issue.create", {
+    project: "WEB",
+    title: "高亮样式",
+    parent: "WEB-42",
+  });
+  const detail = await w.issue(issue.identifier);
+  assert.deepEqual(
+    detail.ancestors.map((i) => i.identifier),
+    ["WEB-40", "WEB-42"],
+  );
+  assert.equal(detail.parent?.identifier, "WEB-42");
+  await w.as("lead").do("follow.set", { issue: issue.id, follow: true });
+  const followers = async () => (await w.issue(issue.id)).followers.map((m) => m.handle);
+  assert.deepEqual(await followers(), ["codex", "lead"]);
+  await w.as("lead").do("follow.set", { issue: issue.id, follow: false });
+  assert.deepEqual(await followers(), ["codex"]);
+});
+
+test("Agent 不能冒用人的会话标识", async () => {
+  const w = await World.sample();
+  await w.as("codex/web").rejected("issue.claim", { issue: "API-8" }, "invalid_input");
 });

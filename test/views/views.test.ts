@@ -208,6 +208,7 @@ test("总览的每个数字与明细一致，并给出上次查看后的变化",
       assert.equal((await lead.read("issue.list", { filter })).total, count, name);
     }
   }
+  assert.deepEqual(overview.completion, { done: 2, total: 6 });
   assert.deepEqual(
     attention.map((name) => overview[name].count),
     [1, 1, 2, 0, 0],

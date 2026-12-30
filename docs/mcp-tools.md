@@ -8,7 +8,7 @@
 - 会话标识依次取自请求头或环境变量、Codex 随调用发送的 `_meta`、参数 `session`。都没有时拒绝调用并提示补上，不会替客户端编一个，否则同一 Agent 的两次调用会被当成两个会话。
 - 返回 Issue 的分页列表默认只带编号、标题、项目、状态、优先级、标签、经办人、是否阻塞、最近活动时间和版本，用 `fields` 改选。GraphQL 本来就能选字段，所以只在 MCP 处理。
 - 未知参数返回 `invalid_input`，不会忽略。忽略会让拼错的参数看起来已生效。
-- stdio 进程直接打开数据库，适合与服务端在同一台机器。跨机器用 HTTP。令牌只在启动时校验，撤销后已运行的进程仍可用到退出。
+- stdio 进程直接打开数据库，适合与服务端在同一台机器。跨机器用 HTTP。撤销令牌后，已运行的进程下一次调用即被拒绝。
 
 ## 动作
 
@@ -41,4 +41,8 @@ url = "http://localhost:4000/mcp"
 bearer_token_env_var = "PLANEAR_TOKEN"
 ```
 
-其他客户端用 HTTP 时，发送 `Planear-Session` 请求头，或由 Agent 在每次调用中填写同一个 `session`。
+stdio 可用环境变量 `PLANEAR_SESSION`、`PLANEAR_SESSION_NAME` 指定会话标识和名称。其他客户端用 HTTP 时，发送 `Planear-Session` 请求头，或由 Agent 在每次调用中填写同一个 `session`。
+
+## 验证情况
+
+2026-12-30 用 Claude Code 2.1.358（stdio）和 Codex 0.180.0（HTTP）连接真实服务，各自领取任务并查回本会话的领取，会话标识均正确。两者的模型由本机假服务代替，因此没有验证真实模型是否会按说明工作，也没有用 Claude Code 验证事件推送。

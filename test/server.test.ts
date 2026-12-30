@@ -132,6 +132,15 @@ test("内联书写的标量入参与变量等价", async () => {
   assert.deepEqual({ ...input.result }, { verdict: "pass", score: 3, ok: true });
 });
 
+test("入参都可省略或有默认值时，整个 input 可省略", async () => {
+  respond = () => null;
+  for (const field of ["issueList", "eventList", "claimMine", "inboxList", "overview"]) {
+    const { body } = await graphql(`{ ${field} { position } }`);
+    assert.equal(body.errors, undefined, field);
+  }
+  assert.equal(calls.length, 5);
+});
+
 test("业务拒绝保留错误码与事实，内部错误不外泄", async () => {
   const error = mock.method(console, "error", () => {});
   respond = () => {
@@ -236,7 +245,9 @@ test("命令行创建成员后可以启动服务并登录", async () => {
       { env },
     );
     assert.match(created.stdout, /pln_\S{43}/);
+    await run(process.execPath, [main, "member", "update", "lead", "--scope", "搜索"], { env });
     const listed = await run(process.execPath, [main, "member", "list"], { env });
+    assert.match(listed.stdout, /搜索/);
     assert.match(listed.stdout, /lead/);
     assert.doesNotMatch(listed.stdout, /pln_/);
     await assert.rejects(run(process.execPath, [main, "member", "create", "x"], { env }), /用法/);

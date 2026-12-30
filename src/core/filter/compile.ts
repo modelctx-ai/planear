@@ -58,15 +58,19 @@ function stalled({ now, stallMinutes }: Facts): Where {
   ]);
 }
 
-function text(value: string): Where {
-  const terms = value.trim().split(/\s+/);
-  const search = and(
-    terms.map((term) => {
-      const pattern = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
-      return sql<SqlBool>`(lower(issue.title) like lower(${pattern}) escape '\\'
-        or lower(issue.description) like lower(${pattern}) escape '\\')`;
+/** 每个词都出现在其中某一列。 */
+function containsWords(value: string, columns: string[]): Where {
+  const words = value.trim().split(/\s+/);
+  return and(
+    words.map((word) => {
+      const pattern = `%${word.replace(/[\\%_]/g, "\\$&")}%`;
+      return or(columns.map((c) => sql`lower(${sql.ref(c)}) like lower(${pattern}) escape '\\'`));
     }),
   );
+}
+
+function text(value: string): Where {
+  const search = containsWords(value, ["issue.title", "issue.description"]);
   const [, key, number] = /^([a-z][a-z0-9]*)-(\d{1,9})$/i.exec(value.trim()) ?? [];
   if (!key) return search;
   const project = key.toUpperCase();
@@ -171,6 +175,9 @@ function condition(c: FilterCondition, facts: Facts): Where {
       return c.value === "all" ? TRUE : sql`issue.archived_at is not null`;
     case "text":
       return text(c.value);
+    case "comment":
+      return sql`exists (select 1 from comment where comment.issue_id = issue.id
+        and ${containsWords(c.value, ["comment.body"])})`;
     default: {
       const where = flag(c.field, facts);
       return c.value ? where : not(where);

@@ -336,3 +336,20 @@ test("可在事务内叠加编号范围，供事件判断少量 Issue", () =>
     await trx.deleteFrom("dependency").execute();
     assert.equal((await match()).length, 2);
   }));
+
+test("评论单独搜索，各词须在同一条评论中", () =>
+  rolledBack(async (trx) => {
+    for (const [id, issue_id, body] of [
+      ["c1", "WEB-42", "高亮 字段用 100% 宽"],
+      ["c2", "WEB-45", "高亮"],
+      ["c3", "WEB-45", "字段"],
+    ] as const) {
+      const row = { id, issue_id, body, session_id: "lead/s", seq: 1, created_at: "2026-01-10" };
+      await trx.insertInto("comment").values(row).execute();
+    }
+    const comment = (value: string) => ids({ field: "comment", op: "matches", value });
+    assert.deepEqual(await comment("高亮"), ["WEB-42", "WEB-45"]);
+    assert.deepEqual(await comment("字段 高亮"), ["WEB-42"]);
+    assert.deepEqual(await comment("100%"), ["WEB-42"]);
+    assert.deepEqual(await ids({ field: "text", op: "matches", value: "100%" }), []);
+  }));

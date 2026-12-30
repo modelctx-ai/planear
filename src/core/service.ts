@@ -37,7 +37,7 @@ import {
   loadNotices,
   loadProjects,
   loadVocabulary,
-  toMember,
+  toMemberProfile,
 } from "./read.ts";
 import type { QueryContext, Readers } from "./readers.ts";
 import { findIssue, findProject } from "./refs.ts";
@@ -72,9 +72,9 @@ type EventQuery = "event.list" | "view.snapshot" | "view.changes";
 const readers: Readers<Exclude<QueryName, EventQuery>> = {
   ...organizeReaders,
   ...exchangeReaders,
-  "member.me": async ({ me }) => toMember(me),
+  "member.me": async ({ me }) => toMemberProfile(me),
   "member.list": async ({ db }) =>
-    (await db.selectFrom("member").selectAll().orderBy("handle").execute()).map(toMember),
+    (await db.selectFrom("member").selectAll().orderBy("handle").execute()).map(toMemberProfile),
   "project.list": ({ db }) => loadProjects(db),
   "project.get": async ({ db }, args) => {
     const [project] = await loadProjects(db, (await findProject(db, args.project)).id);

@@ -1,6 +1,11 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
-import type { Actor, MemberKind } from "../contract/index.ts";
+import {
+  type Actor,
+  type MemberKind,
+  PlanearError,
+  type PlanearService,
+} from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
 
 /** 已认证的调用者。Agent 没有声明会话时 session 为空，由接口层补充或拒绝。 */
@@ -8,6 +13,7 @@ export interface Caller {
   memberId: string;
   handle: string;
   kind: MemberKind;
+  credentialId: string;
   session: Actor["session"] | null;
 }
 
@@ -19,10 +25,35 @@ export async function verifyToken(db: Db, token: string): Promise<Omit<Caller, "
     .selectFrom("credential")
     .innerJoin("member", "member.id", "credential.member_id")
     .select(["member.id as memberId", "member.handle", "member.kind"])
+    .select("credential.id as credentialId")
     .where("credential.token_hash", "=", hashToken(token))
     .where("credential.revoked_at", "is", null)
     .executeTakeFirst();
   return member ?? null;
+}
+
+/** 长期连接的每次读写都复核凭据。已建立的推送和 stdio 进程因此随撤销停止。 */
+export function withCredentials(db: Db, service: PlanearService): PlanearService {
+  async function check({ credentialId }: Actor) {
+    if (credentialId === undefined) return;
+    const valid = await db
+      .selectFrom("credential")
+      .select("id")
+      .where("id", "=", credentialId)
+      .where("revoked_at", "is", null)
+      .executeTakeFirst();
+    if (!valid) throw new PlanearError("not_allowed", "凭据已撤销");
+  }
+  return {
+    async execute(actor, ...rest) {
+      await check(actor);
+      return service.execute(actor, ...rest);
+    },
+    async query(actor, ...rest) {
+      await check(actor);
+      return service.query(actor, ...rest);
+    },
+  };
 }
 
 export async function authenticate(db: Db, headers: IncomingHttpHeaders): Promise<Caller | null> {
@@ -54,9 +85,9 @@ export interface IssuedCredential {
 
 export async function createMember(
   db: Db,
-  input: { handle: string; kind: MemberKind; name?: string },
+  input: { handle: string; kind: MemberKind; name?: string; scope?: string },
 ): Promise<IssuedCredential> {
-  const { handle, kind, name = handle } = input;
+  const { handle, kind, name = handle, scope = "" } = input;
   if (!/^[a-z][a-z0-9_-]*$/.test(handle) || handle === "me") {
     throw new Error("handle 须以小写字母开头，只含小写字母、数字、- 和 _，且不能是 me");
   }
@@ -65,10 +96,21 @@ export async function createMember(
     const id = randomUUID();
     await trx
       .insertInto("member")
-      .values({ id, handle, name, kind, created_at: new Date().toISOString() })
+      .values({ id, handle, name, kind, scope, created_at: new Date().toISOString() })
       .execute();
     return issueCredential(trx, id, "default");
   });
+}
+
+/** 修改显示名或工作范围。handle 和身份类型不能改。 */
+export async function updateMember(
+  db: Db,
+  handle: string,
+  changes: { name?: string; scope?: string },
+): Promise<void> {
+  const member = await findMember(db, handle);
+  if (!member) throw new Error(`没有成员 @${handle}`);
+  await db.updateTable("member").set(changes).where("id", "=", member.id).execute();
 }
 
 export async function createCredential(
@@ -99,6 +141,7 @@ export function listMembers(db: Db) {
       "member.handle",
       "member.kind",
       "member.name",
+      "member.scope",
       "credential.id as credential",
       "credential.name as credentialName",
       "credential.revoked_at as revokedAt",

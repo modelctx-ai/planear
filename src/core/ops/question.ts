@@ -1,0 +1,182 @@
+import { PlanearError } from "../../contract/index.ts";
+import { loadComments, loadIssue, loadQuestions } from "../read.ts";
+import { findIssue, findMember, type IssueRow } from "../refs.ts";
+import { newId, type Row, type Tx } from "../tx.ts";
+import { type Handlers, requirePhase, target, touch, UNFINISHED } from "./shared.ts";
+
+const questionOutcome = (tx: Tx, issue: IssueRow, id: string) => ({
+  issueId: issue.id,
+  data: async () => {
+    const [question] = await loadQuestions(tx.db, { questionId: id });
+    if (!question) throw new Error(`提问不存在：${id}`);
+    return { question, issue: await loadIssue(tx.db, issue.id, tx.now) };
+  },
+});
+
+async function findQuestion(tx: Tx, id: string): Promise<Row<"question">> {
+  const question = await tx.db
+    .selectFrom("question")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+  if (!question) throw new PlanearError("not_found", "提问不存在", { ref: id });
+  return question;
+}
+
+export const questionOps: Handlers<
+  "question.ask" | "question.answer" | "question.withdraw" | "comment.create"
+> = {
+  async "question.ask"(tx, args) {
+    const issue = await findIssue(tx.db, args.issue);
+    requirePhase(issue, UNFINISHED, "任务已结束，不能再提问");
+    let addresseeId: string | null = null;
+    if (args.addressee) {
+      const addressee = await findMember(tx.db, args.addressee, tx.member);
+      if (addressee.kind !== "human") {
+        throw new PlanearError("invalid_input", "答复对象须为人", { addressee: addressee.handle });
+      }
+      addresseeId = addressee.id;
+    } else {
+      const lead = await tx.db
+        .selectFrom("project")
+        .innerJoin("member", "member.id", "project.lead_id")
+        .select("member.id")
+        .where("project.id", "=", issue.project_id)
+        .where("member.kind", "=", "human")
+        .executeTakeFirst();
+      addresseeId = lead?.id ?? null;
+    }
+    const id = newId("qst");
+    const seq = await tx.emit("question.opened", target(issue), {
+      questionId: id,
+      blocking: args.blocking,
+      addresseeId,
+    });
+    await tx.db
+      .insertInto("question")
+      .values({
+        id,
+        issue_id: issue.id,
+        session_id: tx.session.id,
+        body: args.body,
+        options: JSON.stringify(args.options),
+        recommended: args.recommended ?? null,
+        blocking: args.blocking ? 1 : 0,
+        addressee_id: addresseeId,
+        state: "open",
+        seq,
+        created_at: tx.at,
+      })
+      .execute();
+    await touch(tx, issue);
+    return questionOutcome(tx, issue, id);
+  },
+
+  async "question.answer"(tx, args) {
+    tx.requireHuman("只有人能答复提问");
+    const question = await findQuestion(tx, args.question);
+    if (question.state === "withdrawn") {
+      throw new PlanearError("question_closed", "提问已撤回", { state: question.state });
+    }
+    const options: string[] = JSON.parse(question.options);
+    if (args.option !== undefined && args.option >= options.length) {
+      throw new PlanearError("invalid_input", "所选选项不存在", { options });
+    }
+    const issue = await findIssue(tx.db, question.issue_id);
+    const last = await tx.db
+      .selectFrom("question_answer")
+      .select((eb) => eb.fn.max("version").as("version"))
+      .where("question_id", "=", question.id)
+      .executeTakeFirst();
+    const answer = {
+      version: Number(last?.version ?? 0) + 1,
+      option: args.option ?? null,
+      text: args.text ?? null,
+    };
+    await tx.db
+      .insertInto("question_answer")
+      .values({
+        ...answer,
+        question_id: question.id,
+        member_id: tx.member.id,
+        created_at: tx.at,
+      })
+      .execute();
+    await tx.db
+      .updateTable("question")
+      .set({ state: "answered" })
+      .where("id", "=", question.id)
+      .execute();
+    await tx.emit("question.answered", target(issue), {
+      questionId: question.id,
+      blocking: question.blocking === 1,
+      ...answer,
+    });
+    await touch(tx, issue);
+    return questionOutcome(tx, issue, question.id);
+  },
+
+  async "question.withdraw"(tx, args) {
+    const question = await findQuestion(tx, args.question);
+    if (question.state !== "open") {
+      const message = question.state === "answered" ? "提问已答复，不能撤回" : "提问已撤回";
+      throw new PlanearError("question_closed", message, { state: question.state });
+    }
+    const asker = await tx.db
+      .selectFrom("session")
+      .select("member_id")
+      .where("id", "=", question.session_id)
+      .executeTakeFirstOrThrow();
+    if (asker.member_id !== tx.member.id) tx.requireHuman("只有提问成员或人能撤回");
+    const issue = await findIssue(tx.db, question.issue_id);
+    await tx.db
+      .updateTable("question")
+      .set({ state: "withdrawn" })
+      .where("id", "=", question.id)
+      .execute();
+    await tx.emit("question.withdrawn", target(issue), {
+      questionId: question.id,
+      blocking: question.blocking === 1,
+    });
+    await touch(tx, issue);
+    return questionOutcome(tx, issue, question.id);
+  },
+
+  async "comment.create"(tx, args) {
+    const issue = await findIssue(tx.db, args.issue);
+    if (args.parent) {
+      const parent = await tx.db
+        .selectFrom("comment")
+        .select("issue_id")
+        .where("id", "=", args.parent)
+        .executeTakeFirst();
+      if (parent?.issue_id !== issue.id) {
+        throw new PlanearError("not_found", "被回复的评论不存在", { ref: args.parent });
+      }
+    }
+    const id = newId("cmm");
+    const parentId = args.parent ?? null;
+    const seq = await tx.emit("comment.created", target(issue), { commentId: id, parentId });
+    await tx.db
+      .insertInto("comment")
+      .values({
+        id,
+        issue_id: issue.id,
+        parent_id: parentId,
+        session_id: tx.session.id,
+        body: args.body,
+        seq,
+        created_at: tx.at,
+      })
+      .execute();
+    await touch(tx, issue);
+    return {
+      issueId: issue.id,
+      data: async () => {
+        const [comment] = await loadComments(tx.db, { commentIds: [id] });
+        if (!comment) throw new Error(`评论不存在：${id}`);
+        return { comment, issue: await loadIssue(tx.db, issue.id, tx.now) };
+      },
+    };
+  },
+};

@@ -1,0 +1,244 @@
+import { createHash } from "node:crypto";
+import {
+  type Actor,
+  type OperationInput,
+  type OperationName,
+  type OperationOutput,
+  operations,
+  PlanearError,
+  type PlanearService,
+  type QueryArgs,
+  type QueryName,
+  type QueryOutput,
+  queries,
+  type ReadResult,
+  type WriteOptions,
+  type WriteResult,
+} from "../contract/index.ts";
+import { type Db, readOnly } from "../db/open.ts";
+import { pageIssues } from "./filter/index.ts";
+import { claimOps } from "./ops/claim.ts";
+import { deliveryOps } from "./ops/delivery.ts";
+import { issueOps } from "./ops/issue.ts";
+import { projectOps } from "./ops/project.ts";
+import { questionOps } from "./ops/question.ts";
+import type { Handlers, Outcome } from "./ops/shared.ts";
+import {
+  activeClaim,
+  loadClaim,
+  loadComments,
+  loadHistory,
+  loadIssue,
+  loadIssueDetail,
+  loadIssues,
+  loadLabels,
+  loadNotices,
+  loadProjects,
+  toMember,
+} from "./read.ts";
+import { findIssue, findProject } from "./refs.ts";
+import { latestSeq, type Row, requireMember, sessionKey, Tx } from "./tx.ts";
+
+export interface CoreOptions {
+  db: Db;
+  /** 测试可注入时钟。 */
+  now?: () => Date;
+  /**
+   * 操作事件和依赖事件写完后、事务提交前调用，可继续追加 event 行。抛错则整个事务回滚。
+   * 没有事件的操作不调用。
+   */
+  onCommit?: (tx: Db, commit: { commitId: string; events: Row<"event">[] }) => Promise<void>;
+}
+
+const handlers: Handlers<OperationName> = {
+  ...projectOps,
+  ...issueOps,
+  ...claimOps,
+  ...questionOps,
+  ...deliveryOps,
+};
+
+interface QueryContext {
+  db: Db;
+  me: Row<"member">;
+  sessionKey: string;
+  now: Date;
+}
+
+/** 由 src/events 的 withEvents 处理。 */
+type EventQuery = "event.list" | "view.snapshot" | "view.changes";
+
+const readers: {
+  [N in Exclude<QueryName, EventQuery>]: (
+    context: QueryContext,
+    args: QueryArgs<N>,
+  ) => Promise<QueryOutput<N>>;
+} = {
+  "member.me": async ({ me }) => toMember(me),
+  "member.list": async ({ db }) =>
+    (await db.selectFrom("member").selectAll().orderBy("handle").execute()).map(toMember),
+  "project.list": ({ db }) => loadProjects(db),
+  "project.get": async ({ db }, args) => {
+    const [project] = await loadProjects(db, (await findProject(db, args.project)).id);
+    if (!project) throw new Error("项目不存在");
+    return project;
+  },
+  "label.list": ({ db }) => loadLabels(db),
+  "issue.get": async ({ db, now }, args) =>
+    loadIssueDetail(db, (await findIssue(db, args.issue)).id, now),
+  "issue.list": async ({ db, me, now }, args) => {
+    const { ids, total, nextCursor } = await pageIssues(db, args, { memberId: me.id, now });
+    return { items: await loadIssues(db, ids, now), total, nextCursor };
+  },
+  "issue.history": async ({ db }, args) =>
+    loadHistory(db, (await findIssue(db, args.issue)).id, args.after, args.limit),
+  "comment.list": async ({ db }, args) =>
+    loadComments(db, { issueId: (await findIssue(db, args.issue)).id }),
+  "claim.mine": async ({ db, me, sessionKey: key, now }, args) => {
+    const rows = await db
+      .selectFrom("claim")
+      .innerJoin("session", "session.id", "claim.session_id")
+      .select(["claim.id", "claim.issue_id"])
+      .where("claim.ended_at", "is", null)
+      .where("session.member_id", "=", me.id)
+      .$if(args.scope === "session", (q) => q.where("session.key", "=", key))
+      .orderBy("claim.started_at")
+      .execute();
+    const result = [];
+    for (const row of rows) {
+      result.push({
+        claim: await loadClaim(db, row.id),
+        issue: await loadIssue(db, row.issue_id, now),
+      });
+    }
+    return result;
+  },
+};
+
+export function parse<T>(schema: { safeParse: (input: unknown) => unknown }, input: unknown): T {
+  const parsed = schema.safeParse(input) as
+    | { success: true; data: T }
+    | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
+  if (parsed.success) return parsed.data;
+  const issues = parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+  const message = issues.map((i) => (i.path ? `${i.path}：${i.message}` : i.message)).join("；");
+  throw new PlanearError("invalid_input", message, { issues });
+}
+
+/** 键顺序无关的序列化，用来判断两次请求内容是否相同。 */
+const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_key, v) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).toSorted(([a], [b]) => (a < b ? -1 : 1)))
+      : v,
+  );
+
+export function createService({ db, now = () => new Date(), onCommit }: CoreOptions) {
+  async function run(
+    trx: Db,
+    actor: Actor,
+    name: OperationName,
+    args: unknown,
+    options: WriteOptions,
+  ): Promise<WriteResult<unknown>> {
+    const tx = await Tx.begin(trx, actor, now());
+    const { idempotencyKey, readUpTo } = options;
+    const requestHash = createHash("sha256")
+      .update(canonical([tx.session.key, name, args]))
+      .digest("hex");
+    if (idempotencyKey) {
+      const previous = await trx
+        .selectFrom("idempotency")
+        .selectAll()
+        .where("member_id", "=", tx.member.id)
+        .where("key", "=", idempotencyKey)
+        .executeTakeFirst();
+      if (previous) {
+        if (previous.request_hash === requestHash) return JSON.parse(previous.response);
+        throw new PlanearError("idempotency_conflict", "该幂等键已用于不同的请求", {
+          key: idempotencyKey,
+        });
+      }
+    }
+    const acknowledged = (args as { readUpTo?: number }).readUpTo ?? readUpTo;
+    if (acknowledged !== undefined && acknowledged > tx.startSeq) {
+      throw new PlanearError("invalid_input", "readUpTo 超过了最新位置", { position: tx.startSeq });
+    }
+
+    const handler = handlers[name] as (tx: Tx, args: unknown) => Promise<Outcome<unknown>>;
+    const outcome = await handler(tx, args);
+    await tx.finish();
+    const changed = tx.seq > tx.startSeq;
+    if (changed && onCommit) {
+      const events = await trx
+        .selectFrom("event")
+        .selectAll()
+        .where("commit_id", "=", tx.commitId)
+        .orderBy("seq")
+        .execute();
+      await onCommit(trx, { commitId: tx.commitId, events });
+    }
+
+    let claim = outcome.issueId ? await activeClaim(trx, outcome.issueId) : undefined;
+    if (claim?.session_id !== tx.session.id) claim = undefined;
+    if (claim && acknowledged !== undefined && acknowledged > claim.read_up_to) {
+      claim.read_up_to = acknowledged;
+      await trx
+        .updateTable("claim")
+        .set({ read_up_to: acknowledged })
+        .where("id", "=", claim.id)
+        .execute();
+    }
+    const result: WriteResult<unknown> = {
+      data: await outcome.data(),
+      commitId: changed ? tx.commitId : null,
+      position: await latestSeq(trx),
+      notices: claim ? await loadNotices(trx, claim) : null,
+    };
+    if (idempotencyKey) {
+      await trx
+        .insertInto("idempotency")
+        .values({
+          member_id: tx.member.id,
+          key: idempotencyKey,
+          request_hash: requestHash,
+          response: JSON.stringify(result),
+          created_at: tx.at,
+        })
+        .execute();
+    }
+    return result;
+  }
+
+  const service: PlanearService = {
+    async execute<N extends OperationName>(
+      actor: Actor,
+      name: N,
+      input: OperationInput<N>,
+      options: WriteOptions = {},
+    ) {
+      const args = parse(operations[name].input, input);
+      const result = await db.transaction().execute((trx) => run(trx, actor, name, args, options));
+      return result as WriteResult<OperationOutput<N>>;
+    },
+
+    async query(actor, name, input) {
+      if (!Object.hasOwn(readers, name)) throw new Error(`${name} 须经 withEvents 调用`);
+      const args = parse(queries[name].input, input);
+      return readOnly(db, async (connection) => {
+        const me = await requireMember(connection, actor.memberId);
+        const reader = readers[name as keyof typeof readers] as (
+          c: QueryContext,
+          a: unknown,
+        ) => Promise<unknown>;
+        const context = { db: connection, me, sessionKey: sessionKey(me, actor), now: now() };
+        const result = {
+          data: await reader(context, args),
+          position: await latestSeq(connection),
+        };
+        return result as ReadResult<QueryOutput<typeof name>>;
+      });
+    },
+  };
+  return service;
+}

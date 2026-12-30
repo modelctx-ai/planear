@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import {
   type Actor,
   type Issue,
@@ -6,11 +5,12 @@ import {
   type QueryArgs,
   type QueryOutput,
 } from "../contract/index.ts";
-import type { Db } from "../db/open.ts";
+import { toHistory } from "../core/index.ts";
+import { latestSeq, newId, type Row } from "../core/tx.ts";
+import { type Db, readOnly } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
-import { headPosition, historyRows, toHistoryEntry } from "./rows.ts";
 
-type EventRow = Database["event"];
+type EventRow = Row<"event">;
 type ViewEventType = Database["view_event"]["type"];
 
 /** 订阅所需的视图事实。 */
@@ -48,7 +48,7 @@ export function viewProjector(source: ViewSource) {
     if (watches.length === 0) return;
 
     const affected = await affectedIssues(tx, touched, commit.events);
-    let seq = await headPosition(tx);
+    let seq = await latestSeq(tx);
     for (const watch of watches) {
       const view = await source.load(tx, watch.view_id);
       if (!view) {
@@ -134,7 +134,7 @@ async function record(
     .insertInto("event")
     .values({
       seq,
-      id: randomUUID(),
+      id: newId("evt"),
       commit_id: commit.commitId,
       type,
       project_id: issue.project_id,
@@ -187,9 +187,9 @@ export async function viewSnapshot(
   actor: Actor,
   input: QueryArgs<"view.snapshot">,
 ): Promise<{ data: QueryOutput<"view.snapshot">; position: number }> {
-  return db.transaction().execute(async (tx) => {
-    const { watch, version } = await ensureWatch(tx, source, actor, input.view);
-    const position = await headPosition(tx);
+  return withWatch(db, source, actor, input.view, async (tx, watch) => {
+    const version = watch.query_version;
+    const position = await latestSeq(tx);
     let cursor = formatCursor(version, position);
     let after = "";
     if (input.page !== undefined) {
@@ -228,9 +228,9 @@ export async function viewChanges(
   actor: Actor,
   input: QueryArgs<"view.changes">,
 ): Promise<{ data: QueryOutput<"view.changes">; position: number }> {
-  return db.transaction().execute(async (tx) => {
-    const { watch, version } = await ensureWatch(tx, source, actor, input.view);
-    const position = await headPosition(tx);
+  return withWatch(db, source, actor, input.view, async (tx, watch) => {
+    const version = watch.query_version;
+    const position = await latestSeq(tx);
     const now = formatCursor(version, position);
     if (input.cursor === undefined) {
       return { data: { events: [], cursor: now, hasMore: false, resync: false }, position };
@@ -240,8 +240,10 @@ export async function viewChanges(
     if (from.version !== version || from.seq < watch.since_seq || from.seq > position) {
       return { data: { events: [], cursor: now, hasMore: false, resync: true }, position };
     }
-    const rows = await historyRows(tx)
-      .innerJoin("view_event as v", "v.seq", "e.seq")
+    const rows = await tx
+      .selectFrom("view_event as v")
+      .innerJoin("event as e", "e.seq", "v.seq")
+      .selectAll("e")
       .select("v.issue_id as subject_id")
       .where("v.view_id", "=", watch.view_id)
       .where("v.viewer_id", "=", watch.viewer_id)
@@ -254,9 +256,8 @@ export async function viewChanges(
       .orderBy("v.seq")
       .limit(input.limit + 1)
       .execute();
-    const events = rows
-      .slice(0, input.limit)
-      .map((row) => ({ ...toHistoryEntry(row), issueId: row.subject_id }));
+    const page = rows.slice(0, input.limit).map((row) => ({ ...row, issue_id: row.subject_id }));
+    const events = await toHistory(tx, page);
     const hasMore = rows.length > input.limit;
     const last = events.at(-1);
     const cursor = hasMore && last ? formatCursor(version, last.seq) : now;
@@ -264,37 +265,53 @@ export async function viewChanges(
   });
 }
 
-/** 保证名单存在且与当前条件一致。 */
-async function ensureWatch(tx: Db, source: ViewSource, actor: Actor, ref: string) {
-  const view = await source.find(tx, actor.memberId, ref);
-  if (view.timeDependent) {
-    throw new PlanearError("invalid_input", "含「停滞」条件的视图不能订阅", { view: view.id });
-  }
-  const watch = { view_id: view.id, viewer_id: view.personal ? actor.memberId : "" };
-  const existing = await tx
-    .selectFrom("view_watch")
-    .selectAll()
-    .where("view_id", "=", watch.view_id)
-    .where("viewer_id", "=", watch.viewer_id)
-    .executeTakeFirst();
-  if (existing?.query_version === view.queryVersion) {
-    return { watch: existing, version: view.queryVersion };
-  }
-
-  await dropWatch(tx, watch);
-  const created = {
-    ...watch,
-    query_version: view.queryVersion,
-    since_seq: await headPosition(tx),
+/** 名单存在且与当前条件一致时只读，否则在写事务里建立。 */
+async function withWatch<T>(
+  db: Db,
+  source: ViewSource,
+  actor: Actor,
+  ref: string,
+  read: (tx: Db, watch: Row<"view_watch">) => Promise<T>,
+): Promise<T> {
+  const find = async (tx: Db) => {
+    const view = await source.find(tx, actor.memberId, ref);
+    if (view.timeDependent) {
+      throw new PlanearError("invalid_input", "含「停滞」条件的视图不能订阅", { view: view.id });
+    }
+    const key = { view_id: view.id, viewer_id: view.personal ? actor.memberId : "" };
+    const watch = await tx
+      .selectFrom("view_watch")
+      .selectAll()
+      .where("view_id", "=", key.view_id)
+      .where("viewer_id", "=", key.viewer_id)
+      .where("query_version", "=", view.queryVersion)
+      .executeTakeFirst();
+    return { view, key, watch };
   };
-  await tx.insertInto("view_watch").values(created).execute();
-  for (const issue_id of await source.match(tx, view, watch.viewer_id)) {
+
+  const existing = await readOnly(db, async (tx) => {
+    const { watch } = await find(tx);
+    return watch && { result: await read(tx, watch) };
+  });
+  if (existing) return existing.result;
+
+  return db.transaction().execute(async (tx) => {
+    const found = await find(tx);
+    return read(tx, found.watch ?? (await createWatch(tx, source, found.view, found.key)));
+  });
+}
+
+async function createWatch(tx: Db, source: ViewSource, view: WatchedView, key: Watch) {
+  await dropWatch(tx, key);
+  const watch = { ...key, query_version: view.queryVersion, since_seq: await latestSeq(tx) };
+  await tx.insertInto("view_watch").values(watch).execute();
+  for (const issue_id of await source.match(tx, view, key.viewer_id)) {
     await tx
       .insertInto("view_watch_issue")
-      .values({ ...watch, issue_id })
+      .values({ ...key, issue_id })
       .execute();
   }
-  return { watch: created, version: view.queryVersion };
+  return watch;
 }
 
 async function members(tx: Db, watch: Watch, issueIds: string[]): Promise<string[]> {

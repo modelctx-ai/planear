@@ -6,6 +6,7 @@ import {
   Kysely,
   SqliteDialect,
   SqliteDriver,
+  sql,
 } from "kysely";
 import { type Migration, Migrator } from "kysely/migration";
 import type { Database } from "./schema.ts";
@@ -40,6 +41,18 @@ export async function openDatabase(file: string): Promise<Db> {
   const db = new Kysely<Database>({ dialect: new ImmediateSqliteDialect(sqlite) });
   await migrate(db);
   return db;
+}
+
+/** 只读事务：多次读取取自同一时点，且不占写锁。 */
+export async function readOnly<T>(db: Db, read: (tx: Db) => Promise<T>): Promise<T> {
+  return db.connection().execute(async (connection) => {
+    await sql`begin`.execute(connection);
+    try {
+      return await read(connection);
+    } finally {
+      await sql`rollback`.execute(connection);
+    }
+  });
 }
 
 /** migrations 目录下的文件按文件名执行，新增迁移只需加文件。 */

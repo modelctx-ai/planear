@@ -3,20 +3,19 @@ import { afterEach, beforeEach, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { EventsClientExtension } from "@modelcontextprotocol/client/ext/events";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import type { Actor, Filter, Issue, PlanearService } from "../../src/contract/index.ts";
+import type { Actor, Filter, PlanearService, QueryInput } from "../../src/contract/index.ts";
 import { compileFilter, isTimeDependent } from "../../src/core/filter/index.ts";
-import type { Db } from "../../src/db/open.ts";
+import { loadIssues } from "../../src/core/index.ts";
 import { createEventsExtension, viewProjector, withEvents } from "../../src/events/index.ts";
-import type { ViewSource, WatchedView } from "../../src/events/views.ts";
-import { openSample, T0 } from "../filter/sample.ts";
+import type { ViewSource } from "../../src/events/views.ts";
+import { World } from "../core/world.ts";
 
 const lead: Actor = { memberId: "lead", session: { key: "web" } };
 const codex: Actor = { memberId: "codex", session: { key: "a" } };
 
-let db: Db;
+let w: World;
 let service: PlanearService;
 let views: Record<string, { version: number; filter: Filter }>;
-let commits = 0;
 
 const source: ViewSource = {
   async find(tx, _memberId, id) {
@@ -24,7 +23,7 @@ const source: ViewSource = {
     assert.ok(view);
     return view;
   },
-  async load(_tx, id): Promise<WatchedView | undefined> {
+  async load(_tx, id) {
     const view = views[id];
     return (
       view && {
@@ -41,182 +40,168 @@ const source: ViewSource = {
     if (issueIds) query = query.where("issue.id", "in", issueIds);
     return (await query.execute()).map((row) => row.id);
   },
-  async issues(_tx, ids) {
-    return ids.map((id) => ({ id }) as Issue);
-  },
+  issues: (tx, ids) => loadIssues(tx, ids, new Date()),
 };
 
-/** 以直接写表代替业务操作，只检查事件本身的行为。 */
-async function commit(
-  issueId: string,
-  type: string,
-  phase?: string,
-  payload: object = {},
-  by = "codex/s",
-) {
-  commits += 1;
-  const commitId = `c${commits}`;
-  await db.transaction().execute(async (tx) => {
-    if (phase) {
-      const status_id = `${issueId.split("-")[0]}-${phase}`;
-      await tx.updateTable("issue").set({ status_id }).where("id", "=", issueId).execute();
-    }
-    const { seq } = await tx
-      .selectFrom("event")
-      .select((eb) => eb.fn.max("seq").as("seq"))
-      .executeTakeFirstOrThrow();
-    const event = {
-      seq: Number(seq ?? 0) + 1,
-      id: `e${commits}`,
-      commit_id: commitId,
-      type,
-      project_id: issueId.split("-")[0] ?? null,
-      issue_id: issueId,
-      session_id: by,
-      cause_id: null,
-      payload: JSON.stringify(payload),
-      created_at: T0,
-    };
-    await tx.insertInto("event").values(event).execute();
-    await viewProjector(source)(tx, { commitId, events: [event] });
-  });
+async function changes(input: QueryInput<"view.changes">, actor = lead) {
+  const { data } = await service.query(actor, "view.changes", input);
+  const list = data.events.map((e) => `${e.type.slice(5)} ${e.payload.identifier}`);
+  return { ...data, list };
 }
 
-async function changes(view: string, cursor?: string, types?: ("entered" | "left" | "changed")[]) {
-  const { data } = await service.query(lead, "view.changes", { view, cursor, types });
-  return { ...data, list: data.events.map((e) => `${e.type.slice(5)} ${e.issueId}`) };
+async function snapshot(input: QueryInput<"view.snapshot">, actor = lead) {
+  const { data } = await service.query(actor, "view.snapshot", input);
+  return { ...data, list: data.items.map((i) => i.identifier).sort() };
 }
 
 beforeEach(async () => {
-  db = await openSample();
   views = {
     claimable: { version: 1, filter: { field: "claimable", op: "is", value: true } },
     mine: { version: 1, filter: { field: "assignee", op: "in", values: ["me"] } },
     leaf: { version: 1, filter: { field: "leaf", op: "is", value: true } },
   };
-  const unused = () => Promise.reject(new Error("未使用"));
-  service = withEvents(db, { execute: unused, query: unused }, source);
+  w = await World.sample(viewProjector(source));
+  service = withEvents(w.db, w.service, source);
 });
-afterEach(() => db.destroy());
+afterEach(() => w.db.destroy());
 
 test("断线期间的进出按序补读（S22）", async () => {
-  const { data } = await service.query(lead, "view.snapshot", { view: "claimable" });
-  assert.deepEqual(
-    data.items.map((i) => i.id),
-    ["API-8", "WEB-45"],
-  );
-  await commit("API-8", "claim.created", "in_progress");
-  await commit("API-8", "claim.ended", "todo");
-  await commit("API-8", "claim.created", "in_progress");
+  const start = await snapshot({ view: "claimable" });
+  assert.deepEqual(start.list, ["API-8", "WEB-45"]);
+  const claim = await w.claim("codex/a", "API-8");
+  await w.as("codex/a").do("claim.release", { claim, note: "先放下" });
+  const { position } = await w.as("codex/b").write("issue.claim", { issue: "API-8" });
 
-  const all = await changes("claimable", data.cursor);
+  const all = await changes({ view: "claimable", cursor: start.cursor });
   assert.deepEqual(all.list, ["left API-8", "entered API-8", "left API-8"]);
-  assert.deepEqual(
-    all.events.map((e) => e.causeId),
-    ["e1", "e2", "e3"],
-  );
-  assert.deepEqual((await changes("claimable", all.cursor)).list, []);
+  assert.equal(all.events.at(-1)?.seq, position);
+  assert.deepEqual((await changes({ view: "claimable", cursor: all.cursor })).list, []);
+  assert.deepEqual((await snapshot({ view: "claimable" })).list, ["WEB-45"]);
+});
+
+test("依赖条件的重放验收", async () => {
+  views.fe = {
+    version: 1,
+    filter: {
+      all: [
+        { field: "phase", op: "in", values: ["todo"] },
+        { field: "label", op: "any", values: ["领域/前端"] },
+        { field: "dependencies_satisfied", op: "is", value: true },
+      ],
+    },
+  };
+  const start = await snapshot({ view: "fe" });
+  assert.deepEqual(start.list, ["WEB-45"]);
+  const accept = async (verdict: string) =>
+    w.as("review/a").write("review.accept", {
+      delivery: await w.pending("API-7"),
+      result: { verdict },
+    });
+  await accept("fail");
+  await w.as("lead").do("issue.reopen", { issue: "API-7", reason: "重测" });
+  await w.as("lead").do("issue.assign", { issue: "API-7", assignee: null });
+  await w.deliver("backend/a", await w.claim("backend/a", "API-7"), { reviewer: "review" });
+  const accepted = await accept("pass");
+  await w.as("lead").do("comment.create", { issue: "WEB-42", body: "加油" });
+  await w.claim("frontend/a", "WEB-42");
+
+  const replay = await changes({ view: "fe", cursor: start.cursor });
+  assert.deepEqual(replay.list, ["entered WEB-42", "left WEB-42"]);
+  const { events } = (
+    await service.query(lead, "event.list", { after: 0, types: ["delivery.accepted"], limit: 200 })
+  ).data;
+  assert.equal(replay.events[0]?.causeId, events.at(-1)?.id);
+  assert.equal(replay.events[0]?.commitId, accepted.commitId);
+  assert.deepEqual((await snapshot({ view: "fe" })).list, ["WEB-45"]);
 });
 
 test("分批读取不丢不重，普通更新只在要求时返回", async () => {
-  const { data } = await service.query(lead, "view.snapshot", { view: "claimable", limit: 1 });
-  assert.ok(data.nextPage);
-  await commit("API-8", "comment.created");
-  await commit("API-8", "claim.created", "in_progress");
-  const next = await service.query(lead, "view.snapshot", {
-    view: "claimable",
-    page: data.nextPage,
-  });
-  assert.deepEqual(
-    next.data.items.map((i) => i.id),
-    ["WEB-45"],
-  );
-  assert.equal(next.data.cursor, data.cursor);
+  const first = await snapshot({ view: "claimable", limit: 1 });
+  assert.ok(first.nextPage);
+  await w.as("lead").do("comment.create", { issue: "API-8", body: "注意兼容" });
+  await w.claim("codex/a", "API-8");
+  const rest = await snapshot({ view: "claimable", page: first.nextPage });
+  assert.equal(rest.cursor, first.cursor);
 
-  assert.deepEqual((await changes("claimable", data.cursor)).list, ["left API-8"]);
-  const first = await service.query(lead, "view.changes", {
-    view: "claimable",
-    cursor: data.cursor,
-    types: ["left", "changed"],
-    limit: 1,
-  });
-  assert.equal(first.data.hasMore, true);
-  assert.equal(first.data.events[0]?.type, "view.changed");
-  assert.deepEqual((await changes("claimable", first.data.cursor)).list, ["left API-8"]);
+  const view = "claimable";
+  const members = new Set([...first.list, ...rest.list]);
+  for (const change of (await changes({ view, cursor: first.cursor })).list) {
+    const [type, id = ""] = change.split(" ");
+    if (type === "left") members.delete(id);
+    else members.add(id);
+  }
+  assert.deepEqual([...members], ["WEB-45"]);
+
+  const { cursor } = first;
+  const page = await changes({ view, cursor, types: ["left", "changed"], limit: 1 });
+  assert.equal(page.hasMore, true);
+  assert.deepEqual(page.list, ["changed API-8"]);
+  assert.deepEqual((await changes({ view, cursor: page.cursor })).list, ["left API-8"]);
 });
 
-test("上游变化使下游进入，子任务取消使父任务成为叶子", async () => {
-  await db.updateTable("dependency").set({ field: "", expected: null }).execute();
-  const claimable = (await changes("claimable")).cursor;
-  const leaf = (await changes("leaf")).cursor;
-  await commit("API-7", "delivery.accepted", "done");
-  assert.deepEqual((await changes("claimable", claimable)).list, ["entered WEB-42"]);
-
-  await commit("WEB-41", "issue.updated", "canceled");
-  await commit("WEB-42", "issue.updated", "canceled");
-  assert.deepEqual((await changes("leaf", leaf)).list, ["entered WEB-40"]);
-});
-
-test("移走子任务时旧父任务也重算", async () => {
-  const { cursor } = await changes("leaf");
-  await db.updateTable("issue").set({ parent_id: null }).where("id", "=", "WEB-41").execute();
-  await db.updateTable("issue").set({ parent_id: "API-8" }).where("id", "=", "WEB-42").execute();
-  await commit("WEB-42", "issue.updated", undefined, { changes: { parent: ["WEB-40", "API-8"] } });
-  assert.deepEqual((await changes("leaf", cursor)).list, ["left API-8", "entered WEB-40"]);
+test("子任务增减时重算父任务的叶子身份", async () => {
+  const { cursor } = await changes({ view: "leaf" });
+  const move = async (issue: string, parent: string | null) => {
+    const { version } = await w.issue(issue);
+    await w.as("lead").do("issue.update", { issue, version, parent });
+  };
+  await move("WEB-41", null);
+  await move("WEB-42", "WEB-45");
+  assert.deepEqual((await changes({ view: "leaf", cursor })).list.sort(), [
+    "entered WEB-40",
+    "left WEB-45",
+  ]);
+  const next = await changes({ view: "leaf" });
+  await w.as("lead").do("issue.cancel", { issue: "WEB-42", reason: "不做了" });
+  assert.deepEqual((await changes({ view: "leaf", cursor: next.cursor })).list, ["entered WEB-45"]);
 });
 
 test("「我」按订阅者区分", async () => {
-  const mine = async (actor: Actor) =>
-    (await service.query(actor, "view.snapshot", { view: "mine" })).data;
-  const [forLead, forCodex] = [await mine(lead), await mine(codex)];
-  assert.equal(forLead.items.length, 2);
-  assert.equal(forCodex.items.length, 0);
-  await db.updateTable("issue").set({ assignee_id: "codex" }).where("id", "=", "WEB-43").execute();
-  await commit("WEB-43", "issue.assigned");
-  assert.deepEqual((await changes("mine", forLead.cursor)).list, ["left WEB-43"]);
-  const { data } = await service.query(codex, "view.changes", {
-    view: "mine",
-    cursor: forCodex.cursor,
-  });
-  assert.deepEqual(
-    data.events.map((e) => e.type),
-    ["view.entered"],
-  );
+  const [forLead, forCodex] = [
+    await snapshot({ view: "mine" }),
+    await snapshot({ view: "mine" }, codex),
+  ];
+  assert.deepEqual(forCodex.list, []);
+  await w.as("lead").do("issue.assign", { issue: "WEB-43", assignee: "@codex" });
+  assert.deepEqual((await changes({ view: "mine", cursor: forLead.cursor })).list, ["left WEB-43"]);
+  assert.deepEqual((await changes({ view: "mine", cursor: forCodex.cursor }, codex)).list, [
+    "entered WEB-43",
+  ]);
 });
 
 test("条件变化要求重新读取，不伪装成任务变更", async () => {
-  const { cursor } = await changes("claimable");
-  views.claimable = { version: 2, filter: { field: "project", op: "in", values: ["WEB"] } };
-  await commit("API-8", "claim.created", "in_progress");
-  const stale = await changes("claimable", cursor);
+  const view = "claimable";
+  const { cursor } = await changes({ view });
+  views[view] = { version: 2, filter: { field: "project", op: "in", values: ["WEB"] } };
+  await w.claim("codex/a", "API-8");
+  const stale = await changes({ view, cursor });
   assert.equal(stale.resync, true);
   assert.deepEqual(stale.list, []);
-  assert.equal((await changes("claimable", stale.cursor)).resync, false);
-  await assert.rejects(changes("claimable", "abc"), { code: "invalid_input" });
+  assert.equal((await changes({ view, cursor: stale.cursor })).resync, false);
+  await assert.rejects(changes({ view, cursor: "abc" }), { code: "invalid_input" });
 });
 
 test("失效或已删除的视图不影响业务写入", async () => {
-  await changes("claimable");
-  await changes("leaf");
+  await changes({ view: "claimable" });
+  await changes({ view: "leaf" });
   views.claimable = { version: 1, filter: { field: "project", op: "in", values: ["GONE"] } };
   delete views.leaf;
-  await commit("API-8", "claim.created", "in_progress");
-  assert.deepEqual(await db.selectFrom("view_watch").selectAll().execute(), []);
+  await w.claim("codex/a", "API-8");
+  assert.deepEqual(await w.db.selectFrom("view_watch").selectAll().execute(), []);
 });
 
 test("含停滞的视图不能订阅", async () => {
   views.claimable = { version: 1, filter: { field: "stalled", op: "is", value: true } };
-  await assert.rejects(changes("claimable"), { code: "invalid_input" });
+  await assert.rejects(changes({ view: "claimable" }), { code: "invalid_input" });
 });
 
 test("操作事件按位置增量读取，不含视图事件", async () => {
-  await changes("claimable");
-  const start = (await service.query(lead, "event.list", {})).data;
-  assert.deepEqual(start, { events: [], position: 0, hasMore: false });
-  await commit("API-8", "claim.created", "in_progress");
-  await commit("WEB-45", "comment.created");
-  const read = async (input: object) => {
-    const { data } = await service.query(lead, "event.list", { after: 0, ...input });
+  await changes({ view: "claimable" });
+  const { position } = (await service.query(lead, "event.list", {})).data;
+  await w.claim("codex/a", "API-8");
+  await w.as("lead").do("comment.create", { issue: "WEB-45", body: "先看这条" });
+  const read = async (input: QueryInput<"event.list">) => {
+    const { data } = await service.query(lead, "event.list", { after: position, ...input });
     return { types: data.events.map((e) => e.type), ...data };
   };
   assert.deepEqual((await read({})).types, ["claim.created", "comment.created"]);
@@ -226,9 +211,10 @@ test("操作事件按位置增量读取，不含视图事件", async () => {
   assert.equal(first.hasMore, true);
   assert.deepEqual((await read({ after: first.position })).types, ["comment.created"]);
   await assert.rejects(read({ issue: "WEB-999" }), { code: "not_found" });
+  await assert.rejects(read({ after: 1e6 }), { code: "invalid_input" });
 });
 
-test("MCP Events：发现、轮询与推送", async () => {
+test("MCP Events：轮询与推送得到相同事件", async () => {
   const extension = createEventsExtension({ service, checkIntervalMs: 20 });
   const handler = createMcpHandler(
     () => new McpServer({ name: "planear", version: "0" }, { extensions: [extension] }),
@@ -238,16 +224,17 @@ test("MCP Events：发现、轮询与推送", async () => {
     { name: "test", version: "0" },
     { versionNegotiation: { mode: "auto" }, extensions: [events] },
   );
-  const authInfo = { token: "t", clientId: "c", scopes: [], extra: { caller: codex } };
+  const authInfo = { token: "", clientId: "codex", scopes: [], extra: { caller: codex } };
   await client.connect(
     new StreamableHTTPClientTransport(new URL("http://localhost/mcp"), {
       fetch: (url, init) => handler.fetch(new Request(url, init), { authInfo }),
     }),
   );
 
-  const { cursor } = await changes("claimable");
-  await commit("API-8", "claim.created", "in_progress");
-  await commit("API-8", "claim.ended", "todo");
+  const { cursor } = await changes({ view: "claimable" });
+  const claim = await w.claim("codex/a", "API-8");
+  await w.as("codex/a").do("claim.release", { claim, note: "先放下" });
+  const ids = [];
   for (const delivery of ["poll", "push"] as const) {
     const subscription = await events.subscribe({
       name: "view.entered",
@@ -256,20 +243,21 @@ test("MCP Events：发现、轮询与推送", async () => {
       cursor,
     });
     for await (const event of subscription) {
-      assert.equal(event.data.issueId, "API-8");
+      ids.push(event.eventId);
       break;
     }
   }
+  assert.equal(ids[0], ids[1]);
 
   const activity = await events.subscribe({
     name: "issue.activity",
     arguments: { issue: "API-8" },
     delivery: "push",
   });
-  await commit("API-8", "progress.reported");
-  await commit("API-8", "comment.created", undefined, {}, "lead/s");
+  await w.as("codex/a").do("comment.create", { issue: "API-8", body: "自己的评论" });
+  await w.as("lead").do("comment.create", { issue: "API-8", body: "人的评论" });
   for await (const event of activity) {
-    assert.equal(event.data.type, "comment.created");
+    assert.equal((event.data.by as { key: string }).key, "web");
     break;
   }
   await assert.rejects(

@@ -1,0 +1,252 @@
+import type { ResultFields } from "../../contract/index.ts";
+import { PlanearError } from "../../contract/index.ts";
+import { effectiveReviewMode, loadDeliveries, loadIssue, loadUnmet, loadUnseen } from "../read.ts";
+import { findIssue, findMember, type IssueRow } from "../refs.ts";
+import { newId, type Row, type Tx } from "../tx.ts";
+import {
+  claimOutcome,
+  endClaim,
+  type Handlers,
+  moveTo,
+  openBlockingQuestions,
+  requireHeldClaim,
+  startClaim,
+  target,
+  withDownstream,
+} from "./shared.ts";
+
+async function loadDelivery(tx: Tx, id: string) {
+  const [delivery] = await loadDeliveries(tx.db, { deliveryId: id });
+  if (!delivery) throw new PlanearError("not_found", "交付不存在", { ref: id });
+  return delivery;
+}
+
+const deliveryOutcome = (tx: Tx, issue: IssueRow, id: string) => ({
+  issueId: issue.id,
+  data: async () => ({
+    delivery: await loadDelivery(tx, id),
+    issue: await loadIssue(tx.db, issue.id, tx.now),
+  }),
+});
+
+/** 待验收的交付。已有结论或已撤回时返回已有结论。 */
+async function findPending(tx: Tx, id: string) {
+  const delivery = await loadDelivery(tx, id);
+  if (delivery.state !== "pending") {
+    throw new PlanearError("delivery_closed", "该交付已有结论或已撤回", {
+      state: delivery.state,
+      review: delivery.review,
+    });
+  }
+  return delivery;
+}
+
+async function requireNoOpenQuestion(tx: Tx, issue: IssueRow) {
+  const questions = await openBlockingQuestions(tx, issue.id);
+  if (questions.length) {
+    throw new PlanearError("question_open", "有阻塞提问尚未答复", { questions });
+  }
+}
+
+function requireReviewer(tx: Tx, issue: IssueRow, delivererSessionId: string) {
+  const mode = effectiveReviewMode(issue);
+  if (mode === "human") tx.requireHuman("该任务须由人验收");
+  if (mode === "peer" && delivererSessionId === tx.session.id) {
+    throw new PlanearError("self_review", "不能验收本会话的交付");
+  }
+}
+
+async function addResultFields(
+  tx: Tx,
+  deliveryId: string,
+  fields: ResultFields,
+  byReviewer: boolean,
+) {
+  const rows = Object.entries(fields).map(([name, value]) => ({
+    delivery_id: deliveryId,
+    name,
+    value: JSON.stringify(value),
+    by_reviewer: byReviewer ? 1 : 0,
+  }));
+  if (rows.length) await tx.db.insertInto("result_field").values(rows).execute();
+}
+
+async function conclude(
+  tx: Tx,
+  deliveryId: string,
+  review: Pick<Row<"review">, "verdict" | "note"> & { exempt?: boolean },
+) {
+  await tx.db
+    .updateTable("delivery")
+    .set({ state: review.verdict })
+    .where("id", "=", deliveryId)
+    .execute();
+  await tx.db
+    .insertInto("review")
+    .values({
+      delivery_id: deliveryId,
+      verdict: review.verdict,
+      session_id: review.exempt ? null : tx.session.id,
+      exempt: review.exempt ? 1 : 0,
+      note: review.note,
+      created_at: tx.at,
+    })
+    .execute();
+}
+
+async function accept(
+  tx: Tx,
+  issue: IssueRow,
+  deliveryId: string,
+  note: string | null,
+  result: ResultFields,
+  exempt: boolean,
+) {
+  await withDownstream(tx, issue, async () => {
+    await conclude(tx, deliveryId, { verdict: "accepted", note, exempt });
+    const changes = await moveTo(tx, issue, "done", { accepted_delivery_id: deliveryId });
+    const payload = { deliveryId, exempt, note, result, changes };
+    await tx.emit("delivery.accepted", target(issue), payload);
+  });
+}
+
+export const deliveryOps: Handlers<
+  "delivery.submit" | "delivery.withdraw" | "review.accept" | "review.reject"
+> = {
+  async "delivery.submit"(tx, args) {
+    const claim = await requireHeldClaim(tx, args.claim);
+    const issue = await findIssue(tx.db, claim.issue_id);
+    await requireNoOpenQuestion(tx, issue);
+    const readUpTo = Math.max(args.readUpTo, claim.read_up_to);
+    const unseen = await loadUnseen(tx.db, issue.id, readUpTo, tx.session.id);
+    if (unseen.length) {
+      throw new PlanearError("unseen_changes", "有未读的新输入，请先阅读再交付", {
+        unseen,
+        position: tx.startSeq,
+      });
+    }
+    const mode = effectiveReviewMode(issue);
+    const reviewer = args.reviewer ? await findMember(tx.db, args.reviewer, tx.member) : null;
+    if (reviewer && mode === "human" && reviewer.kind !== "human") {
+      throw new PlanearError("human_required", "该任务须由人验收，不能指定 Agent", {
+        reviewer: reviewer.handle,
+      });
+    }
+
+    const id = newId("dlv");
+    const last = await tx.db
+      .selectFrom("delivery")
+      .select((eb) => eb.fn.max("number").as("number"))
+      .where("issue_id", "=", issue.id)
+      .executeTakeFirst();
+    const number = Number(last?.number ?? 0) + 1;
+    await endClaim(tx, issue, claim, "delivered", null);
+    const changes = await moveTo(
+      tx,
+      issue,
+      "in_review",
+      reviewer && mode !== "none" ? { assignee_id: reviewer.id } : {},
+    );
+    const seq = await tx.emit("delivery.submitted", target(issue), {
+      deliveryId: id,
+      number,
+      changes,
+    });
+    await tx.db
+      .insertInto("delivery")
+      .values({
+        id,
+        issue_id: issue.id,
+        number,
+        session_id: tx.session.id,
+        note: args.note,
+        evidence: JSON.stringify(args.evidence),
+        state: "pending",
+        seq,
+        created_at: tx.at,
+      })
+      .execute();
+    await addResultFields(tx, id, args.result, false);
+    if (mode === "none") await accept(tx, issue, id, null, args.result, true);
+
+    const outcome = deliveryOutcome(tx, issue, id);
+    return {
+      issueId: issue.id,
+      data: async () => {
+        const children = await tx.db
+          .selectFrom("issue")
+          .innerJoin("status", "status.id", "issue.status_id")
+          .select("issue.number")
+          .where("issue.parent_id", "=", issue.id)
+          .where("issue.archived_at", "is", null)
+          .where("status.phase", "not in", ["done", "canceled"])
+          .orderBy("issue.number")
+          .execute();
+        return {
+          ...(await outcome.data()),
+          unfinishedChildren: children.map((c) => `${issue.project_key}-${c.number}`),
+        };
+      },
+    };
+  },
+
+  async "delivery.withdraw"(tx, args) {
+    const delivery = await findPending(tx, args.delivery);
+    if (delivery.by.member.id !== tx.member.id) {
+      throw new PlanearError("not_allowed", "只有交付成员能撤回", { by: delivery.by });
+    }
+    const issue = await findIssue(tx.db, delivery.issueId);
+    await tx.db
+      .updateTable("delivery")
+      .set({ state: "withdrawn" })
+      .where("id", "=", delivery.id)
+      .execute();
+    await tx.emit("delivery.withdrawn", target(issue), { deliveryId: delivery.id, changes: {} });
+    const previous = await tx.db
+      .selectFrom("claim")
+      .select("blocked_reason")
+      .where("issue_id", "=", issue.id)
+      .where("end_reason", "=", "delivered")
+      .orderBy("ended_at", "desc")
+      .limit(1)
+      .executeTakeFirst();
+    const blocked = (await loadUnmet(tx.db, issue.id)).length > 0;
+    const reason = blocked ? (previous?.blocked_reason ?? null) : null;
+    return claimOutcome(tx, issue, await startClaim(tx, issue, reason));
+  },
+
+  async "review.accept"(tx, args) {
+    const delivery = await findPending(tx, args.delivery);
+    const issue = await findIssue(tx.db, delivery.issueId);
+    requireReviewer(tx, issue, delivery.by.id);
+    await requireNoOpenQuestion(tx, issue);
+    const added: ResultFields = {};
+    for (const [name, value] of Object.entries(args.result)) {
+      if (!Object.hasOwn(delivery.result, name)) added[name] = value;
+      else if (delivery.result[name] !== value) {
+        throw new PlanearError("invalid_input", `不能改写交付者填写的「${name}」。不同意时请退回`, {
+          field: name,
+          delivered: delivery.result[name],
+        });
+      }
+    }
+    await addResultFields(tx, delivery.id, added, true);
+    const result = { ...delivery.result, ...added };
+    await accept(tx, issue, delivery.id, args.note ?? null, result, false);
+    return deliveryOutcome(tx, issue, delivery.id);
+  },
+
+  async "review.reject"(tx, args) {
+    const delivery = await findPending(tx, args.delivery);
+    const issue = await findIssue(tx.db, delivery.issueId);
+    requireReviewer(tx, issue, delivery.by.id);
+    await conclude(tx, delivery.id, { verdict: "rejected", note: args.reason });
+    const changes = await moveTo(tx, issue, "todo", { assignee_id: delivery.by.member.id });
+    await tx.emit("delivery.rejected", target(issue), {
+      deliveryId: delivery.id,
+      reason: args.reason,
+      changes,
+    });
+    return deliveryOutcome(tx, issue, delivery.id);
+  },
+};

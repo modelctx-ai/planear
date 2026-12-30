@@ -1,12 +1,12 @@
 import {
-  PlanearError,
   type PlanearService,
   type QueryArgs,
   type QueryName,
   queries,
   type ReadResult,
 } from "../contract/index.ts";
-import type { Db } from "../db/open.ts";
+import { parse } from "../core/service.ts";
+import { type Db, readOnly } from "../db/open.ts";
 import { listEvents } from "./feed.ts";
 import { type ViewSource, viewChanges, viewSnapshot } from "./views.ts";
 
@@ -20,11 +20,11 @@ export function withEvents(db: Db, service: PlanearService, source: ViewSource):
   ): Promise<ReadResult<unknown>> => {
     switch (name) {
       case "event.list":
-        return listEvents(db, parse("event.list", input));
+        return readOnly(db, (tx) => listEvents(tx, args("event.list", input)));
       case "view.snapshot":
-        return viewSnapshot(db, source, actor, parse("view.snapshot", input));
+        return viewSnapshot(db, source, actor, args("view.snapshot", input));
       case "view.changes":
-        return viewChanges(db, source, actor, parse("view.changes", input));
+        return viewChanges(db, source, actor, args("view.changes", input));
       default:
         return service.query(actor, name, input);
     }
@@ -35,10 +35,5 @@ export function withEvents(db: Db, service: PlanearService, source: ViewSource):
   };
 }
 
-function parse<N extends QueryName>(name: N, input: unknown): QueryArgs<N> {
-  const result = queries[name].input.safeParse(input);
-  if (!result.success) {
-    throw new PlanearError("invalid_input", "参数不符合要求", { issues: result.error.issues });
-  }
-  return result.data as QueryArgs<N>;
-}
+const args = <N extends QueryName>(name: N, input: unknown) =>
+  parse<QueryArgs<N>>(queries[name].input, input);

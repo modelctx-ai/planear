@@ -9,7 +9,7 @@ src/contract/   操作与查询的入参、返回、错误码、事件、筛选�
 src/db/         表结构与迁移
 src/core/       业务规则，GraphQL、MCP 和测试的唯一入口
 src/graphql/    GraphQL 接口
-src/mcp/        MCP 工具
+src/mcp/        MCP 工具，约定见 mcp-tools.md
 src/events/     视图进出、增量读取与订阅
 src/server/     进程入口、HTTP、凭据认证
 ```

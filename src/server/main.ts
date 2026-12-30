@@ -3,28 +3,33 @@ import { parseArgs } from "node:util";
 import { MemberKind } from "../contract/index.ts";
 import { createService } from "../core/index.ts";
 import { type Db, openDatabase } from "../db/open.ts";
+import { createMcpHandler, serveMcpStdio } from "../mcp/index.ts";
 import {
   createCredential,
   createMember,
   type IssuedCredential,
   listMembers,
   revokeCredential,
+  verifyToken,
 } from "./auth.ts";
 import { createHttpServer } from "./http.ts";
 
 const USAGE = `用法：
   planear serve
+  planear mcp
   planear member create <handle> --kind human|agent [--name 显示名]
   planear member list
   planear credential create <handle> [--name 用途]
   planear credential revoke <id>
 
-环境变量：PLANEAR_DB（默认 planear.db）、HOST（默认 127.0.0.1）、PORT（默认 4000）`;
+环境变量：PLANEAR_DB（默认 planear.db）、HOST（默认 127.0.0.1）、PORT（默认 4000）
+planear mcp 以 stdio 提供 MCP，用 PLANEAR_TOKEN 指定身份`;
 
 async function serve(db: Db) {
   const host = process.env.HOST ?? "127.0.0.1";
   const port = Number(process.env.PORT ?? 4000);
-  const server = createHttpServer({ db, service: createService({ db }) });
+  const service = createService({ db });
+  const server = createHttpServer({ db, service, mcp: createMcpHandler({ service }) });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, resolve);
@@ -43,6 +48,22 @@ async function serve(db: Db) {
   });
 }
 
+/** 标准输出只能放协议消息。标准输入关闭即结束。 */
+async function serveMcp(db: Db) {
+  const member = await verifyToken(db, process.env.PLANEAR_TOKEN ?? "");
+  if (!member) throw new Error("环境变量 PLANEAR_TOKEN 缺失、错误或已撤销");
+  // Claude Code 会把会话标识放进子进程的环境变量。
+  const key = process.env.PLANEAR_SESSION || process.env.CLAUDE_CODE_SESSION_ID;
+  const session = member.kind === "human" ? { key: "web" } : key ? { key } : null;
+  const closed = new Promise((resolve) => process.stdin.once("close", resolve));
+  const handle = serveMcpStdio({
+    service: createService({ db }),
+    caller: { memberId: member.memberId, session },
+  });
+  await closed;
+  await handle.close();
+}
+
 function printCredential({ id, token }: IssuedCredential) {
   console.log(`凭据 ${id}\n令牌 ${token}\n令牌只显示这一次。`);
 }
@@ -57,6 +78,7 @@ function parseCommand(): ((db: Db) => Promise<void>) | null {
   if (rest.length > 0) return null;
   const command = [group, action].filter(Boolean).join(" ");
   if (command === "serve") return serve;
+  if (command === "mcp") return serveMcp;
   if (command === "member list" && !target) {
     return async (db) => console.table(await listMembers(db));
   }

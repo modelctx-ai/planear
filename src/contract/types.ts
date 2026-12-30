@@ -1,0 +1,267 @@
+import { z } from "zod";
+
+/** 返回值的形状。GraphQL 类型与 MCP outputSchema 都从这里生成或对照。 */
+
+export const Phase = z.enum(["backlog", "todo", "in_progress", "in_review", "done", "canceled"]);
+export type Phase = z.infer<typeof Phase>;
+
+export const Priority = z.enum(["urgent", "high", "normal", "low", "none"]);
+export type Priority = z.infer<typeof Priority>;
+
+export const MemberKind = z.enum(["human", "agent"]);
+export type MemberKind = z.infer<typeof MemberKind>;
+
+/** peer 他人验收，human 人工验收，none 免验收。 */
+export const ReviewMode = z.enum(["peer", "human", "none"]);
+export type ReviewMode = z.infer<typeof ReviewMode>;
+
+export const ProjectState = z.enum(["planned", "active", "paused", "completed"]);
+export type ProjectState = z.infer<typeof ProjectState>;
+
+export const ClaimEndReason = z.enum([
+  "released",
+  "revoked",
+  "taken_over",
+  "reassigned",
+  "delivered",
+  "canceled",
+]);
+export type ClaimEndReason = z.infer<typeof ClaimEndReason>;
+
+export const Timestamp = z.string().describe("ISO 8601，UTC");
+export const ResultValue = z.union([z.string(), z.number(), z.boolean()]);
+export type ResultValue = z.infer<typeof ResultValue>;
+export const ResultFields = z.record(z.string(), ResultValue);
+export type ResultFields = z.infer<typeof ResultFields>;
+
+export const LinkItem = z.object({ title: z.string(), url: z.string() });
+export type LinkItem = z.infer<typeof LinkItem>;
+
+export const MemberRef = z.object({
+  id: z.string(),
+  handle: z.string(),
+  name: z.string(),
+  kind: MemberKind,
+});
+export type MemberRef = z.infer<typeof MemberRef>;
+
+export const SessionRef = z.object({
+  id: z.string(),
+  key: z.string().describe("客户端提供的会话标识；人在 Web 的操作为 web"),
+  name: z.string().nullable(),
+  member: MemberRef,
+});
+export type SessionRef = z.infer<typeof SessionRef>;
+
+export const StatusRef = z.object({ id: z.string(), name: z.string(), phase: Phase });
+export type StatusRef = z.infer<typeof StatusRef>;
+
+export const LabelRef = z.object({
+  id: z.string(),
+  name: z.string(),
+  color: z.string().nullable(),
+  disabled: z.boolean(),
+  group: z.object({ id: z.string(), name: z.string(), exclusive: z.boolean() }).nullable(),
+});
+export type LabelRef = z.infer<typeof LabelRef>;
+
+export const Project = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  goal: z.string(),
+  description: z.string(),
+  links: z.array(LinkItem),
+  state: ProjectState,
+  targetDate: z.string().nullable(),
+  lead: MemberRef.nullable(),
+  reviewMode: ReviewMode,
+  stallMinutes: z.number().int(),
+  progress: z.string().nullable().describe("一句话现状"),
+  statuses: z.array(StatusRef),
+  completion: z.object({ done: z.number().int(), total: z.number().int() }),
+  version: z.number().int(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp,
+});
+export type Project = z.infer<typeof Project>;
+
+export const IssueRef = z.object({
+  id: z.string(),
+  identifier: z.string().describe("显示编号，如 WEB-42"),
+  title: z.string(),
+  phase: Phase,
+});
+export type IssueRef = z.infer<typeof IssueRef>;
+
+export const Claim = z.object({
+  id: z.string(),
+  issueId: z.string(),
+  session: SessionRef,
+  startedAt: Timestamp,
+  blockedReason: z.string().nullable().describe("带阻塞开工的理由"),
+  endedAt: Timestamp.nullable(),
+  endReason: ClaimEndReason.nullable(),
+  endNote: z.string().nullable().describe("交接说明，或接管、收回的原因"),
+});
+export type Claim = z.infer<typeof Claim>;
+
+export const Issue = IssueRef.extend({
+  projectId: z.string(),
+  projectKey: z.string(),
+  status: StatusRef,
+  priority: Priority,
+  labels: z.array(LabelRef),
+  assignee: MemberRef.nullable(),
+  parentId: z.string().nullable(),
+  dueDate: z.string().nullable(),
+  blocked: z.boolean(),
+  claimable: z.boolean(),
+  unattendedSince: Timestamp.nullable().describe("未接手时，从何时开始等待"),
+  stalled: z.boolean(),
+  openQuestions: z.number().int(),
+  claim: Claim.nullable().describe("当前有效领取"),
+  archivedAt: Timestamp.nullable(),
+  version: z.number().int(),
+  createdAt: Timestamp,
+  updatedAt: Timestamp.describe("最近活动时间"),
+});
+export type Issue = z.infer<typeof Issue>;
+
+export const UnmetReason = z.enum(["not_done", "canceled", "result_missing", "result_mismatch"]);
+export type UnmetReason = z.infer<typeof UnmetReason>;
+
+export const DependencyCondition = z.object({
+  upstream: IssueRef,
+  field: z.string().nullable(),
+  equals: ResultValue.nullable(),
+  actual: ResultValue.nullable(),
+  satisfied: z.boolean(),
+  reason: UnmetReason.nullable(),
+});
+export type DependencyCondition = z.infer<typeof DependencyCondition>;
+
+export const Dependencies = z.object({
+  mode: z.enum(["all", "any"]),
+  satisfied: z.boolean(),
+  conditions: z.array(DependencyCondition),
+});
+export type Dependencies = z.infer<typeof Dependencies>;
+
+export const QuestionAnswer = z.object({
+  version: z.number().int(),
+  option: z.number().int().nullable().describe("所选选项的下标，从 0 开始"),
+  text: z.string().nullable(),
+  by: MemberRef,
+  at: Timestamp,
+});
+export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
+
+export const Question = z.object({
+  id: z.string(),
+  issueId: z.string(),
+  body: z.string(),
+  options: z.array(z.string()),
+  recommended: z.number().int().nullable(),
+  blocking: z.boolean(),
+  addressee: MemberRef.nullable().describe("为空表示任何人都可答复"),
+  askedBy: SessionRef,
+  state: z.enum(["open", "answered", "withdrawn"]),
+  answers: z.array(QuestionAnswer).describe("按版本升序，最后一条为当前答复"),
+  createdAt: Timestamp,
+});
+export type Question = z.infer<typeof Question>;
+
+export const Review = z.object({
+  verdict: z.enum(["accepted", "rejected"]),
+  by: SessionRef.nullable().describe("免验收时为空"),
+  exempt: z.boolean(),
+  note: z.string().nullable(),
+  at: Timestamp,
+});
+export type Review = z.infer<typeof Review>;
+
+export const Delivery = z.object({
+  id: z.string(),
+  issueId: z.string(),
+  number: z.number().int().describe("第几次交付，从 1 开始"),
+  by: SessionRef,
+  note: z.string(),
+  evidence: z.array(LinkItem),
+  result: ResultFields.describe("含验收者补充的字段"),
+  state: z.enum(["pending", "accepted", "rejected", "withdrawn"]),
+  review: Review.nullable(),
+  answersChangedSince: z.boolean().describe("答复在交付后有变"),
+  createdAt: Timestamp,
+});
+export type Delivery = z.infer<typeof Delivery>;
+
+export const Progress = z.object({ text: z.string(), by: SessionRef, at: Timestamp });
+export type Progress = z.infer<typeof Progress>;
+
+export const Comment = z.object({
+  id: z.string(),
+  issueId: z.string(),
+  parentId: z.string().nullable(),
+  by: SessionRef,
+  body: z.string(),
+  createdAt: Timestamp,
+});
+export type Comment = z.infer<typeof Comment>;
+
+/** 详情，也是领取响应：一次给出开工需要的全部上下文。 */
+export const IssueDetail = Issue.extend({
+  description: z.string(),
+  acceptance: z.string(),
+  creator: MemberRef,
+  reviewMode: z.object({ override: ReviewMode.nullable(), effective: ReviewMode }),
+  parent: IssueRef.nullable(),
+  children: z.array(IssueRef),
+  related: z.array(IssueRef),
+  discoveredFrom: IssueRef.nullable(),
+  dependencies: Dependencies,
+  dependents: z.array(IssueRef),
+  progress: Progress.nullable(),
+  questions: z.array(Question),
+  deliveries: z.array(Delivery),
+  result: z
+    .object({
+      deliveryId: z.string(),
+      note: z.string(),
+      evidence: z.array(LinkItem),
+      fields: ResultFields,
+    })
+    .nullable(),
+  pastClaims: z.array(Claim).describe("已结束的领取，含交接说明，最近的在前"),
+});
+export type IssueDetail = z.infer<typeof IssueDetail>;
+
+/** 持有会话尚未确认读过的新输入。 */
+export const UnseenInput = z.object({
+  seq: z.number().int(),
+  type: z.enum(["comment", "answer", "edit"]),
+  by: SessionRef,
+  at: Timestamp,
+  content: z.record(z.string(), z.unknown()),
+});
+export type UnseenInput = z.infer<typeof UnseenInput>;
+
+export const Notices = z.object({
+  unseen: z.array(UnseenInput),
+  unmetDependencies: z.array(DependencyCondition),
+});
+export type Notices = z.infer<typeof Notices>;
+
+export const HistoryEntry = z.object({
+  seq: z.number().int(),
+  id: z.string(),
+  commitId: z.string(),
+  type: z.string(),
+  projectId: z.string().nullable(),
+  issueId: z.string().nullable(),
+  by: SessionRef.nullable(),
+  causeId: z.string().nullable(),
+  payload: z.record(z.string(), z.unknown()),
+  at: Timestamp,
+});
+export type HistoryEntry = z.infer<typeof HistoryEntry>;

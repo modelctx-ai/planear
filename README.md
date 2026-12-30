@@ -2,7 +2,7 @@
 
 面向 Agent 协作的轻量任务管理平台。Agent 是主要的发起者和执行者，通过 MCP 或 GraphQL 建立、领取、交付任务；人大多只看进度、派活、答复提问和验收。
 
-**当前阶段为产品设计，尚无可运行实现。** 本仓库采用 [Apache License 2.0](LICENSE)。
+**当前正在实现服务端，进度与分工见[代码结构](docs/architecture.md)。** 本仓库采用 [Apache License 2.0](LICENSE)。
 
 ## 一条 Issue，多种看法
 
@@ -25,6 +25,7 @@
 | 派活、抢单、中断、返工时逐步发生什么？ | [行为推演](docs/simulations.md) |
 | 人和 Agent 如何从建项目到完成交接？ | [应用流程与界面](docs/workflows.md) |
 | MCP 如何读取相同结果、订阅变化、断线恢复？ | [MCP 与事件订阅](docs/mcp-events.md) |
+| 代码如何划分，怎样新增操作？ | [代码结构](docs/architecture.md) |
 
 ## 设计边界
 

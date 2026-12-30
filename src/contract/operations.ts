@@ -1,0 +1,322 @@
+import { z } from "zod";
+import { Filter, Sort } from "./filter.ts";
+import {
+  Claim,
+  Comment,
+  Delivery,
+  HistoryEntry,
+  Issue,
+  IssueDetail,
+  LabelRef,
+  LinkItem,
+  MemberRef,
+  Priority,
+  Project,
+  ProjectState,
+  Question,
+  type ResultFields,
+  ResultValue,
+  ReviewMode,
+} from "./types.ts";
+
+/**
+ * 全部写操作与查询的入参、返回。GraphQL 与 MCP 遍历 operations 和 queries 生成各自的接口，
+ * 不在接口层添加业务规则。
+ */
+
+const text = z.string().trim().min(1);
+const date = z.iso.date();
+const IssueKey = text.describe("Issue 的 ID 或编号，如 WEB-42");
+const ProjectKey = text.describe("项目的 ID 或短码，如 WEB");
+const MemberKey = text.describe('成员的 ID、@handle，或 "me"');
+const StatusKey = text.describe("状态 ID，或该项目内的状态名称");
+const Links = z.array(LinkItem.extend({ title: text, url: z.url({ protocol: /^https?$/ }) }));
+const FieldName = text.max(64);
+const Result = z.record(FieldName, ResultValue);
+
+const DependenciesInput = z.object({
+  mode: z.enum(["all", "any"]).default("all"),
+  conditions: z.array(
+    z
+      .object({ upstream: IssueKey, field: FieldName.optional(), equals: ResultValue.optional() })
+      .refine((c) => (c.field === undefined) === (c.equals === undefined), {
+        message: "field 与 equals 必须同时提供",
+      }),
+  ),
+});
+
+const issueFields = {
+  title: text,
+  description: z.string(),
+  acceptance: z.string().describe("验收标准，Markdown"),
+  priority: Priority,
+  dueDate: date.nullable(),
+  parent: IssueKey.nullable(),
+  related: z.array(IssueKey).describe("整体替换"),
+  dependencies: DependenciesInput.describe("整体替换"),
+  reviewMode: ReviewMode.nullable().describe("为空时沿用项目默认值"),
+};
+
+export interface Definition<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
+  summary: string;
+  input: I;
+  output: O;
+}
+
+const define = <I extends z.ZodType, O extends z.ZodType>(
+  summary: string,
+  input: I,
+  output: O,
+): Definition<I, O> => ({ summary, input, output });
+
+const IssueResult = z.object({ issue: Issue });
+const ClaimResult = z.object({ claim: Claim, issue: IssueDetail });
+const QuestionResult = z.object({ question: Question, issue: Issue });
+const DeliveryResult = z.object({ delivery: Delivery, issue: Issue });
+
+export const operations = {
+  "project.create": define(
+    "新建项目，附带默认状态",
+    z.object({
+      key: z.string().regex(/^[A-Z][A-Z0-9]{0,9}$/, "短码为 1–10 位大写字母或数字，以字母开头"),
+      name: text,
+      goal: z.string().default(""),
+      description: z.string().default(""),
+      links: Links.default([]),
+      state: ProjectState.default("active"),
+      targetDate: date.nullable().default(null),
+      lead: MemberKey.optional().describe("项目负责人"),
+      reviewMode: ReviewMode.default("peer"),
+      stallMinutes: z.number().int().positive().default(120),
+    }),
+    z.object({ project: Project }),
+  ),
+  "project.update": define(
+    "修改项目属性或一句话现状。只有人能修改默认验收方式",
+    z.object({
+      project: ProjectKey,
+      version: z.number().int(),
+      name: text.optional(),
+      goal: z.string().optional(),
+      description: z.string().optional(),
+      links: Links.optional(),
+      state: ProjectState.optional(),
+      targetDate: date.nullable().optional(),
+      lead: MemberKey.nullable().optional(),
+      reviewMode: ReviewMode.optional(),
+      stallMinutes: z.number().int().positive().optional(),
+      progress: text.nullable().optional(),
+    }),
+    z.object({ project: Project }),
+  ),
+  "label_group.create": define(
+    "新建标签组",
+    z.object({ name: text, exclusive: z.boolean().default(false) }),
+    z.object({ group: z.object({ id: z.string(), name: z.string(), exclusive: z.boolean() }) }),
+  ),
+  "label.create": define(
+    "新建标签",
+    z.object({
+      name: text,
+      group: text.optional().describe("标签组 ID"),
+      color: z.string().optional(),
+      description: z.string().default(""),
+    }),
+    z.object({ label: LabelRef }),
+  ),
+
+  "issue.create": define(
+    "新建 Issue，位于待整理或待办",
+    z.object({
+      project: ProjectKey,
+      title: text,
+      description: issueFields.description.default(""),
+      acceptance: issueFields.acceptance.default(""),
+      status: StatusKey.optional().describe("待整理或待办阶段的状态，默认待办"),
+      priority: Priority.default("none"),
+      dueDate: issueFields.dueDate.default(null),
+      labels: z.array(z.string()).default([]).describe("标签 ID"),
+      assignee: MemberKey.optional(),
+      parent: IssueKey.optional(),
+      related: issueFields.related.default([]),
+      dependencies: issueFields.dependencies.optional(),
+      discoveredFrom: IssueKey.optional().describe("在做哪条 Issue 时发现"),
+      reviewMode: ReviewMode.optional(),
+    }),
+    IssueResult,
+  ),
+  "issue.update": define(
+    "修改 Issue 属性。进入进行中、待审核、已完成须用领取、交付、验收",
+    z.object({
+      issue: IssueKey,
+      version: z.number().int().describe("读取时的版本"),
+      title: issueFields.title.optional(),
+      description: issueFields.description.optional(),
+      acceptance: issueFields.acceptance.optional(),
+      status: StatusKey.optional().describe("待整理与待办之间，或同一阶段内切换"),
+      priority: Priority.optional(),
+      dueDate: issueFields.dueDate.optional(),
+      addLabels: z.array(z.string()).optional().describe("标签 ID。单选组会替换原标签"),
+      removeLabels: z.array(z.string()).optional(),
+      parent: issueFields.parent.optional(),
+      related: issueFields.related.optional(),
+      dependencies: issueFields.dependencies.optional(),
+      reviewMode: issueFields.reviewMode.optional(),
+    }),
+    IssueResult,
+  ),
+  "issue.assign": define(
+    "改经办人。改给他人时结束现有领取并回到待办",
+    z.object({ issue: IssueKey, assignee: MemberKey.nullable() }),
+    IssueResult,
+  ),
+  "issue.claim": define(
+    "领取指定 Issue，返回开工所需的全部上下文",
+    z.object({
+      issue: IssueKey,
+      startBlockedReason: text.optional().describe("声明带阻塞开工的理由"),
+    }),
+    ClaimResult,
+  ),
+  "issue.claim_next": define(
+    "原子领取范围内排在最前的可领取 Issue，没有则返回空",
+    z.object({ project: ProjectKey.optional(), filter: Filter.optional() }),
+    ClaimResult.nullable(),
+  ),
+  "issue.cancel": define(
+    "取消 Issue，结束领取，撤回待验收的交付和未答复的提问",
+    z.object({ issue: IssueKey, reason: text }),
+    IssueResult,
+  ),
+  "issue.archive": define("归档 Issue", z.object({ issue: IssueKey }), IssueResult),
+  "issue.restore": define("恢复已归档的 Issue", z.object({ issue: IssueKey }), IssueResult),
+  "issue.reopen": define(
+    "重新打开已完成或已取消的 Issue",
+    z.object({ issue: IssueKey, reason: text }),
+    IssueResult,
+  ),
+
+  "claim.takeover": define(
+    "接管他人会话的领取",
+    z.object({ claim: text.describe("当前领取 ID"), reason: text }),
+    ClaimResult,
+  ),
+  "claim.release": define(
+    "释放领取并留下交接说明",
+    z.object({ claim: text, note: text.describe("交接说明") }),
+    IssueResult,
+  ),
+  "claim.revoke": define("由人收回领取", z.object({ claim: text, reason: text }), IssueResult),
+  "progress.report": define("更新一句话现状", z.object({ claim: text, text }), IssueResult),
+
+  "question.ask": define(
+    "提出需要人拍板的问题",
+    z
+      .object({
+        issue: IssueKey,
+        body: text,
+        options: z.array(text).max(4).default([]).describe("为空，或 2–4 个选项"),
+        recommended: z.number().int().min(0).optional().describe("推荐选项的下标，从 0 开始"),
+        blocking: z.boolean().default(false),
+        addressee: MemberKey.optional().describe("答复对象，须为人；默认为项目负责人"),
+      })
+      .refine((q) => q.options.length !== 1, { message: "选项须为 2–4 个", path: ["options"] })
+      .refine((q) => q.recommended === undefined || q.recommended < q.options.length, {
+        message: "推荐项不在选项内",
+        path: ["recommended"],
+      }),
+    QuestionResult,
+  ),
+  "question.answer": define(
+    "由人答复或改答",
+    z
+      .object({
+        question: text,
+        option: z.number().int().min(0).optional().describe("选项下标，从 0 开始"),
+        text: text.optional(),
+      })
+      .refine((a) => a.option !== undefined || a.text !== undefined, {
+        message: "须选择一项或填写文字",
+      }),
+    QuestionResult,
+  ),
+  "question.withdraw": define("撤回未答复的提问", z.object({ question: text }), QuestionResult),
+
+  "delivery.submit": define(
+    "提交验收，结束领取",
+    z.object({
+      claim: text,
+      readUpTo: z.number().int().describe("最后读到的位置，取自响应的 position"),
+      note: text,
+      evidence: Links.default([]),
+      result: Result.default({}),
+      reviewer: MemberKey.optional().describe("指定验收人"),
+    }),
+    DeliveryResult.extend({ unfinishedChildren: z.array(z.string()) }),
+  ),
+  "delivery.withdraw": define(
+    "撤回尚未验收的交付并重新领取",
+    z.object({ delivery: text }),
+    ClaimResult,
+  ),
+  "review.accept": define(
+    "通过交付，结果生效",
+    z.object({
+      delivery: text,
+      note: text.optional(),
+      result: Result.default({}).describe("补充结果字段，不能改写交付者已填的值"),
+    }),
+    DeliveryResult,
+  ),
+  "review.reject": define("退回交付", z.object({ delivery: text, reason: text }), DeliveryResult),
+
+  "comment.create": define(
+    "评论 Issue 或回复评论",
+    z.object({ issue: IssueKey, body: text, parent: text.optional() }),
+    z.object({ comment: Comment, issue: Issue }),
+  ),
+} as const satisfies Record<string, Definition>;
+
+const page = {
+  limit: z.number().int().min(1).max(200).default(50),
+  cursor: z.string().optional(),
+};
+
+export const queries = {
+  "member.me": define("当前身份", z.object({}), MemberRef),
+  "member.list": define("空间成员", z.object({}), z.array(MemberRef)),
+  "project.list": define("项目目录", z.object({}), z.array(Project)),
+  "project.get": define("项目详情", z.object({ project: ProjectKey }), Project),
+  "label.list": define("标签词表", z.object({}), z.array(LabelRef)),
+  "issue.get": define("Issue 详情", z.object({ issue: IssueKey }), IssueDetail),
+  "issue.list": define(
+    "按条件查询 Issue",
+    z.object({ filter: Filter.optional(), sort: z.array(Sort).optional(), ...page }),
+    z.object({ items: z.array(Issue), total: z.number().int(), nextCursor: z.string().nullable() }),
+  ),
+  "issue.history": define(
+    "Issue 的变更历史，按发生顺序",
+    z.object({ issue: IssueKey, after: z.number().int().default(0), limit: page.limit }),
+    z.array(HistoryEntry),
+  ),
+  "comment.list": define("Issue 的评论", z.object({ issue: IssueKey }), z.array(Comment)),
+  "claim.mine": define(
+    "有效领取，默认为本会话",
+    z.object({ scope: z.enum(["session", "member"]).default("session") }),
+    z.array(z.object({ claim: Claim, issue: Issue })),
+  ),
+} as const satisfies Record<string, Definition>;
+
+export type Operations = typeof operations;
+export type OperationName = keyof Operations;
+export type OperationInput<N extends OperationName> = z.input<Operations[N]["input"]>;
+export type OperationArgs<N extends OperationName> = z.output<Operations[N]["input"]>;
+export type OperationOutput<N extends OperationName> = z.output<Operations[N]["output"]>;
+
+export type Queries = typeof queries;
+export type QueryName = keyof Queries;
+export type QueryInput<N extends QueryName> = z.input<Queries[N]["input"]>;
+export type QueryArgs<N extends QueryName> = z.output<Queries[N]["input"]>;
+export type QueryOutput<N extends QueryName> = z.output<Queries[N]["output"]>;
+
+export type { ResultFields };

@@ -79,7 +79,7 @@ export const claimOps: Handlers<
   async "claim.takeover"(tx, args) {
     const claim = await findActiveClaim(tx, args.claim);
     if (claim.session_id === tx.session.id) {
-      throw new PlanearError("invalid_input", "本会话已持有该任务，无需接管", { claim: claim.id });
+      throw new PlanearError("invalid_input", "本会话已持有该任务，无需接管");
     }
     const issue = await findIssue(tx.db, claim.issue_id);
     await endClaim(tx, issue, claim, "taken_over", args.reason);

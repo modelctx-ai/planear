@@ -19,6 +19,7 @@ import type {
   ReviewMode,
   SessionRef,
   UnseenInput,
+  ViewChange,
 } from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
 import type { IssueRow } from "./refs.ts";
@@ -737,12 +738,16 @@ export async function loadHistory(
   return toHistory(db, rows);
 }
 
-export async function toHistory(db: Db, rows: Row<"event">[]): Promise<HistoryEntry[]> {
+/** 调用方按查询条件说明读到的是操作事件还是视图事件。 */
+export async function toHistory<E extends HistoryEntry | ViewChange = HistoryEntry>(
+  db: Db,
+  rows: Row<"event">[],
+): Promise<E[]> {
   const sessions = await sessionsById(
     db,
     rows.map((e) => e.session_id),
   );
-  return rows.map((e) => ({
+  const entries = rows.map((e) => ({
     seq: e.seq,
     id: e.id,
     commitId: e.commit_id,
@@ -754,4 +759,5 @@ export async function toHistory(db: Db, rows: Row<"event">[]): Promise<HistoryEn
     payload: JSON.parse(e.payload),
     at: e.created_at,
   }));
+  return entries as unknown as E[];
 }

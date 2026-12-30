@@ -4,7 +4,7 @@ import { MemberKind } from "../contract/index.ts";
 import { createService } from "../core/index.ts";
 import { type Db, openDatabase } from "../db/open.ts";
 import { createEventsExtension, projectViews, withEvents } from "../events/index.ts";
-import { createMcpHandler, serveMcpStdio } from "../mcp/index.ts";
+import { createMcpHandler, createWaits, loadPlanearSkills, serveMcpStdio } from "../mcp/index.ts";
 import {
   createCredential,
   createMember,
@@ -41,7 +41,11 @@ async function serve(db: Db) {
   const server = createHttpServer({
     db,
     service,
-    mcp: createMcpHandler({ service, extensions: [createEventsExtension({ service })] }),
+    mcp: createMcpHandler({
+      service,
+      extensions: [createEventsExtension({ service }), await loadPlanearSkills()],
+      waits: createWaits(service),
+    }),
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
@@ -72,9 +76,14 @@ async function serveMcp(db: Db) {
     member.kind === "human" ? { key: "web" } : key ? { key, ...(name && { name }) } : null;
   const closed = new Promise((resolve) => process.stdin.once("close", resolve));
   const service = createPlanear(db);
-  const caller = { memberId: member.memberId, credentialId: member.credentialId, session };
-  const extensions = [createEventsExtension({ service, caller })];
-  const handle = serveMcpStdio({ service, caller, extensions });
+  const { memberId, credentialId, kind } = member;
+  const caller = { memberId, credentialId, kind, session };
+  const handle = serveMcpStdio({
+    service,
+    caller,
+    extensions: [createEventsExtension({ service, caller }), await loadPlanearSkills()],
+    waits: createWaits(service, caller),
+  });
   await closed;
   await handle.close();
 }

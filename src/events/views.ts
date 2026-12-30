@@ -1,4 +1,10 @@
-import { type Actor, PlanearError, type QueryArgs, type QueryOutput } from "../contract/index.ts";
+import {
+  type Actor,
+  PlanearError,
+  type QueryArgs,
+  type QueryOutput,
+  type ViewChange,
+} from "../contract/index.ts";
 import { compileFilter, conditions, isTimeDependent } from "../core/filter/index.ts";
 import { loadIssues, toHistory } from "../core/index.ts";
 import { latestSeq, newId, type Row } from "../core/tx.ts";
@@ -187,11 +193,12 @@ export async function viewSnapshot(
       const [start = "", lastId = ""] = input.page.split("~");
       const parsed = parseCursor(start);
       if (!parsed || parsed.seq > position) {
-        throw new PlanearError("invalid_input", "页码无效", { page: input.page });
+        throw new PlanearError("invalid_input", "页码无效");
       }
       if (parsed.version !== version || parsed.seq < watch.since_seq) {
         throw new PlanearError("version_conflict", "视图条件已变，请从头读取快照", {
-          view: watch.view_id,
+          version,
+          current: null,
         });
       }
       cursor = start;
@@ -226,7 +233,7 @@ export async function viewChanges(
       return { data: { events: [], cursor: now, hasMore: false, resync: false }, position };
     }
     const from = parseCursor(input.cursor);
-    if (!from) throw new PlanearError("invalid_input", "游标无效", { cursor: input.cursor });
+    if (!from) throw new PlanearError("invalid_input", "游标无效");
     if (from.version !== version || from.seq < watch.since_seq || from.seq > position) {
       return { data: { events: [], cursor: now, hasMore: false, resync: true }, position };
     }
@@ -247,7 +254,7 @@ export async function viewChanges(
       .limit(input.limit + 1)
       .execute();
     const page = rows.slice(0, input.limit).map((row) => ({ ...row, issue_id: row.subject_id }));
-    const events = await toHistory(tx, page);
+    const events = await toHistory<ViewChange>(tx, page);
     const hasMore = rows.length > input.limit;
     const last = events.at(-1);
     const cursor = hasMore && last ? formatCursor(version, last.seq) : now;
@@ -265,7 +272,7 @@ async function withWatch<T>(
   const find = async (tx: Db) => {
     const view = await readView(tx, ref, actor.memberId);
     if (isTimeDependent(view.filter)) {
-      throw new PlanearError("invalid_input", "含「停滞」条件的视图不能订阅", { view: view.id });
+      throw new PlanearError("invalid_input", "含「停滞」条件的视图不能订阅");
     }
     const key = { view_id: view.id, viewer_id: isPersonal(view) ? actor.memberId : "" };
     const watch = await tx

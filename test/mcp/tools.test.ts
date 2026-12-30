@@ -66,17 +66,26 @@ const failure = (result: CallToolResult) => {
   return JSON.parse((result.content[0] as { text: string }).text);
 };
 
+const HOLDER = {
+  claimId: "c9",
+  session: {
+    id: "s9",
+    key: "b",
+    name: null,
+    member: { id: "m9", handle: "codex", name: "codex", kind: "agent" },
+  },
+  startedAt: "2026-01-01T00:00:00.000Z",
+  mine: false,
+} as const;
+
 test("新旧协议的客户端都得到全部操作和查询", async (t) => {
-  const expected = [...Object.keys(operations), ...Object.keys(queries)].map((name) =>
-    name.replaceAll(".", "_"),
-  );
+  const expected = [...Object.keys(operations), ...Object.keys(queries)]
+    .map((name) => name.replaceAll(".", "_"))
+    .sort();
   for (const mode of ["auto", "legacy"] as const) {
     const { client } = await connect(t, stub().service, agent, { versionNegotiation: { mode } });
     const { tools } = await client.listTools();
-    assert.deepEqual(
-      tools.map((tool) => tool.name),
-      expected,
-    );
+    assert.deepEqual(tools.map((tool) => tool.name).sort(), expected);
     for (const tool of tools) assert.match(tool.name, /^[a-zA-Z0-9_-]{1,64}$/);
     assert.equal(client.getInstructions(), INSTRUCTIONS);
   }
@@ -115,7 +124,7 @@ test("写操作的重试键和已读位置与业务参数分开传递", async (t
 test("业务拒绝原样返回，意外错误不泄露细节", async (t) => {
   const { service } = stub((name) => {
     if (name === "issue.claim") {
-      throw new PlanearError("already_claimed", "已被领取", { holder: "codex/b" });
+      throw new PlanearError("already_claimed", "已被领取", { holder: HOLDER });
     }
     throw new Error("SQLITE 内部细节");
   });
@@ -123,7 +132,7 @@ test("业务拒绝原样返回，意外错误不泄露细节", async (t) => {
   assert.deepEqual(failure(await call("issue_claim", { issue: "API-8" })), {
     code: "already_claimed",
     message: "已被领取",
-    facts: { holder: "codex/b" },
+    facts: { holder: HOLDER },
   });
   await assert.rejects(call("issue_archive", { issue: "API-8" }), /服务内部错误/);
   assert.match(String(errors[0]), /SQLITE/);

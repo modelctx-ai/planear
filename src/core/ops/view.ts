@@ -57,7 +57,7 @@ async function requireOwned(tx: Tx, id: string): Promise<SavedView> {
   const view = await readView(tx.db, id, tx.member.id);
   if (view.ownerId !== tx.member.id) {
     const message = view.ownerId ? "只有创建者能修改视图，可另存为个人视图" : "内置视图不能修改";
-    throw new PlanearError("not_allowed", message, { ownerId: view.ownerId });
+    throw new PlanearError("not_allowed", message, view.ownerId ? { ownerId: view.ownerId } : {});
   }
   return view;
 }

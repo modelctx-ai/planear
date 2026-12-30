@@ -34,7 +34,7 @@ export const questionOps: Handlers<
     if (args.addressee) {
       const addressee = await findMember(tx.db, args.addressee, tx.member);
       if (addressee.kind !== "human") {
-        throw new PlanearError("invalid_input", "答复对象须为人", { addressee: addressee.handle });
+        throw new PlanearError("invalid_input", "答复对象须为人", { refs: [addressee.handle] });
       }
       addresseeId = addressee.id;
     } else {
@@ -87,7 +87,7 @@ export const questionOps: Handlers<
     }
     const options: string[] = JSON.parse(question.options);
     if (args.option !== undefined && args.option >= options.length) {
-      throw new PlanearError("invalid_input", "所选选项不存在", { options });
+      throw new PlanearError("invalid_input", "所选选项不存在", { candidates: options });
     }
     const issue = await findIssue(tx.db, question.issue_id);
     const last = await tx.db

@@ -193,7 +193,9 @@ export const deliveryOps: Handlers<
   async "delivery.withdraw"(tx, args) {
     const delivery = await findPending(tx, args.delivery);
     if (delivery.by.member.id !== tx.member.id) {
-      throw new PlanearError("not_allowed", "只有交付成员能撤回", { by: delivery.by });
+      throw new PlanearError("not_allowed", "只有交付成员能撤回", {
+        ownerId: delivery.by.member.id,
+      });
     }
     const issue = await findIssue(tx.db, delivery.issueId);
     await tx.db
@@ -225,8 +227,7 @@ export const deliveryOps: Handlers<
       if (!Object.hasOwn(delivery.result, name)) added[name] = value;
       else if (delivery.result[name] !== value) {
         throw new PlanearError("invalid_input", `不能改写交付者填写的「${name}」。不同意时请退回`, {
-          field: name,
-          delivered: delivery.result[name],
+          current: delivery.result[name],
         });
       }
     }

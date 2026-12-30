@@ -7,13 +7,13 @@ import { allViews, readWorkspace } from "../views/index.ts";
 import { type Handlers, patchIssue, target } from "./shared.ts";
 
 const duplicate = (what: string, name: string) =>
-  new PlanearError("invalid_input", `${what}「${name}」已存在`, { name });
+  new PlanearError("invalid_input", `${what}「${name}」已存在`);
 
 function requireTimeZone(timeZone: string) {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone });
   } catch {
-    throw new PlanearError("invalid_input", `无效的时区：${timeZone}`, { timeZone });
+    throw new PlanearError("invalid_input", `无效的时区：${timeZone}`);
   }
 }
 
@@ -61,7 +61,7 @@ async function requireSingleLabel(tx: Tx, group: Row<"label_group">) {
     rows.map((r) => r.issue_id),
   );
   throw new PlanearError("invalid_input", `有 Issue 挂了「${group.name}」中的多个标签`, {
-    issues: issues.map((i) => i.identifier),
+    refs: issues.map((i) => i.identifier),
   });
 }
 
@@ -203,7 +203,7 @@ export const vocabularyOps: Handlers<
     const remaining = (await statusesOf(tx, project.id)).filter((s) => s.id !== status.id);
     const samePhase = remaining.filter((s) => s.phase === status.phase);
     if (!samePhase.length) {
-      throw new PlanearError("invalid_input", "每个阶段至少保留一个状态", { phase: status.phase });
+      throw new PlanearError("invalid_input", "每个阶段至少保留一个状态");
     }
     const issues = await tx.db
       .selectFrom("issue")
@@ -214,13 +214,11 @@ export const vocabularyOps: Handlers<
     const destination = args.moveTo ? await findStatus(tx.db, project.id, args.moveTo) : null;
     if (issues.length && !destination) {
       throw new PlanearError("invalid_input", "仍有 Issue 使用该状态，请指定 moveTo", {
-        issues: issues.length,
         candidates: samePhase.map((s) => s.name),
       });
     }
     if (destination && !samePhase.some((s) => s.id === destination.id)) {
       throw new PlanearError("invalid_input", "迁移目标须为同一阶段的其他状态", {
-        phase: status.phase,
         candidates: samePhase.map((s) => s.name),
       });
     }

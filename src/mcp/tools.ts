@@ -3,19 +3,28 @@ import { z } from "zod";
 import {
   type Actor,
   type Definition,
+  DOMAINS,
+  domainOf,
+  HUMAN_ONLY,
   Issue,
+  type MemberKind,
   Notices,
+  type OperationName,
   operations,
   PlanearError,
   type PlanearService,
+  type QueryName,
   queries,
 } from "../contract/index.ts";
 import { describeIssues } from "./issues.ts";
+import { isWaitable } from "./waits.ts";
 
 /** 已通过认证的调用者。session 为空表示客户端没有提供会话标识。 */
 export interface Caller {
   memberId: string;
   session: Actor["session"] | null;
+  /** 决定列出哪些工具。为空时全部列出。 */
+  kind?: MemberKind | undefined;
   /** 供业务层在长期连接中复核，见 Actor。 */
   credentialId?: string | undefined;
 }
@@ -23,6 +32,7 @@ export interface Caller {
 type Args = Record<string, unknown>;
 
 interface PlanearTool {
+  name: OperationName | QueryName;
   descriptor: Tool;
   call(service: PlanearService, actor: Actor, args: Args): Promise<Record<string, unknown>>;
 }
@@ -86,15 +96,44 @@ function without(args: Args, keys: string[]): Args {
   return Object.fromEntries(Object.entries(args).filter(([key]) => !keys.includes(key)));
 }
 
-function operationTool(name: keyof typeof operations): PlanearTool {
+/** 执行主线。Claude Code 会直接载入，不必先搜索。 */
+const UPFRONT = new Set<OperationName | QueryName>([
+  "claim.mine",
+  "issue.claim_next",
+  "issue.claim",
+  "issue.get",
+  "progress.report",
+  "question.ask",
+  "question.get",
+  "delivery.submit",
+  "claim.release",
+]);
+
+const describe = (name: OperationName | QueryName, summary: string) => ({
+  name: toolName(name),
+  description: `${DOMAINS[domainOf[name]]}：${summary}`,
+  _meta: {
+    "planear/domain": domainOf[name],
+    ...(UPFRONT.has(name) && { "anthropic/alwaysLoad": true }),
+  },
+});
+
+const waitOption = {
+  wait: z
+    .boolean()
+    .optional()
+    .describe("尚无结果时等到人处理完再返回。客户端不支持 Tasks 时立即返回当前状态"),
+};
+
+function operationTool(name: OperationName): PlanearTool {
   const definition: Definition = operations[name];
   const input = extendInput(definition, { ...writeOptions, ...sessionArgument });
   const own = (definition.input as z.ZodObject).shape;
   const extra = [...Object.keys(writeOptions), "session"].filter((key) => !(key in own));
   return {
+    name,
     descriptor: {
-      name: toolName(name),
-      description: definition.summary,
+      ...describe(name, definition.summary),
       inputSchema: jsonSchema(input, "input"),
       outputSchema: jsonSchema(
         z.object({
@@ -127,24 +166,25 @@ const listsIssues = (output: z.ZodType) =>
   output.shape.items instanceof z.ZodArray &&
   output.shape.items.element === Issue;
 
-function queryTool(name: keyof typeof queries): PlanearTool {
+function queryTool(name: QueryName): PlanearTool {
   const definition: Definition = queries[name];
   const selectable = listsIssues(definition.output);
   const input = extendInput(definition, {
     ...(selectable && { fields: FieldNames }),
+    ...(isWaitable(name) && waitOption),
     ...sessionArgument,
   });
   const own = (definition.input as z.ZodObject).shape;
-  const extra = ["fields", "session"].filter((key) => !(key in own));
+  const extra = ["fields", "wait", "session"].filter((key) => !(key in own));
   const output = selectable
     ? (definition.output as z.ZodObject).extend({
         items: z.array(Issue.partial().required({ identifier: true })),
       })
     : definition.output;
   return {
+    name,
     descriptor: {
-      name: toolName(name),
-      description: definition.summary,
+      ...describe(name, definition.summary),
       inputSchema: jsonSchema(input, "input"),
       outputSchema: jsonSchema(z.object({ data: output, position: z.number().int() }), "output"),
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -167,17 +207,24 @@ function queryTool(name: keyof typeof queries): PlanearTool {
 }
 
 export const tools = new Map<string, PlanearTool>();
-for (const tool of [
-  ...(Object.keys(operations) as (keyof typeof operations)[]).map(operationTool),
-  ...(Object.keys(queries) as (keyof typeof queries)[]).map(queryTool),
-]) {
+const names = Object.keys(domainOf) as (OperationName | QueryName)[];
+for (const domain of Object.keys(DOMAINS)) {
+  for (const name of names.filter((n) => domainOf[n] === domain)) add(name);
+}
+
+function add(name: OperationName | QueryName) {
+  const tool =
+    name in operations ? operationTool(name as OperationName) : queryTool(name as QueryName);
   if (tools.has(tool.descriptor.name)) throw new Error(`工具重名：${tool.descriptor.name}`);
   tools.set(tool.descriptor.name, tool);
 }
 
-/** 会话已由客户端提供时，不再展示 session 参数。 */
+/** 会话已由客户端提供时，不再展示 session 参数。只有人能用的工具不列给 Agent。 */
 export function listTools(caller: Caller): Tool[] {
-  return [...tools.values()].map(({ descriptor }) => {
+  const visible = [...tools.values()].filter(
+    ({ name }) => caller.kind !== "agent" || !HUMAN_ONLY.has(name),
+  );
+  return visible.map(({ descriptor }) => {
     if (!caller.session) return descriptor;
     const { session: _, ...properties } = descriptor.inputSchema.properties ?? {};
     return { ...descriptor, inputSchema: { ...descriptor.inputSchema, properties } };

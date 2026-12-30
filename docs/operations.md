@@ -119,6 +119,8 @@ GraphQL 与 MCP 使用同一层业务规则，操作一一对应，返回相同�
 | `issue.restore` | 所有人 | 已归档 | 移回常规视图，状态不变 |
 | `issue.reopen` | 所有人 | 已结束 | 写原因，回到待办，重算下游依赖。曾通过验收的，经办人恢复为交付者 |
 
+`question.get`、`delivery.get` 按 ID 读取一条提问或交付，Agent 可借此[等待人处理](mcp-tools.md#等待人处理)。
+
 `claim.takeover` 必须带当前领取 ID。两个会话同时接管时，只有一个成功。
 
 工作空间、标签、状态和视图的维护见[标签、状态与视图契约](design/classification-and-views.md)，讨论、编辑、关注和收件箱见[讨论与收件箱契约](design/exchange.md)。
@@ -134,7 +136,7 @@ GraphQL 与 MCP 使用同一层业务规则，操作一一对应，返回相同�
 | `blocked` | 依赖或提问未解决 | 换一条，或说明理由后带阻塞开工 |
 | `claim_lost` | 自己的领取已结束 | 停止工作，按原因处理 |
 | `unseen_changes` | 有未读的人类输入 | 阅读、调整后再交付 |
-| `question_open` | 阻塞提问未答复 | 等待答复，或释放任务 |
+| `question_open` | 阻塞提问未答复 | 用 `question.get` 等待答复，或释放任务 |
 | `question_closed` | 提问已撤回，或已答复而不能再撤回 | 重新读取任务 |
 | `delivery_closed` | 该交付已有结论或已撤回 | 重新读取任务 |
 | `self_review` | 不能验收本会话的交付 | 留给其他会话或人 |

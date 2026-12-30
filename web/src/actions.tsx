@@ -5,16 +5,18 @@ import type {
   Draft,
   Issue,
   IssueDetail,
+  LabelRef,
   LinkItem,
   OperationInput,
   Priority,
   Project,
   ReviewMode,
   StatusRef,
+  TeamRef,
 } from "../../src/contract/index.ts";
-import { ApiError, read, readWithPosition, saveDraft, write } from "./api.ts";
-import { Avatar, Dot, labelColor, PhaseIcon, PriorityIcon } from "./bits.tsx";
-import { PRIORITIES, REVIEW_MODES } from "./names.ts";
+import { ApiError, read, readWithPosition, saveDraft, useRead, write } from "./api.ts";
+import { Avatar, CycleIcon, Dot, labelColor, PhaseIcon, PriorityIcon } from "./bits.tsx";
+import { cycleName, PRIORITIES, REVIEW_MODES } from "./names.ts";
 import {
   askText,
   attempt,
@@ -289,7 +291,9 @@ export async function memberItems(
   empty = "无经办人",
 ): Promise<MenuItem[]> {
   const [me, members] = await Promise.all([read("member.me", {}), read("member.list", {})]);
-  const ordered = members.toSorted((a, b) => Number(b.id === me.id) - Number(a.id === me.id));
+  const ordered = members
+    .filter((m) => !m.disabled || m.id === current)
+    .toSorted((a, b) => Number(b.id === me.id) - Number(a.id === me.id));
   return [
     {
       key: "",
@@ -321,9 +325,16 @@ export async function openAssigneeMenu(issue: Target, anchor?: Anchor) {
   });
 }
 
-export async function openLabelMenu(issue: Target, anchor?: Anchor) {
+type LabelChange = { addLabels: string[] } | { removeLabels: string[] };
+
+/** 任务和项目共用的标签菜单。 */
+export async function openLabelMenu(
+  current: LabelRef[],
+  save: (change: LabelChange) => unknown,
+  anchor?: Anchor,
+) {
   await attempt(async () => {
-    const chosen = new Set(issue.labels.map((l) => l.id));
+    const chosen = new Set(current.map((l) => l.id));
     const labels = await read("label.list", {});
     openMenu({
       anchor,
@@ -336,11 +347,53 @@ export async function openLabelMenu(issue: Target, anchor?: Anchor) {
           icon: <Dot color={labelColor(label)} />,
           selected: chosen.has(label.id),
           run: () =>
-            void update(
-              issue,
+            void save(
               chosen.has(label.id) ? { removeLabels: [label.id] } : { addLabels: [label.id] },
             ),
         })),
+    });
+  });
+}
+export const openIssueLabelMenu = (issue: Target, anchor?: Anchor) =>
+  openLabelMenu(issue.labels, (change) => update(issue, change), anchor);
+
+export async function openMilestoneMenu(issue: Target, anchor?: Anchor) {
+  await attempt(async () => {
+    const { milestones } = await read("project.get", { project: issue.projectId });
+    openMenu({
+      anchor,
+      placeholder: "里程碑",
+      items: [{ id: null, name: "无里程碑" }, ...milestones].map(({ id, name }) => ({
+        key: id ?? "",
+        label: name,
+        selected: id === (issue.milestone?.id ?? null),
+        run: () => void update(issue, { milestone: id }),
+      })),
+    });
+  });
+}
+
+/** 只列出未结束的周期，已在其中的除外。 */
+export async function openCycleMenu(issue: Target, anchor?: Anchor) {
+  await attempt(async () => {
+    const { team } = await read("project.get", { project: issue.projectId });
+    const cycles = team ? await read("cycle.list", { team: team.id }) : [];
+    const current = issue.cycle?.id ?? null;
+    openMenu({
+      anchor,
+      placeholder: "周期",
+      items: [
+        { key: "", label: "无周期", selected: !current, run: () => update(issue, { cycle: null }) },
+        ...cycles
+          .filter((c) => !c.closedAt || c.id === current)
+          .map((c) => ({
+            key: c.id,
+            label: cycleName(c),
+            icon: <CycleIcon cycle={c} />,
+            selected: c.id === current,
+            run: () => void update(issue, { cycle: c.id }),
+          })),
+      ],
     });
   });
 }
@@ -471,6 +524,7 @@ export interface IssueDefaults {
   project?: string | undefined;
   parent?: string;
   status?: StatusRef;
+  cycle?: string;
   draft?: Draft;
 }
 
@@ -486,7 +540,7 @@ export async function createIssue(defaults: IssueDefaults = {}) {
       <CreateIssue
         projects={projects}
         labels={labels.filter((l) => !l.disabled)}
-        members={members}
+        members={members.filter((m) => !m.disabled)}
         defaults={defaults}
       />,
     );
@@ -513,20 +567,26 @@ function CreateIssue({
     projects.find((p) => p.id === wanted || p.key === wanted)?.id ?? projects[0]?.id ?? "",
   );
   const [chosen, setChosen] = useState<string[]>(fields.labels ?? []);
-  const statuses = projects
-    .find((p) => p.id === projectId)
-    ?.statuses.filter((s) => isOpen(s.phase));
+  const project = projects.find((p) => p.id === projectId);
+  const statuses = project?.statuses.filter((s) => isOpen(s.phase));
+  const team = project?.team?.id;
+  const { data: cycles = [] } = useRead("cycle.list", { team: team ?? "" }, Boolean(team));
+  const openCycles = team ? cycles.filter((c) => !c.closedAt) : [];
   const initial = isOpen(defaults.status?.phase ?? "done")
     ? defaults.status
     : (statuses?.find((s) => s.id === fields.status) ?? statuses?.find((s) => s.phase === "todo"));
   const contentOf = (form: FormData) => {
     const assignee = textOf(form, "assignee");
+    const milestone = textOf(form, "milestone");
+    const cycle = textOf(form, "cycle");
     return {
       acceptance: textOf(form, "acceptance"),
       status: textOf(form, "status"),
       priority: textOf(form, "priority") as Priority,
       labels: chosen,
       ...(assignee && { assignee }),
+      ...(milestone && { milestone }),
+      ...(cycle && { cycle }),
       ...(parent && { parent }),
     };
   };
@@ -622,6 +682,36 @@ function CreateIssue({
             </option>
           ))}
         </select>
+        {project && project.milestones.length > 0 && (
+          <select
+            key={`milestone ${projectId}`}
+            name="milestone"
+            aria-label="里程碑"
+            defaultValue={fields.milestone ?? ""}
+          >
+            <option value="">无里程碑</option>
+            {project.milestones.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {openCycles.length > 0 && (
+          <select
+            key={`cycle ${team}`}
+            name="cycle"
+            aria-label="周期"
+            defaultValue={defaults.cycle ?? fields.cycle ?? ""}
+          >
+            <option value="">无周期</option>
+            {openCycles.map((c) => (
+              <option key={c.id} value={c.id}>
+                {cycleName(c)}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       {labels.length > 0 && (
         <div className="properties-row">
@@ -653,7 +743,8 @@ function CreateIssue({
   );
 }
 
-export const createProject = () =>
+/** 从团队页新建的项目直接属于该团队。 */
+export const createProject = (team?: TeamRef) =>
   openDialog(
     <Dialog
       title="新建项目"
@@ -664,6 +755,7 @@ export const createProject = () =>
           name: textOf(form, "name"),
           goal: textOf(form, "goal"),
           lead: "me",
+          ...(team && { team: team.id }),
         });
         navigate(`/project/${project.key}`);
       }}

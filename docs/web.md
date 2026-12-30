@@ -1,6 +1,6 @@
 # 网页
 
-[返回首页](../README.md) · [契约](design/web-and-agent-surface.md) · [应用流程](workflows.md) · [代码结构](architecture.md)
+[返回首页](../README.md) · [契约](design/web-and-agent-surface.md) · [团队与周期](design/teams-and-cycles.md) · [应用流程](workflows.md) · [代码结构](architecture.md)
 
 React 与 Vite，只经 GraphQL 读写。`src/contract` 的类型直接用于网页，查询语句由 `web/documents.ts` 在构建时按服务端 schema 生成，接口改了而网页没跟上时类型检查会失败。
 
@@ -13,6 +13,9 @@ web/src/sections.ts   分组、子分组与子任务嵌套
 web/src/display.tsx   显示选项面板，任务与项目共用
 web/src/fields.tsx    项目属性的菜单与修改
 web/src/filter.tsx    筛选条件
+web/src/views.tsx     任务视图与项目视图共用的收藏、保存和删除
+web/src/cycles.tsx    周期的新建、修改与结束
+web/src/milestones.tsx 项目概览中的里程碑
 web/src/actions.tsx   改状态、领取、交付、验收、新建等操作
 web/src/ui.tsx        菜单、对话框、提示、快捷键
 web/src/pages/        各页面
@@ -54,7 +57,11 @@ web/src/pages/        各页面
 
 任务的显示选项随视图保存。已结束范围和「不显示子任务」作为附加条件交给服务端，分组数量因此与列表一致；页面底部写出隐藏了几条。它们不改变视图成员。
 
-项目的显示选项和筛选存在本浏览器。
+项目页的显示选项和筛选留在本浏览器，下次打开沿用，也可存成项目视图。团队页的项目不保留临时修改。
+
+## 团队与周期
+
+侧栏列出我所在的团队和它们的当前周期。过了结束日期仍未结束的周期，日期显示为红色。结束周期时选择未完成任务的去处；没有下一个周期时，先新建一个再结束。
 
 ## 草稿
 
@@ -62,4 +69,6 @@ web/src/pages/        各页面
 
 ## 设置
 
-工作空间、标签和各项目的任务状态在 `/settings` 维护，也可由 Agent 或 GraphQL 修改。改完即存，被拒绝时恢复原值。成员仍用命令行创建。
+工作空间、标签、团队、成员和各项目的任务状态在 `/settings` 维护。改完即存，被拒绝时恢复原值。除成员和凭据外，也可由 Agent 修改。
+
+新令牌只显示一次。复制失败时对话框不会关闭，可以手动选取。

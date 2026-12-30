@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { Filter, GroupBy, Issue, Phase, Priority } from "../../src/contract/index.ts";
 import { useRead } from "./api.ts";
-import { PHASES, PRIORITIES } from "./names.ts";
+import { cycleName, PHASES, PRIORITIES } from "./names.ts";
 
 export interface Section {
   key: string | null;
@@ -10,7 +10,20 @@ export interface Section {
   items: Issue[];
 }
 
-export function keysOf(issue: Issue, { field, labelGroup }: GroupBy): (string | null)[] {
+/** 任务归入的组。按团队分组时要查所属项目的团队。 */
+export function useKeysOf() {
+  const { data: projects } = useRead("project.list", {});
+  return useMemo(() => {
+    const teams = new Map(projects?.map((p) => [p.id, p.team?.id ?? null]));
+    return (issue: Issue, groupBy: GroupBy) => keysOf(issue, groupBy, teams);
+  }, [projects]);
+}
+
+function keysOf(
+  issue: Issue,
+  { field, labelGroup }: GroupBy,
+  teams: ReadonlyMap<string, string | null>,
+): (string | null)[] {
   switch (field) {
     case "project":
       return [issue.projectId];
@@ -22,6 +35,12 @@ export function keysOf(issue: Issue, { field, labelGroup }: GroupBy): (string | 
       return [issue.assignee?.id ?? null];
     case "priority":
       return [issue.priority];
+    case "milestone":
+      return [issue.milestone?.id ?? null];
+    case "cycle":
+      return [issue.cycle?.id ?? null];
+    case "team":
+      return [teams.get(issue.projectId) ?? null];
     case "label_group": {
       const ids = issue.labels.filter((l) => l.group?.id === labelGroup).map((l) => l.id);
       return ids.length ? ids : [null];
@@ -32,6 +51,9 @@ export function keysOf(issue: Issue, { field, labelGroup }: GroupBy): (string | 
 const EMPTY_NAMES: Partial<Record<GroupBy["field"], string>> = {
   assignee: "无经办人",
   label_group: "无标签",
+  milestone: "无里程碑",
+  cycle: "无周期",
+  team: "无团队",
 };
 const LIST_PHASES: Phase[] = ["in_review", "in_progress", "todo", "backlog", "done", "canceled"];
 
@@ -41,11 +63,12 @@ function useAllValues(groupBy: GroupBy | null, project: string | undefined, enab
   const { data: detail } = useRead(
     "project.get",
     { project: project ?? "" },
-    on("status") && project !== undefined,
+    (on("status") || on("milestone")) && project !== undefined,
   );
   const { data: projects } = useRead("project.list", {}, on("project"));
   const { data: members } = useRead("member.list", {}, on("assignee"));
   const { data: labels } = useRead("label.list", {}, on("label_group"));
+  const { data: teams } = useRead("team.list", {}, on("team"));
   return useMemo<{ key: string | null; name: string }[]>(() => {
     const listed = (items: { id: string; name: string }[] = []) =>
       items.map(({ id, name }) => ({ key: id, name }));
@@ -58,10 +81,14 @@ function useAllValues(groupBy: GroupBy | null, project: string | undefined, enab
         return Object.keys(PRIORITIES).map((key) => ({ key, name: "" }));
       case "status":
         return listed(detail?.statuses);
+      case "milestone":
+        return [...listed(detail?.milestones), none];
+      case "team":
+        return [...listed(teams), none];
       case "project":
         return listed(projects);
       case "assignee":
-        return [...listed(members), none];
+        return [...listed(members?.filter((m) => !m.disabled)), none];
       case "label_group":
         return [
           ...listed(labels?.filter((l) => l.group?.id === groupBy.labelGroup && !l.disabled)),
@@ -70,7 +97,7 @@ function useAllValues(groupBy: GroupBy | null, project: string | undefined, enab
       default:
         return [];
     }
-  }, [enabled, groupBy, detail, projects, members, labels]);
+  }, [enabled, groupBy, detail, projects, members, labels, teams]);
 }
 
 /** 组的次序与数量由服务端给出，成员在本地归入。 */
@@ -91,6 +118,7 @@ export function useSections(
   );
   // 看板保留空列，任务才能拖进去。
   const fixed = board && ["phase", "priority", "status"].includes(groupBy?.field ?? "");
+  const keysOf = useKeysOf();
   const values = useAllValues(groupBy, project, empty || fixed);
   return useMemo<Section[]>(() => {
     if (!groupBy) return [{ key: null, name: "", count: items.length, items }];
@@ -105,19 +133,22 @@ export function useSections(
         groups = groups.toSorted((a, b) => order(a.key) - order(b.key));
       } else if (!empty) groups = groups.filter((g) => g.key !== "canceled" || g.count > 0);
     }
-    const nameOf = (key: string | null, name: string) => {
+    const nameOf = (key: string | null, name: string, first: Issue | undefined) => {
       if (key === null) return EMPTY_NAMES[groupBy.field] ?? "无";
       if (groupBy.field === "phase") return PHASES[key as Phase];
       if (groupBy.field === "priority") return PRIORITIES[key as Priority];
-      return name;
+      if (groupBy.field === "cycle" && first?.cycle) {
+        return `${first.cycle.teamKey} ${cycleName(first.cycle)}`;
+      }
+      // 在单个项目内不重复写项目短码。
+      const inProject = project && (groupBy.field === "status" || groupBy.field === "milestone");
+      return inProject ? name.replace(/^[A-Z][A-Z0-9]*\//, "") : name;
     };
-    return groups.map(({ key, name, count }) => ({
-      key,
-      name: nameOf(key, name),
-      count,
-      items: items.filter((issue) => keysOf(issue, groupBy).includes(key)),
-    }));
-  }, [items, data, groupBy, values, board, empty]);
+    return groups.map(({ key, name, count }) => {
+      const own = items.filter((issue) => keysOf(issue, groupBy).includes(key));
+      return { key, name: nameOf(key, name, own[0]), count, items: own };
+    });
+  }, [keysOf, project, items, data, groupBy, values, board, empty]);
 }
 
 export interface Line {

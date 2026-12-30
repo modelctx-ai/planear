@@ -1,7 +1,14 @@
+import { Milestone, RefreshCw } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { Link } from "wouter";
 import type { DisplayProperty, Issue } from "../../src/contract/index.ts";
-import { openAssigneeMenu, openPriorityMenu, openStatusMenu } from "./actions.tsx";
+import {
+  openAssigneeMenu,
+  openCycleMenu,
+  openMilestoneMenu,
+  openPriorityMenu,
+  openStatusMenu,
+} from "./actions.tsx";
 import {
   Avatar,
   LabelChip,
@@ -14,7 +21,7 @@ import {
   today,
 } from "./bits.tsx";
 import { DISPLAY, propertiesOf } from "./display.tsx";
-import { PRIORITIES } from "./names.ts";
+import { cycleName, PRIORITIES } from "./names.ts";
 
 export const issuePath = (issue: { identifier: string }) => `/issue/${issue.identifier}`;
 
@@ -96,6 +103,30 @@ export function Property({
         </span>
       );
     }
+    case "milestone":
+      return (
+        issue.milestone && (
+          <button
+            type="button"
+            className="chip"
+            onClick={(event) => void openMilestoneMenu(issue, event.currentTarget)}
+          >
+            <Milestone /> {issue.milestone.name}
+          </button>
+        )
+      );
+    case "cycle":
+      return (
+        issue.cycle && (
+          <button
+            type="button"
+            className="chip"
+            onClick={(event) => void openCycleMenu(issue, event.currentTarget)}
+          >
+            <RefreshCw /> {cycleName(issue.cycle)}
+          </button>
+        )
+      );
     case "dueDate":
       return <Due issue={issue} />;
     case "creator":
@@ -124,7 +155,7 @@ export function Property({
 }
 
 const LEADING = ["priority", "identifier", "status"] as const;
-const TRAILING = ["labels", "project", "dueDate", "claimant"] as const;
+const TRAILING = ["labels", "project", "milestone", "cycle", "dueDate", "claimant"] as const;
 const LAST = ["creator", "assignee", "created", "updated"] as const;
 const DEFAULT = propertiesOf(DISPLAY);
 

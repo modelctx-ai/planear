@@ -3,23 +3,12 @@ import { type ReactNode, useMemo, useRef } from "react";
 import { useSearchParams } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Filter, View, ViewDisplay } from "../../src/contract/index.ts";
-import { read, useIssues, useRead, write } from "./api.ts";
+import { useIssues, useRead, write } from "./api.ts";
 import { DISPLAY, hidingFilter, IssueDisplayPanel } from "./display.tsx";
 import { conditionsOf, FilterBar, FilterButton, filterOf, openFilterMenu } from "./filter.tsx";
 import { Results } from "./results.tsx";
-import {
-  attempt,
-  Dialog,
-  Empty,
-  Failed,
-  IconButton,
-  type MenuItem,
-  openDialog,
-  openMenu,
-  PageHeader,
-  textOf,
-  useKeys,
-} from "./ui.tsx";
+import { Empty, Failed, IconButton, PageHeader, useKeys } from "./ui.tsx";
+import { openSaveViewMenu } from "./views.tsx";
 
 type Layout = ViewDisplay["layout"];
 const LAYOUTS: Record<Layout, [string, ReactNode]> = {
@@ -140,55 +129,23 @@ export function Browser({
   );
 }
 
-function openSaveMenu(
+const openSaveMenu = (
   { filter, display }: Query,
   anchor: Element,
   view: View | undefined,
   project: string | undefined,
-) {
-  const body = { filter, display };
-  const items: MenuItem[] = [
-    {
-      key: "new",
-      label: view ? "另存为新视图" : "保存为视图",
-      run: () =>
-        openDialog(
-          <Dialog
-            title="保存视图"
-            submit="保存"
-            onSubmit={async (form) => {
-              const projects = view?.projects ?? (project ? [project] : []);
-              const { view: saved } = await write("view.create", {
-                ...body,
-                projects,
-                name: textOf(form, "name"),
-                visibility: form.has("shared") ? "shared" : "private",
-              });
-              navigate(`/view/${saved.id}`);
-            }}
-          >
-            <input name="name" required data-focus aria-label="名称" placeholder="名称" />
-            <label className="check">
-              <input type="checkbox" name="shared" /> 共享
-            </label>
-          </Dialog>,
-        ),
+) =>
+  openSaveViewMenu({
+    anchor,
+    view,
+    create: async (fields) => {
+      const projects = view?.projects ?? (project ? [project] : []);
+      const { view: saved } = await write("view.create", { ...fields, filter, display, projects });
+      navigate(`/view/${saved.id}`);
     },
-  ];
-  if (!view?.owner) return openMenu({ anchor, placeholder: "保存视图", items });
-  void attempt(async () => {
-    const me = await read("member.me", {});
-    if (view.owner?.id === me.id) {
-      items.unshift({
-        key: "update",
-        label: `更新“${view.name}”`,
-        run: () =>
-          void attempt(async () => {
-            await write("view.update", { view: view.id, version: view.version, ...body });
-            navigate(`/view/${view.id}`, { replace: true });
-          }),
-      });
-    }
-    openMenu({ anchor, placeholder: "保存视图", items });
+    update: async () => {
+      if (!view) return;
+      await write("view.update", { view: view.id, version: view.version, filter, display });
+      navigate(`/view/${view.id}`, { replace: true });
+    },
   });
-}

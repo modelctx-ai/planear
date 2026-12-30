@@ -1,10 +1,35 @@
-import { ChartGantt, Columns3, List, ListFilter, Plus, X } from "lucide-react";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { ChartGantt, Columns3, List, ListFilter, Plus, Save, X } from "lucide-react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import type { EndedRange, Project, Sort } from "../../../src/contract/index.ts";
+import { navigate } from "wouter/use-browser-location";
+import type {
+  EndedRange,
+  Priority,
+  Project,
+  ProjectDisplay,
+  ProjectFilter,
+  ProjectHealth,
+  ProjectProperty,
+  ProjectState,
+  ProjectView,
+  Team,
+} from "../../../src/contract/index.ts";
 import { createProject } from "../actions.tsx";
-import { useRead } from "../api.ts";
-import { Avatar, dateOf, HealthIcon, PriorityIcon, Ring, StateIcon, Time } from "../bits.tsx";
+import { read, useRead, write } from "../api.ts";
+import {
+  Avatar,
+  Dot,
+  dateOf,
+  HealthIcon,
+  LabelChip,
+  labelColor,
+  PriorityIcon,
+  Ring,
+  StateIcon,
+  TeamIcon,
+  Time,
+} from "../bits.tsx";
 import {
   Chips,
   Choice,
@@ -23,7 +48,8 @@ import {
   setField,
 } from "../fields.tsx";
 import { ENDED, HEALTH, PRIORITIES, PROJECT_STATES } from "../names.ts";
-import { attempt, Empty, Failed, IconButton, openMenu, PageHeader } from "../ui.tsx";
+import { attempt, Empty, Failed, IconButton, type MenuItem, openMenu, PageHeader } from "../ui.tsx";
+import { DeleteViewButton, FavoriteButton, openSaveViewMenu } from "../views.tsx";
 
 const LAYOUTS = {
   list: ["列表", <List key="list" />],
@@ -38,31 +64,36 @@ const SORTS = {
   updatedAt: "最近修改",
   createdAt: "创建时间",
   completion: "完成率",
-} as const;
-type SortField = keyof typeof SORTS;
+} as const satisfies Record<NonNullable<ProjectDisplay["sort"]>["field"], string>;
 const PROPERTIES = {
   identifier: "短码",
   progress: "现状",
   health: "健康度",
   priority: "优先级",
   lead: "负责人",
+  team: "团队",
+  labels: "标签",
   startDate: "开始日期",
   targetDate: "目标日期",
   issues: "任务",
   state: "状态",
   updated: "最近修改",
-} as const;
-type Property = keyof typeof PROPERTIES;
+} as const satisfies Record<ProjectProperty, string>;
+type Property = ProjectProperty;
 
-interface Display {
-  layout: keyof typeof LAYOUTS;
-  groupBy: ProjectField | null;
-  sort: { field: SortField; direction: Sort["direction"] } | null;
-  ended: EndedRange;
-  emptyGroups: boolean;
-  properties: Property[];
-  filter: Partial<Record<ProjectField, string[]>>;
+type Display = Omit<ProjectDisplay, "properties"> & { properties: Property[] };
+interface Query {
+  filter: ProjectFilter;
+  display: Display;
 }
+const NO_FILTER: ProjectFilter = {
+  state: [],
+  health: [],
+  priority: [],
+  lead: [],
+  team: [],
+  label: [],
+};
 const DEFAULT: Display = {
   layout: "list",
   groupBy: null,
@@ -70,26 +101,31 @@ const DEFAULT: Display = {
   ended: "all",
   emptyGroups: false,
   properties: ["health", "priority", "lead", "targetDate", "issues", "state"],
-  filter: {},
 };
+const queryOf = (view: Pick<ProjectView, "filter" | "display">): Query => ({
+  filter: view.filter,
+  display: { ...view.display, properties: view.display.properties ?? DEFAULT.properties },
+});
 
 const STORED = "projects-display";
-/** 显示选项存在本浏览器，下次打开沿用。 */
-function useDisplay() {
-  const [display, setDisplay] = useState<Display>(() => {
-    try {
-      return { ...DEFAULT, ...JSON.parse(localStorage.getItem(STORED) ?? "{}") };
-    } catch {
-      return DEFAULT;
-    }
-  });
-  const update = (patch: Partial<Display>) => {
-    const next = { ...display, ...patch };
-    localStorage.setItem(STORED, JSON.stringify(next));
-    setDisplay(next);
-  };
-  return [display, update] as const;
+/** 没有存成视图的条件与显示选项留在本浏览器，下次打开沿用。 */
+function stored(): Query {
+  try {
+    const { filter, ...display } = JSON.parse(localStorage.getItem(STORED) ?? "{}");
+    const own = Object.entries(filter ?? {}).map(([field, keys]) => [
+      field,
+      (keys as string[]).map((key) => key || "none"),
+    ]);
+    return {
+      filter: { ...NO_FILTER, ...Object.fromEntries(own) },
+      display: { ...DEFAULT, ...display },
+    };
+  } catch {
+    return { filter: NO_FILTER, display: DEFAULT };
+  }
 }
+
+type Update = (patch: { filter?: ProjectFilter } & Partial<Display>) => void;
 
 const STATES = ["active", "planned", "paused", "completed", "canceled"];
 const ratio = ({ completion: { done, total } }: Project) => (total ? done / total : 0);
@@ -110,14 +146,8 @@ function compare(a: Project, b: Project, sort: Display["sort"]): number {
   return x.localeCompare(y) * sign || byName;
 }
 
-const isShown = (project: Project, { ended, filter }: Display) => {
-  const matches = (Object.entries(filter) as [ProjectField, string[]][]).every(
-    ([field, keys]) => !keys.length || keys.includes(fieldKey(project, field)),
-  );
-  if (!matches) return false;
-  if (!project.endedAt || ended === "all") return true;
-  return ended !== "none" && project.endedAt >= endedSince(ended);
-};
+const isShown = ({ endedAt }: Project, { ended }: Display) =>
+  !endedAt || ended === "all" || (ended !== "none" && endedAt >= endedSince(ended));
 
 interface Group {
   key: string;
@@ -139,8 +169,116 @@ function groupsOf(projects: Project[], field: ProjectField | null, empty: boolea
 }
 
 export function ProjectsPage() {
-  const { data: projects, error } = useRead("project.list", {});
-  const [display, update] = useDisplay();
+  const [query, setQuery] = useState(stored);
+  return (
+    <ProjectBrowser
+      title={<h1>项目</h1>}
+      query={query}
+      changed={JSON.stringify(query) !== JSON.stringify({ filter: NO_FILTER, display: DEFAULT })}
+      setQuery={(next) => {
+        localStorage.setItem(STORED, JSON.stringify({ ...next.display, filter: next.filter }));
+        setQuery(next);
+      }}
+    />
+  );
+}
+
+export function TeamProjects({
+  team,
+  ...header
+}: {
+  team: Team;
+  title: ReactNode;
+  tabs: ReactNode;
+}) {
+  const [query, setQuery] = useState<Query>({ filter: NO_FILTER, display: DEFAULT });
+  return <ProjectBrowser {...header} query={query} setQuery={setQuery} team={team} />;
+}
+
+export function ProjectViewPage({ id }: { id: string }) {
+  const { data: views, error } = useRead("project_view.list", {});
+  const view = views?.find((v) => v.id === id);
+  if (!view) return views ? <Empty>没有这个视图</Empty> : <Failed error={error} />;
+  return <SavedView key={view.version} view={view} />;
+}
+
+function SavedView({ view }: { view: ProjectView }) {
+  const { data: me } = useRead("member.me", {});
+  const saved = queryOf(view);
+  const [query, setQuery] = useState(saved);
+  return (
+    <ProjectBrowser
+      title={<h1>{view.name}</h1>}
+      query={query}
+      changed={JSON.stringify(query) !== JSON.stringify(saved)}
+      setQuery={setQuery}
+      view={view}
+      actions={
+        <>
+          <FavoriteProjectView view={view} />
+          {view.owner.id === me?.id && (
+            <DeleteViewButton
+              name={view.name}
+              remove={() => write("project_view.delete", { view: view.id })}
+            />
+          )}
+        </>
+      }
+    />
+  );
+}
+
+export const FavoriteProjectView = ({ view }: { view: ProjectView }) => (
+  <FavoriteButton
+    favorite={view.favorite}
+    save={(favorite) => write("project_view.favorite", { view: view.id, favorite })}
+  />
+);
+
+const openSaveMenu = ({ filter, display }: Query, view: ProjectView | undefined, anchor: Element) =>
+  openSaveViewMenu({
+    anchor,
+    view,
+    create: async (fields) => {
+      const { view: saved } = await write("project_view.create", { ...fields, filter, display });
+      navigate(`/projects/${saved.id}`);
+    },
+    update: () =>
+      view
+        ? write("project_view.update", { view: view.id, version: view.version, filter, display })
+        : Promise.resolve(),
+  });
+
+function ProjectBrowser({
+  title,
+  tabs,
+  query,
+  changed = false,
+  setQuery,
+  view,
+  team,
+  actions,
+}: {
+  title: ReactNode;
+  tabs?: ReactNode;
+  query: Query;
+  /** 与默认或已保存的不同，可以存成视图。 */
+  changed?: boolean;
+  setQuery: (query: Query) => void;
+  view?: ProjectView;
+  /** 只看该团队的项目。 */
+  team?: Team;
+  actions?: ReactNode;
+}) {
+  const { filter, display } = query;
+  const update: Update = ({ filter: next = filter, ...patch }) =>
+    setQuery({ filter: next, display: { ...display, ...patch } });
+  const { data: projects, error } = useQuery({
+    queryKey: ["project.list", { filter }],
+    queryFn: () => read("project.list", { filter }),
+    placeholderData: keepPreviousData,
+    select: (all) => (team ? all.filter((p) => p.team?.id === team.id) : all),
+  });
   const board = display.layout === "board";
   const groupBy = display.groupBy ?? (board ? "state" : null);
   const items = (projects ?? [])
@@ -153,17 +291,28 @@ export function ProjectsPage() {
   return (
     <>
       <PageHeader
-        title={<h1>项目</h1>}
+        title={title}
+        tabs={tabs}
         actions={
-          <button type="button" className="quiet" onClick={createProject}>
-            <Plus /> 新建项目
-          </button>
+          actions ?? (
+            <button type="button" className="quiet" onClick={() => createProject(team)}>
+              <Plus /> 新建项目
+            </button>
+          )
         }
         tools={
           <>
+            {changed && (
+              <IconButton
+                label="保存视图"
+                onClick={(event) => openSaveMenu(query, view, event.currentTarget)}
+              >
+                <Save />
+              </IconButton>
+            )}
             <IconButton
               label="筛选"
-              onClick={(event) => openFilter(display, update, event.currentTarget)}
+              onClick={(event) => openFilter(filter, update, event.currentTarget)}
             >
               <ListFilter />
             </IconButton>
@@ -212,9 +361,9 @@ export function ProjectsPage() {
           </>
         }
       />
-      <ProjectFilters display={display} update={update} />
+      <ProjectFilters filter={filter} update={update} />
       <Failed error={error} />
-      {projects?.length === 0 && <Empty>还没有项目</Empty>}
+      {projects?.length === 0 && <Empty>没有项目</Empty>}
       {items.length > 0 && display.layout === "list" && (
         <ProjectTable groups={groups} groupBy={groupBy} shown={shown} />
       )}
@@ -227,11 +376,7 @@ export function ProjectsPage() {
       {hidden > 0 && (
         <p className="hidden-count">
           {hidden} 个项目未显示
-          <button
-            type="button"
-            className="quiet"
-            onClick={() => update({ ended: "all", filter: {} })}
-          >
+          <button type="button" className="quiet" onClick={() => update({ ended: "all" })}>
             显示
           </button>
         </p>
@@ -240,30 +385,55 @@ export function ProjectsPage() {
   );
 }
 
-type Update = (patch: Partial<Display>) => void;
+const FILTERS = { ...PROJECT_FIELDS, label: "标签" } as const;
+type FilterField = keyof typeof FILTERS;
 
-function openFilter(display: Display, update: Update, anchor: Element) {
+const openFilter = (filter: ProjectFilter, update: Update, anchor: Element) =>
   openMenu({
     anchor,
     placeholder: "筛选",
-    items: (Object.keys(PROJECT_FIELDS) as ProjectField[]).map((field) => ({
+    items: (Object.keys(FILTERS) as FilterField[]).map((field) => ({
       key: field,
-      label: PROJECT_FIELDS[field],
-      run: () => void openFilterValues(field, display.filter, update, anchor),
+      label: FILTERS[field],
+      run: () => void openFilterValues(field, filter, update, anchor),
     })),
   });
+
+async function filterItems(
+  field: FilterField,
+  isSelected: (key: string) => boolean,
+  run: (key: string) => void,
+): Promise<MenuItem[]> {
+  if (field !== "label") {
+    return fieldItems(
+      field,
+      (key) => isSelected(key || "none"),
+      (key) => run(key || "none"),
+    );
+  }
+  const labels = await read("label.list", {});
+  return [
+    { key: "none", label: "无标签", selected: isSelected("none"), run: () => run("none") },
+    ...labels.map((label) => ({
+      key: label.id,
+      label: label.group ? `${label.group.name} / ${label.name}` : label.name,
+      icon: <Dot color={labelColor(label)} />,
+      selected: isSelected(label.id),
+      run: () => run(label.id),
+    })),
+  ];
 }
 
 /** 选一个值后菜单留着，可继续勾选。 */
 const openFilterValues = (
-  field: ProjectField,
-  filter: Display["filter"],
+  field: FilterField,
+  filter: ProjectFilter,
   update: Update,
   anchor: Element,
 ) =>
   attempt(async () => {
-    const chosen = filter[field] ?? [];
-    const items = await fieldItems(
+    const chosen: string[] = filter[field];
+    const items = await filterItems(
       field,
       (key) => chosen.includes(key),
       (key) => {
@@ -273,32 +443,36 @@ const openFilterValues = (
         void openFilterValues(field, next, update, anchor);
       },
     );
-    openMenu({ anchor, placeholder: PROJECT_FIELDS[field], items });
+    openMenu({ anchor, placeholder: FILTERS[field], items });
   });
 
-function ProjectFilters({ display, update }: { display: Display; update: Update }) {
+function ProjectFilters({ filter, update }: { filter: ProjectFilter; update: Update }) {
   const { data: members = [] } = useRead("member.list", {});
-  const chosen = (Object.entries(display.filter) as [ProjectField, string[]][]).filter(
-    ([, keys]) => keys.length,
-  );
+  const { data: teams = [] } = useRead("team.list", {});
+  const { data: labels = [] } = useRead("label.list", {});
+  const chosen = (Object.keys(FILTERS) as FilterField[]).filter((field) => filter[field].length);
   if (!chosen.length) return null;
+  const nameOf = (field: FilterField, key: string) => {
+    const own = { lead: members, team: teams, label: labels }[field as "lead"];
+    if (key === "me") return "我";
+    if (!own) return valueName(field as Fixed, key);
+    return key === "none" ? "无" : (own.find((item) => item.id === key)?.name ?? key);
+  };
   return (
     <ul className="filters" aria-label="筛选条件">
-      {chosen.map(([field, keys]) => (
+      {chosen.map((field) => (
         <li key={field}>
-          <span className="part">{PROJECT_FIELDS[field]}</span>
+          <span className="part">{FILTERS[field]}</span>
           <button
             type="button"
             className="part"
-            onClick={(event) =>
-              void openFilterValues(field, display.filter, update, event.currentTarget)
-            }
+            onClick={(event) => void openFilterValues(field, filter, update, event.currentTarget)}
           >
-            {keys.map((key) => valueName(field, key, members)).join("、")}
+            {filter[field].map((key) => nameOf(field, key)).join("、")}
           </button>
           <IconButton
             label="移除条件"
-            onClick={() => update({ filter: { ...display.filter, [field]: [] } })}
+            onClick={() => update({ filter: { ...filter, [field]: [] } })}
           >
             <X />
           </IconButton>
@@ -308,22 +482,33 @@ function ProjectFilters({ display, update }: { display: Display; update: Update 
   );
 }
 
-function valueName(field: ProjectField, key: string, members: { id: string; name: string }[]) {
-  if (field === "lead") return members.find((m) => m.id === key)?.name ?? "无负责人";
-  if (!key) return "未填写";
-  return { state: PROJECT_STATES, health: HEALTH, priority: PRIORITIES }[field][key as never];
+type Fixed = "state" | "health" | "priority";
+function valueName(field: Fixed, key: string) {
+  if (field === "state") return PROJECT_STATES[key as ProjectState];
+  if (field === "priority") return PRIORITIES[key as Priority];
+  return HEALTH[key as ProjectHealth] ?? "未填写";
 }
 
 function GroupTitle({ group, field }: { group: Group; field: ProjectField }) {
+  const { data: teams } = useRead("team.list", {}, field === "team");
   const [first] = group.projects;
+  // 空组没有项目可取，固定取值的属性由 key 得出，空团队从目录中查。
+  const lead = first?.lead ?? null;
+  const team = first?.team ?? teams?.find((t) => t.id === group.key) ?? null;
+  const value = { [field]: group.key || null, lead, team } as unknown as Pick<
+    Project,
+    ProjectField
+  >;
+  const name =
+    field === "lead"
+      ? (lead?.name ?? "无负责人")
+      : field === "team"
+        ? (team?.name ?? "无团队")
+        : valueName(field, group.key);
   return (
     <>
-      <FieldIcon
-        project={{ ...first, [field]: group.key || null } as Project}
-        field={field}
-        lead={first?.lead ?? null}
-      />
-      {valueName(field, group.key, first?.lead ? [first.lead] : [])}
+      <FieldIcon project={value} field={field} />
+      {name}
       <span className="count">{group.projects.length}</span>
     </>
   );
@@ -332,16 +517,15 @@ function GroupTitle({ group, field }: { group: Group; field: ProjectField }) {
 function FieldIcon({
   project,
   field,
-  lead = project.lead,
 }: {
   project: Pick<Project, ProjectField>;
   field: ProjectField;
-  lead?: Project["lead"];
 }) {
   if (field === "state") return <StateIcon state={project.state} />;
   if (field === "health") return <HealthIcon health={project.health} />;
   if (field === "priority") return <PriorityIcon priority={project.priority} />;
-  return <Avatar member={lead} />;
+  if (field === "team") return <TeamIcon team={project.team} />;
+  return <Avatar member={project.lead} />;
 }
 
 /** 点击即改的属性。 */
@@ -364,7 +548,16 @@ function Cell({ project, name }: { project: Project; name: Property }) {
     case "health":
     case "priority":
     case "lead":
+    case "team":
       return <FieldButton project={project} field={name} />;
+    case "labels":
+      return (
+        <span className="cell">
+          {project.labels.map((label) => (
+            <LabelChip key={label.id} label={label} />
+          ))}
+        </span>
+      );
     case "state":
       return (
         <span className="cell">
@@ -449,7 +642,9 @@ function ProjectBoard({
 }) {
   const [dragging, setDragging] = useState<Project | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const details = (["identifier", "issues", "targetDate"] as const).filter((n) => shown.has(n));
+  const details = (["identifier", "labels", "issues", "targetDate"] as const).filter((n) =>
+    shown.has(n),
+  );
   return (
     <div className="board">
       {groups.map((group) => (

@@ -1,4 +1,4 @@
-import { Ellipsis, GripVertical, Plus } from "lucide-react";
+import { Ellipsis, FolderInput, GripVertical, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type {
   Label,
@@ -9,22 +9,30 @@ import type {
   StatusRef,
 } from "../../../src/contract/index.ts";
 import { ApiError, useRead, write } from "../api.ts";
-import { Avatar, labelColor, PhaseIcon } from "../bits.tsx";
+import { labelColor, PhaseIcon } from "../bits.tsx";
 import { Choice, Segments, Switch } from "../display.tsx";
 import { updateProject } from "../fields.tsx";
 import { PHASES, REVIEW_MODES } from "../names.ts";
 import { applyTheme, currentTheme, THEMES, type Theme } from "../theme.ts";
 import { attempt, Failed, IconButton, openMenu, PageHeader, toast } from "../ui.tsx";
 
-const Page = ({ title, children }: { title: string; children: ReactNode }) => (
+export const Page = ({
+  title,
+  actions,
+  children,
+}: {
+  title: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) => (
   <>
-    <PageHeader title={<h1>{title}</h1>} />
+    <PageHeader title={<h1>{title}</h1>} actions={actions} />
     <div className="settings">{children}</div>
   </>
 );
 
 /** 直接在原处改，回车或离开即保存，Esc 放弃。被拒绝时恢复原值。 */
-function Inline({
+export function Inline({
   label,
   value,
   save,
@@ -64,7 +72,7 @@ function Inline({
 }
 
 /** 输入名称后回车新增，可连续添加。 */
-function AddLine({
+export function AddLine({
   label,
   add,
   autoFocus = false,
@@ -148,25 +156,6 @@ export function WorkspaceSettings() {
   );
 }
 
-export function MemberSettings() {
-  const { data: members, error } = useRead("member.list", {});
-  return (
-    <Page title="成员">
-      <Failed error={error} />
-      <div className="card">
-        {members?.map((member) => (
-          <div key={member.id} className="line">
-            <Avatar member={member} />
-            <span>{member.name}</span>
-            <span className="muted">@{member.handle}</span>
-            <span className="muted grow truncate">{member.scope}</span>
-          </div>
-        ))}
-      </div>
-    </Page>
-  );
-}
-
 export function LabelSettings() {
   const { data: groups = [], error } = useRead("label_group.list", {});
   const { data: labels = [] } = useRead("label.list", {});
@@ -176,12 +165,16 @@ export function LabelSettings() {
       {groups.map((group) => (
         <section key={group.id}>
           <GroupLine group={group} />
-          <LabelList labels={labels.filter((l) => l.group?.id === group.id)} group={group.id} />
+          <LabelList
+            labels={labels.filter((l) => l.group?.id === group.id)}
+            group={group.id}
+            groups={groups}
+          />
         </section>
       ))}
       <section>
         <h2>未分组</h2>
-        <LabelList labels={labels.filter((l) => !l.group)} />
+        <LabelList labels={labels.filter((l) => !l.group)} groups={groups} />
       </section>
       <AddLine label="新标签组" add={(name) => write("label_group.create", { name })} />
     </Page>
@@ -207,7 +200,29 @@ const GroupLine = ({ group }: { group: LabelGroup }) => (
   </div>
 );
 
-const LabelList = ({ labels, group }: { labels: Label[]; group?: string }) => (
+/** 移到另一个标签组，或移出。 */
+const moveLabel = (label: Label, groups: LabelGroup[], anchor: Element) =>
+  openMenu({
+    anchor,
+    placeholder: `把“${label.name}”移到`,
+    items: [...groups, { id: null, name: "未分组" }]
+      .filter(({ id }) => id !== (label.group?.id ?? null))
+      .map(({ id, name }) => ({
+        key: id ?? "",
+        label: name,
+        run: () => void attempt(() => write("label.update", { label: label.id, group: id })),
+      })),
+  });
+
+const LabelList = ({
+  labels,
+  group,
+  groups,
+}: {
+  labels: Label[];
+  group?: string;
+  groups: LabelGroup[];
+}) => (
   <div className="card">
     {labels
       .toSorted((a, b) => Number(a.disabled) - Number(b.disabled))
@@ -239,6 +254,14 @@ const LabelList = ({ labels, group }: { labels: Label[]; group?: string }) => (
               placeholder="说明"
               save={(description) => update({ description })}
             />
+            {groups.length > 0 && (
+              <IconButton
+                label={`移动${label.name}`}
+                onClick={(event) => moveLabel(label, groups, event.currentTarget)}
+              >
+                <FolderInput />
+              </IconButton>
+            )}
             <button
               type="button"
               className="quiet"

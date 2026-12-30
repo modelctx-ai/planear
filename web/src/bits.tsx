@@ -11,12 +11,14 @@ import {
   SignalLow,
   SignalMedium,
   Siren,
+  Users,
 } from "lucide-react";
 import { useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Link } from "wouter";
 import type {
+  Cycle,
   Issue,
   LabelRef,
   MemberRef,
@@ -25,6 +27,7 @@ import type {
   ProjectHealth,
   ProjectState,
   SessionRef,
+  TeamRef,
 } from "../../src/contract/index.ts";
 import { useRead } from "./api.ts";
 import { HEALTH, PHASES, PRIORITIES, PROJECT_STATES } from "./names.ts";
@@ -83,6 +86,28 @@ export const StateIcon = ({ state }: { state: ProjectState }) =>
     <CirclePause className="phase" role="img" aria-label={PROJECT_STATES.paused} />
   ) : (
     <PhaseIcon phase={STATE_PHASES[state]} title={PROJECT_STATES[state]} />
+  );
+
+const CYCLE_PHASES = { closed: "done", current: "in_progress", upcoming: "backlog" } as const;
+const CYCLE_STATES = { closed: "已结束", current: "当前周期", upcoming: "未开始" };
+export const CycleIcon = ({ cycle }: { cycle: Cycle }) => (
+  <PhaseIcon phase={CYCLE_PHASES[cycle.state]} title={CYCLE_STATES[cycle.state]} />
+);
+/** 过了结束日期还没有人结束。 */
+export const isOverdue = (cycle: Cycle) => !cycle.closedAt && cycle.endsOn < today();
+export const CycleDates = ({ cycle }: { cycle: Cycle }) => (
+  <span className={isOverdue(cycle) ? "dates late" : "dates"}>
+    <Time at={cycle.startsOn} date /> – <Time at={cycle.endsOn} date />
+  </span>
+);
+
+export const TeamIcon = ({ team }: { team: TeamRef | null }) =>
+  team ? (
+    <span className="project-key" role="img" aria-label={team.name} title={team.name}>
+      {team.key.slice(0, 3)}
+    </span>
+  ) : (
+    <Users className="muted" role="img" aria-label="无团队" />
   );
 
 const HEALTH_ICONS = { on_track: CircleCheck, at_risk: CircleAlert, off_track: CircleArrowDown };

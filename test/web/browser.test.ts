@@ -119,7 +119,7 @@ test("筛选、保存视图，再次打开结果相同", async (t) => {
   await page.goto(`${app.url}/issues`);
   await card(page, "WEB-45").waitFor();
   await page.keyboard.press("f");
-  await page.getByRole("option", { name: "标签" }).click();
+  await page.getByRole("option", { name: "标签", exact: true }).click();
   await page.getByRole("option", { name: "领域 / 搜索" }).click();
   await page.keyboard.press("Escape");
   await card(page, "WEB-45").waitFor({ state: "detached" });
@@ -288,6 +288,11 @@ test("设置：标签、项目状态与工作空间", async (t) => {
   await group.getByRole("button", { name: "启用" }).waitFor();
   const label = (await lead.read("label.list", {})).find((l) => l.name === "安卓");
   assert.deepEqual([label?.group?.name, label?.disabled], ["平台", true]);
+  await group.getByRole("button", { name: "移动安卓" }).click();
+  await page.getByRole("option", { name: "未分组" }).click();
+  await group.locator('input[value="安卓"]').waitFor({ state: "detached" });
+  const moved = (await lead.read("label.list", {})).find((l) => l.name === "安卓");
+  assert.equal(moved?.group, null);
   assert.equal((await lead.read("workspace.get", {})).timeZone, "Asia/Shanghai");
 
   await page.goto(`${app.url}/project/WEB`);
@@ -398,6 +403,124 @@ test("文档：新建、编辑、提到的任务列出它、恢复旧版本", as
   await page.locator("article .markdown", { hasText: "按区间渲染" }).waitFor();
   await page.getByRole("link", { name: "WEB-42" }).click();
   await page.locator(".properties").getByRole("link", { name: "高亮规范" }).waitFor();
+});
+
+test("团队与周期：新建团队、加入项目、排入周期、结束时移到新周期", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  await page.getByRole("button", { name: "新建团队" }).click();
+  await page.getByRole("dialog").getByLabel("名称").fill("前端");
+  await page.getByRole("dialog").getByLabel("短码").fill("fe");
+  await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  await page.waitForURL(/\/team\/FE$/);
+  await page.getByRole("link", { name: "周期", exact: true }).click();
+  await page.getByRole("button", { name: "新建周期" }).click();
+  await page.locator('[data-cycle="1"]').waitFor();
+
+  await page.goto(`${app.url}/project/WEB`);
+  await page.getByRole("button", { name: "团队", exact: true }).click();
+  await page.getByRole("option", { name: "前端" }).click();
+  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.getByRole("button", { name: "周期", exact: true }).click();
+  await page.getByRole("option", { name: "周期 1" }).click();
+
+  await page.locator(".sidebar").getByRole("link", { name: "周期 1" }).click();
+  await page.locator('[data-issue="WEB-45"]').waitFor();
+  await page.getByRole("button", { name: "结束周期" }).click();
+  await page.getByRole("dialog").getByText("1 条未完成的任务移到").waitFor();
+  await page.getByRole("dialog").getByRole("button", { name: "结束" }).click();
+  await page.locator(".sidebar").getByRole("link", { name: "周期 2" }).click();
+  await page.locator('[data-issue="WEB-45"]').waitFor();
+  const cycles = await lead.read("cycle.list", { team: "FE" });
+  assert.deepEqual(
+    cycles.map((c) => [c.number, c.state, c.completion.total]),
+    [
+      [1, "closed", 1],
+      [2, "current", 1],
+    ],
+  );
+});
+
+test("里程碑与项目标签：概览中新建，任务归入后按里程碑查看", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/project/WEB`);
+  await page.getByRole("button", { name: "新建里程碑" }).click();
+  await page.getByRole("dialog").getByLabel("名称").fill("公测");
+  await page.getByRole("dialog").getByLabel("目标日期").fill("2027-02-01");
+  await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  await page.locator(".milestone", { hasText: "公测" }).waitFor();
+  const [label] = await world.as("lead").read("label.list", {});
+  assert.ok(label);
+  await page.getByRole("button", { name: "标签", exact: true }).click();
+  await page.getByRole("option", { name: label.name }).click();
+  await page.locator(".properties .chip", { hasText: label.name }).waitFor();
+
+  await page.goto(`${app.url}/issue/WEB-42`);
+  await page.getByRole("button", { name: "里程碑", exact: true }).click();
+  await page.getByRole("option", { name: "公测" }).click();
+  await page.goto(`${app.url}/project/WEB`);
+  await page.locator(".milestone", { hasText: "0/1" }).getByRole("link").click();
+  await card(page, "WEB-42").waitFor();
+  assert.equal(await page.locator("[data-issue]").count(), 1);
+});
+
+test("项目视图：筛选后保存，修改后更新，收藏进侧栏", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/projects`);
+  await page.getByRole("button", { name: "筛选" }).click();
+  await page.getByRole("option", { name: "负责人" }).click();
+  await page.getByRole("option", { name: "无负责人" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "保存视图" }).click();
+  await page.getByRole("option", { name: "保存为视图" }).click();
+  await page.getByRole("dialog").getByLabel("名称").fill("没人负责");
+  await page.getByRole("dialog").getByRole("button", { name: "保存" }).click();
+  await page.waitForURL(/\/projects\/pvw_/);
+  await page.getByRole("button", { name: "收藏", exact: true }).click();
+  await page.locator(".sidebar").getByRole("link", { name: "没人负责" }).waitFor();
+  await page.getByRole("button", { name: "显示", exact: true }).click();
+  await page.getByRole("button", { name: "看板", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "保存视图" }).click();
+  await page.getByRole("option", { name: "更新“没人负责”" }).click();
+  await page.getByRole("button", { name: "保存视图" }).waitFor({ state: "detached" });
+  const [view] = await world.as("lead").read("project_view.list", {});
+  assert.deepEqual(
+    [view?.filter.lead, view?.display.layout, view?.favorite],
+    [["none"], "board", true],
+  );
+});
+
+test("成员：新建并拿到一次性令牌，停用后令牌失效且不能再指派", async (t) => {
+  const { app, page, context } = await openApp(t, browser);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`${app.url}/settings/members`);
+  await page.getByRole("button", { name: "新建成员" }).click();
+  await page.getByRole("dialog").getByLabel("标识").fill("designer");
+  await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  const token = await page.getByLabel("新令牌", { exact: true }).inputValue();
+  await page.getByRole("dialog").getByRole("button", { name: "复制" }).click();
+  await page.getByText("已复制").waitFor();
+  const status = async () =>
+    (
+      await fetch(`${app.url}/graphql`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+          "signal-session": "s-1",
+        },
+        body: JSON.stringify({ query: "{ __typename }" }),
+      })
+    ).status;
+  assert.equal(await status(), 200);
+  await page.getByRole("button", { name: "停用" }).click();
+  await page.getByRole("button", { name: "启用" }).waitFor();
+  assert.equal(await status(), 401);
+  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.locator(".properties").getByRole("button", { name: "无经办人" }).click();
+  await page.getByRole("option", { name: "无经办人" }).waitFor();
+  assert.equal(await page.getByRole("option", { name: "designer" }).count(), 0);
 });
 
 test("撤销令牌后网页回到登录", async (t) => {

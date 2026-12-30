@@ -7,7 +7,7 @@
 - 每个操作和查询对应一个工具，由 `src/contract/operations.ts` 生成，新增操作自动出现。点号换成下划线，如 `issue.claim_next` 为 `issue_claim_next`，因为模型接口的工具名不允许点号。
 - 每个操作属于一个域，写在 `src/contract/domains.ts`，漏写无法通过类型检查。清单按域排列，说明以域名开头，供客户端的工具搜索匹配。
 - 领取到交付这条主线上的工具标记 `anthropic/alwaysLoad`，Claude Code 不必先搜索。其余工具由客户端按需载入，服务端不提供通用的 `call` 工具。
-- `question_answer` 和 `claim_revoke` 只有人能用，不列给 Agent。直接调用仍返回 `human_required`。
+- 答复提问、收回领取、管理成员和凭据只有人能用，不列给 Agent。直接调用仍返回 `human_required`。
 - 会话标识依次取自请求头或环境变量、Codex 随调用发送的 `_meta`、参数 `session`。都没有时拒绝调用并提示补上，不会替客户端编一个，否则同一 Agent 的两次调用会被当成两个会话。
 - 返回 Issue 的分页列表默认只带编号、标题、项目、状态、优先级、标签、经办人、是否阻塞、最近活动时间和版本，用 `fields` 改选。GraphQL 本来就能选字段，所以只在 MCP 处理。
 - 未知参数返回 `invalid_input`，不会忽略。忽略会让拼错的参数看起来已生效。

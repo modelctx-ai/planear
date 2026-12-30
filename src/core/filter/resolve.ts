@@ -1,0 +1,160 @@
+import type { Filter, FilterCondition } from "../../contract/index.ts";
+import { PlanearError } from "../../contract/index.ts";
+import type { Db } from "../../db/open.ts";
+
+type Lookup = (values: string[]) => Promise<Map<string, string>>;
+
+/** 引用到 ID 的查找，同时匹配 ID 和可读写法。in 列表补一个不存在的值，PG 不接受空列表。 */
+function lookups(db: Db) {
+  const index = (rows: { id: string; ref: string | null }[]) => {
+    const found = new Map<string, string>();
+    for (const row of rows) if (row.ref !== null) found.set(row.ref, row.id);
+    // ID 优先于可读写法。
+    for (const row of rows) found.set(row.id, row.id);
+    return found;
+  };
+
+  const project: Lookup = async (values) =>
+    index(
+      await db
+        .selectFrom("project")
+        .select(["id", "key as ref"])
+        .where((eb) => eb.or([eb("id", "in", values), eb("key", "in", values)]))
+        .execute(),
+    );
+
+  const member: Lookup = async (values) => {
+    const handles = values.filter((v) => v.startsWith("@")).map((v) => v.slice(1));
+    const rows = await db
+      .selectFrom("member")
+      .select(["id", "handle"])
+      .where((eb) => eb.or([eb("id", "in", values), eb("handle", "in", [...handles, ""])]))
+      .execute();
+    return index(rows.map((row) => ({ id: row.id, ref: `@${row.handle}` }))).set("me", "me");
+  };
+
+  const session: Lookup = async (values) => {
+    const keys = values.filter((v) => v.includes("/")).map((v) => v.slice(v.indexOf("/") + 1));
+    const rows = await db
+      .selectFrom("session")
+      .innerJoin("member", "member.id", "session.member_id")
+      .select(["session.id", "session.key", "member.handle"])
+      .where((eb) =>
+        eb.or([eb("session.id", "in", values), eb("session.key", "in", [...keys, ""])]),
+      )
+      .execute();
+    return index(rows.map((row) => ({ id: row.id, ref: `@${row.handle}/${row.key}` })));
+  };
+
+  const issue: Lookup = async (values) => {
+    const numbers = values.flatMap((v) => /^[A-Z][A-Z0-9]*-(\d+)$/.exec(v)?.[1] ?? []).map(Number);
+    const rows = await db
+      .selectFrom("issue")
+      .innerJoin("project", "project.id", "issue.project_id")
+      .select(["issue.id", "issue.number", "project.key"])
+      .where((eb) =>
+        eb.or([eb("issue.id", "in", values), eb("issue.number", "in", [...numbers, 0])]),
+      )
+      .execute();
+    return index(rows.map((row) => ({ id: row.id, ref: `${row.key}-${row.number}` })));
+  };
+
+  const status: Lookup = async () => {
+    const rows = await db
+      .selectFrom("status")
+      .innerJoin("project", "project.id", "status.project_id")
+      .select(["status.id", "status.name", "project.key"])
+      .execute();
+    return index(rows.map((row) => ({ id: row.id, ref: `${row.key}/${row.name}` })));
+  };
+
+  const label: Lookup = async () => {
+    const rows = await db
+      .selectFrom("label")
+      .leftJoin("label_group", "label_group.id", "label.group_id")
+      .select(["label.id", "label.name", "label_group.name as group"])
+      .execute();
+    return index(
+      rows.map((row) => ({ id: row.id, ref: row.group ? `${row.group}/${row.name}` : row.name })),
+    );
+  };
+
+  const labelGroup: Lookup = async (values) =>
+    index(
+      await db
+        .selectFrom("label_group")
+        .select(["id", "name as ref"])
+        .where((eb) => eb.or([eb("id", "in", values), eb("name", "in", values)]))
+        .execute(),
+    );
+
+  return {
+    project,
+    status,
+    label,
+    label_group: labelGroup,
+    parent: issue,
+    creator: member,
+    assignee: member,
+    claimant: member,
+    question_addressee: member,
+    claimant_session: session,
+  } satisfies Partial<Record<FilterCondition["field"], Lookup>>;
+}
+
+/** 把引用换成稳定 ID，保留 "me"。引用失效或条件没有值时指出具体条件，不忽略。 */
+export async function resolveFilter(db: Db, filter: Filter): Promise<Filter> {
+  const tables: Partial<Record<string, Lookup>> = lookups(db);
+
+  const visit = async (node: Filter, path: string): Promise<Filter> => {
+    if ("all" in node) return { all: await each(node.all, `${path}all`) };
+    if ("any" in node) return { any: await each(node.any, `${path}any`) };
+
+    if (node.op === "between" && node.from === undefined && node.to === undefined) {
+      throw new PlanearError("invalid_input", "日期条件须至少给出 from 或 to", {
+        path,
+        condition: node,
+      });
+    }
+    if (node.op === "matches" && node.value.trim() === "") {
+      throw new PlanearError("invalid_input", "搜索词不能为空白", { path, condition: node });
+    }
+
+    const lookup = tables[node.field];
+    if (!lookup) return node;
+    const values =
+      "values" in node ? node.values : node.field === "label_group" ? [node.value] : undefined;
+    if (!values) return node;
+    const found = await lookup(values);
+    const missing = values.filter((value) => !found.has(value));
+    if (missing.length > 0) {
+      throw new PlanearError("not_found", `筛选条件引用的对象不存在：${missing.join("、")}`, {
+        path,
+        condition: node,
+        missing,
+      });
+    }
+    const ids = values.map((value) => found.get(value) as string);
+    if (node.field === "label_group") return { ...node, value: ids[0] as string };
+    return { ...node, values: [...new Set(ids)] } as FilterCondition;
+  };
+
+  const each = async (nodes: Filter[], path: string) => {
+    const resolved: Filter[] = [];
+    for (const [i, node] of nodes.entries()) resolved.push(await visit(node, `${path}[${i}].`));
+    return resolved;
+  };
+
+  return visit(filter, "");
+}
+
+/** 条件树中是否有满足 test 的条件。 */
+export function someCondition(filter: Filter, test: (c: FilterCondition) => boolean): boolean {
+  if ("all" in filter) return filter.all.some((node) => someCondition(node, test));
+  if ("any" in filter) return filter.any.some((node) => someCondition(node, test));
+  return test(filter);
+}
+
+/** 结果会随时间自行变化的筛选不能用于订阅。 */
+export const isTimeDependent = (filter: Filter): boolean =>
+  someCondition(filter, (c) => c.field === "stalled");

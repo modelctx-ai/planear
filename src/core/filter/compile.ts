@@ -1,0 +1,210 @@
+import { type Expression, type RawBuilder, type SqlBool, sql } from "kysely";
+import type { Filter, FilterCondition } from "../../contract/index.ts";
+import type { Db } from "../../db/open.ts";
+import { startOfDay } from "./day.ts";
+import { resolveFilter, someCondition } from "./resolve.ts";
+
+export interface Viewer {
+  /** 条件中的 "me"。 */
+  memberId: string;
+  now: Date;
+}
+
+interface Facts extends Viewer {
+  timeZone: string;
+  /** 各项目用到的停滞时长。先算出截止时刻再比较，SQL 中不做日期运算。 */
+  stallMinutes: number[];
+}
+
+type Where = RawBuilder<SqlBool>;
+
+const TRUE = sql<SqlBool>`1 = 1`;
+const list = (values: readonly unknown[]) => sql.join(values.map((value) => sql`${value}`));
+const not = (where: Where): Where => sql`not (${where})`;
+const and = (parts: Where[]): Where =>
+  parts.length ? sql`(${sql.join(parts, sql` and `)})` : TRUE;
+const or = (parts: Where[]): Where => sql`(${sql.join(parts, sql` or `)})`;
+
+/** 取自 issue_fact 的事实，此处只比较。 */
+const fact = (name: string) =>
+  sql`(select f.${sql.ref(name)} from issue_fact f where f.issue_id = issue.id)`;
+
+const phaseIn = (phases: readonly string[]): Where =>
+  sql`exists (select 1 from status s where s.id = issue.status_id and s.phase in (${list(phases)}))`;
+
+const hasLabel = (condition: RawBuilder<unknown>): Where =>
+  sql`exists (select 1 from issue_label il join label l on l.id = il.label_id
+    where il.issue_id = issue.id and ${condition})`;
+
+const activeClaim = (condition: RawBuilder<unknown>): Where =>
+  sql`exists (select 1 from claim c join session cs on cs.id = c.session_id
+    where c.issue_id = issue.id and c.ended_at is null and ${condition})`;
+
+const memberKind = (column: string, kind: string): Where =>
+  sql`exists (select 1 from member m where m.id = ${sql.ref(column)} and m.kind = ${kind})`;
+
+function stalled({ now, stallMinutes }: Facts): Where {
+  const overdue = stallMinutes.map((minutes) => {
+    const cutoff = new Date(now.getTime() - minutes * 60_000).toISOString();
+    return sql<SqlBool>`(p.stall_minutes = ${minutes} and cs.last_write_at < ${cutoff})`;
+  });
+  if (overdue.length === 0) return not(TRUE);
+  return and([
+    phaseIn(["in_progress"]),
+    sql`${fact("open_blocking_questions")} = 0`,
+    activeClaim(
+      sql`exists (select 1 from project p where p.id = issue.project_id and ${or(overdue)})`,
+    ),
+  ]);
+}
+
+function text(value: string): Where {
+  const terms = value.trim().split(/\s+/);
+  const search = and(
+    terms.map((term) => {
+      const pattern = `%${term.replace(/[\\%_]/g, "\\$&")}%`;
+      return sql<SqlBool>`(lower(issue.title) like lower(${pattern}) escape '\\'
+        or lower(issue.description) like lower(${pattern}) escape '\\')`;
+    }),
+  );
+  const [, key, number] = /^([a-z][a-z0-9]*)-(\d{1,9})$/i.exec(value.trim()) ?? [];
+  if (!key) return search;
+  const project = key.toUpperCase();
+  return sql`case when exists (select 1 from project p where p.key = ${project})
+    then issue.number = ${Number(number)} and exists
+      (select 1 from project p where p.id = issue.project_id and p.key = ${project})
+    else ${search} end`;
+}
+
+function flag(field: string, facts: Facts): Where {
+  switch (field) {
+    case "top_level":
+      return sql`issue.parent_id is null`;
+    case "sub_issue":
+      return sql`issue.parent_id is not null`;
+    case "has_upstream":
+      return sql`exists (select 1 from dependency d where d.issue_id = issue.id)`;
+    case "leaf":
+    case "blocked":
+    case "claimable":
+    case "dependencies_satisfied":
+      return sql`${fact(field)} = 1`;
+    case "unattended":
+      return sql`(${fact("claimable")} = 1 and issue.assignee_id is not null)`;
+    case "open_question":
+      return sql`${fact("open_questions")} > 0`;
+    case "pending_review":
+      return sql`exists (select 1 from delivery d
+        where d.issue_id = issue.id and d.state = 'pending')`;
+    case "stalled":
+      return stalled(facts);
+    default:
+      throw new Error(`未处理的筛选字段：${field}`);
+  }
+}
+
+/** 单个条件。引用须已解析为 ID。 */
+function condition(c: FilterCondition, facts: Facts): Where {
+  const members = (values: string[]) =>
+    list(values.map((value) => (value === "me" ? facts.memberId : value)));
+  const membership = (op: string, where: Where) => (op === "not_in" ? not(where) : where);
+
+  switch (c.field) {
+    case "project":
+      return membership(c.op, sql`issue.project_id in (${list(c.values)})`);
+    case "phase":
+      return membership(c.op, phaseIn(c.values));
+    case "status":
+      return membership(c.op, sql`issue.status_id in (${list(c.values)})`);
+    case "priority":
+      return membership(c.op, sql`issue.priority in (${list(c.values)})`);
+    case "creator":
+      return membership(c.op, sql`issue.creator_id in (${members(c.values)})`);
+    case "assignee":
+      if (!("values" in c)) {
+        const unassigned = sql<SqlBool>`issue.assignee_id is null`;
+        return c.op === "empty" ? unassigned : not(unassigned);
+      }
+      // 先排除空值，取反后未指派的 Issue 才会命中。
+      return membership(
+        c.op,
+        sql`(issue.assignee_id is not null and issue.assignee_id in (${members(c.values)}))`,
+      );
+    case "claimant":
+      return membership(c.op, activeClaim(sql`cs.member_id in (${members(c.values)})`));
+    case "claimant_session":
+      return activeClaim(sql`cs.id in (${list(c.values)})`);
+    case "creator_kind":
+      return memberKind("issue.creator_id", c.value);
+    case "assignee_kind":
+      return memberKind("issue.assignee_id", c.value);
+    case "label":
+      if (c.op === "empty") return not(hasLabel(TRUE));
+      if (c.op === "all") return and(c.values.map((id) => hasLabel(sql`l.id = ${id}`)));
+      return membership(
+        c.op === "none" ? "not_in" : "in",
+        hasLabel(sql`l.id in (${list(c.values)})`),
+      );
+    case "label_group":
+      return not(hasLabel(sql`l.group_id = ${c.value}`));
+    case "parent":
+      return sql`(issue.parent_id is not null and issue.parent_id in (${list(c.values)}))`;
+    case "question_addressee":
+      return sql`exists (select 1 from question q where q.issue_id = issue.id
+        and q.state = 'open' and q.addressee_id in (${members(c.values)}))`;
+    case "created":
+    case "updated": {
+      const column = sql.ref(`issue.${c.field}_at`);
+      return and([
+        c.from ? sql`${column} >= ${startOfDay(c.from, facts.timeZone)}` : TRUE,
+        c.to ? sql`${column} < ${startOfDay(c.to, facts.timeZone, 1)}` : TRUE,
+      ]);
+    }
+    case "due":
+      if (c.op === "empty") return sql`issue.due_date is null`;
+      return and([
+        sql`issue.due_date is not null`,
+        c.from ? sql`issue.due_date >= ${c.from}` : TRUE,
+        c.to ? sql`issue.due_date <= ${c.to}` : TRUE,
+      ]);
+    case "archived":
+      return c.value === "all" ? TRUE : sql`issue.archived_at is not null`;
+    case "text":
+      return text(c.value);
+    default: {
+      const where = flag(c.field, facts);
+      return c.value ? where : not(where);
+    }
+  }
+}
+
+function build(filter: Filter, facts: Facts): Where {
+  if ("all" in filter) return and(filter.all.map((node) => build(node, facts)));
+  if ("any" in filter) return or(filter.any.map((node) => build(node, facts)));
+  return condition(filter, facts);
+}
+
+/**
+ * 把筛选条件编译成可放进任何 from issue 查询的 where 条件。
+ * 不含 archived 条件时排除归档。引用失效时抛出 PlanearError，不扩大结果集。
+ */
+export async function compileFilter(
+  db: Db,
+  filter: Filter | undefined,
+  viewer: Viewer,
+): Promise<Expression<SqlBool>> {
+  const notArchived = sql<SqlBool>`issue.archived_at is null`;
+  if (!filter) return notArchived;
+  const resolved = await resolveFilter(db, filter);
+  const { time_zone: timeZone } = await db
+    .selectFrom("workspace")
+    .select("time_zone")
+    .executeTakeFirstOrThrow();
+  const projects = await db.selectFrom("project").select("stall_minutes").distinct().execute();
+  const where = build(resolved, {
+    ...viewer,
+    timeZone,
+    stallMinutes: projects.map((project) => project.stall_minutes),
+  });
+  return someCondition(resolved, (c) => c.field === "archived") ? where : and([notArchived, where]);
+}

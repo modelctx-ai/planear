@@ -1,0 +1,34 @@
+# 代码结构
+
+[返回首页](../README.md) · [协作对象与操作](operations.md)
+
+TypeScript 运行在 Node.js 22.18 以上，直接执行源码，无需构建。数据库为 SQLite，经 Kysely 访问。
+
+```text
+src/contract/   操作与查询的入参、返回、错误码、事件、筛选条件
+src/db/         表结构与迁移
+src/core/       业务规则，GraphQL、MCP 和测试的唯一入口
+src/graphql/    GraphQL 接口
+src/mcp/        MCP 工具
+src/events/     视图进出、增量读取与订阅
+src/server/     进程入口、HTTP、凭据认证
+```
+
+依赖方向：`graphql`、`mcp`、`events`、`server` → `core` → `db` → `contract`。
+
+## 约定
+
+- 接口层只调用 `PlanearService` 的 `execute` 和 `query`，遍历 `operations`、`queries` 生成接口，不写业务规则，不直接改表。
+- `Actor` 由认证层给出。成员身份来自凭据，不能来自参数。人的会话标识固定为 `web`。
+- 业务拒绝抛出 `PlanearError`，接口层原样返回 `code`、`message`、`facts`。
+- 一次操作是一个写事务。业务数据和 `event` 记录一起提交，`seq` 与提交顺序一致，可作游标。
+- 依赖是否满足、是否可领取只在数据库视图 `dependency_fact` 和 `issue_fact` 中判断，其他代码读取结果。
+- 新增迁移时在 `src/db/migrations/` 加一个文件，不改已合并的迁移。
+- 只用 SQLite 和 PostgreSQL 都支持的 SQL。迁往 PG 时替换 `src/db/open.ts` 的驱动和写事务的加锁方式。
+
+## 命令
+
+```sh
+npm ci
+npm run check
+```

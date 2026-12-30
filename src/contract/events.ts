@@ -1,0 +1,53 @@
+import type { ClaimEndReason, ResultFields, UnmetReason } from "./types.ts";
+
+/** 字段变更：{ 字段名: [前值, 后值] }。 */
+export type Changes = Record<string, [before: unknown, after: unknown]>;
+
+interface DependencyFact {
+  satisfied: boolean;
+  unmet: { upstreamId: string; field: string | null; reason: UnmetReason }[];
+}
+
+/**
+ * 业务层写入 event 表的事件与载荷，和业务数据在同一事务内提交。
+ * 视图事件（view.*）和交流事件（mention.*、reply.*、discussion.*）由后续阶段补充。
+ */
+export interface EventPayloads {
+  "project.created": { key: string };
+  "project.updated": { changes: Changes };
+  "issue.created": { identifier: string; phase: string; title: string };
+  "issue.updated": { changes: Changes; reason?: string };
+  "issue.assigned": { changes: Changes };
+  "issue.dependencies_changed": { before: DependencyFact; after: DependencyFact };
+  "claim.created": { claimId: string; blockedReason: string | null; changes: Changes };
+  "claim.ended": {
+    claimId: string;
+    memberId: string;
+    reason: ClaimEndReason;
+    note: string | null;
+    changes: Changes;
+  };
+  "progress.reported": { claimId: string; text: string };
+  "question.opened": { questionId: string; blocking: boolean; addresseeId: string | null };
+  "question.answered": {
+    questionId: string;
+    version: number;
+    option: number | null;
+    text: string | null;
+    blocking: boolean;
+  };
+  "question.withdrawn": { questionId: string; blocking: boolean };
+  "delivery.submitted": { deliveryId: string; number: number; changes: Changes };
+  "delivery.withdrawn": { deliveryId: string; changes: Changes };
+  "delivery.accepted": {
+    deliveryId: string;
+    exempt: boolean;
+    note: string | null;
+    result: ResultFields;
+    changes: Changes;
+  };
+  "delivery.rejected": { deliveryId: string; reason: string; changes: Changes };
+  "comment.created": { commentId: string; parentId: string | null };
+}
+
+export type EventType = keyof EventPayloads;

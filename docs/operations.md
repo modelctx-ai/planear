@@ -116,6 +116,7 @@ GraphQL 与 MCP 使用同一层业务规则，操作一一对应，返回相同�
 | `review.reject` | 按验收方式 | 交付待验收 | 写原因，经办人恢复为交付者，回到待办 |
 | `issue.cancel` | 所有人 | 未结束 | 写原因，结束领取，撤回待验收的交付和未答复的提问 |
 | `issue.archive` | 所有人 | 没有有效领取和待验收的交付 | 移出常规视图，状态不变，可恢复 |
+| `issue.restore` | 所有人 | 已归档 | 移回常规视图，状态不变 |
 | `issue.reopen` | 所有人 | 已结束 | 写原因，回到待办，重算下游依赖 |
 
 `claim.takeover` 必须带当前领取 ID。两个会话同时接管时，只有一个成功。
@@ -132,12 +133,17 @@ GraphQL 与 MCP 使用同一层业务规则，操作一一对应，返回相同�
 | `claim_lost` | 自己的领取已结束 | 停止工作，按原因处理 |
 | `unseen_changes` | 有未读的人类输入 | 阅读、调整后再交付 |
 | `question_open` | 阻塞提问未答复 | 等待答复，或释放任务 |
-| `question_closed` | 提问已撤回 | 重新读取任务 |
+| `question_closed` | 提问已撤回，或已答复而不能再撤回 | 重新读取任务 |
 | `delivery_closed` | 该交付已有结论或已撤回 | 重新读取任务 |
 | `self_review` | 不能验收本会话的交付 | 留给其他会话或人 |
 | `human_required` | 该操作需要人 | 停下等人，不要改用别的操作绕过 |
 | `version_conflict` | 内容已被他人修改 | 读取新版本后再决定 |
 | `invalid_phase` | 当前阶段不支持此操作 | 重新读取任务 |
+| `not_allowed` | 只有原提交者能执行 | 留给对方 |
+| `not_found` | 引用的对象不存在 | 检查编号 |
+| `invalid_input` | 参数不符合要求，或标签互斥 | 按提示修正 |
+| `dependency_cycle` | 依赖或父子关系形成环路，附路径 | 调整关系 |
+| `idempotency_conflict` | 同一幂等键提交了不同内容 | 换一个键 |
 
 ### 重试
 

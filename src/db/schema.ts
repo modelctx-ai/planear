@@ -1,0 +1,215 @@
+import type { ColumnType } from "kysely";
+import type {
+  ClaimEndReason,
+  MemberKind,
+  Phase,
+  Priority,
+  ProjectState,
+  ReviewMode,
+  UnmetReason,
+} from "../contract/index.ts";
+
+/** 0 或 1。 */
+type Flag = number;
+type Defaulted<T> = ColumnType<T, T | undefined, T>;
+
+export interface Database {
+  member: {
+    id: string;
+    handle: string;
+    name: string;
+    kind: MemberKind;
+    scope: Defaulted<string>;
+    created_at: string;
+  };
+  credential: {
+    id: string;
+    member_id: string;
+    name: string;
+    token_hash: string;
+    created_at: string;
+    revoked_at: string | null;
+  };
+  session: {
+    id: string;
+    member_id: string;
+    key: string;
+    name: string | null;
+    created_at: string;
+    last_write_at: string;
+  };
+  project: {
+    id: string;
+    key: string;
+    name: string;
+    goal: string;
+    description: string;
+    links: string;
+    state: ProjectState;
+    target_date: string | null;
+    lead_id: string | null;
+    review_mode: ReviewMode;
+    stall_minutes: number;
+    progress: string | null;
+    last_number: number;
+    version: number;
+    created_at: string;
+    updated_at: string;
+  };
+  status: { id: string; project_id: string; name: string; phase: Phase; position: number };
+  label_group: { id: string; name: string; exclusive: Flag };
+  label: {
+    id: string;
+    group_id: string | null;
+    name: string;
+    color: string | null;
+    description: string;
+    disabled: Defaulted<Flag>;
+  };
+  issue: {
+    id: string;
+    project_id: string;
+    number: number;
+    title: string;
+    description: string;
+    acceptance: string;
+    status_id: string;
+    priority: Priority;
+    due_date: string | null;
+    creator_id: string;
+    assignee_id: string | null;
+    parent_id: string | null;
+    discovered_from_id: string | null;
+    dependency_mode: "all" | "any";
+    review_mode: ReviewMode | null;
+    review_mode_by_human: Defaulted<Flag>;
+    accepted_delivery_id: string | null;
+    archived_at: string | null;
+    version: number;
+    created_at: string;
+    updated_at: string;
+  };
+  issue_label: { issue_id: string; label_id: string };
+  issue_relation: { issue_id: string; related_id: string };
+  dependency: {
+    issue_id: string;
+    upstream_id: string;
+    field: Defaulted<string>;
+    expected: string | null;
+    position: number;
+  };
+  claim: {
+    id: string;
+    issue_id: string;
+    session_id: string;
+    blocked_reason: string | null;
+    read_up_to: number;
+    started_at: string;
+    ended_at: string | null;
+    end_reason: ClaimEndReason | null;
+    end_note: string | null;
+  };
+  progress: {
+    id: string;
+    issue_id: string;
+    session_id: string;
+    text: string;
+    seq: number;
+    created_at: string;
+  };
+  question: {
+    id: string;
+    issue_id: string;
+    session_id: string;
+    body: string;
+    options: string;
+    recommended: number | null;
+    blocking: Flag;
+    addressee_id: string | null;
+    state: "open" | "answered" | "withdrawn";
+    seq: number;
+    created_at: string;
+  };
+  question_answer: {
+    question_id: string;
+    version: number;
+    member_id: string;
+    option: number | null;
+    text: string | null;
+    created_at: string;
+  };
+  delivery: {
+    id: string;
+    issue_id: string;
+    number: number;
+    session_id: string;
+    note: string;
+    evidence: string;
+    state: "pending" | "accepted" | "rejected" | "withdrawn";
+    seq: number;
+    created_at: string;
+  };
+  result_field: {
+    delivery_id: string;
+    name: string;
+    value: string;
+    by_reviewer: Defaulted<Flag>;
+  };
+  review: {
+    delivery_id: string;
+    verdict: "accepted" | "rejected";
+    session_id: string | null;
+    exempt: Flag;
+    note: string | null;
+    created_at: string;
+  };
+  comment: {
+    id: string;
+    issue_id: string;
+    parent_id: string | null;
+    session_id: string;
+    body: string;
+    seq: number;
+    created_at: string;
+  };
+  event: {
+    seq: number;
+    id: string;
+    commit_id: string;
+    type: string;
+    project_id: string | null;
+    issue_id: string | null;
+    session_id: string | null;
+    cause_id: string | null;
+    payload: string;
+    created_at: string;
+  };
+  idempotency: {
+    member_id: string;
+    key: string;
+    request_hash: string;
+    response: string;
+    created_at: string;
+  };
+  dependency_fact: {
+    issue_id: string;
+    upstream_id: string;
+    field: string;
+    expected: string | null;
+    position: number;
+    actual: string | null;
+    reason: UnmetReason | null;
+  };
+  issue_fact: {
+    issue_id: string;
+    phase: Phase;
+    archived_at: string | null;
+    dependencies_satisfied: Flag;
+    open_questions: number;
+    open_blocking_questions: number;
+    unfinished_children: number;
+    leaf: Flag;
+    blocked: Flag;
+    claimable: Flag;
+  };
+}

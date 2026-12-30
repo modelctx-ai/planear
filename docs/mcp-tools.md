@@ -32,9 +32,9 @@
 
 | Skill | 用途 | Claude Code 中的写法 |
 | --- | --- | --- |
-| `work` | 领取一条 Issue 并做到交付 | `/planear:work WEB-42` |
-| `plan` | 把目标拆成项目、Issue 和依赖 | `/planear:plan` |
-| `review` | 验收待审核的交付 | `/planear:review WEB-42` |
+| `work` | 领取一条 Issue 并做到交付 | `/signal:work WEB-42` |
+| `plan` | 把目标拆成项目、Issue 和依赖 | `/signal:plan` |
+| `review` | 验收待审核的交付 | `/signal:review WEB-42` |
 
 ## 资源
 
@@ -47,10 +47,10 @@ Claude Code 用 stdio 时会把会话标识交给子进程，无需配置：
 ```json
 {
   "mcpServers": {
-    "planear": {
+    "signal": {
       "command": "node",
-      "args": ["/path/to/planear/src/server/main.ts", "mcp"],
-      "env": { "PLANEAR_DB": "/path/to/planear.db", "PLANEAR_TOKEN": "${PLANEAR_TOKEN}" }
+      "args": ["/path/to/signal/src/server/main.ts", "mcp"],
+      "env": { "SIGNAL_DB": "/path/to/signal.db", "SIGNAL_TOKEN": "${SIGNAL_TOKEN}" }
     }
   }
 }
@@ -59,15 +59,23 @@ Claude Code 用 stdio 时会把会话标识交给子进程，无需配置：
 Codex 用 HTTP，会话标识随每次调用自动发送：
 
 ```toml
-[mcp_servers.planear]
+[mcp_servers.signal]
 url = "http://localhost:4000/mcp"
-bearer_token_env_var = "PLANEAR_TOKEN"
+bearer_token_env_var = "SIGNAL_TOKEN"
 ```
 
-stdio 可用环境变量 `PLANEAR_SESSION`、`PLANEAR_SESSION_NAME` 指定会话标识和名称。其他客户端用 HTTP 时，发送 `Planear-Session` 请求头，或由 Agent 在每次调用中填写同一个 `session`。
+stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话标识和名称。其他客户端用 HTTP 时，发送 `Signal-Session` 请求头，或由 Agent 在每次调用中填写同一个 `session`。
+
+### 从 Planear 改名
+
+产品原名 Planear。旧的 `PLANEAR_*` 环境变量、`Planear-Session` 请求头、已有令牌、网页登录和 `planear.db` 都继续有效。需要手动改的只有：
+
+- 命令 `npm run planear` 改为 `npm run signal`。
+- 客户端配置里的服务名 `planear` 改为 `signal`，Skills 才会显示为 `/signal:work`。
+- 自己写的脚本若读取事件错误中的 `planearCode` 或工具元数据 `planear/domain`，改为 `signalCode`、`signal/domain`。
 
 ## 验证情况
 
 2026-12-30 用 Claude Code 2.1.358（stdio）和 Codex 0.180.0（HTTP）连接真实服务，各自领取任务并查回本会话的领取，会话标识均正确。两者的模型由本机假服务代替，因此没有验证真实模型是否会按说明工作，也没有用 Claude Code 验证事件推送。
 
-同日用 Claude Code 2.1.358 核对工具载入：主线的 9 个工具直接可见，其余按需搜索。等待、Skills 和资源用官方 SDK 客户端验证。Claude Code 在自定义模型地址下不启用 MCP Skills，`/planear:work` 因此尚未在 Claude Code 中实际运行过。它还要求 2.1.331 以上版本，团队和企业账号须由管理员开启，见[使用条件](https://code.claude.com/docs/en/mcp#where-mcp-skills-are-supported)。
+同日用 Claude Code 2.1.358 核对工具载入：主线的 9 个工具直接可见，其余按需搜索。等待、Skills 和资源用官方 SDK 客户端验证。Claude Code 在自定义模型地址下不启用 MCP Skills，`/signal:work` 因此尚未在 Claude Code 中实际运行过。它还要求 2.1.331 以上版本，团队和企业账号须由管理员开启，见[使用条件](https://code.claude.com/docs/en/mcp#where-mcp-skills-are-supported)。

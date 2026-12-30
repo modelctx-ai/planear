@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { type GraphQLOutputType, type GraphQLSchema, getNamedType, isObjectType } from "graphql";
-import { type Actor, PlanearError, type PlanearService } from "../src/contract/index.ts";
+import { type Actor, SignalError, type SignalService } from "../src/contract/index.ts";
 import type { Db } from "../src/db/open.ts";
 import { createGraphqlSchema } from "../src/graphql/schema.ts";
 import { createCredential } from "../src/server/auth.ts";
@@ -9,7 +9,7 @@ import { createHttpServer } from "../src/server/http.ts";
 import { World } from "./core/world.ts";
 
 /** 经真实 HTTP、令牌认证和 GraphQL 调用，并取回全部字段。 */
-function overGraphql(service: PlanearService, db: Db): PlanearService {
+function overGraphql(service: SignalService, db: Db): SignalService {
   const server = createHttpServer({ db, service });
   server.on("connection", (socket) => socket.unref());
   const listening = new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -30,9 +30,9 @@ function overGraphql(service: PlanearService, db: Db): PlanearService {
     const headers: Record<string, string> = {
       "content-type": "application/json",
       authorization: `Bearer ${token}`,
-      "planear-session": session.key,
+      "signal-session": session.key,
     };
-    if (session.name) headers["planear-session-name"] = session.name;
+    if (session.name) headers["signal-session-name"] = session.name;
     const field = name.replace(/[._](\w)/g, (_, letter: string) => letter.toUpperCase());
     const { port } = server.address() as AddressInfo;
     const response = await fetch(`http://127.0.0.1:${port}/graphql`, {
@@ -46,7 +46,7 @@ function overGraphql(service: PlanearService, db: Db): PlanearService {
     };
     const error = errors?.[0];
     if (error)
-      throw new PlanearError(error.extensions.code, error.message, error.extensions.facts as never);
+      throw new SignalError(error.extensions.code, error.message, error.extensions.facts as never);
     return data?.[field] as never;
   }
 

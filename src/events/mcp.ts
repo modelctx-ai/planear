@@ -13,9 +13,9 @@ import {
   eventSchema,
   type HistoryEntry,
   LISTED_EVENTS,
-  PlanearError,
-  type PlanearService,
   type QueryInput,
+  SignalError,
+  type SignalService,
   type ViewChange,
 } from "../contract/index.ts";
 
@@ -29,7 +29,7 @@ export interface Caller {
 
 export interface EventsExtensionOptions {
   /** withEvents 返回的服务。 */
-  service: PlanearService;
+  service: SignalService;
   /** stdio 进程只有一个身份时传入。HTTP 从每次请求的 authInfo.extra.caller 读取。 */
   caller?: Caller;
   /** 推送的检查间隔。 */
@@ -118,7 +118,7 @@ export function createEventsExtension(options: EventsExtensionOptions): EventsEx
 }
 
 async function readFeed(
-  service: PlanearService,
+  service: SignalService,
   ctx: CheckContext,
   input: QueryInput<"event.list">,
   cursor: string | null,
@@ -162,12 +162,12 @@ async function guard<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (!(error instanceof PlanearError)) throw error;
+    if (!(error instanceof SignalError)) throw error;
     const kinds: Partial<Record<ErrorCode, EventsErrorKind>> = {
       not_found: "notFound",
       not_allowed: "forbidden",
     };
     const kind = kinds[error.code as ErrorCode] ?? "invalidParams";
-    throw new EventsError(kind, error.message, { ...error.facts, planearCode: error.code });
+    throw new EventsError(kind, error.message, { ...error.facts, signalCode: error.code });
   }
 }

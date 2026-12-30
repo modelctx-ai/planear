@@ -87,13 +87,13 @@ type FactsArgument<C extends ErrorCode> =
   Record<never, never> extends FactsOf<C> ? [facts?: FactsOf<C>] : [facts: FactsOf<C>];
 
 /** 业务拒绝。facts 携带当前事实，调用方不必再查一次。被拒绝的操作不写入任何数据。 */
-export class PlanearError<C extends ErrorCode = ErrorCode> extends Error {
+export class SignalError<C extends ErrorCode = ErrorCode> extends Error {
   readonly code: C;
   readonly facts: FactsOf<C>;
 
   constructor(code: C, message: string, ...[facts]: FactsArgument<C>) {
     super(message);
-    this.name = "PlanearError";
+    this.name = "SignalError";
     this.code = code;
     this.facts = facts ?? ({} as FactsOf<C>);
   }
@@ -102,7 +102,7 @@ export class PlanearError<C extends ErrorCode = ErrorCode> extends Error {
     return { code: this.code, message: this.message, facts: this.facts };
   }
 
-  is<K extends ErrorCode>(code: K): this is PlanearError<K> {
+  is<K extends ErrorCode>(code: K): this is SignalError<K> {
     return (this.code as ErrorCode) === code;
   }
 }

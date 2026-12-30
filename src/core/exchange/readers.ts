@@ -4,7 +4,7 @@ import type {
   DiscussionRef,
   exchangeQueries,
 } from "../../contract/index.ts";
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import { decodeCursor, encodeCursor } from "../cursor.ts";
 import { loadIssueRefs, sessionsById } from "../read.ts";
@@ -18,7 +18,7 @@ const ITEMS_PER_TOPIC = 20;
 
 export async function findDiscussion(db: Db, id: string): Promise<Row<"discussion">> {
   const row = await db.selectFrom("discussion").selectAll().where("id", "=", id).executeTakeFirst();
-  if (!row) throw new PlanearError("not_found", `讨论不存在：${id}`, { ref: id });
+  if (!row) throw new SignalError("not_found", `讨论不存在：${id}`, { ref: id });
   return row;
 }
 

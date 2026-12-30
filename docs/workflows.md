@@ -56,7 +56,7 @@ Issue 详情可在侧栏中快速打开，也可通过固定链接进入完整�
 ```mermaid
 sequenceDiagram
     participant R as 审核成员
-    participant P as Planear
+    participant P as Signal
     participant F as 前端成员的 MCP 客户端
     R->>P: 在 API-7 评论中附验收报告
     R->>P: 通过 API-7 的交付，结果 verdict=pass

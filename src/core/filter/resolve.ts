@@ -1,5 +1,5 @@
 import type { Filter, FilterCondition } from "../../contract/index.ts";
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 
 type Lookup = (values: string[]) => Promise<Map<string, string>>;
@@ -112,13 +112,13 @@ export async function resolveFilter(db: Db, filter: Filter): Promise<Filter> {
     if ("any" in node) return { any: await each(node.any, `${path}any`) };
 
     if (node.op === "between" && node.from === undefined && node.to === undefined) {
-      throw new PlanearError("invalid_input", "日期条件须至少给出 from 或 to", {
+      throw new SignalError("invalid_input", "日期条件须至少给出 from 或 to", {
         path,
         condition: node,
       });
     }
     if (node.op === "matches" && node.value.trim() === "") {
-      throw new PlanearError("invalid_input", "搜索词不能为空白", { path, condition: node });
+      throw new SignalError("invalid_input", "搜索词不能为空白", { path, condition: node });
     }
 
     const lookup = tables[node.field];
@@ -129,7 +129,7 @@ export async function resolveFilter(db: Db, filter: Filter): Promise<Filter> {
     const found = await lookup(values);
     const missing = values.filter((value) => !found.has(value));
     if (missing.length > 0) {
-      throw new PlanearError("not_found", `筛选条件引用的对象不存在：${missing.join("、")}`, {
+      throw new SignalError("not_found", `筛选条件引用的对象不存在：${missing.join("、")}`, {
         path,
         condition: node,
         missing,

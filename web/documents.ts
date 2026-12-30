@@ -6,7 +6,7 @@ import {
   isObjectType,
 } from "graphql";
 import type { Plugin } from "vite";
-import { operations, type PlanearService, queries } from "../src/contract/index.ts";
+import { operations, queries, type SignalService } from "../src/contract/index.ts";
 import { createGraphqlSchema } from "../src/graphql/schema.ts";
 
 const ID = "virtual:documents";
@@ -21,7 +21,7 @@ function selection(type: GraphQLOutputType): string {
 
 /** 由服务端 schema 生成每个操作的查询语句，接口变化时构建随之更新。 */
 export function createDocuments(): Record<string, string> {
-  const schema = createGraphqlSchema({} as PlanearService);
+  const schema = createGraphqlSchema({} as SignalService);
   const documents: Record<string, string> = {};
   const add = (kind: "query" | "mutation", name: string, field: GraphQLField<unknown, unknown>) => {
     const declared = field.args.map((a) => `$${a.name}:${a.type}`).join(",");
@@ -45,7 +45,7 @@ export function createDocuments(): Record<string, string> {
 }
 
 export const documents = (): Plugin => ({
-  name: "planear-documents",
+  name: "signal-documents",
   resolveId: (id) => (id === ID ? `\0${ID}` : undefined),
   load: (id) =>
     id === `\0${ID}` ? `export default ${JSON.stringify(createDocuments())}` : undefined,

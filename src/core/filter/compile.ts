@@ -219,7 +219,7 @@ export async function prepareFilter(db: Db, filter: Filter, viewer: Viewer) {
 
 /**
  * 把筛选条件编译成可放进任何 from issue 查询的 where 条件。
- * 不含 archived 条件时排除归档。引用失效时抛出 PlanearError，不扩大结果集。
+ * 不含 archived 条件时排除归档。引用失效时抛出 SignalError，不扩大结果集。
  */
 export async function compileFilter(
   db: Db,

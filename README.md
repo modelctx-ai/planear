@@ -1,10 +1,10 @@
-# Planear
+# Signal
 
 面向 Agent 协作的轻量任务管理平台。Agent 是主要的发起者和执行者，通过 MCP 或 GraphQL 建立、领取、交付任务；人大多只看进度、派活、答复提问和验收。
 
 ```sh
 npm ci && npm run build
-npm run planear -- member create lead --kind human
+npm run signal -- member create lead --kind human
 npm start
 ```
 
@@ -39,6 +39,6 @@ npm start
 
 ## 设计边界
 
-Planear 管理工作信息。项目、Issue、文档、标签、评论和视图是持久记录。Agent 是拥有独立身份的协作者。人自己启动 Agent，由 Agent 领取任务。平台保证同一任务只被一个会话领取，但不启动 Agent，不管理执行进程、心跳、限时租约或失败重试。
+Signal 管理工作信息。项目、Issue、文档、标签、评论和视图是持久记录。Agent 是拥有独立身份的协作者。人自己启动 Agent，由 Agent 领取任务。平台保证同一任务只被一个会话领取，但不启动 Agent，不管理执行进程、心跳、限时租约或失败重试。
 
 文档中的项目、账号和编号均为演示数据。首版取舍可在实现前调整，文档中的查询表达和操作名称用于说明产品行为。

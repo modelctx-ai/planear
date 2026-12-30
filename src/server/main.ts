@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -5,7 +6,7 @@ import { MemberKind } from "../contract/index.ts";
 import { createService } from "../core/index.ts";
 import { type Db, openDatabase } from "../db/open.ts";
 import { createEventsExtension, projectViews, withEvents } from "../events/index.ts";
-import { createMcpHandler, createWaits, loadPlanearSkills, serveMcpStdio } from "../mcp/index.ts";
+import { createMcpHandler, createWaits, loadSignalSkills, serveMcpStdio } from "../mcp/index.ts";
 import {
   createCredential,
   createMember,
@@ -19,32 +20,42 @@ import {
 import { createHttpServer } from "./http.ts";
 
 const USAGE = `用法：
-  planear serve
-  planear mcp
-  planear member create <handle> --kind human|agent [--name 显示名] [--scope 工作范围]
-  planear member update <handle> [--name 显示名] [--scope 工作范围]
-  planear member list
-  planear credential create <handle> [--name 用途]
-  planear credential revoke <id>
+  signal serve
+  signal mcp
+  signal member create <handle> --kind human|agent [--name 显示名] [--scope 工作范围]
+  signal member update <handle> [--name 显示名] [--scope 工作范围]
+  signal member list
+  signal credential create <handle> [--name 用途]
+  signal credential revoke <id>
 
-环境变量：PLANEAR_DB（默认 planear.db）、HOST（默认 127.0.0.1）、PORT（默认 4000）
-planear mcp 以 stdio 提供 MCP，用 PLANEAR_TOKEN 指定身份，
-用 PLANEAR_SESSION 和 PLANEAR_SESSION_NAME 指定会话标识和名称`;
+环境变量：SIGNAL_DB（默认 signal.db）、HOST（默认 127.0.0.1）、PORT（默认 4000）
+signal mcp 以 stdio 提供 MCP，用 SIGNAL_TOKEN 指定身份，
+用 SIGNAL_SESSION 和 SIGNAL_SESSION_NAME 指定会话标识和名称`;
+
+/** 产品原名 Planear。按旧名写的配置继续有效。 */
+const setting = (name: string) =>
+  process.env[`SIGNAL_${name}`] || process.env[`PLANEAR_${name}`] || undefined;
+
+/** 没有指定时用 signal.db；目录里只有改名前的 planear.db 时继续用它，不新建空库。 */
+function databaseFile(): string {
+  const old = !existsSync("signal.db") && existsSync("planear.db");
+  return setting("DB") ?? (old ? "planear.db" : "signal.db");
+}
 
 /** 接口层使用的完整服务。 */
-const createPlanear = (db: Db) =>
+const createSignalService = (db: Db) =>
   withCredentials(db, withEvents(db, createService({ db, onCommit: projectViews })));
 
 async function serve(db: Db) {
   const host = process.env.HOST ?? "127.0.0.1";
   const port = Number(process.env.PORT ?? 4000);
-  const service = createPlanear(db);
+  const service = createSignalService(db);
   const server = createHttpServer({
     db,
     service,
     mcp: createMcpHandler({
       service,
-      extensions: [createEventsExtension({ service }), await loadPlanearSkills()],
+      extensions: [createEventsExtension({ service }), await loadSignalSkills()],
       waits: createWaits(service),
     }),
     web: fileURLToPath(new URL("../../dist/web", import.meta.url)),
@@ -54,7 +65,7 @@ async function serve(db: Db) {
     server.listen(port, host, resolve);
   });
   const address = server.address() as AddressInfo;
-  console.log(`Planear 已启动：http://${host}:${address.port}`);
+  console.log(`Signal 已启动：http://${host}:${address.port}`);
 
   await new Promise<void>((resolve) => {
     const stop = () => {
@@ -69,21 +80,21 @@ async function serve(db: Db) {
 
 /** 标准输出只能放协议消息。标准输入关闭即结束。 */
 async function serveMcp(db: Db) {
-  const member = await verifyToken(db, process.env.PLANEAR_TOKEN ?? "");
-  if (!member) throw new Error("环境变量 PLANEAR_TOKEN 缺失、错误或已撤销");
+  const member = await verifyToken(db, setting("TOKEN") ?? "");
+  if (!member) throw new Error("环境变量 SIGNAL_TOKEN 缺失、错误或已撤销");
   // Claude Code 会把会话标识放进子进程的环境变量。
-  const key = process.env.PLANEAR_SESSION || process.env.CLAUDE_CODE_SESSION_ID;
-  const name = process.env.PLANEAR_SESSION_NAME;
+  const key = setting("SESSION") || process.env.CLAUDE_CODE_SESSION_ID;
+  const name = setting("SESSION_NAME");
   const session =
     member.kind === "human" ? { key: "web" } : key ? { key, ...(name && { name }) } : null;
   const closed = new Promise((resolve) => process.stdin.once("close", resolve));
-  const service = createPlanear(db);
+  const service = createSignalService(db);
   const { memberId, credentialId, kind } = member;
   const caller = { memberId, credentialId, kind, session };
   const handle = serveMcpStdio({
     service,
     caller,
-    extensions: [createEventsExtension({ service, caller }), await loadPlanearSkills()],
+    extensions: [createEventsExtension({ service, caller }), await loadSignalSkills()],
     waits: createWaits(service, caller),
   });
   await closed;
@@ -137,7 +148,7 @@ function parseCommand(): ((db: Db) => Promise<void>) | null {
 try {
   const run = parseCommand();
   if (!run) throw new Error(USAGE);
-  const db = await openDatabase(process.env.PLANEAR_DB ?? "planear.db");
+  const db = await openDatabase(databaseFile());
   try {
     await run(db);
   } finally {

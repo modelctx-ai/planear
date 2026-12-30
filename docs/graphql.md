@@ -5,7 +5,7 @@
 ## 决定
 
 - **字段逐一对应操作。** `issue.claim_next` 是 mutation `issueClaimNext`，`issue.get` 是 query `issueGet`，类型在启动时由 `operations` 和 `queries` 生成。没有另设 Linear 那样可层层展开的对象图，否则 GraphQL 会出现 MCP 没有的查询。
-- **Agent 必须声明会话。** 请求头缺少 `Planear-Session` 时拒绝，读取也一样。放行会让同一成员的多个终端被当成一个会话，领取和自验收的判断随之失效。
+- **Agent 必须声明会话。** 请求头缺少 `Signal-Session` 时拒绝，读取也一样。放行会让同一成员的多个终端被当成一个会话，领取和自验收的判断随之失效。
 - **筛选条件是标量 `Filter`。** 它接收与 MCP 相同的 JSON，由业务层校验。GraphQL 没有能表达「字段决定可用运算」的入参类型，拆成宽松的对象会让两种接口写法不同。
 - **令牌是唯一的凭据。** 令牌只在创建时显示一次，库里只存哈希，不过期，可撤销。接口用 `Authorization` 请求头，网页用人的令牌换取 Cookie，不设账号密码。
 - **Cookie 存放令牌本身。** 不另建登录会话，撤销令牌即退出。Cookie 为 `HttpOnly`、`SameSite=Strict`，只用于 `/graphql`，并要求 `Origin` 与服务地址相同。
@@ -23,16 +23,16 @@
 
 | 动作 | 输入 | 拒绝 |
 | --- | --- | --- |
-| `POST /graphql` | `Authorization: Bearer <令牌>`；Agent 另带 `Planear-Session`，可带 `Planear-Session-Name` | 401 令牌缺失、错误或已撤销；400 缺少会话；413 请求体超过 1 MB |
+| `POST /graphql` | `Authorization: Bearer <令牌>`；Agent 另带 `Signal-Session`，可带 `Signal-Session-Name` | 401 令牌缺失、错误或已撤销；400 缺少会话；413 请求体超过 1 MB |
 | `/mcp` | 同上。会话可由 MCP 层补充 | 401 |
 | `POST /session` | 请求体为人的令牌，返回 Cookie | 401 令牌无效或属于 Agent；403 跨站 |
 | `DELETE /session` | 清除 Cookie | 403 跨站 |
 | `GET /health` | 无 | — |
-| `planear member create <handle> --kind human\|agent [--name] [--scope]` | 同一事务建立成员和首份凭据 | handle 重复或不合格 |
-| `planear member update <handle> [--name] [--scope]` | 修改显示名或工作范围 | 成员不存在 |
-| `planear credential create <handle> [--name]` | 增加一份凭据 | 成员不存在 |
-| `planear credential revoke <id>` | 下一次请求起失效，已建立的推送和 stdio 进程同样停止 | 凭据不存在或已撤销 |
-| `planear member list` | 列出成员和凭据，不含令牌 | — |
+| `signal member create <handle> --kind human\|agent [--name] [--scope]` | 同一事务建立成员和首份凭据 | handle 重复或不合格 |
+| `signal member update <handle> [--name] [--scope]` | 修改显示名或工作范围 | 成员不存在 |
+| `signal credential create <handle> [--name]` | 增加一份凭据 | 成员不存在 |
+| `signal credential revoke <id>` | 下一次请求起失效，已建立的推送和 stdio 进程同样停止 | 凭据不存在或已撤销 |
+| `signal member list` | 列出成员和凭据，不含令牌 | — |
 
 mutation 参数为 `input`、`idempotencyKey`、`readUpTo`，返回 `data`、`commitId`、`position`、`notices`。query 参数为 `input`，返回 `data`、`position`。
 

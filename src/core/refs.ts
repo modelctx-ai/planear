@@ -1,4 +1,4 @@
-import { type Phase, PlanearError, type ReviewMode } from "../contract/index.ts";
+import { type Phase, type ReviewMode, SignalError } from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
 import type { Row } from "./tx.ts";
 
@@ -11,7 +11,7 @@ export interface IssueRow extends Row<"issue"> {
 }
 
 const missing = (kind: string, ref: string) =>
-  new PlanearError("not_found", `${kind}不存在：${ref}`, { ref });
+  new SignalError("not_found", `${kind}不存在：${ref}`, { ref });
 
 export async function findIssue(db: Db, ref: string): Promise<IssueRow> {
   const numbered = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/.exec(ref);

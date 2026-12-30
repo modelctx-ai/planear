@@ -1,5 +1,5 @@
 import type { QueryArgs, QueryOutput, ReadResult } from "../contract/index.ts";
-import { PlanearError } from "../contract/index.ts";
+import { SignalError } from "../contract/index.ts";
 import { toHistory } from "../core/index.ts";
 import { findIssue, findProject } from "../core/refs.ts";
 import { latestSeq } from "../core/tx.ts";
@@ -16,13 +16,13 @@ export async function listEvents(
   const position = await latestSeq(db);
   const { after, before } = input;
   if (after !== undefined && before !== undefined) {
-    throw new PlanearError("invalid_input", "after 与 before 只能给出一个");
+    throw new SignalError("invalid_input", "after 与 before 只能给出一个");
   }
   if (after === undefined && before === undefined) {
     return { data: { events: [], position, hasMore: false }, position };
   }
   if (after !== undefined && after > position) {
-    throw new PlanearError("invalid_input", "位置晚于最新事件", { position });
+    throw new SignalError("invalid_input", "位置晚于最新事件", { position });
   }
 
   let query = db

@@ -23,10 +23,10 @@ web/            网页，见 web.md
 
 ## 约定
 
-- 接口层只调用 `PlanearService` 的 `execute` 和 `query`，遍历 `operations`、`queries` 生成接口，不写业务规则，不直接改表。
+- 接口层只调用 `SignalService` 的 `execute` 和 `query`，遍历 `operations`、`queries` 生成接口，不写业务规则，不直接改表。
 - `Actor` 由认证层给出。成员身份来自凭据，不能来自参数。人的会话标识固定为 `web`。
 - 事件的 `payload` 和错误的 `facts` 按类型写在 `src/contract/events.ts`、`errors.ts`，新增一种时先在那里定义结构。
-- 业务拒绝抛出 `PlanearError`，接口层原样返回 `code`、`message`、`facts`。
+- 业务拒绝抛出 `SignalError`，接口层原样返回 `code`、`message`、`facts`。
 - 一次操作是一个写事务。业务数据和 `event` 记录一起提交，`seq` 与提交顺序一致，可作游标。
 - 依赖是否满足、是否可领取只在数据库视图 `dependency_fact` 和 `issue_fact` 中判断，其他代码读取结果。
 - 写入正文的操作调用 `core/exchange/publish.ts`，由它处理提及、引用、关注和收件箱。
@@ -42,7 +42,7 @@ npm ci
 npm run check
 npm run build       # 网页，输出到 dist/web，由服务进程提供
 npm run test:web    # 真实浏览器，须先 build；CHROMIUM_PATH 指定浏览器，默认用系统 Chrome
-npm run planear -- member create lead --kind human
+npm run signal -- member create lead --kind human
 npm start
 ```
 

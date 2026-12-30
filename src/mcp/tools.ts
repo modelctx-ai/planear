@@ -11,10 +11,10 @@ import {
   Notices,
   type OperationName,
   operations,
-  PlanearError,
-  type PlanearService,
   type QueryName,
   queries,
+  SignalError,
+  type SignalService,
 } from "../contract/index.ts";
 import { describeIssues } from "./issues.ts";
 import { isWaitable } from "./waits.ts";
@@ -31,10 +31,10 @@ export interface Caller {
 
 type Args = Record<string, unknown>;
 
-interface PlanearTool {
+interface ToolEntry {
   name: OperationName | QueryName;
   descriptor: Tool;
-  call(service: PlanearService, actor: Actor, args: Args): Promise<Record<string, unknown>>;
+  call(service: SignalService, actor: Actor, args: Args): Promise<Record<string, unknown>>;
 }
 
 /** 列表默认字段，见 docs/mcp-events.md 第 1 节。 */
@@ -86,7 +86,7 @@ function parse(schema: z.ZodType, args: Args): Args {
   if (!parsed.success) {
     const issues = describeIssues(parsed.error.issues);
     const message = issues.map((i) => (i.path ? `${i.path}：${i.message}` : i.message)).join("；");
-    throw new PlanearError("invalid_input", message, { issues });
+    throw new SignalError("invalid_input", message, { issues });
   }
   return parsed.data as Args;
 }
@@ -113,7 +113,7 @@ const describe = (name: OperationName | QueryName, summary: string) => ({
   name: toolName(name),
   description: `${DOMAINS[domainOf[name]]}：${summary}`,
   _meta: {
-    "planear/domain": domainOf[name],
+    "signal/domain": domainOf[name],
     ...(UPFRONT.has(name) && { "anthropic/alwaysLoad": true }),
   },
 });
@@ -125,7 +125,7 @@ const waitOption = {
     .describe("尚无结果时等到人处理完再返回。客户端不支持 Tasks 时立即返回当前状态"),
 };
 
-function operationTool(name: OperationName): PlanearTool {
+function operationTool(name: OperationName): ToolEntry {
   const definition: Definition = operations[name];
   const input = extendInput(definition, { ...writeOptions, ...sessionArgument });
   const own = (definition.input as z.ZodObject).shape;
@@ -166,7 +166,7 @@ const listsIssues = (output: z.ZodType) =>
   output.shape.items instanceof z.ZodArray &&
   output.shape.items.element === Issue;
 
-function queryTool(name: QueryName): PlanearTool {
+function queryTool(name: QueryName): ToolEntry {
   const definition: Definition = queries[name];
   const selectable = listsIssues(definition.output);
   const input = extendInput(definition, {
@@ -206,7 +206,7 @@ function queryTool(name: QueryName): PlanearTool {
   };
 }
 
-export const tools = new Map<string, PlanearTool>();
+export const tools = new Map<string, ToolEntry>();
 const names = Object.keys(domainOf) as (OperationName | QueryName)[];
 for (const domain of Object.keys(DOMAINS)) {
   for (const name of names.filter((n) => domainOf[n] === domain)) add(name);
@@ -245,13 +245,13 @@ export function resolveActor(
   if (caller.session) return { ...caller, session: caller.session };
   const key = codexSession(meta) ?? SessionKey.safeParse(args.session).data;
   if (key === undefined) {
-    throw new PlanearError(
+    throw new SignalError(
       "invalid_input",
       "缺少会话标识。请在参数 session 中填写本次对话的标识，并在之后每次调用中使用同一个值",
       { issues: [{ path: "session", message: "必填" }] },
     );
   }
   // web 专指人在网页上的操作。
-  if (key === "web") throw new PlanearError("invalid_input", "会话标识不能为 web");
+  if (key === "web") throw new SignalError("invalid_input", "会话标识不能为 web");
   return { ...caller, session: { key } };
 }

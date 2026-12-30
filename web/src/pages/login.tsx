@@ -11,7 +11,7 @@ export function Login() {
   };
   return (
     <form className="login" onSubmit={submit}>
-      <h1>Planear</h1>
+      <h1>Signal</h1>
       <input
         name="token"
         type="password"

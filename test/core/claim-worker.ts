@@ -1,4 +1,4 @@
-import type { PlanearError } from "../../src/contract/index.ts";
+import type { SignalError } from "../../src/contract/index.ts";
 import { createService } from "../../src/core/index.ts";
 import { openDatabase } from "../../src/db/open.ts";
 
@@ -10,7 +10,7 @@ console.log(
     .execute(actor, "issue.claim", { issue: "WEB-1" })
     .then(
       () => "claimed",
-      (error: PlanearError) => error.code,
+      (error: SignalError) => error.code,
     ),
 );
 await db.destroy();

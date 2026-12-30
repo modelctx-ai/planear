@@ -1,5 +1,5 @@
 import type { ResultFields } from "../../contract/index.ts";
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import { effectiveReviewMode, loadDeliveries, loadIssue, loadUnmet, loadUnseen } from "../read.ts";
 import { findIssue, findMember, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
@@ -17,7 +17,7 @@ import {
 
 async function loadDelivery(tx: Tx, id: string) {
   const [delivery] = await loadDeliveries(tx.db, { deliveryId: id });
-  if (!delivery) throw new PlanearError("not_found", "交付不存在", { ref: id });
+  if (!delivery) throw new SignalError("not_found", "交付不存在", { ref: id });
   return delivery;
 }
 
@@ -33,7 +33,7 @@ const deliveryOutcome = (tx: Tx, issue: IssueRow, id: string) => ({
 async function findPending(tx: Tx, id: string) {
   const delivery = await loadDelivery(tx, id);
   if (delivery.state !== "pending") {
-    throw new PlanearError("delivery_closed", "该交付已有结论或已撤回", {
+    throw new SignalError("delivery_closed", "该交付已有结论或已撤回", {
       state: delivery.state,
       review: delivery.review,
     });
@@ -44,7 +44,7 @@ async function findPending(tx: Tx, id: string) {
 async function requireNoOpenQuestion(tx: Tx, issue: IssueRow) {
   const questions = await openBlockingQuestions(tx, issue.id);
   if (questions.length) {
-    throw new PlanearError("question_open", "有阻塞提问尚未答复", { questions });
+    throw new SignalError("question_open", "有阻塞提问尚未答复", { questions });
   }
 }
 
@@ -52,7 +52,7 @@ function requireReviewer(tx: Tx, issue: IssueRow, delivererSessionId: string) {
   const mode = effectiveReviewMode(issue);
   if (mode === "human") tx.requireHuman("该任务须由人验收");
   if (mode === "peer" && delivererSessionId === tx.session.id) {
-    throw new PlanearError("self_review", "不能验收本会话的交付");
+    throw new SignalError("self_review", "不能验收本会话的交付");
   }
 }
 
@@ -120,7 +120,7 @@ export const deliveryOps: Handlers<
     const readUpTo = Math.max(args.readUpTo, claim.read_up_to);
     const unseen = await loadUnseen(tx.db, issue.id, readUpTo, tx.session.id);
     if (unseen.length) {
-      throw new PlanearError("unseen_changes", "有未读的新输入，请先阅读再交付", {
+      throw new SignalError("unseen_changes", "有未读的新输入，请先阅读再交付", {
         unseen,
         position: tx.startSeq,
       });
@@ -128,7 +128,7 @@ export const deliveryOps: Handlers<
     const mode = effectiveReviewMode(issue);
     const reviewer = args.reviewer ? await findMember(tx.db, args.reviewer, tx.member) : null;
     if (reviewer && mode === "human" && reviewer.kind !== "human") {
-      throw new PlanearError("human_required", "该任务须由人验收，不能指定 Agent", {
+      throw new SignalError("human_required", "该任务须由人验收，不能指定 Agent", {
         reviewer: reviewer.handle,
       });
     }
@@ -193,7 +193,7 @@ export const deliveryOps: Handlers<
   async "delivery.withdraw"(tx, args) {
     const delivery = await findPending(tx, args.delivery);
     if (delivery.by.member.id !== tx.member.id) {
-      throw new PlanearError("not_allowed", "只有交付成员能撤回", {
+      throw new SignalError("not_allowed", "只有交付成员能撤回", {
         ownerId: delivery.by.member.id,
       });
     }
@@ -226,7 +226,7 @@ export const deliveryOps: Handlers<
     for (const [name, value] of Object.entries(args.result)) {
       if (!Object.hasOwn(delivery.result, name)) added[name] = value;
       else if (delivery.result[name] !== value) {
-        throw new PlanearError("invalid_input", `不能改写交付者填写的「${name}」。不同意时请退回`, {
+        throw new SignalError("invalid_input", `不能改写交付者填写的「${name}」。不同意时请退回`, {
           current: delivery.result[name],
         });
       }

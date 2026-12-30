@@ -1,8 +1,8 @@
 import {
   type Actor,
-  PlanearError,
   type QueryArgs,
   type QueryOutput,
+  SignalError,
   type ViewChange,
 } from "../contract/index.ts";
 import { changesWithoutEvents, compileFilter, conditions } from "../core/filter/index.ts";
@@ -62,7 +62,7 @@ export async function projectViews(tx: Db, commit: Commit): Promise<void> {
       matched = new Set(await matchView(tx, view, watch.viewer_id, affected));
     } catch (error) {
       // 失效的视图不能挡住业务写入。订阅者下次读取时得到具体原因。
-      if (!(error instanceof PlanearError)) throw error;
+      if (!(error instanceof SignalError)) throw error;
       await dropWatch(tx, watch);
       continue;
     }
@@ -193,10 +193,10 @@ export async function viewSnapshot(
       const [start = "", lastId = ""] = input.page.split("~");
       const parsed = parseCursor(start);
       if (!parsed || parsed.seq > position) {
-        throw new PlanearError("invalid_input", "页码无效");
+        throw new SignalError("invalid_input", "页码无效");
       }
       if (parsed.version !== version || parsed.seq < watch.since_seq) {
-        throw new PlanearError("version_conflict", "视图条件已变，请从头读取快照", {
+        throw new SignalError("version_conflict", "视图条件已变，请从头读取快照", {
           version,
           current: null,
         });
@@ -233,7 +233,7 @@ export async function viewChanges(
       return { data: { events: [], cursor: now, hasMore: false, resync: false }, position };
     }
     const from = parseCursor(input.cursor);
-    if (!from) throw new PlanearError("invalid_input", "游标无效");
+    if (!from) throw new SignalError("invalid_input", "游标无效");
     if (from.version !== version || from.seq < watch.since_seq || from.seq > position) {
       return { data: { events: [], cursor: now, hasMore: false, resync: true }, position };
     }
@@ -272,7 +272,7 @@ async function withWatch<T>(
   const find = async (tx: Db) => {
     const view = await readView(tx, ref, actor.memberId);
     if (changesWithoutEvents(view.filter)) {
-      throw new PlanearError("invalid_input", "含「停滞」或「关注者」条件的视图不能订阅");
+      throw new SignalError("invalid_input", "含「停滞」或「关注者」条件的视图不能订阅");
     }
     const key = { view_id: view.id, viewer_id: isPersonal(view) ? actor.memberId : "" };
     const watch = await tx

@@ -16,7 +16,7 @@ export type { Caller } from "./tools.ts";
 export { createWaits } from "./waits.ts";
 
 /** 随服务下发的工作方法，每个目录一份。 */
-export const loadPlanearSkills = () =>
+export const loadSignalSkills = () =>
   loadSkills(fileURLToPath(new URL("./skills", import.meta.url)), {
     strict: true,
     cacheHint: { ttlMs: 300_000, cacheScope: "public" },

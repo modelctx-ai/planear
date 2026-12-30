@@ -1,4 +1,4 @@
-import { PlanearError } from "../contract/index.ts";
+import { SignalError } from "../contract/index.ts";
 
 export const encodeCursor = (values: unknown[]) =>
   Buffer.from(JSON.stringify(values)).toString("base64url");
@@ -11,5 +11,5 @@ export function decodeCursor(cursor: string, types: string[]): (string | number)
   } catch {
     // 落到下方的统一错误。
   }
-  throw new PlanearError("invalid_input", "游标无效");
+  throw new SignalError("invalid_input", "游标无效");
 }

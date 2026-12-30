@@ -1,7 +1,7 @@
 ---
 
 name: work
-description: 在 Planear 领取一条 Issue 并做到交付。用户给出编号（如 WEB-42）、说“领一条任务”或“继续做”时使用。
+description: 在 Signal 领取一条 Issue 并做到交付。用户给出编号（如 WEB-42）、说“领一条任务”或“继续做”时使用。
 ---
 
 # 领取到交付

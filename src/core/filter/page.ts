@@ -6,7 +6,7 @@ import {
   sql,
 } from "kysely";
 import type { Filter, Sort } from "../../contract/index.ts";
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import type { Database } from "../../db/schema.ts";
 import { compileFilter, type Viewer } from "./compile.ts";
@@ -75,7 +75,7 @@ function decode(cursor: string, order: string, length: number): (string | number
   } catch {
     // 落到下方的统一错误。
   }
-  throw new PlanearError("invalid_input", "游标无效，或与当前排序不符");
+  throw new SignalError("invalid_input", "游标无效，或与当前排序不符");
 }
 
 /** 按字典序排在 values 之后。 */

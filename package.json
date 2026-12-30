@@ -1,5 +1,5 @@
 {
-  "name": "planear",
+  "name": "signal",
   "version": "0.1.0",
   "private": true,
   "license": "Apache-2.0",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "start": "node src/server/main.ts serve",
-    "planear": "node src/server/main.ts",
+    "signal": "node src/server/main.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "lint": "biome check .",
     "format": "biome check --write .",

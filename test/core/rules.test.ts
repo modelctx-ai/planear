@@ -207,7 +207,7 @@ test("提交钩子在事务内：可追加事件，抛错则整体回滚", async
 });
 
 test("多个进程同时领取只有一个成功", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "planear-"));
+  const directory = await mkdtemp(join(tmpdir(), "signal-"));
   try {
     const file = join(directory, "test.db");
     const db = await openDatabase(file);

@@ -1,5 +1,5 @@
 import type { Filter, OperationArgs, ViewDisplay } from "../../contract/index.ts";
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import { resolveFilter } from "../filter/index.ts";
 import { findProject } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
@@ -58,7 +58,7 @@ async function requireOwned(tx: Tx, id: string): Promise<SavedView> {
   const view = await readView(tx.db, id, tx.member.id);
   if (view.ownerId !== tx.member.id) {
     const message = view.ownerId ? "只有创建者能修改视图，可另存为个人视图" : "内置视图不能修改";
-    throw new PlanearError("not_allowed", message, view.ownerId ? { ownerId: view.ownerId } : {});
+    throw new SignalError("not_allowed", message, view.ownerId ? { ownerId: view.ownerId } : {});
   }
   return view;
 }
@@ -79,7 +79,7 @@ export const viewOps: Handlers<
   async "view.update"(tx, args) {
     const view = await requireOwned(tx, args.view);
     if (view.version !== args.version) {
-      throw new PlanearError("version_conflict", "视图已被修改", {
+      throw new SignalError("version_conflict", "视图已被修改", {
         version: view.version,
         current: (await loadViews(tx.db, [view], tx.member.id))[0],
       });

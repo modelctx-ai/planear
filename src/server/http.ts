@@ -1,12 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { PlanearService } from "../contract/index.ts";
+import type { SignalService } from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
 import { createGraphqlHandler } from "../graphql/handler.ts";
 import {
   authenticate,
   type Caller,
   type CredentialSource,
-  LOGOUT_COOKIE,
+  LOGOUT_COOKIES,
   login,
   sameOrigin,
 } from "./auth.ts";
@@ -23,7 +23,7 @@ export type RouteHandler = (
 
 export interface ServerOptions {
   db: Db;
-  service: PlanearService;
+  service: SignalService;
   /** 挂在 /mcp，接收全部 HTTP 方法。 */
   mcp?: RouteHandler;
   /** 网页构建结果所在目录。 */
@@ -66,7 +66,7 @@ export function createHttpServer({ db, service, mcp, web }: ServerOptions): Serv
 async function session(db: Db, req: IncomingMessage, res: ServerResponse) {
   if (!sameOrigin(req.headers)) return sendError(res, 403, "not_allowed", "拒绝跨站请求");
   if (req.method === "DELETE") {
-    return res.writeHead(204, { "set-cookie": LOGOUT_COOKIE }).end();
+    return res.writeHead(204, { "set-cookie": LOGOUT_COOKIES }).end();
   }
   if (req.method !== "POST") return sendError(res, 405, "invalid_input", "只接受 POST 和 DELETE");
   const token = (await readBody(req))?.trim() ?? "";
@@ -76,11 +76,11 @@ async function session(db: Db, req: IncomingMessage, res: ServerResponse) {
   res.writeHead(204, { "set-cookie": cookie }).end();
 }
 
-function graphqlRoute(service: PlanearService): RouteHandler {
+function graphqlRoute(service: SignalService): RouteHandler {
   const handler = createGraphqlHandler(service);
   return async (req, res, { memberId, session }) => {
     if (!session) {
-      return sendError(res, 400, "invalid_input", "Agent 须用请求头 Planear-Session 声明会话标识");
+      return sendError(res, 400, "invalid_input", "Agent 须用请求头 Signal-Session 声明会话标识");
     }
     const body = await readBody(req);
     if (body === null) {

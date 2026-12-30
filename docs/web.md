@@ -18,7 +18,7 @@ web/src/ui.tsx        菜单、对话框、提示、快捷键
 web/src/pages/        各页面
 ```
 
-`npm run dev` 启动开发服务器，把请求转给 `PLANEAR_URL`（默认 `http://127.0.0.1:4000`）。
+`npm run dev` 启动开发服务器，把请求转给 `SIGNAL_URL`（默认 `http://127.0.0.1:4000`）。
 
 ## 快捷键
 

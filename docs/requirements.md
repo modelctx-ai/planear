@@ -6,7 +6,7 @@
 
 一个团队同时推进几个项目。同一项工作可能涉及搜索、前端、审核和多个代码仓库。按仓库拆开登记会产生多份进度，按经办人维护清单又会丢掉项目背景。Agent 若每次都要读完整个项目和全部讨论，成本会随任务数量增长。
 
-Planear 让每项工作有一条可追溯的记录。项目提供背景，父子关系描述拆分，标签支持横向分类，状态表示进展，依赖说明前置条件。人和 Agent 可以用不同视图观察同一批工作。
+Signal 让每项工作有一条可追溯的记录。项目提供背景，父子关系描述拆分，标签支持横向分类，状态表示进展，依赖说明前置条件。人和 Agent 可以用不同视图观察同一批工作。
 
 ## 2. 谁在使用
 
@@ -59,10 +59,10 @@ Web 优先展示进展和异常，同时保留手工维护能力。MCP 支持从
 
 ## 6. 设计参考
 
-| 参考 | Planear 采用的设计 |
+| 参考 | Signal 采用的设计 |
 | --- | --- |
 | Linear [Projects](https://linear.app/docs/projects)、[Issue properties](https://linear.app/docs/issue-property) | 单一主项目、可复用的标签组、明确的 Issue 属性。先省去 Team 层。 |
 | Linear [Filters](https://linear.app/docs/filters)、[Custom views](https://linear.app/docs/custom-views) | 组合条件、保存查询、共享视图与可恢复的链接。 |
-| GitHub [Projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/learning-about-projects/about-projects)、[Filtering projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/customizing-views-in-your-project/filtering-projects) | 同一记录的多种布局，支持按字段筛选、排序、分组。跨项目汇总在 Planear 中由工作空间视图承担。 |
+| GitHub [Projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/learning-about-projects/about-projects)、[Filtering projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/customizing-views-in-your-project/filtering-projects) | 同一记录的多种布局，支持按字段筛选、排序、分组。跨项目汇总在 Signal 中由工作空间视图承担。 |
 
-文档描述的是 Planear 的产品选择。无需兼容参考产品的查询语法、数据模型或 API。
+文档描述的是 Signal 的产品选择。无需兼容参考产品的查询语法、数据模型或 API。

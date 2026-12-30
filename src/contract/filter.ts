@@ -63,6 +63,10 @@ export const FilterCondition = z.union([
     values: ids.describe('有未答复提问且答复对象为其中之一，"me" 为当前用户'),
   }),
   z.strictObject({
+    field: z.literal("question_addressee"),
+    op: z.literal("empty").describe("有未答复提问且未指定答复对象，任何人都可答复"),
+  }),
+  z.strictObject({
     field: z.enum(["created", "updated", "due"]),
     op: z.literal("between"),
     ...dateRange,

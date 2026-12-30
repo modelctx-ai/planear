@@ -1,4 +1,10 @@
-import { type RawBuilder, type SelectQueryBuilder, type SqlBool, sql } from "kysely";
+import {
+  type Expression,
+  type RawBuilder,
+  type SelectQueryBuilder,
+  type SqlBool,
+  sql,
+} from "kysely";
 import type { Filter, Sort } from "../../contract/index.ts";
 import { PlanearError } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
@@ -84,6 +90,8 @@ function after(keys: Key[], values: (string | number)[]): RawBuilder<SqlBool> {
 
 export interface PageRequest {
   filter?: Filter | undefined;
+  /** 临时追加的条件。单独编译后取交集，因此不会放宽 filter 的归档范围。 */
+  narrow?: Filter | undefined;
   sort?: Sort[] | undefined;
   limit: number;
   cursor?: string | undefined;
@@ -96,8 +104,18 @@ export interface IssuePage {
   nextCursor: string | null;
 }
 
+export async function pageWhere(
+  db: Db,
+  { filter, narrow }: Pick<PageRequest, "filter" | "narrow">,
+  viewer: Viewer,
+): Promise<Expression<SqlBool>> {
+  const where = await compileFilter(db, filter, viewer);
+  if (!narrow) return where;
+  return sql<SqlBool>`(${where} and ${await compileFilter(db, narrow, viewer)})`;
+}
+
 export async function pageIssues(db: Db, request: PageRequest, viewer: Viewer): Promise<IssuePage> {
-  const where = await compileFilter(db, request.filter, viewer);
+  const where = await pageWhere(db, request, viewer);
   const keys = sortKeys(request.sort);
   const order = keys
     .map((key) => key.direction[0])

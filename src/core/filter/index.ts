@@ -1,3 +1,4 @@
 export { compileFilter, type Viewer } from "./compile.ts";
-export { type IssuePage, orderIssues, type PageRequest, pageIssues } from "./page.ts";
-export { isTimeDependent, resolveFilter, someCondition } from "./resolve.ts";
+export { explainFilter } from "./explain.ts";
+export { type IssuePage, orderIssues, type PageRequest, pageIssues, pageWhere } from "./page.ts";
+export { conditions, isTimeDependent, resolveFilter, usesField } from "./resolve.ts";

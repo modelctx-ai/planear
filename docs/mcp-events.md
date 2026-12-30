@@ -45,7 +45,7 @@ Agent 与人使用同一套项目、Issue、标签、视图和评论。MCP 是�
 | 领取与进展 | `claim.created`、`claim.ended`、`progress.reported` |
 | 提问 | `question.opened`、`question.answered`、`question.withdrawn` |
 | 交付 | `delivery.submitted`、`delivery.withdrawn`、`delivery.accepted`、`delivery.rejected` |
-| 交流 | `comment.created`、`mention.created`、`reply.created`、`discussion.updated` |
+| 交流 | `comment.created`、`comment.updated`、`mention.created`、`reply.created`、`discussion.updated` |
 | 视图 | `view.entered`、`view.left`、`view.changed` |
 
 - `claim.ended` 的原因为 released、revoked、taken_over、reassigned、delivered 或 canceled。

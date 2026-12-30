@@ -8,6 +8,7 @@ import type {
   Issue,
   IssueDetail,
   IssueRef,
+  Label,
   LabelRef,
   MemberRef,
   Notices,
@@ -40,14 +41,17 @@ export const toMember = (m: Row<"member">): MemberRef => ({
   kind: m.kind,
 });
 
-async function membersById(db: Db, ids: (string | null)[]): Promise<Map<string, MemberRef>> {
+export async function membersById(db: Db, ids: (string | null)[]): Promise<Map<string, MemberRef>> {
   const wanted = unique(ids);
   if (!wanted.length) return new Map();
   const rows = await db.selectFrom("member").selectAll().where("id", "in", wanted).execute();
   return new Map(rows.map((m) => [m.id, toMember(m)]));
 }
 
-async function sessionsById(db: Db, ids: (string | null)[]): Promise<Map<string, SessionRef>> {
+export async function sessionsById(
+  db: Db,
+  ids: (string | null)[],
+): Promise<Map<string, SessionRef>> {
   const wanted = unique(ids);
   if (!wanted.length) return new Map();
   const rows = await db.selectFrom("session").selectAll().where("id", "in", wanted).execute();
@@ -112,6 +116,18 @@ export async function loadLabels(db: Db, ids?: string[]): Promise<LabelRef[]> {
       ? { id: l.group_id, name: l.group_name ?? "", exclusive: l.exclusive === 1 }
       : null,
   }));
+}
+
+/** 标签词表，含说明。 */
+export async function loadVocabulary(db: Db, id?: string): Promise<Label[]> {
+  const rows = await db
+    .selectFrom("label")
+    .select(["id", "description"])
+    .$if(id !== undefined, (q) => q.where("id", "=", id ?? ""))
+    .execute();
+  const descriptions = new Map(rows.map((l) => [l.id, l.description]));
+  const labels = await loadLabels(db, [...descriptions.keys()]);
+  return labels.map((l) => ({ ...l, description: get(descriptions, l.id) }));
 }
 
 /** 使未接手的任务开始等待的最近一次事件。 */
@@ -408,12 +424,16 @@ export async function loadDeliveries(
 
 export async function loadComments(
   db: Db,
-  by: { issueId: string; humanOnly?: boolean } | { commentIds: string[] },
+  by: { issueId: string; humanOnly?: boolean; after?: number } | { commentIds: string[] },
 ): Promise<Comment[]> {
   if ("commentIds" in by && !by.commentIds.length) return [];
   let query = db.selectFrom("comment").selectAll("comment").orderBy("comment.seq");
   if ("commentIds" in by) query = query.where("comment.id", "in", by.commentIds);
-  else query = query.where("comment.issue_id", "=", by.issueId);
+  else {
+    query = query
+      .where("comment.issue_id", "=", by.issueId)
+      .where("comment.seq", ">", by.after ?? -1);
+  }
   const rows = await query.execute();
   const sessions = await sessionsById(
     db,
@@ -425,7 +445,9 @@ export async function loadComments(
     parentId: c.parent_id,
     by: get(sessions, c.session_id),
     body: c.body,
+    seq: c.seq,
     createdAt: c.created_at,
+    editedAt: c.edited_at,
   }));
   return "humanOnly" in by && by.humanOnly
     ? comments.filter((c) => c.by.member.kind === "human")
@@ -611,7 +633,12 @@ export async function loadUnseen(
     .where("event.issue_id", "=", issueId)
     .where("event.seq", ">", after)
     .where("event.session_id", "<>", readerSessionId)
-    .where("event.type", "in", ["comment.created", "question.answered", "issue.updated"])
+    .where("event.type", "in", [
+      "comment.created",
+      "comment.updated",
+      "question.answered",
+      "issue.updated",
+    ])
     .orderBy("event.seq")
     .execute();
   const sessions = await sessionsById(
@@ -622,7 +649,7 @@ export async function loadUnseen(
     (
       await loadComments(db, {
         commentIds: events
-          .filter((e) => e.type === "comment.created")
+          .filter((e) => e.type.startsWith("comment."))
           .map((e) => JSON.parse(e.payload).commentId),
       })
     ).map((c) => [c.id, c]),
@@ -635,7 +662,7 @@ export async function loadUnseen(
       at: event.created_at,
     };
     const payload = JSON.parse(event.payload);
-    if (event.type === "comment.created") {
+    if (event.type === "comment.created" || event.type === "comment.updated") {
       if (event.kind !== "human") continue;
       const { commentId } = payload as EventPayloads["comment.created"];
       const body = comments.get(commentId)?.body;

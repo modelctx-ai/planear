@@ -333,9 +333,9 @@ export const queries = {
       view: text.describe("视图 ID"),
       cursor: z.string().optional(),
       types: z
-        .array(z.enum(["view.entered", "view.left", "view.changed"]))
+        .array(z.enum(["entered", "left", "changed"]))
         .min(1)
-        .default(["view.entered", "view.left"]),
+        .default(["entered", "left"]),
       limit: page.limit,
     }),
     z.object({

@@ -41,12 +41,12 @@ export function createEventsExtension(options: EventsExtensionOptions): EventsEx
   });
 
   const views = {
-    "view.entered": "Issue 进入视图，例如依赖满足后变为可领取",
-    "view.left": "Issue 离开视图，例如被领取或归档",
-    "view.changed": "视图中的 Issue 有更新，但仍在视图中",
+    entered: "Issue 进入视图，例如依赖满足后变为可领取",
+    left: "Issue 离开视图，例如被领取或归档",
+    changed: "视图中的 Issue 有更新，但仍在视图中",
   } as const;
   for (const [type, description] of Object.entries(views)) {
-    extension.registerEvent(type, {
+    extension.registerEvent(`view.${type}`, {
       description: `${description}。先用 view.snapshot 读取当前成员`,
       inputSchema: z.object({ view: z.string().describe("视图 ID") }),
       payloadSchema: Payload,

@@ -246,7 +246,11 @@ export async function viewChanges(
       .where("v.view_id", "=", watch.view_id)
       .where("v.viewer_id", "=", watch.viewer_id)
       .where("v.seq", ">", from.seq)
-      .where("v.type", "in", input.types)
+      .where(
+        "v.type",
+        "in",
+        input.types.map((type) => `view.${type}` as const),
+      )
       .orderBy("v.seq")
       .limit(input.limit + 1)
       .execute();

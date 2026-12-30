@@ -42,7 +42,7 @@ async function stopServer() {
   await exited;
 }
 
-async function planear(...args: string[]) {
+async function signal(...args: string[]) {
   const { stdout } = await run(process.execPath, [main, ...args], { env });
   const [, id = "", token = ""] = /凭据 (\S+)\n令牌 (\S+)/.exec(stdout) ?? [];
   return { id, token };
@@ -58,7 +58,7 @@ async function graphql(who: string, field: string, input: Json, select: string) 
     headers: {
       "content-type": "application/json",
       authorization: `Bearer ${tokens[handle]?.token}`,
-      ...(session && { "planear-session": session }),
+      ...(session && { "signal-session": session }),
     },
     body: JSON.stringify({
       query: `${kind} ($input: ${type}) { r: ${field}(input: $input) { data ${select.replace("query ", "")} } }`,
@@ -101,8 +101,8 @@ function overStdio(handle: string, session: string) {
       command: process.execPath,
       args: [main, "mcp"],
       env: {
-        PLANEAR_DB: env.PLANEAR_DB as string,
-        PLANEAR_TOKEN: tokens[handle]?.token as string,
+        SIGNAL_DB: env.SIGNAL_DB as string,
+        SIGNAL_TOKEN: tokens[handle]?.token as string,
         CLAUDE_CODE_SESSION_ID: session,
       },
     }),
@@ -112,11 +112,11 @@ function overStdio(handle: string, session: string) {
 const codexMeta = (id: string) => ({ "x-codex-turn-metadata": { session_id: id } });
 
 before(async () => {
-  directory = await mkdtemp(join(tmpdir(), "planear-e2e-"));
-  env = { ...process.env, PLANEAR_DB: join(directory, "planear.db") };
-  tokens.lead = await planear("member", "create", "lead", "--kind", "human", "--name", "负责人");
+  directory = await mkdtemp(join(tmpdir(), "signal-e2e-"));
+  env = { ...process.env, SIGNAL_DB: join(directory, "signal.db") };
+  tokens.lead = await signal("member", "create", "lead", "--kind", "human", "--name", "负责人");
   for (const handle of ["codex", "claude", "review"]) {
-    tokens[handle] = await planear("member", "create", handle, "--kind", "agent");
+    tokens[handle] = await signal("member", "create", handle, "--kind", "agent");
   }
   await startServer("0");
 });
@@ -344,11 +344,11 @@ test("推送：另一进程的写入送达订阅者，撤销凭据后停止", as
   const writer = await overStdio("claude", "cc-3");
   await tool(writer, "comment_create", { issue: "API-1", body: "撤销之前" });
   assert.equal((await stream.next()).value.data.type, "comment.created");
-  await planear("credential", "revoke", tokens.review?.id as string);
+  await signal("credential", "revoke", tokens.review?.id as string);
   await tool(writer, "comment_create", { issue: "API-1", body: "撤销之后" });
   await assert.rejects(stream.next(), { kind: "forbidden" });
 
   // 已启动的 stdio 进程同样失效。
-  await planear("credential", "revoke", tokens.claude?.id as string);
+  await signal("credential", "revoke", tokens.claude?.id as string);
   await assert.rejects(tool(writer, "member_me"), { code: "not_allowed" });
 });

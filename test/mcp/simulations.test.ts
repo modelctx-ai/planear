@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { Client, InMemoryTransport, type JsonSchemaValidator } from "@modelcontextprotocol/client";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
-import { type Actor, Issue, PlanearError, type PlanearService } from "../../src/contract/index.ts";
+import { type Actor, Issue, SignalError, type SignalService } from "../../src/contract/index.ts";
 import { createMcpServer } from "../../src/mcp/server.ts";
 import { toolName } from "../../src/mcp/tools.ts";
 import { World } from "../core/world.ts";
@@ -19,7 +19,7 @@ class SharedValidator extends AjvJsonSchemaValidator {
 }
 
 /** 每个会话一个 MCP 连接。客户端会按 outputSchema 校验每次返回。 */
-function throughMcp(service: PlanearService): PlanearService {
+function throughMcp(service: SignalService): SignalService {
   const jsonSchemaValidator = new SharedValidator();
   const clients = new Map<string, Promise<Client>>();
 
@@ -40,7 +40,7 @@ function throughMcp(service: PlanearService): PlanearService {
     const [content] = result.content;
     assert.equal(content?.type, "text");
     const body = JSON.parse(content.text);
-    if (result.isError) throw new PlanearError(body.code, body.message, body.facts);
+    if (result.isError) throw new SignalError(body.code, body.message, body.facts);
     assert.deepEqual(result.structuredContent, body);
     return body;
   }

@@ -1,4 +1,4 @@
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import { orderIssues, pageWhere } from "../filter/index.ts";
 import { loadUnmet } from "../read.ts";
 import { findIssue, findProject } from "../refs.ts";
@@ -34,7 +34,7 @@ export const claimOps: Handlers<
     if (taken) throw taken;
     requirePhase(issue, ["todo"], "只有待办的任务可以领取");
     if (issue.assignee_id && issue.assignee_id !== tx.member.id) {
-      throw new PlanearError("assigned_to_other", `${issue.identifier} 已指给其他成员`, {
+      throw new SignalError("assigned_to_other", `${issue.identifier} 已指给其他成员`, {
         assigneeId: issue.assignee_id,
       });
     }
@@ -42,7 +42,7 @@ export const claimOps: Handlers<
     const questions = await openBlockingQuestions(tx, issue.id);
     const blocked = conditions.length > 0 || questions.length > 0;
     if (blocked && !args.startBlockedReason) {
-      throw new PlanearError("blocked", `${issue.identifier} 的前置条件或阻塞提问尚未解决`, {
+      throw new SignalError("blocked", `${issue.identifier} 的前置条件或阻塞提问尚未解决`, {
         conditions,
         questions,
       });
@@ -79,7 +79,7 @@ export const claimOps: Handlers<
   async "claim.takeover"(tx, args) {
     const claim = await findActiveClaim(tx, args.claim);
     if (claim.session_id === tx.session.id) {
-      throw new PlanearError("invalid_input", "本会话已持有该任务，无需接管");
+      throw new SignalError("invalid_input", "本会话已持有该任务，无需接管");
     }
     const issue = await findIssue(tx.db, claim.issue_id);
     await endClaim(tx, issue, claim, "taken_over", args.reason);

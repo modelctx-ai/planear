@@ -5,12 +5,12 @@ import {
   type OperationName,
   type OperationOutput,
   operations,
-  PlanearError,
-  type PlanearService,
   type QueryName,
   type QueryOutput,
   queries,
   type ReadResult,
+  SignalError,
+  type SignalService,
   type WriteOptions,
   type WriteResult,
 } from "../contract/index.ts";
@@ -98,12 +98,12 @@ const readers: Readers<Exclude<QueryName, EventQuery>> = {
     loadHistory(db, (await findIssue(db, args.issue)).id, args.after, args.limit),
   "question.get": async ({ db }, args) => {
     const [question] = await loadQuestions(db, { questionId: args.question });
-    if (!question) throw new PlanearError("not_found", "提问不存在", { ref: args.question });
+    if (!question) throw new SignalError("not_found", "提问不存在", { ref: args.question });
     return question;
   },
   "delivery.get": async ({ db }, args) => {
     const [delivery] = await loadDeliveries(db, { deliveryId: args.delivery });
-    if (!delivery) throw new PlanearError("not_found", "交付不存在", { ref: args.delivery });
+    if (!delivery) throw new SignalError("not_found", "交付不存在", { ref: args.delivery });
     return delivery;
   },
   "comment.list": async ({ db }, args) =>
@@ -136,7 +136,7 @@ export function parse<T>(schema: { safeParse: (input: unknown) => unknown }, inp
   if (parsed.success) return parsed.data;
   const issues = parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
   const message = issues.map((i) => (i.path ? `${i.path}：${i.message}` : i.message)).join("；");
-  throw new PlanearError("invalid_input", message, { issues });
+  throw new SignalError("invalid_input", message, { issues });
 }
 
 /** 键顺序无关的序列化，用来判断两次请求内容是否相同。 */
@@ -169,14 +169,14 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
         .executeTakeFirst();
       if (previous) {
         if (previous.request_hash === requestHash) return JSON.parse(previous.response);
-        throw new PlanearError("idempotency_conflict", "该幂等键已用于不同的请求", {
+        throw new SignalError("idempotency_conflict", "该幂等键已用于不同的请求", {
           key: idempotencyKey,
         });
       }
     }
     const acknowledged = (args as { readUpTo?: number }).readUpTo ?? readUpTo;
     if (acknowledged !== undefined && acknowledged > tx.startSeq) {
-      throw new PlanearError("invalid_input", "readUpTo 超过了最新位置", { position: tx.startSeq });
+      throw new SignalError("invalid_input", "readUpTo 超过了最新位置", { position: tx.startSeq });
     }
 
     const handler = handlers[name] as (tx: Tx, args: unknown) => Promise<Outcome<unknown>>;
@@ -224,7 +224,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
     return result;
   }
 
-  const service: PlanearService = {
+  const service: SignalService = {
     async execute<N extends OperationName>(
       actor: Actor,
       name: N,

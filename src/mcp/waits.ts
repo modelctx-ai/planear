@@ -10,8 +10,8 @@ import {
   type TaskStore,
   TasksExtension,
 } from "@modelcontextprotocol/server/ext/tasks";
-import type { PlanearService } from "../contract/index.ts";
-import { PlanearError } from "../contract/index.ts";
+import type { SignalService } from "../contract/index.ts";
+import { SignalError } from "../contract/index.ts";
 import type { Caller } from "./tools.ts";
 
 const POLL_MS = 10_000;
@@ -35,9 +35,9 @@ export const toolResult = (body: Record<string, unknown>): CallToolResult => ({
  * 结果与普通调用相同。取消只表示客户端不再等，不撤回提问或交付。
  */
 class WaitStore implements TaskStore {
-  readonly #service: PlanearService;
+  readonly #service: SignalService;
 
-  constructor(service: PlanearService) {
+  constructor(service: SignalService) {
     this.#service = service;
   }
 
@@ -75,7 +75,7 @@ class WaitStore implements TaskStore {
         ? { ...base, status: "working", statusMessage: message }
         : { ...base, status: "completed", result: toolResult({ ...result }) };
     } catch (error) {
-      if (error instanceof PlanearError) return undefined;
+      if (error instanceof SignalError) return undefined;
       throw error;
     }
   }
@@ -90,7 +90,7 @@ class WaitStore implements TaskStore {
 }
 
 /** stdio 进程只有一个身份，传入 caller。HTTP 从每次请求读取。 */
-export const createWaits = (service: PlanearService, caller?: Caller) =>
+export const createWaits = (service: SignalService, caller?: Caller) =>
   new TasksExtension(new WaitStore(service), {
     defaultTtlMs: null,
     defaultPollIntervalMs: POLL_MS,

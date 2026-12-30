@@ -7,7 +7,7 @@ import type {
   OperationOutput,
   Phase,
 } from "../../contract/index.ts";
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import type { Database } from "../../db/schema.ts";
 import { activeClaim, loadClaim, loadIssue, loadIssueDetail } from "../read.ts";
 import { firstStatus, type IssueRow } from "../refs.ts";
@@ -42,7 +42,7 @@ export const target = (issue: IssueRow) => ({ projectId: issue.project_id, issue
 
 export function requireActive(issue: IssueRow) {
   if (issue.archived_at) {
-    throw new PlanearError("invalid_phase", `${issue.identifier} 已归档，请先恢复`, {
+    throw new SignalError("invalid_phase", `${issue.identifier} 已归档，请先恢复`, {
       phase: issue.phase,
       archived: true,
     });
@@ -52,7 +52,7 @@ export function requireActive(issue: IssueRow) {
 export function requirePhase(issue: IssueRow, allowed: Phase[], message: string) {
   requireActive(issue);
   if (!allowed.includes(issue.phase)) {
-    throw new PlanearError("invalid_phase", message, { phase: issue.phase, allowed });
+    throw new SignalError("invalid_phase", message, { phase: issue.phase, allowed });
   }
 }
 
@@ -128,8 +128,8 @@ async function holderOf(tx: Tx, issueId: string) {
   return { claimId: id, session, startedAt, mine: session.id === tx.session.id };
 }
 
-async function claimLost(tx: Tx, claim: Row<"claim">, message: string): Promise<PlanearError> {
-  return new PlanearError("claim_lost", message, {
+async function claimLost(tx: Tx, claim: Row<"claim">, message: string): Promise<SignalError> {
+  return new SignalError("claim_lost", message, {
     claimId: claim.id,
     reason: claim.end_reason,
     note: claim.end_note,
@@ -145,7 +145,7 @@ export async function findActiveClaim(tx: Tx, claimId: string): Promise<Row<"cla
     .selectAll()
     .where("id", "=", claimId)
     .executeTakeFirst();
-  if (!claim) throw new PlanearError("not_found", "领取不存在", { ref: claimId });
+  if (!claim) throw new SignalError("not_found", "领取不存在", { ref: claimId });
   if (claim.ended_at) throw await claimLost(tx, claim, "该领取已结束");
   return claim;
 }
@@ -202,11 +202,11 @@ export async function endClaim(
   });
 }
 
-export async function alreadyClaimed(tx: Tx, issue: IssueRow): Promise<PlanearError | null> {
+export async function alreadyClaimed(tx: Tx, issue: IssueRow): Promise<SignalError | null> {
   const holder = await holderOf(tx, issue.id);
   if (!holder) return null;
   const by = `@${holder.session.member.handle}/${holder.session.name ?? holder.session.key}`;
-  return new PlanearError("already_claimed", `${issue.identifier} 已由 ${by} 领取`, { holder });
+  return new SignalError("already_claimed", `${issue.identifier} 已由 ${by} 领取`, { holder });
 }
 
 export async function openBlockingQuestions(tx: Tx, issueId: string) {

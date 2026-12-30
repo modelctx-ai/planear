@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Selectable } from "kysely";
 import type { Actor, EventPayloads, EventType } from "../contract/index.ts";
-import { PlanearError } from "../contract/index.ts";
+import { SignalError } from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
 
@@ -11,7 +11,7 @@ export const newId = (prefix: string) => `${prefix}_${randomUUID().replaceAll("-
 
 export async function requireMember(db: Db, id: string): Promise<Row<"member">> {
   const member = await db.selectFrom("member").selectAll().where("id", "=", id).executeTakeFirst();
-  if (!member) throw new PlanearError("not_found", "成员不存在", { ref: id });
+  if (!member) throw new SignalError("not_found", "成员不存在", { ref: id });
   return member;
 }
 
@@ -20,7 +20,7 @@ export function sessionKey(member: Row<"member">, actor: Actor): string {
   if (member.kind === "human") return "web";
   // web 专指人在网页上的操作。
   if (actor.session.key === "web") {
-    throw new PlanearError("invalid_input", "Agent 的会话标识不能为 web");
+    throw new SignalError("invalid_input", "Agent 的会话标识不能为 web");
   }
   return actor.session.key;
 }
@@ -59,7 +59,7 @@ export class Tx {
   static async begin(db: Db, actor: Actor, now: Date): Promise<Tx> {
     const member = await requireMember(db, actor.memberId);
     const key = sessionKey(member, actor);
-    if (!key) throw new PlanearError("invalid_input", "缺少会话标识");
+    if (!key) throw new SignalError("invalid_input", "缺少会话标识");
     const at = now.toISOString();
     const session = await db
       .insertInto("session")
@@ -86,7 +86,7 @@ export class Tx {
   }
 
   requireHuman(message: string) {
-    if (!this.isHuman) throw new PlanearError("human_required", message);
+    if (!this.isHuman) throw new SignalError("human_required", message);
   }
 
   /** 追加事件并返回序号。issue 事件带字段变更时附上变更后的版本，用于说明版本冲突。 */

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { EventsClientExtension } from "@modelcontextprotocol/client/ext/events";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import type { Actor, Filter, PlanearService, QueryInput } from "../../src/contract/index.ts";
+import type { Actor, Filter, QueryInput, SignalService } from "../../src/contract/index.ts";
 import { createEventsExtension, projectViews, withEvents } from "../../src/events/index.ts";
 import { World } from "../core/world.ts";
 
@@ -11,7 +11,7 @@ const lead: Actor = { memberId: "lead", session: { key: "web" } };
 const codex: Actor = { memberId: "codex", session: { key: "a" } };
 
 let w: World;
-let service: PlanearService;
+let service: SignalService;
 /** 测试用名到视图 ID。 */
 let views: Record<string, string>;
 
@@ -223,7 +223,7 @@ test("收件箱事件只给接收人，他人的个人视图不可订阅", async
 test("MCP Events：轮询与推送得到相同事件", async () => {
   const extension = createEventsExtension({ service, checkIntervalMs: 20 });
   const handler = createMcpHandler(
-    () => new McpServer({ name: "planear", version: "0" }, { extensions: [extension] }),
+    () => new McpServer({ name: "signal", version: "0" }, { extensions: [extension] }),
   );
   const events = new EventsClientExtension({ pollIntervalFloorMs: 20 });
   const client = new Client(

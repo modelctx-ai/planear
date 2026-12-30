@@ -1,5 +1,5 @@
 import type { Filter, View, ViewProblem, Workspace } from "../../contract/index.ts";
-import { PlanearError, ViewDisplay } from "../../contract/index.ts";
+import { SignalError, ViewDisplay } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import type { Database } from "../../db/schema.ts";
 import { conditions, resolveFilter } from "../filter/index.ts";
@@ -59,7 +59,7 @@ export async function findView(db: Db, id: string): Promise<SavedView | undefine
 export async function readView(db: Db, id: string, memberId: string): Promise<SavedView> {
   const view = await findView(db, id);
   if (!view || (view.visibility === "private" && view.ownerId !== memberId)) {
-    throw new PlanearError("not_found", "视图不存在", { ref: id });
+    throw new SignalError("not_found", "视图不存在", { ref: id });
   }
   return view;
 }
@@ -69,7 +69,7 @@ async function viewProblems(db: Db, view: SavedView): Promise<ViewProblem[]> {
   try {
     await resolveFilter(db, view.ownFilter);
   } catch (error) {
-    if (!(error instanceof PlanearError)) throw error;
+    if (!(error instanceof SignalError)) throw error;
     return [{ kind: "invalid", message: error.message, path: String(error.facts.path) }];
   }
   const problems: ViewProblem[] = [];

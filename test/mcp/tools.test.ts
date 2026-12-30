@@ -11,9 +11,9 @@ import {
 import {
   type Actor,
   operations,
-  PlanearError,
-  type PlanearService,
   queries,
+  SignalError,
+  type SignalService,
 } from "../../src/contract/index.ts";
 import { type Caller, createMcpHandler } from "../../src/mcp/index.ts";
 import { INSTRUCTIONS } from "../../src/mcp/server.ts";
@@ -34,13 +34,13 @@ function stub(respond: (name: string) => unknown = () => null) {
       calls.push({ actor, name, input });
       return { data: respond(name), position: 7 };
     },
-  } as unknown as PlanearService;
+  } as unknown as SignalService;
   return { service, calls };
 }
 
 async function connect(
   t: TestContext,
-  service: PlanearService,
+  service: SignalService,
   caller = agent,
   options: ClientOptions = { versionNegotiation: { mode: "auto" } },
 ) {
@@ -124,7 +124,7 @@ test("写操作的重试键和已读位置与业务参数分开传递", async (t
 test("业务拒绝原样返回，意外错误不泄露细节", async (t) => {
   const { service } = stub((name) => {
     if (name === "issue.claim") {
-      throw new PlanearError("already_claimed", "已被领取", { holder: HOLDER });
+      throw new SignalError("already_claimed", "已被领取", { holder: HOLDER });
     }
     throw new Error("SQLITE 内部细节");
   });

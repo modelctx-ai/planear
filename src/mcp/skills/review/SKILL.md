@@ -1,7 +1,7 @@
 ---
 
 name: review
-description: 验收 Planear 中待审核的交付，给出通过或退回。用户说“验收”“审核 WEB-42”时使用。
+description: 验收 Signal 中待审核的交付，给出通过或退回。用户说“验收”“审核 WEB-42”时使用。
 ---
 
 # 验收交付

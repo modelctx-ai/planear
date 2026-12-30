@@ -5,10 +5,10 @@ import type {
   OperationInput,
   OperationName,
   OperationOutput,
-  PlanearError,
-  PlanearService,
   QueryInput,
   QueryName,
+  SignalError,
+  SignalService,
   WriteOptions,
 } from "../../src/contract/index.ts";
 import { type CoreOptions, createService } from "../../src/core/index.ts";
@@ -17,10 +17,10 @@ import { type Db, openDatabase } from "../../src/db/open.ts";
 /** 用真实操作搭出 docs/views.md 第 4 节的标准样例，再按 docs/simulations.md 逐步推演。 */
 export class World {
   /** 接口层测试借此让同一组场景改经自己的接口调用。 */
-  static transport = (service: PlanearService, _db: Db): PlanearService => service;
+  static transport = (service: SignalService, _db: Db): SignalService => service;
 
   readonly db: Db;
-  readonly service: PlanearService;
+  readonly service: SignalService;
   clock = Date.parse("2026-01-10T00:00:00.000Z");
 
   private constructor(db: Db, onCommit?: CoreOptions["onCommit"]) {
@@ -54,7 +54,7 @@ export class World {
           .write(op, input, options)
           .then(
             () => assert.fail(`${op} 应被拒绝：${code}`),
-            (e: PlanearError) => e,
+            (e: SignalError) => e,
           );
         assert.equal(error.code, code, `${error.message}\n${error.stack}`);
         assert.deepEqual(await this.dump(), before);

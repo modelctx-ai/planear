@@ -1,12 +1,12 @@
 import { GraphQLError } from "graphql";
 import { createHandler } from "graphql-http";
-import type { Actor, PlanearService } from "../contract/index.ts";
+import type { Actor, SignalService } from "../contract/index.ts";
 import { createGraphqlSchema } from "./schema.ts";
 
 type GraphqlContext = Actor & Record<PropertyKey, unknown>;
 
 /** 与 HTTP 框架无关的处理函数，操作者由调用方放入 context。 */
-export function createGraphqlHandler(service: PlanearService) {
+export function createGraphqlHandler(service: SignalService) {
   return createHandler<unknown, Actor, GraphqlContext>({
     schema: createGraphqlSchema(service),
     context: (req) => ({ ...req.context }),

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { Filter, PlanearError, type Sort } from "../../src/contract/index.ts";
+import { Filter, SignalError, type Sort } from "../../src/contract/index.ts";
 import { startOfDay } from "../../src/core/filter/day.ts";
 import {
   compileFilter,
@@ -250,7 +250,7 @@ test("夏令时切换日的边界", () => {
 test("失效引用和空条件指出位置，不扩大结果", async () => {
   const rejects = (filter: Filter, code: string, path: string) =>
     assert.rejects(ids(filter), (error) => {
-      assert.ok(error instanceof PlanearError);
+      assert.ok(error instanceof SignalError);
       assert.deepEqual([error.code, error.facts.path], [code, path]);
       return true;
     });

@@ -1,11 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
-import {
-  type Actor,
-  type MemberKind,
-  PlanearError,
-  type PlanearService,
-} from "../contract/index.ts";
+import { type Actor, type MemberKind, SignalError, type SignalService } from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
 
 /** 已认证的调用者。Agent 没有声明会话时 session 为空，由接口层补充或拒绝。 */
@@ -33,7 +28,7 @@ export async function verifyToken(db: Db, token: string): Promise<Omit<Caller, "
 }
 
 /** 长期连接的每次读写都复核凭据。已建立的推送和 stdio 进程因此随撤销停止。 */
-export function withCredentials(db: Db, service: PlanearService): PlanearService {
+export function withCredentials(db: Db, service: SignalService): SignalService {
   async function check({ credentialId }: Actor) {
     if (credentialId === undefined) return;
     const valid = await db
@@ -42,7 +37,7 @@ export function withCredentials(db: Db, service: PlanearService): PlanearService
       .where("id", "=", credentialId)
       .where("revoked_at", "is", null)
       .executeTakeFirst();
-    if (!valid) throw new PlanearError("not_allowed", "凭据已撤销");
+    if (!valid) throw new SignalError("not_allowed", "凭据已撤销");
   }
   return {
     async execute(actor, ...rest) {
@@ -56,7 +51,9 @@ export function withCredentials(db: Db, service: PlanearService): PlanearService
   };
 }
 
-const COOKIE = "planear_token";
+const COOKIE = "signal_token";
+/** 改名前登录留下的 Cookie，继续有效，退出时一并清除。 */
+const OLD_COOKIE = "planear_token";
 const COOKIE_ATTRIBUTES = "Path=/; HttpOnly; SameSite=Strict";
 const COOKIE_SECONDS = 365 * 24 * 60 * 60;
 
@@ -67,15 +64,18 @@ export async function login(db: Db, token: string, secure: boolean): Promise<str
   const flags = secure ? `${COOKIE_ATTRIBUTES}; Secure` : COOKIE_ATTRIBUTES;
   return `${COOKIE}=${token}; ${flags}; Max-Age=${COOKIE_SECONDS}`;
 }
-export const LOGOUT_COOKIE = `${COOKIE}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`;
+export const LOGOUT_COOKIES = [COOKIE, OLD_COOKIE].map(
+  (name) => `${name}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`,
+);
 
 const bearerToken = (headers: IncomingHttpHeaders) =>
   /^Bearer +(\S+)$/i.exec(headers.authorization ?? "")?.[1];
-const cookieToken = (headers: IncomingHttpHeaders) =>
-  headers.cookie
-    ?.split(/; */)
-    .find((pair) => pair.startsWith(`${COOKIE}=`))
-    ?.slice(COOKIE.length + 1);
+function cookieToken(headers: IncomingHttpHeaders) {
+  const pairs = headers.cookie?.split(/; */) ?? [];
+  const read = (name: string) =>
+    pairs.find((pair) => pair.startsWith(`${name}=`))?.slice(name.length + 1);
+  return read(COOKIE) || read(OLD_COOKIE);
+}
 
 /** 浏览器对跨站请求会带上 Origin。只有依靠 Cookie 的请求需要检查。 */
 export function sameOrigin({ origin, host }: IncomingHttpHeaders): boolean {
@@ -97,9 +97,9 @@ export async function authenticate(
 }
 
 function sessionFrom(headers: IncomingHttpHeaders): Actor["session"] | null {
-  const key = headerText(headers["planear-session"]);
+  const key = headerText(headers["signal-session"] ?? headers["planear-session"]);
   if (!key) return null;
-  const name = headerText(headers["planear-session-name"]);
+  const name = headerText(headers["signal-session-name"] ?? headers["planear-session-name"]);
   return name ? { key, name } : { key };
 }
 
@@ -189,7 +189,7 @@ const findMember = (db: Db, handle: string) =>
 
 async function issueCredential(db: Db, memberId: string, name: string): Promise<IssuedCredential> {
   const id = randomUUID();
-  const token = `pln_${randomBytes(32).toString("base64url")}`;
+  const token = `sgn_${randomBytes(32).toString("base64url")}`;
   await db
     .insertInto("credential")
     .values({

@@ -10,10 +10,10 @@ import {
   type Filter,
   type IssueDetail,
   type IssueRef,
-  PlanearError,
-  type PlanearService,
   type Project,
   type SessionRef,
+  SignalError,
+  type SignalService,
   type View,
 } from "../contract/index.ts";
 import type { Caller } from "./tools.ts";
@@ -29,7 +29,7 @@ const UNFINISHED: Filter = {
 const MINE: Filter = { all: [UNFINISHED, { field: "assignee", op: "in", values: ["me"] }] };
 
 /** 可用 @ 引用的只读内容：issue://WEB-42、project://WEB、view://<ID>、document://<ID>。 */
-export function registerResources(mcp: McpServer, service: PlanearService, caller: Caller) {
+export function registerResources(mcp: McpServer, service: SignalService, caller: Caller) {
   // 读取不区分会话。
   const actor: Actor = { ...caller, session: caller.session ?? { key: "" } };
 
@@ -60,7 +60,7 @@ export function registerResources(mcp: McpServer, service: PlanearService, calle
           const text = await source.read(decodeURIComponent(String(key)));
           return { contents: [{ uri: uri.href, mimeType: MARKDOWN, text }] };
         } catch (error) {
-          if (!(error instanceof PlanearError)) throw error;
+          if (!(error instanceof SignalError)) throw error;
           throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message, {
             ...error.toJSON(),
           });

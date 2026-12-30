@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PlanearError } from "../../src/contract/index.ts";
+import { SignalError } from "../../src/contract/index.ts";
 import { World } from "./world.ts";
 
 const rejects = (run: Promise<unknown>, code: string) =>
-  assert.rejects(run, (error) => error instanceof PlanearError && error.code === code);
+  assert.rejects(run, (error) => error instanceof SignalError && error.code === code);
 
 test("文档：提到的任务列出它，编辑保留旧文，归档后不再列出", async () => {
   const w = await World.sample();
@@ -34,7 +34,7 @@ test("文档：提到的任务列出它，编辑保留旧文，归档后不再�
   await assert.rejects(
     lead.do("document.update", edit),
     (error) =>
-      error instanceof PlanearError &&
+      error instanceof SignalError &&
       error.is("version_conflict") &&
       (error.facts.current as { body: string }).body === "用于 API-7",
   );

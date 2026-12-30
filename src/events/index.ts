@@ -1,9 +1,9 @@
 import {
-  type PlanearService,
   type QueryArgs,
   type QueryName,
   queries,
   type ReadResult,
+  type SignalService,
 } from "../contract/index.ts";
 import { parse } from "../core/service.ts";
 import { type Db, readOnly } from "../db/open.ts";
@@ -14,9 +14,9 @@ export { createEventsExtension } from "./mcp.ts";
 export { projectViews } from "./views.ts";
 
 /** 给业务服务加上事件查询，其余原样转交。接口层使用返回的服务。 */
-export function withEvents(db: Db, service: PlanearService): PlanearService {
+export function withEvents(db: Db, service: SignalService): SignalService {
   const query = async (
-    ...[actor, name, input]: Parameters<PlanearService["query"]>
+    ...[actor, name, input]: Parameters<SignalService["query"]>
   ): Promise<ReadResult<unknown>> => {
     switch (name) {
       case "event.list":
@@ -31,7 +31,7 @@ export function withEvents(db: Db, service: PlanearService): PlanearService {
   };
   return {
     execute: (actor, name, input, options) => service.execute(actor, name, input, options),
-    query: query as PlanearService["query"],
+    query: query as SignalService["query"],
   };
 }
 

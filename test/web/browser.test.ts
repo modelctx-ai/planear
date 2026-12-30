@@ -19,7 +19,7 @@ async function connectAgent(app: App) {
     { name: "test", version: "1" },
     { versionNegotiation: { mode: "auto" }, extensions: [tasks] },
   );
-  const headers = { authorization: `Bearer ${app.agent.token}`, "planear-session": "fe-1" };
+  const headers = { authorization: `Bearer ${app.agent.token}`, "signal-session": "fe-1" };
   await client.connect(
     new StreamableHTTPClientTransport(new URL(`${app.url}/mcp`), { requestInit: { headers } }),
   );
@@ -196,10 +196,10 @@ test("收件箱打开即已读；复制开工指令", async (t) => {
 
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("button", { name: "复制开工指令" }).click();
-  await page.getByRole("option", { name: "/planear:work WEB-45" }).click();
+  await page.getByRole("option", { name: "/signal:work WEB-45" }).click();
   await page.getByText("已复制").waitFor();
   const copied = await page.evaluate("navigator.clipboard.readText()");
-  assert.equal(copied, "/planear:work WEB-45");
+  assert.equal(copied, "/signal:work WEB-45");
 });
 
 test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢出", async (t) => {

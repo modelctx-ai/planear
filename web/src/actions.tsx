@@ -403,7 +403,7 @@ export async function copy(text: string, done = "已复制") {
 
 /** 平台不启动 Agent，由人把指令粘贴到自己的客户端。 */
 export function openStartMenu(issue: Target, anchor?: Anchor) {
-  const generic = `在 Planear 领取 ${issue.identifier} 并完成它。先读取任务详情和依赖，领取成功后再动手。
+  const generic = `在 Signal 领取 ${issue.identifier} 并完成它。先读取任务详情和依赖，领取成功后再动手。
 需要我拍板时在任务里提问。完成后提交交付，附上证据。`;
   openMenu({
     anchor,
@@ -411,10 +411,10 @@ export function openStartMenu(issue: Target, anchor?: Anchor) {
     items: [
       {
         key: "claude",
-        label: `/planear:work ${issue.identifier}`,
+        label: `/signal:work ${issue.identifier}`,
         icon: <Bot />,
         hint: "Claude Code",
-        run: () => void copy(`/planear:work ${issue.identifier}`),
+        run: () => void copy(`/signal:work ${issue.identifier}`),
       },
       {
         key: "text",

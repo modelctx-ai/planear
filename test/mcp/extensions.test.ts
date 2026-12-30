@@ -9,7 +9,7 @@ import {
   type Caller,
   createMcpHandler,
   createWaits,
-  loadPlanearSkills,
+  loadSignalSkills,
 } from "../../src/mcp/index.ts";
 import { World } from "../core/world.ts";
 
@@ -18,7 +18,7 @@ async function connect(t: TestContext, w: World, caller: Caller) {
   const { service } = w;
   const handler = createMcpHandler({
     service,
-    extensions: [await loadPlanearSkills()],
+    extensions: [await loadSignalSkills()],
     waits: createWaits(service),
   });
   const http = createServer((req, res) => handler(req, res, caller)).listen(0, "127.0.0.1");
@@ -111,7 +111,7 @@ test("工具清单：Agent 看不到只有人能用的工具，直接调用仍�
   const { tools } = await client.listTools();
   const names = tools.map((tool) => tool.name);
   assert.ok(!names.includes("question_answer") && !names.includes("claim_revoke"));
-  const domains = tools.map((tool) => tool._meta?.["planear/domain"]);
+  const domains = tools.map((tool) => tool._meta?.["signal/domain"]);
   assert.deepEqual(
     [...new Set(domains)],
     ["work", "plan", "review", "document", "organize", "exchange", "observe"],

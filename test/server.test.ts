@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { request } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -12,9 +12,9 @@ import { promisify } from "node:util";
 import {
   type Actor,
   operations,
-  PlanearError,
-  type PlanearService,
   queries,
+  SignalError,
+  type SignalService,
 } from "../src/contract/index.ts";
 import { type Db, openDatabase } from "../src/db/open.ts";
 import {
@@ -51,7 +51,7 @@ const service = {
     calls.push(call);
     return { data: respond(call), position: 7 };
   },
-} as unknown as PlanearService;
+} as unknown as SignalService;
 
 let db: Db;
 let server: ReturnType<typeof createHttpServer>;
@@ -60,12 +60,12 @@ let human: string;
 let agent: string;
 let mcpCaller: Caller | undefined;
 
-const web = mkdtempSync(join(tmpdir(), "planear-web-"));
+const web = mkdtempSync(join(tmpdir(), "signal-web-"));
 after(() => rmSync(web, { recursive: true }));
 
 before(async () => {
   mkdirSync(join(web, "assets"));
-  writeFileSync(join(web, "index.html"), "<title>Planear</title>");
+  writeFileSync(join(web, "index.html"), "<title>Signal</title>");
   writeFileSync(join(web, "assets/app-1.js"), "1");
   db = await openDatabase(":memory:");
   human = (await createMember(db, { handle: "lead", kind: "human" })).token;
@@ -165,7 +165,7 @@ test("入参都可省略或有默认值时，整个 input 可省略", async () =
 test("业务拒绝保留错误码与事实，内部错误不外泄", async () => {
   const error = mock.method(console, "error", () => {});
   respond = () => {
-    throw new PlanearError("already_claimed", "已被领取", { holder: HOLDER });
+    throw new SignalError("already_claimed", "已被领取", { holder: HOLDER });
   };
   const rejected = await graphql('mutation { issueClaim(input: { issue: "A-1" }) { position } }');
   assert.equal(rejected.body.errors[0].message, "已被领取");
@@ -202,7 +202,7 @@ test("GraphQL 自身的请求错误记为 invalid_input，不进入业务层", a
 
 test("身份只来自凭据，Agent 必须声明会话", async () => {
   const query = "{ memberMe { position } }";
-  await graphql(query, {}, { "planear-session": "x" });
+  await graphql(query, {}, { "signal-session": "x" });
   assert.deepEqual(calls[0]?.actor.session, { key: "web" });
 
   const asAgent = { authorization: `Bearer ${agent}` };
@@ -211,9 +211,23 @@ test("身份只来自凭据，Agent 必须声明会话", async () => {
   assert.equal(missing.body.errors[0].extensions.code, "invalid_input");
 
   const name = Buffer.from("终端一").toString("latin1");
-  await graphql(query, {}, { ...asAgent, "planear-session": "a", "planear-session-name": name });
+  await graphql(query, {}, { ...asAgent, "signal-session": "a", "signal-session-name": name });
   assert.deepEqual(calls[1]?.actor.session, { key: "a", name: "终端一" });
   assert.notEqual(calls[1]?.actor.memberId, calls[0]?.actor.memberId);
+});
+
+test("改名前的请求头和 Cookie 继续有效", async () => {
+  const query = "{ memberMe { position } }";
+  const old = { authorization: `Bearer ${agent}`, "planear-session": "a" };
+  assert.equal((await graphql(query, {}, old)).status, 200);
+  assert.equal(calls[0]?.actor.session?.key, "a");
+  const { token } = await createCredential(db, "lead", "旧登录");
+  const response = await fetch(`${base}/graphql`, {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: base, cookie: `planear_token=${token}` },
+    body: JSON.stringify({ query }),
+  });
+  assert.equal(response.status, 200);
 });
 
 test("错误或已撤销的令牌返回 401", async () => {
@@ -255,9 +269,9 @@ test("成员 handle 唯一且受限", async () => {
 });
 
 test("命令行创建成员后可以启动服务并登录", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "planear-"));
+  const directory = await mkdtemp(join(tmpdir(), "signal-"));
   const main = new URL("../src/server/main.ts", import.meta.url).pathname;
-  const env = { ...process.env, PLANEAR_DB: join(directory, "test.db"), PORT: "0" };
+  const env = { ...process.env, SIGNAL_DB: join(directory, "test.db"), PORT: "0" };
   const run = promisify(execFile);
   try {
     const created = await run(
@@ -265,19 +279,31 @@ test("命令行创建成员后可以启动服务并登录", async () => {
       [main, "member", "create", "lead", "--kind", "human"],
       { env },
     );
-    assert.match(created.stdout, /pln_\S{43}/);
+    assert.match(created.stdout, /sgn_\S{43}/);
     await run(process.execPath, [main, "member", "update", "lead", "--scope", "搜索"], { env });
     const listed = await run(process.execPath, [main, "member", "list"], { env });
     assert.match(listed.stdout, /搜索/);
+    // 旧变量名，以及不指定时沿用目录里的 planear.db。
+    const { SIGNAL_DB: file, ...bare } = env;
+    const old = await run(process.execPath, [main, "member", "list"], {
+      env: { ...bare, PLANEAR_DB: file },
+    });
+    assert.equal(old.stdout, listed.stdout);
+    await copyFile(file, join(directory, "planear.db"));
+    const found = await run(process.execPath, [main, "member", "list"], {
+      env: bare,
+      cwd: directory,
+    });
+    assert.equal(found.stdout, listed.stdout);
     assert.match(listed.stdout, /lead/);
-    assert.doesNotMatch(listed.stdout, /pln_/);
+    assert.doesNotMatch(listed.stdout, /sgn_/);
     await assert.rejects(run(process.execPath, [main, "member", "create", "x"], { env }), /用法/);
 
     const child = spawn(process.execPath, [main, "serve"], { env });
     try {
       const [line] = await once(child.stdout, "data");
       const url = /http:\S+/.exec(String(line))?.[0] ?? "";
-      const token = /pln_\S+/.exec(created.stdout)?.[0];
+      const token = /sgn_\S+/.exec(created.stdout)?.[0];
       const response = await fetch(`${url}/graphql`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
@@ -330,7 +356,7 @@ test("Cookie 只能从同源页面调用 GraphQL，不能用于 MCP；撤销令�
 
 test("网页文件：页面路径返回首页，缺少的文件为 404，不能越出目录", async () => {
   const page = await fetch(`${base}/issue/WEB-42`);
-  assert.match(await page.text(), /Planear/);
+  assert.match(await page.text(), /Signal/);
   assert.match(page.headers.get("content-security-policy") ?? "", /default-src 'self'/);
   const asset = await fetch(`${base}/assets/app-1.js`);
   assert.match(asset.headers.get("cache-control") ?? "", /immutable/);

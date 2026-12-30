@@ -9,13 +9,13 @@ import {
   declaresTasksExtension,
   type TasksExtension,
 } from "@modelcontextprotocol/server/ext/tasks";
-import { PlanearError, type PlanearService } from "../contract/index.ts";
+import { SignalError, type SignalService } from "../contract/index.ts";
 import { registerResources } from "./resources.ts";
 import { type Caller, listTools, resolveActor, tools } from "./tools.ts";
 import { isWaitable, toolResult, WAITABLE } from "./waits.ts";
 
 export interface McpOptions {
-  service: PlanearService;
+  service: SignalService;
   /** MCP 协议扩展，由进程入口传入，原样交给 SDK。 */
   extensions?: readonly ServerExtension[];
   /** createWaits 的返回值。没有时 wait 立即返回当前状态。 */
@@ -25,7 +25,7 @@ export interface McpOptions {
 }
 
 /** 开头 512 个字符须能独立说明主流程，部分客户端只显示这一段。 */
-export const INSTRUCTIONS = `Planear 管理项目与 Issue：领取任务、汇报、提问、交付、验收，以及建项目和拆任务。做一条 Issue 的顺序：
+export const INSTRUCTIONS = `Signal 管理项目与 Issue：领取任务、汇报、提问、交付、验收，以及建项目和拆任务。做一条 Issue 的顺序：
 1. claim_mine 查看本会话已领取的任务；没有则用 issue_claim 领取指定编号，或 issue_claim_next 领取下一条。领取成功后再动手，响应已含所需上下文。
 2. 用 progress_report 汇报现状。需要人拍板时用 question_ask，不要代答；没有别的可做时用 question_get 并设 wait 等答复。
 3. 完成后用 delivery_submit 提交说明和证据。不能继续时用 claim_release 写明交接说明。
@@ -42,7 +42,7 @@ export function createMcpServer(options: McpOptions, caller: Caller): McpServer 
   const { service, waits, onerror = console.error } = options;
   const extensions = [...(options.extensions ?? []), ...(waits ? [waits] : [])];
   const mcp = new McpServer(
-    { name: "planear", title: "Planear", version: "0.1.0" },
+    { name: "signal", title: "Signal", version: "0.1.0" },
     {
       capabilities: { tools: {} },
       instructions: INSTRUCTIONS,
@@ -71,7 +71,7 @@ export function createMcpServer(options: McpOptions, caller: Caller): McpServer 
       }
       return toolResult(result);
     } catch (error) {
-      if (error instanceof PlanearError) {
+      if (error instanceof SignalError) {
         return { content: [{ type: "text", text: JSON.stringify(error) }], isError: true };
       }
       onerror(error);

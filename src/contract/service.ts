@@ -38,8 +38,8 @@ export interface ReadResult<T> {
   position: number;
 }
 
-/** GraphQL、MCP 与测试共用的唯一业务入口。业务拒绝以 PlanearError 抛出。 */
-export interface PlanearService {
+/** GraphQL、MCP 与测试共用的唯一业务入口。业务拒绝以 SignalError 抛出。 */
+export interface SignalService {
   execute<N extends OperationName>(
     actor: Actor,
     name: N,

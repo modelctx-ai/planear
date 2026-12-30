@@ -4,7 +4,7 @@ import {
   type DocumentSummary,
   type Draft,
   type documentQueries,
-  PlanearError,
+  SignalError,
 } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import { decodeCursor, encodeCursor } from "../cursor.ts";
@@ -15,7 +15,7 @@ import type { Row } from "../tx.ts";
 
 export async function findDocument(db: Db, id: string): Promise<Row<"document">> {
   const row = await db.selectFrom("document").selectAll().where("id", "=", id).executeTakeFirst();
-  if (!row) throw new PlanearError("not_found", `文档不存在：${id}`, { ref: id });
+  if (!row) throw new SignalError("not_found", `文档不存在：${id}`, { ref: id });
   return row;
 }
 
@@ -60,7 +60,7 @@ export async function findDraft(db: Db, memberId: string, id: string): Promise<R
     .where("id", "=", id)
     .where("member_id", "=", memberId)
     .executeTakeFirst();
-  if (!row) throw new PlanearError("not_found", `草稿不存在：${id}`, { ref: id });
+  if (!row) throw new SignalError("not_found", `草稿不存在：${id}`, { ref: id });
   return row;
 }
 

@@ -1,4 +1,4 @@
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import { findDocument, findDraft, loadDocument, loadDrafts } from "../documents/readers.ts";
 import { publish } from "../exchange/publish.ts";
 import { findDiscussion } from "../exchange/readers.ts";
@@ -68,9 +68,9 @@ export const documentOps: Handlers<
 
   async "document.update"(tx, args) {
     const document = await findDocument(tx.db, args.document);
-    if (document.archived_at) throw new PlanearError("not_allowed", "文档已归档，请先恢复");
+    if (document.archived_at) throw new SignalError("not_allowed", "文档已归档，请先恢复");
     if (document.version !== args.version) {
-      throw new PlanearError("version_conflict", "文档已被修改", {
+      throw new SignalError("version_conflict", "文档已被修改", {
         version: document.version,
         current: await loadDocument(tx.db, document.id),
       });
@@ -128,7 +128,7 @@ export const documentOps: Handlers<
           .where("target_id", "=", target.id)
           .executeTakeFirst());
     if (existing && (existing.kind !== args.kind || existing.target_id !== (target?.id ?? null))) {
-      throw new PlanearError("invalid_input", "不能改变草稿的类型或对象");
+      throw new SignalError("invalid_input", "不能改变草稿的类型或对象");
     }
     const id = existing?.id ?? newId("drf");
     const content = {

@@ -1,7 +1,7 @@
 ---
 
 name: plan
-description: 把一个目标拆成 Planear 中的项目、Issue 和依赖。用户说“拆任务”“建项目”“规划一下”时使用。
+description: 把一个目标拆成 Signal 中的项目、Issue 和依赖。用户说“拆任务”“建项目”“规划一下”时使用。
 ---
 
 # 拆分任务

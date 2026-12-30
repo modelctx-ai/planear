@@ -1,5 +1,5 @@
 import type { Changes, Phase, ProjectState, ReviewMode } from "../../contract/index.ts";
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import { isLooser, loadProjects, loadVocabulary } from "../read.ts";
 import { findMember, findProject } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
@@ -35,7 +35,7 @@ export const projectOps: Handlers<
       .where("key", "=", args.key)
       .executeTakeFirst();
     if (existing)
-      throw new PlanearError("invalid_input", `短码 ${args.key} 已被使用`, { refs: [existing.id] });
+      throw new SignalError("invalid_input", `短码 ${args.key} 已被使用`, { refs: [existing.id] });
     const id = newId("prj");
     const lead = args.lead ? await findMember(tx.db, args.lead, tx.member) : null;
     await tx.db
@@ -82,7 +82,7 @@ export const projectOps: Handlers<
   async "project.update"(tx, args) {
     const project = await findProject(tx.db, args.project);
     if (project.version !== args.version) {
-      throw new PlanearError("version_conflict", "项目已被他人修改", {
+      throw new SignalError("version_conflict", "项目已被他人修改", {
         version: project.version,
         current: (await loadProjects(tx.db, project.id))[0],
       });
@@ -155,7 +155,7 @@ export const projectOps: Handlers<
       .where("name", "=", args.name)
       .executeTakeFirst();
     if (existing)
-      throw new PlanearError("invalid_input", `标签组「${args.name}」已存在`, {
+      throw new SignalError("invalid_input", `标签组「${args.name}」已存在`, {
         refs: [existing.id],
       });
     const group = { id: newId("lgr"), name: args.name, exclusive: args.exclusive };
@@ -173,7 +173,7 @@ export const projectOps: Handlers<
         .select("id")
         .where("id", "=", args.group)
         .executeTakeFirst();
-      if (!group) throw new PlanearError("not_found", "标签组不存在", { ref: args.group });
+      if (!group) throw new SignalError("not_found", "标签组不存在", { ref: args.group });
     }
     const existing = await tx.db
       .selectFrom("label")
@@ -182,7 +182,7 @@ export const projectOps: Handlers<
       .where("group_id", args.group ? "=" : "is", args.group ?? null)
       .executeTakeFirst();
     if (existing)
-      throw new PlanearError("invalid_input", `标签「${args.name}」已存在`, {
+      throw new SignalError("invalid_input", `标签「${args.name}」已存在`, {
         refs: [existing.id],
       });
     const id = newId("lbl");

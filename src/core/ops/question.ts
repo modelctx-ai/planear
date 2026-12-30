@@ -1,4 +1,4 @@
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import { publish, type ReplyTo } from "../exchange/publish.ts";
 import { loadComments, loadIssue, loadQuestions } from "../read.ts";
 import { findIssue, findMember, type IssueRow } from "../refs.ts";
@@ -20,7 +20,7 @@ async function findQuestion(tx: Tx, id: string): Promise<Row<"question">> {
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
-  if (!question) throw new PlanearError("not_found", "提问不存在", { ref: id });
+  if (!question) throw new SignalError("not_found", "提问不存在", { ref: id });
   return question;
 }
 
@@ -34,7 +34,7 @@ export const questionOps: Handlers<
     if (args.addressee) {
       const addressee = await findMember(tx.db, args.addressee, tx.member);
       if (addressee.kind !== "human") {
-        throw new PlanearError("invalid_input", "答复对象须为人", { refs: [addressee.handle] });
+        throw new SignalError("invalid_input", "答复对象须为人", { refs: [addressee.handle] });
       }
       addresseeId = addressee.id;
     } else {
@@ -83,11 +83,11 @@ export const questionOps: Handlers<
     tx.requireHuman("只有人能答复提问");
     const question = await findQuestion(tx, args.question);
     if (question.state === "withdrawn") {
-      throw new PlanearError("question_closed", "提问已撤回", { state: question.state });
+      throw new SignalError("question_closed", "提问已撤回", { state: question.state });
     }
     const options: string[] = JSON.parse(question.options);
     if (args.option !== undefined && args.option >= options.length) {
-      throw new PlanearError("invalid_input", "所选选项不存在", { candidates: options });
+      throw new SignalError("invalid_input", "所选选项不存在", { candidates: options });
     }
     const issue = await findIssue(tx.db, question.issue_id);
     const last = await tx.db
@@ -127,7 +127,7 @@ export const questionOps: Handlers<
     const question = await findQuestion(tx, args.question);
     if (question.state !== "open") {
       const message = question.state === "answered" ? "提问已答复，不能撤回" : "提问已撤回";
-      throw new PlanearError("question_closed", message, { state: question.state });
+      throw new SignalError("question_closed", message, { state: question.state });
     }
     const asker = await tx.db
       .selectFrom("session")
@@ -161,7 +161,7 @@ export const questionOps: Handlers<
         .where("comment.id", "=", args.parent)
         .executeTakeFirst();
       if (parent?.issue_id !== issue.id) {
-        throw new PlanearError("not_found", "被回复的评论不存在", { ref: args.parent });
+        throw new SignalError("not_found", "被回复的评论不存在", { ref: args.parent });
       }
       replyTo = { commentId: parent.id, memberId: parent.member_id };
     }

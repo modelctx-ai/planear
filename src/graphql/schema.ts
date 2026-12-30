@@ -14,10 +14,10 @@ import {
   Notices,
   type OperationName,
   operations,
-  PlanearError,
-  type PlanearService,
   type QueryName,
   queries,
+  SignalError,
+  type SignalService,
   type WriteOptions,
 } from "../contract/index.ts";
 import { TypeBuilder } from "./types.ts";
@@ -26,7 +26,7 @@ type Field = GraphQLFieldConfig<unknown, Actor>;
 type InputArgs = { input?: Record<string, unknown> };
 
 /** 每个操作生成一个 mutation，每个查询生成一个 query，不含业务规则。 */
-export function createGraphqlSchema(service: PlanearService): GraphQLSchema {
+export function createGraphqlSchema(service: SignalService): GraphQLSchema {
   const types = new TypeBuilder();
   const position = { type: new GraphQLNonNull(GraphQLInt), description: "响应所反映的事件位置" };
 
@@ -103,7 +103,7 @@ async function call<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof PlanearError) {
+    if (error instanceof SignalError) {
       throw new GraphQLError(error.message, {
         extensions: { code: error.code, facts: error.facts },
       });

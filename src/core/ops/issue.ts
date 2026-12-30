@@ -1,5 +1,5 @@
 import type { Changes, OperationArgs, ReviewMode } from "../../contract/index.ts";
-import { PlanearError } from "../../contract/index.ts";
+import { SignalError } from "../../contract/index.ts";
 import { publish } from "../exchange/publish.ts";
 import {
   activeClaim,
@@ -62,7 +62,7 @@ async function findPath(
 async function rejectCycle(tx: Tx, message: string, path: string[]): Promise<never> {
   const refs = new Map((await loadIssueRefs(tx.db, path)).map((r) => [r.id, r.identifier]));
   const identifiers = path.map((id) => refs.get(id) ?? id);
-  throw new PlanearError("dependency_cycle", `${message}：${identifiers.join(" → ")}`, {
+  throw new SignalError("dependency_cycle", `${message}：${identifiers.join(" → ")}`, {
     path: identifiers,
   });
 }
@@ -70,7 +70,7 @@ async function rejectCycle(tx: Tx, message: string, path: string[]): Promise<nev
 async function resolveParent(tx: Tx, projectId: string, issueId: string | null, ref: string) {
   const parent = await findIssue(tx.db, ref);
   if (parent.project_id !== projectId) {
-    throw new PlanearError("invalid_input", "父任务必须在同一项目", { refs: [parent.identifier] });
+    throw new SignalError("invalid_input", "父任务必须在同一项目", { refs: [parent.identifier] });
   }
   if (issueId) {
     const path = await findPath(parent.id, issueId, async (id) => {
@@ -108,7 +108,7 @@ async function replaceDependencies(
     const field = condition.field ?? "";
     const key = JSON.stringify([upstream.id, field]);
     if (seen.has(key)) {
-      throw new PlanearError("invalid_input", `依赖条件重复：${upstream.identifier} ${field}`);
+      throw new SignalError("invalid_input", `依赖条件重复：${upstream.identifier} ${field}`);
     }
     seen.add(key);
     const path = await findPath(upstream.id, issue.id, async (id) =>
@@ -141,7 +141,7 @@ async function replaceRelated(tx: Tx, issue: IssueRow, refs: string[]): Promise<
   const wanted = new Set<string>();
   for (const ref of refs) {
     const other = await findIssue(tx.db, ref);
-    if (other.id === issue.id) throw new PlanearError("invalid_input", "不能关联自己");
+    if (other.id === issue.id) throw new SignalError("invalid_input", "不能关联自己");
     wanted.add(other.id);
   }
   const rows = await tx.db
@@ -187,12 +187,12 @@ async function changeLabels(
   for (const id of [...add, ...remove]) {
     const known = add.includes(id) ? adding : await loadLabels(tx.db, [id]);
     if (!known.some((l) => l.id === id)) {
-      throw new PlanearError("not_found", "标签不存在", { ref: id });
+      throw new SignalError("not_found", "标签不存在", { ref: id });
     }
   }
   const conflict = add.find((id) => remove.includes(id));
   if (conflict)
-    throw new PlanearError("invalid_input", "同一标签不能既添加又移除", { refs: [conflict] });
+    throw new SignalError("invalid_input", "同一标签不能既添加又移除", { refs: [conflict] });
   const kept = await loadLabels(
     tx.db,
     before.filter((id) => !remove.includes(id)),
@@ -201,12 +201,12 @@ async function changeLabels(
   const chosen = new Map<string, string>();
   for (const label of adding) {
     if (label.disabled && !before.includes(label.id)) {
-      throw new PlanearError("invalid_input", `标签「${label.name}」已停用`, { refs: [label.id] });
+      throw new SignalError("invalid_input", `标签「${label.name}」已停用`, { refs: [label.id] });
     }
     if (label.group?.exclusive) {
       const other = chosen.get(label.group.id);
       if (other) {
-        throw new PlanearError("invalid_input", `「${label.group.name}」只能选一个标签`, {
+        throw new SignalError("invalid_input", `「${label.group.name}」只能选一个标签`, {
           refs: [other, label.id],
         });
       }
@@ -236,7 +236,7 @@ function reviewModePatch(tx: Tx, issue: IssueRow, mode: ReviewMode | null) {
   return mode === issue.review_mode ? {} : next;
 }
 
-async function versionConflict(tx: Tx, issue: IssueRow, version: number): Promise<PlanearError> {
+async function versionConflict(tx: Tx, issue: IssueRow, version: number): Promise<SignalError> {
   const events = await tx.db
     .selectFrom("event")
     .select("payload")
@@ -250,7 +250,7 @@ async function versionConflict(tx: Tx, issue: IssueRow, version: number): Promis
       for (const field of Object.keys(payload.changes ?? {})) fields.add(field);
     }
   }
-  return new PlanearError("version_conflict", `${issue.identifier} 已被修改，请读取新版本`, {
+  return new SignalError("version_conflict", `${issue.identifier} 已被修改，请读取新版本`, {
     version: issue.version,
     changedFields: [...fields],
     current: {
@@ -276,7 +276,7 @@ export const issueOps: Handlers<
       ? await findStatus(tx.db, project.id, args.status)
       : await firstStatus(tx.db, project.id, "todo");
     if (status.phase !== "backlog" && status.phase !== "todo") {
-      throw new PlanearError("invalid_phase", "新任务只能位于待整理或待办", {
+      throw new SignalError("invalid_phase", "新任务只能位于待整理或待办", {
         phase: status.phase,
         allowed: ["backlog", "todo"],
       });
@@ -350,7 +350,7 @@ export const issueOps: Handlers<
       status.phase !== issue.phase &&
       !(open.includes(issue.phase) && open.includes(status.phase))
     ) {
-      throw new PlanearError("invalid_phase", "该阶段变化须用领取、交付、验收、取消等操作完成", {
+      throw new SignalError("invalid_phase", "该阶段变化须用领取、交付、验收、取消等操作完成", {
         phase: issue.phase,
         requested: status.phase,
       });
@@ -481,7 +481,7 @@ export const issueOps: Handlers<
     const issue = await findIssue(tx.db, args.issue);
     requireActive(issue);
     if (!isEnded(issue.phase)) {
-      throw new PlanearError("invalid_phase", "任务尚未结束", { phase: issue.phase });
+      throw new SignalError("invalid_phase", "任务尚未结束", { phase: issue.phase });
     }
     // 返工应由原交付者接手，与退回一致；否则经办人会停在验收人身上。
     const deliverer = issue.accepted_delivery_id

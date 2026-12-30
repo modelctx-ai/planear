@@ -1,0 +1,128 @@
+import { PlanearError } from "../../contract/index.ts";
+import { compileFilter, orderIssues } from "../filter/index.ts";
+import { loadUnmet } from "../read.ts";
+import { findIssue, findProject } from "../refs.ts";
+import { newId } from "../tx.ts";
+import {
+  alreadyClaimed,
+  claimOutcome,
+  endClaim,
+  findActiveClaim,
+  type Handlers,
+  issueOutcome,
+  moveTo,
+  openBlockingQuestions,
+  requireHeldClaim,
+  requirePhase,
+  startClaim,
+  target,
+  touch,
+} from "./shared.ts";
+
+export const claimOps: Handlers<
+  | "issue.claim"
+  | "issue.claim_next"
+  | "claim.takeover"
+  | "claim.release"
+  | "claim.revoke"
+  | "progress.report"
+> = {
+  async "issue.claim"(tx, args) {
+    const issue = await findIssue(tx.db, args.issue);
+    const taken = await alreadyClaimed(tx, issue);
+    if (taken) throw taken;
+    requirePhase(issue, ["todo"], "只有待办的任务可以领取");
+    if (issue.assignee_id && issue.assignee_id !== tx.member.id) {
+      throw new PlanearError("assigned_to_other", `${issue.identifier} 已指给其他成员`, {
+        assigneeId: issue.assignee_id,
+      });
+    }
+    const conditions = await loadUnmet(tx.db, issue.id);
+    const questions = await openBlockingQuestions(tx, issue.id);
+    const blocked = conditions.length > 0 || questions.length > 0;
+    if (blocked && !args.startBlockedReason) {
+      throw new PlanearError("blocked", `${issue.identifier} 的前置条件或阻塞提问尚未解决`, {
+        conditions,
+        questions,
+      });
+    }
+    const id = await startClaim(tx, issue, blocked ? (args.startBlockedReason ?? null) : null);
+    return claimOutcome(tx, issue, id);
+  },
+
+  async "issue.claim_next"(tx, args) {
+    const project = args.project ? await findProject(tx.db, args.project) : null;
+    const matches = await compileFilter(tx.db, args.filter, {
+      memberId: tx.member.id,
+      now: tx.now,
+    });
+    const candidates = tx.db
+      .selectFrom("issue")
+      .innerJoin("issue_fact", "issue_fact.issue_id", "issue.id")
+      .select("issue.id")
+      .where("issue_fact.claimable", "=", 1)
+      .where("issue_fact.unfinished_children", "=", 0)
+      .where((eb) =>
+        eb.or([eb("issue.assignee_id", "is", null), eb("issue.assignee_id", "=", tx.member.id)]),
+      )
+      .where(matches)
+      .$if(project !== null, (q) => q.where("issue.project_id", "=", project?.id ?? ""));
+    const next = await orderIssues(candidates, undefined).limit(1).executeTakeFirst();
+    if (!next) return { data: async () => null };
+    const issue = await findIssue(tx.db, next.id);
+    return claimOutcome(tx, issue, await startClaim(tx, issue, null));
+  },
+
+  async "claim.takeover"(tx, args) {
+    const claim = await findActiveClaim(tx, args.claim);
+    if (claim.session_id === tx.session.id) {
+      throw new PlanearError("invalid_input", "本会话已持有该任务，无需接管", { claim: claim.id });
+    }
+    const issue = await findIssue(tx.db, claim.issue_id);
+    await endClaim(tx, issue, claim, "taken_over", args.reason);
+    // 带阻塞开工的声明随任务延续，除非阻塞已经解除。
+    const blocked = (await loadUnmet(tx.db, issue.id)).length > 0;
+    return claimOutcome(
+      tx,
+      issue,
+      await startClaim(tx, issue, blocked ? claim.blocked_reason : null),
+    );
+  },
+
+  async "claim.release"(tx, args) {
+    const claim = await requireHeldClaim(tx, args.claim);
+    const issue = await findIssue(tx.db, claim.issue_id);
+    await endClaim(tx, issue, claim, "released", args.note, await moveTo(tx, issue, "todo"));
+    return issueOutcome(tx, issue);
+  },
+
+  async "claim.revoke"(tx, args) {
+    tx.requireHuman("只有人能收回领取");
+    const claim = await findActiveClaim(tx, args.claim);
+    const issue = await findIssue(tx.db, claim.issue_id);
+    await endClaim(tx, issue, claim, "revoked", args.reason, await moveTo(tx, issue, "todo"));
+    return issueOutcome(tx, issue);
+  },
+
+  async "progress.report"(tx, args) {
+    const claim = await requireHeldClaim(tx, args.claim);
+    const issue = await findIssue(tx.db, claim.issue_id);
+    const seq = await tx.emit("progress.reported", target(issue), {
+      claimId: claim.id,
+      text: args.text,
+    });
+    await tx.db
+      .insertInto("progress")
+      .values({
+        id: newId("prg"),
+        issue_id: issue.id,
+        session_id: tx.session.id,
+        text: args.text,
+        seq,
+        created_at: tx.at,
+      })
+      .execute();
+    await touch(tx, issue);
+    return issueOutcome(tx, issue);
+  },
+};

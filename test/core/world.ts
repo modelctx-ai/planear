@@ -6,6 +6,7 @@ import type {
   OperationName,
   OperationOutput,
   PlanearError,
+  PlanearService,
   QueryInput,
   QueryName,
   WriteOptions,
@@ -15,13 +16,17 @@ import { type Db, openDatabase } from "../../src/db/open.ts";
 
 /** 用真实操作搭出 docs/views.md 第 4 节的标准样例，再按 docs/simulations.md 逐步推演。 */
 export class World {
+  /** 接口层测试借此让同一组场景改经自己的接口调用。 */
+  static transport = (service: PlanearService, _db: Db): PlanearService => service;
+
   readonly db: Db;
-  readonly service;
+  readonly service: PlanearService;
   clock = Date.parse("2026-01-10T00:00:00.000Z");
 
   private constructor(db: Db, onCommit?: CoreOptions["onCommit"]) {
     this.db = db;
-    this.service = createService({ db, now: () => new Date(this.clock), onCommit });
+    const service = createService({ db, now: () => new Date(this.clock), onCommit });
+    this.service = World.transport(service, db);
   }
 
   /** name 形如 codex/a；人只写 lead。 */

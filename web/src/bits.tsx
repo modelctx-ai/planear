@@ -1,6 +1,11 @@
 import {
   Ban,
+  CircleAlert,
+  CircleArrowDown,
+  CircleCheck,
+  CircleDashed,
   CircleHelp,
+  CirclePause,
   Hourglass,
   SignalHigh,
   SignalLow,
@@ -17,10 +22,12 @@ import type {
   MemberRef,
   Phase,
   Priority,
+  ProjectHealth,
+  ProjectState,
   SessionRef,
 } from "../../src/contract/index.ts";
 import { useRead } from "./api.ts";
-import { PHASES, PRIORITIES } from "./names.ts";
+import { HEALTH, PHASES, PRIORITIES, PROJECT_STATES } from "./names.ts";
 
 export function PhaseIcon({ phase, title = PHASES[phase] }: { phase: Phase; title?: string }) {
   const progress = { backlog: 0, todo: 0, in_progress: 0.5, in_review: 0.8, done: 1, canceled: 1 };
@@ -62,6 +69,30 @@ export function PhaseIcon({ phase, title = PHASES[phase] }: { phase: Phase; titl
         </>
       )}
     </svg>
+  );
+}
+
+const STATE_PHASES = {
+  planned: "backlog",
+  active: "in_progress",
+  completed: "done",
+  canceled: "canceled",
+} as const;
+export const StateIcon = ({ state }: { state: ProjectState }) =>
+  state === "paused" ? (
+    <CirclePause className="phase" role="img" aria-label={PROJECT_STATES.paused} />
+  ) : (
+    <PhaseIcon phase={STATE_PHASES[state]} title={PROJECT_STATES[state]} />
+  );
+
+const HEALTH_ICONS = { on_track: CircleCheck, at_risk: CircleAlert, off_track: CircleArrowDown };
+export function HealthIcon({ health }: { health: ProjectHealth | null }) {
+  const Icon = health ? HEALTH_ICONS[health] : CircleDashed;
+  const title = health ? HEALTH[health] : "未填写健康度";
+  return (
+    <span className={`health ${health ?? "none"}`} role="img" aria-label={title} title={title}>
+      <Icon />
+    </span>
   );
 }
 
@@ -171,11 +202,30 @@ function ago(time: Date): string {
   return shortDate(time);
 }
 
-export const today = () => {
-  const now = new Date();
+/** 浏览器所在时区的日期，如 2026-01-05。 */
+export const dateOf = (time: Date) => {
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${time.getFullYear()}-${pad(time.getMonth() + 1)}-${pad(time.getDate())}`;
 };
+export const today = () => dateOf(new Date());
+
+/** 环形进度。 */
+export function Ring({ done, total }: { done: number; total: number }) {
+  const length = 2 * Math.PI * 5;
+  return (
+    <svg className="ring" viewBox="0 0 14 14" aria-hidden>
+      <circle cx="7" cy="7" r="5" />
+      <circle
+        className="filled"
+        cx="7"
+        cy="7"
+        r="5"
+        strokeDasharray={`${total ? (length * done) / total : 0} ${length}`}
+        transform="rotate(-90 7 7)"
+      />
+    </svg>
+  );
+}
 
 export function Progress({ done, total }: { done: number; total: number }) {
   return (

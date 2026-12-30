@@ -1,17 +1,88 @@
-import { Star, Trash2 } from "lucide-react";
+import { Layers, Lock, Star, Trash2 } from "lucide-react";
 import { useMemo } from "react";
+import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import type { Filter } from "../../../src/contract/index.ts";
+import type { Filter, View } from "../../../src/contract/index.ts";
 import { useRead, write } from "../api.ts";
+import { Avatar } from "../bits.tsx";
 import { Browser, type Query } from "../browser.tsx";
+import { DISPLAY, groupByOf } from "../display.tsx";
 import { UNFINISHED } from "../names.ts";
-import { attempt, Failed, IconButton, openMenu } from "../ui.tsx";
+import { attempt, Failed, IconButton, openMenu, PageHeader, Tabs } from "../ui.tsx";
 
 const ALL: Query = {
   filter: { all: [UNFINISHED] },
-  display: { layout: "list", groupBy: { field: "phase" }, sort: [] },
+  display: { ...DISPLAY, groupBy: { field: "phase" } },
 };
 export const AllIssues = () => <Browser title={<h1>所有任务</h1>} defaults={ALL} />;
+
+const MINE: Query = {
+  filter: { all: [] },
+  display: { ...DISPLAY, groupBy: { field: "phase" }, ended: "week" },
+};
+const MY_TABS = [
+  { path: "assigned", name: "指派给我", field: "assignee" },
+  { path: "created", name: "我创建的", field: "creator" },
+  { path: "following", name: "我关注的", field: "follower" },
+] as const;
+
+export function MyIssues({ tab = "assigned" }: { tab?: string | undefined }) {
+  const field = MY_TABS.find((t) => t.path === tab)?.field ?? "assignee";
+  const scope = useMemo<Filter>(() => ({ field, op: "in", values: ["me"] }), [field]);
+  return (
+    <Browser
+      title={<h1>我的任务</h1>}
+      tabs={
+        <Tabs
+          label="我的任务"
+          items={MY_TABS.map(({ path, name }) => ({ href: `/my/${path}`, name }))}
+        />
+      }
+      scope={scope}
+      defaults={MINE}
+    />
+  );
+}
+
+export function ViewsPage() {
+  const { data: views = [], error } = useRead("view.list", {});
+  const { data: projects = [] } = useRead("project.list", {});
+  return (
+    <>
+      <PageHeader title={<h1>视图</h1>} />
+      <Failed error={error} />
+      {views.map((view) => (
+        <div key={view.id} className="row">
+          <Layers className="muted" />
+          <Link href={`/view/${view.id}`} className="row-title truncate">
+            {view.name}
+          </Link>
+          <span className="grow" />
+          {view.projects.map((id) => (
+            <span key={id} className="project-key">
+              {projects.find((p) => p.id === id)?.key}
+            </span>
+          ))}
+          {view.owner && view.visibility === "private" && <Lock className="muted" />}
+          {view.owner && <Avatar member={view.owner} />}
+          <FavoriteButton view={view} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+const FavoriteButton = ({ view }: { view: View }) => (
+  <IconButton
+    label={view.favorite ? "取消收藏" : "收藏"}
+    pressed={view.favorite}
+    onClick={() =>
+      void attempt(() => write("view.favorite", { view: view.id, favorite: !view.favorite }))
+    }
+  >
+    <Star />
+  </IconButton>
+);
 
 export function ViewPage({ id }: { id: string }) {
   const { data: view, error } = useRead("view.get", { view: id });
@@ -19,15 +90,14 @@ export function ViewPage({ id }: { id: string }) {
   const key = JSON.stringify(view && [view.filter, view.display, view.projects]);
   // 内容相同时保持引用，避免重新查询
   const { defaults, scope } = useMemo(() => {
-    const { layout = "list", groupBy: group = null, sort = [] } = view?.display ?? {};
-    // GraphQL 把省略的字段返回为 null，作为条件传回时须再省略。
-    const groupBy = group && {
-      field: group.field,
-      ...(group.labelGroup && { labelGroup: group.labelGroup }),
-    };
+    const display = view?.display ?? DISPLAY;
     const query: Query = {
       filter: view?.filter ?? { all: [] },
-      display: { layout, groupBy, sort },
+      display: {
+        ...display,
+        groupBy: groupByOf(display.groupBy),
+        subGroupBy: groupByOf(display.subGroupBy),
+      },
     };
     const range: Filter | undefined = view?.projects.length
       ? { field: "project", op: "in", values: view.projects }
@@ -50,15 +120,7 @@ export function ViewPage({ id }: { id: string }) {
         view={view}
         actions={
           <>
-            <IconButton
-              label={view.favorite ? "取消收藏" : "收藏"}
-              pressed={view.favorite}
-              onClick={() =>
-                void attempt(() => write("view.favorite", { view: id, favorite: !view.favorite }))
-              }
-            >
-              <Star />
-            </IconButton>
+            <FavoriteButton view={view} />
             {view.owner && view.owner.id === me?.id && (
               <IconButton
                 label="删除视图"

@@ -4,12 +4,12 @@ import { Link } from "wouter";
 import type { Count, Issue, ProjectOverview } from "../../../src/contract/index.ts";
 import { openStartMenu } from "../actions.tsx";
 import { useIssues, useRead } from "../api.ts";
-import { Progress, sessionName, Time } from "../bits.tsx";
+import { HealthIcon, Progress, sessionName, Time } from "../bits.tsx";
 import { DeliveryCard } from "../delivery.tsx";
 import { PROJECT_STATES } from "../names.ts";
 import { QuestionCard } from "../question.tsx";
 import { IssueRow } from "../row.tsx";
-import { Empty, Failed, IconButton } from "../ui.tsx";
+import { Empty, Failed, IconButton, PageHeader } from "../ui.tsx";
 
 export function Home() {
   const { data, error } = useRead("overview", {});
@@ -18,9 +18,7 @@ export function Home() {
   const clear = ![awaitingAnswer, pendingReview, unattended, stalled].some((c) => c.count);
   return (
     <>
-      <header className="page-header">
-        <h1>等我处理</h1>
-      </header>
+      <PageHeader title={<h1>等我处理</h1>} />
       {clear && <Empty>没有等你处理的事</Empty>}
       <Attention
         name="等你答复"
@@ -60,9 +58,11 @@ export function Home() {
       />
       <section>
         <h2 className="group">项目</h2>
-        {projects.map((item) => (
-          <ProjectRow key={item.project.id} item={item} />
-        ))}
+        {projects
+          .filter(({ project }) => !project.endedAt)
+          .map((item) => (
+            <ProjectRow key={item.project.id} item={item} />
+          ))}
       </section>
     </>
   );
@@ -115,7 +115,6 @@ function ProjectRow({ item }: { item: ProjectOverview }) {
   const { project, blocked } = item;
   const q = JSON.stringify({
     filter: { all: [{ field: "blocked", op: "is", value: true }] },
-    display: { layout: "list", groupBy: null, sort: [] },
   });
   return (
     <div className="row project-row">
@@ -129,6 +128,7 @@ function ProjectRow({ item }: { item: ProjectOverview }) {
           阻塞 {blocked.count}
         </Link>
       )}
+      {project.health && <HealthIcon health={project.health} />}
       {project.state !== "active" && <span className="muted">{PROJECT_STATES[project.state]}</span>}
       {project.targetDate && (
         <span className="muted">

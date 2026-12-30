@@ -1,4 +1,4 @@
-import { Clipboard, Ellipsis, Eye, EyeOff, Plus, X } from "lucide-react";
+import { Clipboard, Ellipsis, Eye, EyeOff, FileText, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
 import type {
@@ -37,7 +37,7 @@ import { DeliveryCard } from "../delivery.tsx";
 import { Editable } from "../editable.tsx";
 import { PRIORITIES, REVIEW_MODES, UNMET } from "../names.ts";
 import { QuestionCard } from "../question.tsx";
-import { attempt, Failed, IconButton, useKeys } from "../ui.tsx";
+import { attempt, Failed, IconButton, PageHeader, useKeys } from "../ui.tsx";
 
 export function IssuePage({ id }: { id: string }) {
   const { data: issue, error } = useRead("issue.get", { issue: id });
@@ -65,49 +65,56 @@ function Detail({ issue }: { issue: IssueDetail }) {
   const mine = issue.claim && issue.claim.session.member.id === me?.id;
   return (
     <>
-      <header className="page-header">
-        <nav className="crumbs" aria-label="位置">
-          <Link href={`/project/${issue.projectKey}/issues`}>{issue.projectKey}</Link>
-          {issue.ancestors.map((a) => (
-            <Link key={a.id} href={`/issue/${a.identifier}`} title={a.title}>
-              {a.identifier}
-            </Link>
-          ))}
-          <span>{issue.identifier}</span>
-        </nav>
-        {issue.archivedAt && <span className="muted">已归档</span>}
-        <span className="grow" />
-        <IconButton
-          label={following ? "取消关注" : "关注"}
-          onClick={() =>
-            void attempt(() => write("follow.set", { issue: issue.id, follow: !following }))
-          }
-        >
-          {following ? <Eye /> : <EyeOff />}
-        </IconButton>
-        <IconButton label="更多操作" onClick={(e) => openMoreMenu(issue, e.currentTarget)}>
-          <Ellipsis />
-        </IconButton>
-        {isOpen && (
-          <button type="button" onClick={() => void claim(issue)}>
-            领取
-          </button>
-        )}
-        {mine && (
-          <button type="button" className="primary" onClick={() => void deliver(issue)}>
-            交付
-          </button>
-        )}
-        {isOpen && (
-          <button
-            type="button"
-            className="primary"
-            onClick={(e) => openStartMenu(issue, e.currentTarget)}
-          >
-            <Clipboard /> 复制开工指令
-          </button>
-        )}
-      </header>
+      <PageHeader
+        title={
+          <>
+            <nav className="crumbs" aria-label="位置">
+              <Link href={`/project/${issue.projectKey}/issues`}>{issue.projectKey}</Link>
+              {issue.ancestors.map((a) => (
+                <Link key={a.id} href={`/issue/${a.identifier}`} title={a.title}>
+                  {a.identifier}
+                </Link>
+              ))}
+              <span>{issue.identifier}</span>
+            </nav>
+            {issue.archivedAt && <span className="muted">已归档</span>}
+          </>
+        }
+        actions={
+          <>
+            <IconButton
+              label={following ? "取消关注" : "关注"}
+              onClick={() =>
+                void attempt(() => write("follow.set", { issue: issue.id, follow: !following }))
+              }
+            >
+              {following ? <Eye /> : <EyeOff />}
+            </IconButton>
+            <IconButton label="更多操作" onClick={(e) => openMoreMenu(issue, e.currentTarget)}>
+              <Ellipsis />
+            </IconButton>
+            {isOpen && (
+              <button type="button" onClick={() => void claim(issue)}>
+                领取
+              </button>
+            )}
+            {mine && (
+              <button type="button" className="primary" onClick={() => void deliver(issue)}>
+                交付
+              </button>
+            )}
+            {isOpen && (
+              <button
+                type="button"
+                className="primary"
+                onClick={(e) => openStartMenu(issue, e.currentTarget)}
+              >
+                <Clipboard /> 复制开工指令
+              </button>
+            )}
+          </>
+        }
+      />
       <div className="detail">
         <article className="content">
           <Editable
@@ -160,7 +167,10 @@ function Detail({ issue }: { issue: IssueDetail }) {
           <Timeline issue={issue} />
           <Composer
             label="评论"
-            send={(body) => write("comment.create", { issue: issue.id, body })}
+            draftOf={{ kind: "comment", issue: issue.id }}
+            send={(body, draft) =>
+              write("comment.create", { issue: issue.id, body, ...(draft && { draft }) })
+            }
           />
         </article>
         <Properties issue={issue} />
@@ -277,6 +287,17 @@ function Properties({ issue }: { issue: IssueDetail }) {
           />
         ))}
       </section>
+      {issue.documents.length > 0 && (
+        <section>
+          <h3>文档</h3>
+          {issue.documents.map((d) => (
+            <Link key={d.id} href={`/document/${d.id}`} className="ref">
+              <FileText className="muted" />
+              <span className="truncate">{d.title}</span>
+            </Link>
+          ))}
+        </section>
+      )}
       {issue.dependents.length > 0 && (
         <section>
           <h3>影响</h3>

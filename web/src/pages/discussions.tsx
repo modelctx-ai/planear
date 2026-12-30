@@ -1,16 +1,31 @@
-import { SquarePen } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import { useRead, write } from "../api.ts";
+import type { Draft } from "../../../src/contract/index.ts";
+import { saveDraft, useRead, write } from "../api.ts";
 import { Avatar, Markdown, sessionName, Time } from "../bits.tsx";
 import { Composer } from "../composer.tsx";
-import { Dialog, Empty, Failed, IconButton, openDialog, textOf } from "../ui.tsx";
+import { attempt, Dialog, Empty, Failed, openDialog, textOf, toast } from "../ui.tsx";
 import { CommentBody } from "./issue.tsx";
-import { ProjectTabs } from "./project.tsx";
+import { ProjectHeader } from "./project.tsx";
 
-const create = (project: string) =>
+export const createDiscussion = (project: string, draft?: Draft) =>
   openDialog(
     <Dialog
+      onDismiss={(form) => {
+        const [title, body] = [textOf(form, "title"), textOf(form, "body")];
+        if (!title && !body) return;
+        void attempt(async () => {
+          await saveDraft({
+            ...(draft && { draft: draft.id }),
+            kind: "discussion",
+            project,
+            title,
+            body,
+          });
+          toast("已存为草稿");
+        });
+      }}
       title="新建讨论"
       submit="发起"
       onSubmit={async (form) => {
@@ -18,6 +33,7 @@ const create = (project: string) =>
           project,
           title: textOf(form, "title"),
           body: textOf(form, "body"),
+          ...(draft && { draft: draft.id }),
         });
         navigate(`/project/${project}/discussions/${discussion.id}`);
       }}
@@ -29,8 +45,16 @@ const create = (project: string) =>
         data-focus
         aria-label="标题"
         placeholder="标题"
+        defaultValue={draft?.title}
       />
-      <textarea name="body" required rows={6} aria-label="正文" placeholder="正文" />
+      <textarea
+        name="body"
+        required
+        rows={6}
+        aria-label="正文"
+        placeholder="正文"
+        defaultValue={draft?.body}
+      />
     </Dialog>,
   );
 
@@ -44,13 +68,14 @@ export function Discussions({
   const { data, error } = useRead("discussion.list", { project, limit: 200 });
   return (
     <>
-      <header className="page-header">
-        <ProjectTabs project={project} />
-        <span className="grow" />
-        <IconButton label="新建讨论" onClick={() => create(project)}>
-          <SquarePen />
-        </IconButton>
-      </header>
+      <ProjectHeader
+        project={project}
+        actions={
+          <button type="button" className="quiet" onClick={() => createDiscussion(project)}>
+            <Plus /> 新建讨论
+          </button>
+        }
+      />
       <Failed error={error} />
       {data?.items.length === 0 && <Empty>还没有讨论</Empty>}
       <div className={selected ? "split chosen" : "split"}>
@@ -93,7 +118,13 @@ export function Thread({ id }: { id: string }) {
       {comments.map((comment) => (
         <CommentBody key={comment.id} comment={comment} />
       ))}
-      <Composer label="回复" send={(body) => write("discussion.reply", { discussion: id, body })} />
+      <Composer
+        label="回复"
+        draftOf={{ kind: "reply", discussion: id }}
+        send={(body, draft) =>
+          write("discussion.reply", { discussion: id, body, ...(draft && { draft }) })
+        }
+      />
     </article>
   );
 }

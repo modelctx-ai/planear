@@ -38,7 +38,7 @@
 
 ## 资源
 
-`issue://WEB-42`、`project://WEB`、`view://<ID>` 返回 Markdown，可在对话中用 `@` 引用。清单列出分配给自己的未完成 Issue、全部项目和可见视图，其他 Issue 靠补全搜索。
+`issue://WEB-42`、`project://WEB`、`view://<ID>`、`document://<ID>` 返回 Markdown，可在对话中用 `@` 引用。清单列出分配给自己的未完成 Issue、全部项目、可见视图和文档，其他 Issue 靠补全搜索。
 
 ## 接入
 

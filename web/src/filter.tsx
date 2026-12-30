@@ -24,6 +24,7 @@ const LISTS = {
   assignee: "经办人",
   creator: "创建者",
   claimant: "领取者",
+  follower: "关注者",
   project: "项目",
   label: "标签",
 } as const;
@@ -233,7 +234,7 @@ function describe(condition: FilterCondition): string {
     return `${condition.op === "empty" ? "无" : "有"}${name}`;
   }
   if (condition.op === "between") {
-    const name = { created: "创建", updated: "活动", due: "截止" }[condition.field];
+    const name = { created: "创建", updated: "活动", ended: "结束", due: "截止" }[condition.field];
     return `${name} ${condition.from ?? ""} 至 ${condition.to ?? ""}`;
   }
   if (condition.field === "archived") return condition.value === "only" ? "已归档" : "含已归档";

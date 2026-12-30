@@ -12,7 +12,7 @@ description: 在 Planear 领取一条 Issue 并做到交付。用户给出编号
 2. 有编号用 `issue_claim`，没有用 `issue_claim_next`。被拒绝时：
    - `already_claimed`、`assigned_to_other`：告诉用户，换一条或停下。用户明确要求才用 `claim_takeover`。
    - `blocked`：列出缺少的条件，换一条或停下。
-3. 领取响应已含描述、验收标准、依赖、历次交付、人的评论和上次的交接说明。逐条读完再动手。上次交付被退回时，先处理退回原因。
+3. 领取响应已含描述、验收标准、依赖、历次交付、人的评论和上次的交接说明。逐条读完再动手。`documents` 列出提到这条任务的文档，与当前工作有关的用 `document_get` 读。上次交付被退回时，先处理退回原因。
 4. 进展有实质变化时用 `progress_report` 写一句现状。
 5. 每次写操作后看 `notices.unseen`，那是人的新输入，优先处理。
 6. 做事时发现范围外的工作，用 `issue_create` 记录并填 `discoveredFrom`，不顺手做掉。

@@ -123,7 +123,7 @@ GraphQL 与 MCP 使用同一层业务规则，操作一一对应，返回相同�
 
 `claim.takeover` 必须带当前领取 ID。两个会话同时接管时，只有一个成功。
 
-工作空间、标签、状态和视图的维护见[标签、状态与视图契约](design/classification-and-views.md)，讨论、编辑、关注和收件箱见[讨论与收件箱契约](design/exchange.md)。
+工作空间、标签、状态和视图的维护见[标签、状态与视图契约](design/classification-and-views.md)，讨论、编辑、关注和收件箱见[讨论与收件箱契约](design/exchange.md)，文档、草稿和项目属性见[文档、草稿与项目属性契约](design/documents-and-drafts.md)。
 
 ### 错误码
 

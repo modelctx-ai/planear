@@ -1,10 +1,13 @@
 import type {
   ClaimEndReason,
+  DisplayProperty,
+  EndedRange,
   Filter,
   FilterCondition,
   GroupBy,
   Phase,
   Priority,
+  ProjectHealth,
   ProjectState,
   ReviewMode,
   Sort,
@@ -36,6 +39,12 @@ export const PROJECT_STATES: Record<ProjectState, string> = {
   active: "进行中",
   paused: "已暂停",
   completed: "已完成",
+  canceled: "已取消",
+};
+export const HEALTH: Record<ProjectHealth, string> = {
+  on_track: "正常",
+  at_risk: "有风险",
+  off_track: "偏离",
 };
 export const CLAIM_ENDS: Record<ClaimEndReason, string> = {
   released: "释放了领取",
@@ -65,6 +74,28 @@ export const SORTS: Record<Sort["field"], string> = {
   created: "创建时间",
   due: "截止日期",
   identifier: "编号",
+};
+
+export const PROPERTIES: Record<DisplayProperty, string> = {
+  identifier: "编号",
+  status: "状态",
+  priority: "优先级",
+  project: "项目",
+  labels: "标签",
+  subIssues: "子任务",
+  dueDate: "截止",
+  creator: "创建者",
+  claimant: "领取者",
+  assignee: "经办人",
+  created: "创建时间",
+  updated: "最近活动",
+};
+export const ENDED: Record<EndedRange, string> = {
+  all: "全部",
+  month: "一个月内",
+  week: "一周内",
+  day: "一天内",
+  none: "不显示",
 };
 
 type BooleanField = Extract<FilterCondition, { op: "is"; value: boolean }>["field"];

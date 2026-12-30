@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Link, useLocation } from "wouter";
 
 /** 浮层由模块级状态管理，操作函数不必是组件也能打开菜单、对话框和提示。 */
 
@@ -18,6 +19,8 @@ export interface MenuItem {
   label: string;
   icon?: ReactNode;
   hint?: string;
+  /** 名称之外也能搜到它的文字。 */
+  words?: string;
   selected?: boolean;
   run: () => void;
 }
@@ -110,7 +113,7 @@ function Menu({ anchor, placeholder, items, search }: MenuState) {
   const shown = useMemo(() => {
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     const local = items.filter((item) => {
-      const label = `${item.label} ${item.key}`.toLowerCase();
+      const label = `${item.label} ${item.key} ${item.words ?? ""}`.toLowerCase();
       return words.every((word) => label.includes(word));
     });
     return [...local, ...found];
@@ -227,12 +230,15 @@ export function Dialog({
   title,
   submit,
   onSubmit,
+  onDismiss,
   children,
 }: {
   title: string;
   submit: string;
   /** 抛出错误时对话框保持打开。 */
   onSubmit: (form: FormData) => Promise<unknown>;
+  /** 未提交就关闭时调用。 */
+  onDismiss?: (form: FormData) => void;
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
@@ -242,6 +248,11 @@ export function Dialog({
     box.current?.showModal();
     box.current?.querySelector<HTMLElement>("[data-focus]")?.focus();
   }, []);
+  const dismiss = () => {
+    const form = box.current?.querySelector("form");
+    if (form && !busy) onDismiss?.(new FormData(form));
+    closeDialog();
+  };
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
@@ -251,7 +262,7 @@ export function Dialog({
     else setBusy(false);
   };
   return (
-    <dialog ref={box} className="dialog" aria-labelledby={titleId} onClose={closeDialog}>
+    <dialog ref={box} className="dialog" aria-labelledby={titleId} onClose={dismiss}>
       <form
         onSubmit={send}
         onKeyDown={(event) => {
@@ -263,7 +274,7 @@ export function Dialog({
       >
         <header>
           <h2 id={titleId}>{title}</h2>
-          <IconButton label="关闭" onClick={closeDialog}>
+          <IconButton label="关闭" onClick={dismiss}>
             <X />
           </IconButton>
         </header>
@@ -357,6 +368,61 @@ export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
 }
 
 export const hasOverlay = () => Boolean(state.menu || state.dialog);
+
+/** 第一行是标题与操作。有页签时，页签与筛选、显示占第二行。 */
+export function PageHeader({
+  title,
+  actions,
+  tabs,
+  tools,
+}: {
+  title: ReactNode;
+  actions?: ReactNode;
+  tabs?: ReactNode;
+  tools?: ReactNode;
+}) {
+  const toolbar = tools && <div className="toolbar">{tools}</div>;
+  return (
+    <header className="page-header">
+      <div className="bar">
+        {title}
+        <span className="grow" />
+        {actions}
+        {!tabs && toolbar}
+      </div>
+      {tabs && (
+        <div className="bar">
+          {tabs}
+          <span className="grow" />
+          {toolbar}
+        </div>
+      )}
+    </header>
+  );
+}
+
+/** 当前页面在某个页签之下时标出它。exact 的页签只匹配自身。 */
+export function Tabs({
+  label,
+  items,
+}: {
+  label: string;
+  items: { href: string; name: string; exact?: boolean }[];
+}) {
+  const [location] = useLocation();
+  return (
+    <nav className="tabs" aria-label={label}>
+      {items.map(({ href, name, exact }) => {
+        const current = location === href || (!exact && location.startsWith(`${href}/`));
+        return (
+          <Link key={href} href={href} aria-current={current ? "page" : undefined}>
+            {name}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
 
 export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
 export const Failed = ({ error }: { error: Error | null }) =>

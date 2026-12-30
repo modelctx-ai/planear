@@ -272,13 +272,18 @@ main {
   position: sticky;
   z-index: 2;
   top: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--page);
+}
+.bar {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 6px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--page);
+  padding: 0 16px;
+}
+.bar + .bar {
+  border-top: 1px solid var(--line);
 }
 .nav-toggle,
 .scrim {
@@ -292,20 +297,22 @@ main {
   letter-spacing: 0.02em;
 }
 .toolbar,
-.segmented,
 .tabs,
 .crumbs {
   display: flex;
   align-items: center;
   gap: 2px;
 }
-.segmented {
-  margin-left: 6px;
+.tabs {
+  gap: 6px;
+  margin-left: -4px;
 }
 .tabs a {
-  padding: 3px 9px;
-  border-radius: 6px;
+  padding: 3px 11px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   color: var(--muted);
+  white-space: nowrap;
 }
 .tabs a:hover,
 .tabs a[aria-current] {
@@ -314,6 +321,13 @@ main {
 }
 .crumbs {
   gap: 6px;
+  min-width: 0;
+}
+.crumbs > [aria-label="项目设置"]::before {
+  content: none;
+}
+.crumbs svg {
+  display: block;
 }
 .crumbs a {
   color: var(--muted);
@@ -376,6 +390,29 @@ main {
 }
 .signal.urgent {
   color: var(--danger);
+}
+.health {
+  display: inline-flex;
+  color: var(--muted);
+}
+.health.on_track {
+  color: var(--good);
+}
+.health.at_risk {
+  color: var(--warn);
+}
+.health.off_track {
+  color: var(--danger);
+}
+.ring {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.ring .filled {
+  stroke: var(--accent);
 }
 .avatar {
   display: inline-flex;
@@ -455,6 +492,9 @@ main > section > .group {
   z-index: 1;
   top: 44px;
 }
+.page-header:has(.bar + .bar) ~ .list .group {
+  top: 89px;
+}
 .group .bare {
   flex: 1;
   gap: 8px;
@@ -480,6 +520,34 @@ main > section > .group {
   padding: 0 16px;
   content-visibility: auto;
   contain-intrinsic-height: 38px;
+}
+.row[style] {
+  padding-left: calc(16px + var(--depth) * 26px);
+}
+.row.context > * {
+  opacity: 0.5;
+}
+.sub-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 16px 0 38px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 500;
+}
+.sub-issues {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.hidden-count {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px;
+  color: var(--muted);
 }
 .row:not(.project-row).active,
 .topic:hover,
@@ -546,6 +614,17 @@ main > section > .group {
 }
 .filters .icon svg {
   width: 12px;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.search input {
+  width: 150px;
+  padding: 3px 8px;
 }
 
 /* 看板 */
@@ -641,6 +720,20 @@ table {
 .table tr.active {
   background: var(--hover);
 }
+.table.projects td:nth-child(n) {
+  width: auto;
+  max-width: none;
+  min-width: 0;
+}
+.table.projects td:first-child {
+  width: 100%;
+  max-width: 0;
+  min-width: 200px;
+}
+.cell-title {
+  display: block;
+  font-weight: 500;
+}
 .table .group-row th {
   padding: 0;
   color: var(--text);
@@ -652,6 +745,200 @@ table {
 }
 .cell .truncate {
   font-weight: 500;
+}
+
+/* 时间线 */
+.timeline {
+  overflow-x: auto;
+}
+.timeline-body {
+  width: calc(var(--track) + 220px);
+  min-width: 100%;
+}
+.timeline-row {
+  display: flex;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+.timeline .group {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  background: none;
+}
+.timeline-name {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  display: flex;
+  flex: 0 0 220px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  border-right: 1px solid var(--line);
+  background: var(--page);
+  font-weight: 500;
+}
+.track {
+  position: relative;
+  flex: 1;
+}
+.timeline .head {
+  min-height: 30px;
+}
+.head .track > span {
+  position: absolute;
+  top: 5px;
+  padding-left: 6px;
+  color: var(--muted);
+}
+.today {
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  width: 1px;
+  background: var(--accent);
+}
+.span {
+  position: absolute;
+  top: 11px;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--page));
+}
+.span.open {
+  border-right-style: dashed;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.span > span {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+/* 设置 */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 28px 24px 60px;
+}
+.settings .card {
+  padding: 4px 0;
+}
+.settings section .card {
+  margin-top: 6px;
+}
+.settings h2 {
+  margin-top: 10px;
+}
+.settings .sub-group {
+  justify-content: space-between;
+  padding: 0 12px;
+  border: 0;
+}
+.settings section + section > .sub-group {
+  border-top: 1px solid var(--line);
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 0 12px;
+}
+.line.heading {
+  padding: 0;
+}
+.line.heading .inline {
+  margin-left: -8px;
+  font-weight: 600;
+}
+.line.disabled > :not(button) {
+  opacity: 0.5;
+}
+.line .grip {
+  cursor: grab;
+}
+.line input[type="color"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+}
+.line input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.line input[type="color"]::-webkit-color-swatch {
+  border: 0;
+}
+.inline {
+  padding: 4px 8px;
+  border-color: transparent;
+  background: none;
+}
+.inline:hover {
+  border-color: var(--line);
+}
+.settings .setting {
+  min-height: 42px;
+  padding: 0 12px;
+}
+.settings .setting .inline {
+  width: 220px;
+  border-color: var(--line);
+}
+.table .sub-group {
+  border: 0;
+}
+.table button.bare {
+  vertical-align: middle;
+}
+.setting {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+.setting select {
+  width: auto;
+  max-width: 170px;
+  padding: 4px 6px;
+}
+input[role="switch"] {
+  flex: none;
+  appearance: none;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--muted);
+  cursor: pointer;
+}
+input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.1s;
+}
+input[role="switch"]:checked {
+  background: var(--accent);
+}
+input[role="switch"]:checked::before {
+  translate: 12px;
 }
 
 /* 详情 */
@@ -1096,11 +1383,61 @@ dialog {
   margin: 0;
   border-radius: 8px;
 }
+.menu.panel {
+  width: 340px;
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+}
+.panel > div {
+  padding: 12px 14px 14px;
+}
+.panel hr {
+  height: 1px;
+  margin: 8px -14px;
+  border: 0;
+  background: var(--line);
+}
+.panel input {
+  border: 0;
+}
+.segments {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.segments button {
+  flex: 1;
+  justify-content: center;
+  color: var(--muted);
+}
+.segments button[aria-pressed="true"] {
+  background: var(--active);
+  color: var(--text);
+}
+.settings .segments {
+  max-width: 330px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 0 0;
+  border: 0;
+}
+.chips .chip {
+  min-height: 24px;
+  color: var(--muted);
+}
+.chips .chip[aria-pressed="true"] {
+  border-color: transparent;
+  color: var(--text);
+}
 .menu.palette {
   width: min(600px, calc(100vw - 24px));
   margin: 15vh auto auto;
 }
-.menu input {
+.menu:not(.panel) input {
   height: 38px;
   padding: 0 12px;
   border: 0;
@@ -1307,9 +1644,10 @@ main {
     width: 26px;
     height: 0;
   }
-  .nav-toggle + .page-header,
-  .page-header {
+  .bar:first-child {
     padding-left: 44px;
+  }
+  .bar {
     overflow-x: auto;
   }
   main {
@@ -1321,7 +1659,7 @@ main {
     gap: 7px;
     padding: 0 12px;
   }
-  .row-labels,
+  .row .row-labels,
   .row .updated,
   .project-row .muted,
   .project-row .progress {

@@ -1,13 +1,22 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  Box,
+  ChevronLeft,
   CircleCheck,
+  CircleUser,
+  FileText,
   Inbox,
   Layers,
+  List,
   Menu as MenuIcon,
+  PencilLine,
   Plus,
   Search,
+  SlidersHorizontal,
   SquarePen,
   Star,
+  Tag,
+  Users,
 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
@@ -17,12 +26,21 @@ import { createIssue, createProject, searchIssues } from "./actions.tsx";
 import { read, SIGNED_IN, signOut, Unauthenticated, useLiveRefresh, useRead } from "./api.ts";
 import { Avatar } from "./bits.tsx";
 import { Discussions } from "./pages/discussions.tsx";
+import { DocumentPage, Documents } from "./pages/documents.tsx";
+import { Drafts } from "./pages/drafts.tsx";
 import { Home } from "./pages/home.tsx";
 import { InboxPage } from "./pages/inbox.tsx";
 import { IssuePage } from "./pages/issue.tsx";
-import { AllIssues, ViewPage } from "./pages/issues.tsx";
+import { AllIssues, MyIssues, ViewPage, ViewsPage } from "./pages/issues.tsx";
 import { Login } from "./pages/login.tsx";
 import { ActivityPage, ProjectIssues, ProjectOverview } from "./pages/project.tsx";
+import { ProjectsPage } from "./pages/projects.tsx";
+import {
+  LabelSettings,
+  MemberSettings,
+  ProjectSettings,
+  WorkspaceSettings,
+} from "./pages/settings.tsx";
 import { applyTheme, currentTheme, THEMES, type Theme } from "./theme.ts";
 import {
   Empty,
@@ -70,6 +88,7 @@ function openThemeMenu() {
 }
 
 const account = (): MenuItem[] => [
+  { key: "settings", label: "设置", hint: "G S", run: () => navigate("/settings") },
   { key: "theme", label: "主题", run: openThemeMenu },
   { key: "logout", label: "退出登录", run: () => void signOut() },
 ];
@@ -91,6 +110,11 @@ function Workspace() {
         { key: "create", label: "新建任务", hint: "C", run: () => void createIssue({ project }) },
         { key: "home", label: "等我处理", hint: "G H", run: () => navigate("/") },
         { key: "inbox", label: "收件箱", hint: "G I", run: () => navigate("/inbox") },
+        { key: "my", label: "我的任务", hint: "G M", run: () => navigate("/my/assigned") },
+        { key: "drafts", label: "草稿", run: () => navigate("/drafts") },
+        { key: "projects", label: "项目", hint: "G P", run: () => navigate("/projects") },
+        { key: "documents", label: "文档", hint: "G D", run: () => navigate("/documents") },
+        { key: "views", label: "视图", run: () => navigate("/views") },
         { key: "issues", label: "所有任务", hint: "G A", run: () => navigate("/issues") },
         ...(projects ?? []).map((p) => ({
           key: p.id,
@@ -124,11 +148,15 @@ function Workspace() {
     "g h": () => navigate("/"),
     "g i": () => navigate("/inbox"),
     "g a": () => navigate("/issues"),
+    "g m": () => navigate("/my/assigned"),
+    "g p": () => navigate("/projects"),
+    "g d": () => navigate("/documents"),
+    "g s": () => navigate("/settings"),
   });
 
   return (
     <div className={open ? "shell nav-open" : "shell"}>
-      <Sidebar openPalette={openPalette} />
+      {location.startsWith("/settings") ? <SettingsNav /> : <Sidebar openPalette={openPalette} />}
       <button
         type="button"
         className="scrim"
@@ -151,6 +179,32 @@ function Workspace() {
           <Route path="/issues">
             <AllIssues />
           </Route>
+          <Route path="/my/:tab?">{({ tab }) => <MyIssues key={tab} tab={tab} />}</Route>
+          <Route path="/drafts">
+            <Drafts />
+          </Route>
+          <Route path="/projects">
+            <ProjectsPage />
+          </Route>
+          <Route path="/views">
+            <ViewsPage />
+          </Route>
+          <Route path="/documents">
+            <Documents />
+          </Route>
+          <Route path="/document/:id">{({ id }) => <DocumentPage key={id} id={id} />}</Route>
+          <Route path="/settings">
+            <WorkspaceSettings />
+          </Route>
+          <Route path="/settings/members">
+            <MemberSettings />
+          </Route>
+          <Route path="/settings/labels">
+            <LabelSettings />
+          </Route>
+          <Route path="/settings/project/:key">
+            {({ key }) => <ProjectSettings key={key} project={key} />}
+          </Route>
           <Route path="/view/:id">{({ id }) => <ViewPage key={id} id={id} />}</Route>
           <Route path="/issue/:id">{({ id }) => <IssuePage key={id} id={id} />}</Route>
           <Route path="/project/:key">
@@ -158,6 +212,9 @@ function Workspace() {
           </Route>
           <Route path="/project/:key/issues">
             {({ key }) => <ProjectIssues key={key} project={key} />}
+          </Route>
+          <Route path="/project/:key/documents">
+            {({ key }) => <Documents key={key} project={key} />}
           </Route>
           <Route path="/project/:key/activity">
             {({ key }) => <ActivityPage key={key} project={key} />}
@@ -181,9 +238,9 @@ function Sidebar({ openPalette }: { openPalette: () => void }) {
   const { data: views = [] } = useRead("view.list", {});
   const { data: overview } = useRead("overview", {});
   const { data: inbox } = useRead("inbox.list", { limit: 1 });
+  const { data: drafts } = useRead("draft.list", {});
   const waiting = overview && overview.awaitingAnswer.count + overview.pendingReview.count;
   const favorites = views.filter((v) => v.favorite);
-  const others = views.filter((v) => !v.favorite);
   return (
     <nav className="sidebar" aria-label="导航">
       <header>
@@ -214,39 +271,85 @@ function Sidebar({ openPalette }: { openPalette: () => void }) {
       <NavItem href="/inbox" icon={<Inbox />} count={inbox?.unread}>
         收件箱
       </NavItem>
-      <NavItem href="/issues" icon={<Layers />}>
+      <NavItem href="/my/assigned" under="/my" icon={<CircleUser />}>
+        我的任务
+      </NavItem>
+      <NavItem href="/drafts" icon={<PencilLine />} count={drafts?.length}>
+        草稿
+      </NavItem>
+      <h2>工作空间</h2>
+      <NavItem href="/projects" icon={<Box />}>
+        项目
+      </NavItem>
+      <NavItem href="/issues" icon={<List />}>
         所有任务
+      </NavItem>
+      <NavItem href="/documents" icon={<FileText />}>
+        文档
+      </NavItem>
+      <NavItem href="/views" icon={<Layers />}>
+        视图
       </NavItem>
       {favorites.length > 0 && <h2>收藏</h2>}
       {favorites.map((v) => (
         <ViewItem key={v.id} view={v} />
       ))}
       <h2>
-        项目
+        进行中的项目
         <IconButton label="新建项目" onClick={createProject}>
           <Plus />
         </IconButton>
       </h2>
-      {projects?.map((p) => (
+      {projects
+        ?.filter((p) => p.state === "active")
+        .map((p) => (
+          <NavItem
+            key={p.id}
+            href={`/project/${p.key}`}
+            under={`/project/${p.key}`}
+            icon={<span className="project-key">{p.key.slice(0, 3)}</span>}
+          >
+            {p.name}
+          </NavItem>
+        ))}
+    </nav>
+  );
+}
+
+function SettingsNav() {
+  const { data: projects = [] } = useRead("project.list", {});
+  return (
+    <nav className="sidebar" aria-label="设置">
+      <header>
+        <Link href="/" className="nav-item grow">
+          <ChevronLeft /> 设置
+        </Link>
+      </header>
+      <NavItem href="/settings" icon={<SlidersHorizontal />}>
+        工作空间
+      </NavItem>
+      <NavItem href="/settings/labels" icon={<Tag />}>
+        标签
+      </NavItem>
+      <NavItem href="/settings/members" icon={<Users />}>
+        成员
+      </NavItem>
+      <h2>项目</h2>
+      {projects.map((p) => (
         <NavItem
           key={p.id}
-          href={`/project/${p.key}`}
-          nested
+          href={`/settings/project/${p.key}`}
           icon={<span className="project-key">{p.key.slice(0, 3)}</span>}
         >
           {p.name}
         </NavItem>
-      ))}
-      {others.length > 0 && <h2>视图</h2>}
-      {others.map((v) => (
-        <ViewItem key={v.id} view={v} />
       ))}
     </nav>
   );
 }
 
 const ViewItem = ({ view }: { view: View }) => (
-  <NavItem href={`/view/${view.id}`} icon={view.favorite ? <Star /> : <Layers />}>
+  <NavItem href={`/view/${view.id}`} icon={<Star />}>
     {view.name}
   </NavItem>
 );
@@ -255,17 +358,18 @@ function NavItem({
   href,
   icon,
   count,
-  nested = false,
+  under,
   children,
 }: {
   href: string;
   icon: ReactNode;
   count?: number | undefined;
-  nested?: boolean;
+  /** 位于该路径之下的页面也算当前项。 */
+  under?: string;
   children: ReactNode;
 }) {
   const [location] = useLocation();
-  const current = location === href || (nested && location.startsWith(`${href}/`));
+  const current = location === href || (under !== undefined && location.startsWith(`${under}/`));
   return (
     <Link href={href} className="nav-item" aria-current={current ? "page" : undefined}>
       {icon}

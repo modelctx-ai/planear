@@ -30,19 +30,19 @@ const IssueKey = text.describe("Issue 的 ID 或编号，如 WEB-42");
 const ProjectKey = text.describe("项目的 ID 或短码，如 WEB");
 const MemberKey = text.describe('成员的 ID、@handle，或 "me"');
 const StatusKey = text.describe("状态 ID，或该项目内的状态名称");
-const Links = z.array(LinkItem.extend({ title: text, url: z.url({ protocol: /^https?$/ }) }));
+export const LinkInput = LinkItem.extend({ title: text, url: z.url({ protocol: /^https?$/ }) });
+const Links = z.array(LinkInput);
 const FieldName = text.max(64);
 const Result = z.record(FieldName, ResultValue);
 
-const DependenciesInput = z.object({
+export const DependencyConditionInput = z
+  .object({ upstream: IssueKey, field: FieldName.optional(), equals: ResultValue.optional() })
+  .refine((c) => (c.field === undefined) === (c.equals === undefined), {
+    message: "field 与 equals 必须同时提供",
+  });
+export const DependenciesInput = z.object({
   mode: z.enum(["all", "any"]).default("all"),
-  conditions: z.array(
-    z
-      .object({ upstream: IssueKey, field: FieldName.optional(), equals: ResultValue.optional() })
-      .refine((c) => (c.field === undefined) === (c.equals === undefined), {
-        message: "field 与 equals 必须同时提供",
-      }),
-  ),
+  conditions: z.array(DependencyConditionInput),
 });
 
 const issueFields = {

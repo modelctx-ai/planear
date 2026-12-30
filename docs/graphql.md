@@ -1,0 +1,34 @@
+# GraphQL 与服务入口
+
+[返回首页](../README.md) · [操作表](operations.md#4-操作表) · [代码结构](architecture.md)
+
+## 决定
+
+- **字段逐一对应操作。** `issue.claim_next` 是 mutation `issueClaimNext`，`issue.get` 是 query `issueGet`，类型在启动时由 `operations` 和 `queries` 生成。没有另设 Linear 那样可层层展开的对象图，否则 GraphQL 会出现 MCP 没有的查询。
+- **Agent 必须声明会话。** 请求头缺少 `Planear-Session` 时拒绝，读取也一样。放行会让同一成员的多个终端被当成一个会话，领取和自验收的判断随之失效。
+- **筛选条件是标量 `Filter`。** 它接收与 MCP 相同的 JSON，由业务层校验。GraphQL 没有能表达「字段决定可用运算」的入参类型，拆成宽松的对象会让两种接口写法不同。
+- **只用 Bearer 令牌。** 令牌只在创建时显示一次，库里只存哈希，不过期，可撤销。Web 登录方式留到 Web 阶段。
+- **成员由服务器上的命令创建。** 能运行命令的人就是管理者，接口不提供创建成员的操作。
+- **默认只监听 `127.0.0.1`。** 对外提供服务时设置 `HOST`，并在前面放置 HTTPS 代理。
+
+## 数据
+
+- `member.handle` 不带 `@`，由小写字母、数字、`-`、`_` 组成，以字母开头，不能是 `me`。
+- 一个成员可有多份凭据。凭据只增加和撤销，不修改。
+- 人的会话标识固定为 `web`，忽略会话请求头。
+
+## 动作
+
+| 动作 | 输入 | 拒绝 |
+| --- | --- | --- |
+| `POST /graphql` | `Authorization: Bearer <令牌>`；Agent 另带 `Planear-Session`，可带 `Planear-Session-Name` | 401 令牌缺失、错误或已撤销；400 缺少会话；413 请求体超过 1 MB |
+| `/mcp` | 同上。会话可由 MCP 层补充 | 401 |
+| `GET /health` | 无 | — |
+| `planear member create <handle> --kind human\|agent [--name]` | 同一事务建立成员和首份凭据 | handle 重复或不合格 |
+| `planear credential create <handle> [--name]` | 增加一份凭据 | 成员不存在 |
+| `planear credential revoke <id>` | 下一次请求起失效 | 凭据不存在或已撤销 |
+| `planear member list` | 列出成员和凭据，不含令牌 | — |
+
+mutation 参数为 `input`、`idempotencyKey`、`readUpTo`，返回 `data`、`commitId`、`position`、`notices`。query 参数为 `input`，返回 `data`、`position`。
+
+业务拒绝出现在 `errors[].message` 和 `errors[].extensions` 的 `code`、`facts` 中。GraphQL 自身的语法和类型错误记为 `invalid_input`。未预期的错误只返回 `internal_error`，详情写入服务日志。同一请求中的多个 mutation 依次执行，各自提交，前面的成功不因后面的失败撤销。

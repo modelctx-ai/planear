@@ -25,6 +25,7 @@
 | 派活、抢单、中断、返工时逐步发生什么？ | [行为推演](docs/simulations.md) |
 | 人和 Agent 如何从建项目到完成交接？ | [应用流程与界面](docs/workflows.md) |
 | MCP 如何读取相同结果、订阅变化、断线恢复？ | [MCP 与事件订阅](docs/mcp-events.md) |
+| 如何启动服务、认证并调用 GraphQL？ | [GraphQL 与服务入口](docs/graphql.md) |
 | 代码如何划分，怎样新增操作？ | [代码结构](docs/architecture.md) |
 
 ## 设计边界

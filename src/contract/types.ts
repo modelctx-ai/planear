@@ -232,6 +232,7 @@ export const IssueDetail = Issue.extend({
       fields: ResultFields,
     })
     .nullable(),
+  humanComments: z.array(Comment).describe("人的评论，按发生顺序"),
   pastClaims: z.array(Claim).describe("已结束的领取，含交接说明，最近的在前"),
 });
 export type IssueDetail = z.infer<typeof IssueDetail>;

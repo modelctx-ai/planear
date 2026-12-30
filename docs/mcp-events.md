@@ -97,8 +97,10 @@ Agent 与人使用同一套项目、Issue、标签、视图和评论。MCP 是�
 | --- | --- | --- |
 | 发现事件类型、可用参数和交付方式 | `events/list` | 支持 |
 | 客户端按游标持续观察 | `events/poll` | 首选，支持断线补读 |
-| 客户端保持连接接收推送 | `events/stream` | 后续按客户端需求增加 |
-| 注册 HTTPS 回调 | `events/subscribe` | 暂缓，不要求自托管用户开放回调地址 |
+| 客户端保持连接接收推送 | `events/stream` | 支持，与轮询共用同一份历史 |
+| 注册 HTTPS 回调 | `events/subscribe` | 暂缓，避免服务端向外部地址发请求 |
 | 仅能调用普通 MCP 工具的客户端 | Planear 的视图快照与增量读取工具 | 首版提供，复用同一份业务历史 |
+
+截至 2026-12-30，扩展要求 MCP `2026-07-28` 版本。Claude Code 支持轮询和推送，需 2.1.345 以上并开启实验开关；ChatGPT 只支持回调。其他客户端见[支持情况](https://modelcontextprotocol.io/extensions/client-matrix)。
 
 协议中的空游标表示从现在开始，并不会返回所有已有 Issue。初始成员由 Planear 的快照读取能力提供，并返回可接续的消费位置。增量读取遇到历史截断时按上文重新同步。Agent 客户端是否持续轮询、何时响应变化由外部应用决定。

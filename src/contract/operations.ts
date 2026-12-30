@@ -299,6 +299,52 @@ export const queries = {
     z.object({ issue: IssueKey, after: z.number().int().default(0), limit: page.limit }),
     z.array(HistoryEntry),
   ),
+  "event.list": define(
+    "按发生顺序读取操作事件。不给 after 时只返回当前位置",
+    z.object({
+      after: z.number().int().min(0).optional().describe("只返回此位置之后的事件，0 为从头"),
+      issue: IssueKey.optional(),
+      project: ProjectKey.optional(),
+      types: z.array(text).min(1).optional().describe("事件类型，如 question.answered"),
+      limit: page.limit,
+    }),
+    z.object({
+      events: z.array(HistoryEntry),
+      position: z.number().int().describe("下次从这里继续"),
+      hasMore: z.boolean(),
+    }),
+  ),
+  "view.snapshot": define(
+    "视图的当前成员和游标，之后用 view.changes 读取进出",
+    z.object({
+      view: text.describe("视图 ID"),
+      limit: page.limit,
+      page: z.string().optional().describe("上一页的 nextPage"),
+    }),
+    z.object({
+      items: z.array(Issue).describe("按 ID 排序"),
+      cursor: z.string(),
+      nextPage: z.string().nullable(),
+    }),
+  ),
+  "view.changes": define(
+    "游标之后进入或离开视图的 Issue。不给游标时从现在开始",
+    z.object({
+      view: text.describe("视图 ID"),
+      cursor: z.string().optional(),
+      types: z
+        .array(z.enum(["view.entered", "view.left", "view.changed"]))
+        .min(1)
+        .default(["view.entered", "view.left"]),
+      limit: page.limit,
+    }),
+    z.object({
+      events: z.array(HistoryEntry),
+      cursor: z.string().describe("下次从这里继续"),
+      hasMore: z.boolean(),
+      resync: z.boolean().describe("历史不可用，需重新读取快照"),
+    }),
+  ),
   "comment.list": define("Issue 的评论", z.object({ issue: IssueKey }), z.array(Comment)),
   "claim.mine": define(
     "有效领取，默认为本会话",

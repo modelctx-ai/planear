@@ -77,7 +77,7 @@ export class TypeBuilder {
     const fields = Object.values(schema.shape as z.ZodRawShape) as z.ZodType[];
     if (fields.length === 0) return null;
     const type = this.#input(schema, path);
-    return fields.every((field) => field._zod.optin === "optional")
+    return fields.every((field) => field._zod.optin !== undefined)
       ? type
       : new GraphQLNonNull(type);
   }

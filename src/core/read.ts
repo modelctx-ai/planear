@@ -10,6 +10,7 @@ import type {
   IssueRef,
   Label,
   LabelRef,
+  Member,
   MemberRef,
   Notices,
   Project,
@@ -40,6 +41,8 @@ export const toMember = (m: Row<"member">): MemberRef => ({
   name: m.name,
   kind: m.kind,
 });
+
+export const toMemberProfile = (m: Row<"member">): Member => ({ ...toMember(m), scope: m.scope });
 
 export async function membersById(db: Db, ids: (string | null)[]): Promise<Map<string, MemberRef>> {
   const wanted = unique(ids);
@@ -268,6 +271,33 @@ export async function loadIssueRefs(db: Db, ids: (string | null)[]): Promise<Iss
     title: i.title,
     phase: i.phase,
   }));
+}
+
+/** 从直接父项向上走到顶层，返回时最上层在前。 */
+async function loadAncestors(db: Db, parentId: string | null): Promise<IssueRef[]> {
+  const path: IssueRef[] = [];
+  for (let id = parentId; id; ) {
+    path.unshift(...(await loadIssueRefs(db, [id])));
+    const row = await db
+      .selectFrom("issue")
+      .select("parent_id")
+      .where("id", "=", id)
+      .executeTakeFirstOrThrow();
+    id = row.parent_id;
+  }
+  return path;
+}
+
+async function loadFollowers(db: Db, issueId: string): Promise<MemberRef[]> {
+  const rows = await db
+    .selectFrom("follow")
+    .innerJoin("member", "member.id", "follow.member_id")
+    .selectAll("member")
+    .where("follow.issue_id", "=", issueId)
+    .where("follow.following", "=", 1)
+    .orderBy("member.handle")
+    .execute();
+  return rows.map(toMember);
 }
 
 export async function loadConditions(db: Db, issueId: string): Promise<DependencyCondition[]> {
@@ -517,7 +547,7 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
   const creators = await membersById(db, [row.creator_id]);
   const deliveries = await loadDeliveries(db, { issueId: id });
   const accepted = deliveries.find((d) => d.id === row.accepted_delivery_id);
-  const [parent] = await loadIssueRefs(db, [row.parent_id]);
+  const ancestors = await loadAncestors(db, row.parent_id);
   const [discoveredFrom] = await loadIssueRefs(db, [row.discovered_from_id]);
 
   return {
@@ -526,7 +556,8 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
     acceptance: row.acceptance,
     creator: get(creators, row.creator_id),
     reviewMode: { override: row.review_mode, effective: effectiveReviewMode(row) },
-    parent: parent ?? null,
+    parent: ancestors.at(-1) ?? null,
+    ancestors,
     children: await loadIssueRefs(
       db,
       children.map((c) => c.id),
@@ -559,6 +590,7 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
         }
       : null,
     humanComments: await loadComments(db, { issueId: id, humanOnly: true }),
+    followers: await loadFollowers(db, id),
     pastClaims: claims.map((c) => toClaim(c, sessions)),
   };
 }

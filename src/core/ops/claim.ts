@@ -1,8 +1,9 @@
 import { PlanearError } from "../../contract/index.ts";
-import { compileFilter, orderIssues } from "../filter/index.ts";
+import { orderIssues, pageWhere } from "../filter/index.ts";
 import { loadUnmet } from "../read.ts";
 import { findIssue, findProject } from "../refs.ts";
 import { newId } from "../tx.ts";
+import { readView } from "../views/index.ts";
 import {
   alreadyClaimed,
   claimOutcome,
@@ -52,10 +53,12 @@ export const claimOps: Handlers<
 
   async "issue.claim_next"(tx, args) {
     const project = args.project ? await findProject(tx.db, args.project) : null;
-    const matches = await compileFilter(tx.db, args.filter, {
-      memberId: tx.member.id,
-      now: tx.now,
-    });
+    const view = args.view ? await readView(tx.db, args.view, tx.member.id) : null;
+    const matches = await pageWhere(
+      tx.db,
+      { filter: view?.filter, narrow: args.filter },
+      { memberId: tx.member.id, now: tx.now },
+    );
     const candidates = tx.db
       .selectFrom("issue")
       .innerJoin("issue_fact", "issue_fact.issue_id", "issue.id")
@@ -67,7 +70,7 @@ export const claimOps: Handlers<
       )
       .where(matches)
       .$if(project !== null, (q) => q.where("issue.project_id", "=", project?.id ?? ""));
-    const next = await orderIssues(candidates, undefined).limit(1).executeTakeFirst();
+    const next = await orderIssues(candidates, view?.display.sort).limit(1).executeTakeFirst();
     if (!next) return { data: async () => null };
     const issue = await findIssue(tx.db, next.id);
     return claimOutcome(tx, issue, await startClaim(tx, issue, null));

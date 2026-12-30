@@ -13,6 +13,8 @@
 5. **MCP Events 同时开放 poll 和 push**，不开放 webhook。官方 SDK 用同一个函数提供前两种，Claude Code 两种都支持。
 6. **操作事件归为三个订阅类型**：`issue.activity`、`inbox.received`、`discussion.updated`，业务事件名在载荷的 `type` 中。逐个登记会让客户端为一条任务开十几个订阅。
 7. **这三类不推送本会话自己造成的事件**，避免 Agent 被自己的评论唤醒。连接未提供会话标识时无法识别，会全部推送。普通查询 `event.list` 返回全部。
+8. **长期连接每次读取都复核凭据。** 撤销后，推送以 `forbidden` 结束，stdio 进程的后续调用返回 `not_allowed`。
+9. **未知的事件类型返回 `invalid_input`**，否则拼错的订阅会一直安静。
 
 ## 数据
 
@@ -33,6 +35,6 @@
 
 | 查询 | 前提 | 结果 |
 | --- | --- | --- |
-| `event.list` | 引用的项目或 Issue 存在 | 某位置之后的操作事件。不给位置时只返回当前位置。可只看送达自己收件箱的 |
+| `event.list` | 引用的项目或 Issue 存在 | 某位置之后的操作事件。不给位置时只返回当前位置。可只看送达自己收件箱的。用 `before` 由近到远回顾 |
 | `view.snapshot` | 视图可见，可订阅 | 成员与游标，按 ID 分页。翻页期间的变化从游标补读；期间条件变化返回 `version_conflict` |
 | `view.changes` | 同上 | 游标之后的进出，可选 `view.changed`。历史不可用时 `resync` 为真，需重新读取快照 |

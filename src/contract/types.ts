@@ -45,6 +45,12 @@ export const MemberRef = z.object({
 });
 export type MemberRef = z.infer<typeof MemberRef>;
 
+/** 成员目录中的一项，比引用多一份工作范围。 */
+export const Member = MemberRef.extend({
+  scope: z.string().describe("工作范围说明，如负责前端"),
+});
+export type Member = z.infer<typeof Member>;
+
 export const SessionRef = z.object({
   id: z.string(),
   key: z.string().describe("客户端提供的会话标识；人在 Web 的操作为 web"),
@@ -222,6 +228,7 @@ export const IssueDetail = Issue.extend({
   creator: MemberRef,
   reviewMode: z.object({ override: ReviewMode.nullable(), effective: ReviewMode }),
   parent: IssueRef.nullable(),
+  ancestors: z.array(IssueRef).describe("父级路径，最上层在前"),
   children: z.array(IssueRef),
   related: z.array(IssueRef),
   discoveredFrom: IssueRef.nullable(),
@@ -239,6 +246,7 @@ export const IssueDetail = Issue.extend({
     })
     .nullable(),
   humanComments: z.array(Comment).describe("人的评论，按发生顺序"),
+  followers: z.array(MemberRef).describe("关注者，创建、评论或被提及后自动关注"),
   pastClaims: z.array(Claim).describe("已结束的领取，含交接说明，最近的在前"),
 });
 export type IssueDetail = z.infer<typeof IssueDetail>;

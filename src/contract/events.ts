@@ -76,3 +76,29 @@ export interface EventPayloads {
 }
 
 export type EventType = keyof EventPayloads;
+
+/** event.list 能返回的事件。视图事件经 view.changes 读取。 */
+const LISTED: Record<Exclude<EventType, `view.${string}`>, true> = {
+  "project.created": true,
+  "project.updated": true,
+  "issue.created": true,
+  "issue.updated": true,
+  "issue.assigned": true,
+  "issue.dependencies_changed": true,
+  "claim.created": true,
+  "claim.ended": true,
+  "progress.reported": true,
+  "question.opened": true,
+  "question.answered": true,
+  "question.withdrawn": true,
+  "delivery.submitted": true,
+  "delivery.withdrawn": true,
+  "delivery.accepted": true,
+  "delivery.rejected": true,
+  "comment.created": true,
+  "comment.updated": true,
+  "mention.created": true,
+  "reply.created": true,
+  "discussion.updated": true,
+};
+export const LISTED_EVENTS = Object.keys(LISTED);

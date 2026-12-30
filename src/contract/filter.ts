@@ -77,7 +77,13 @@ export const FilterCondition = z.union([
     op: z.literal("is"),
     value: z.enum(["only", "all"]),
   }),
-  z.strictObject({ field: z.literal("text"), op: z.literal("matches"), value: z.string().min(1) }),
+  z.strictObject({
+    field: z
+      .enum(["text", "comment"])
+      .describe("text 搜索编号、标题和描述；comment 搜索评论，各词须出现在同一条评论中"),
+    op: z.literal("matches"),
+    value: z.string().min(1),
+  }),
 ]);
 export type FilterCondition = z.infer<typeof FilterCondition>;
 

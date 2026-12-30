@@ -1,11 +1,14 @@
 import {
   type CheckContext,
   EventsError,
+  type EventsErrorKind,
   EventsExtension,
 } from "@modelcontextprotocol/server/ext/events";
 import { z } from "zod";
 import {
   type Actor,
+  type ErrorCode,
+  EventTypes,
   HistoryEntry,
   PlanearError,
   type PlanearService,
@@ -16,6 +19,8 @@ import {
 export interface Caller {
   memberId: string;
   session: Actor["session"] | null;
+  /** 供业务层在长期连接中复核，见 Actor。 */
+  credentialId?: string | undefined;
 }
 
 export interface EventsExtensionOptions {
@@ -76,11 +81,7 @@ export function createEventsExtension(options: EventsExtensionOptions): EventsEx
       inputSchema: z.object({
         issue: z.string().optional().describe("Issue 编号或 ID"),
         project: z.string().optional().describe("项目短码或 ID"),
-        types: z
-          .array(z.string())
-          .min(1)
-          .optional()
-          .describe("只关注这些事件，如 question.answered"),
+        types: EventTypes.optional(),
       }),
       preset: {},
     },
@@ -141,7 +142,7 @@ function callerOf(ctx: CheckContext): Actor {
   if (ctx.principal === null) throw new EventsError("forbidden", "需要身份");
   const caller: Caller = JSON.parse(ctx.principal);
   // 读取不区分会话。空标识不会与任何已登记的会话相同。
-  return { memberId: caller.memberId, session: caller.session ?? { key: "" } };
+  return { ...caller, session: caller.session ?? { key: "" } };
 }
 
 function limit(ctx: CheckContext) {
@@ -153,7 +154,11 @@ async function guard<T>(run: () => Promise<T>): Promise<T> {
     return await run();
   } catch (error) {
     if (!(error instanceof PlanearError)) throw error;
-    const kind = error.code === "not_found" ? "notFound" : "invalidParams";
+    const kinds: Partial<Record<ErrorCode, EventsErrorKind>> = {
+      not_found: "notFound",
+      not_allowed: "forbidden",
+    };
+    const kind = kinds[error.code] ?? "invalidParams";
     throw new EventsError(kind, error.message, { ...error.facts, planearCode: error.code });
   }
 }

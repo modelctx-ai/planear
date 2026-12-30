@@ -30,6 +30,8 @@ src/server/     进程入口、HTTP、凭据认证
 - 新增迁移时在 `src/db/migrations/` 加一个文件，不改已合并的迁移。
 - 只用 SQLite 和 PostgreSQL 都支持的 SQL。迁往 PG 时替换 `src/db/open.ts` 的驱动和写事务的加锁方式。
 
+`test/e2e/` 启动真实进程，混用 GraphQL、HTTP MCP 和 stdio MCP 走完整流程。
+
 ## 命令
 
 ```sh

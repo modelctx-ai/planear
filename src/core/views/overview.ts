@@ -1,11 +1,11 @@
-import type { Filter, QueryOutput } from "../../contract/index.ts";
+import type { Completion, Filter, QueryOutput } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import { compileFilter, type Viewer } from "../filter/index.ts";
 import { loadProjects } from "../read.ts";
 import { countByProject } from "./summary.ts";
 
 type Overview = QueryOutput<"overview">;
-type Attention = Exclude<keyof Overview, "projects">;
+type Attention = Exclude<keyof Overview, "projects" | "completion">;
 
 /** 每个数字与它的明细使用同一个条件。 */
 const FILTERS: Record<Attention, Filter> = {
@@ -45,7 +45,10 @@ export async function loadOverview(db: Db, viewer: Viewer, since?: string): Prom
       canceled: changes.canceled.get(project.id)?.size ?? 0,
     },
   }));
+  const total = (count: (completion: Completion) => number) =>
+    projects.reduce((sum, { project }) => sum + count(project.completion), 0);
   return {
+    completion: { done: total((c) => c.done), total: total((c) => c.total) },
     ...summarize(
       (name) => [...(counts.get(name)?.values() ?? [])].reduce((sum, n) => sum + n, 0),
       (filter) => filter,

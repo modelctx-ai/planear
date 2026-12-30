@@ -16,6 +16,8 @@ import { describeIssues } from "./issues.ts";
 export interface Caller {
   memberId: string;
   session: Actor["session"] | null;
+  /** 供业务层在长期连接中复核，见 Actor。 */
+  credentialId?: string | undefined;
 }
 
 type Args = Record<string, unknown>;
@@ -193,7 +195,7 @@ export function resolveActor(
   meta: ServerContext["mcpReq"]["_meta"],
   args: Args,
 ): Actor {
-  if (caller.session) return { memberId: caller.memberId, session: caller.session };
+  if (caller.session) return { ...caller, session: caller.session };
   const key = codexSession(meta) ?? SessionKey.safeParse(args.session).data;
   if (key === undefined) {
     throw new PlanearError(
@@ -204,5 +206,5 @@ export function resolveActor(
   }
   // web 专指人在网页上的操作。
   if (key === "web") throw new PlanearError("invalid_input", "会话标识不能为 web");
-  return { memberId: caller.memberId, session: { key } };
+  return { ...caller, session: { key } };
 }

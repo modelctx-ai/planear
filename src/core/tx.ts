@@ -16,8 +16,14 @@ export async function requireMember(db: Db, id: string): Promise<Row<"member">> 
 }
 
 /** 人的会话固定为 web，不接受客户端自报。 */
-export const sessionKey = (member: Row<"member">, actor: Actor) =>
-  member.kind === "human" ? "web" : actor.session.key;
+export function sessionKey(member: Row<"member">, actor: Actor): string {
+  if (member.kind === "human") return "web";
+  // web 专指人在网页上的操作。
+  if (actor.session.key === "web") {
+    throw new PlanearError("invalid_input", "Agent 的会话标识不能为 web");
+  }
+  return actor.session.key;
+}
 
 /** 一次写操作。所有改动和事件在同一数据库事务内，抛错即全部回滚。 */
 export class Tx {

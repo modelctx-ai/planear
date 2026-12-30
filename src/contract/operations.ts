@@ -9,6 +9,7 @@ import {
   StatusKey,
   text,
 } from "./define.ts";
+import { LISTED_EVENTS } from "./events.ts";
 import { exchangeOperations, exchangeQueries } from "./exchange.ts";
 import { Filter, Sort } from "./filter.ts";
 import { organizeOperations, organizeQueries } from "./organize.ts";
@@ -21,7 +22,7 @@ import {
   IssueDetail,
   Label,
   LinkItem,
-  MemberRef,
+  Member,
   Priority,
   Project,
   ProjectState,
@@ -63,6 +64,11 @@ const issueFields = {
   dependencies: DependenciesInput.describe("整体替换"),
   reviewMode: ReviewMode.nullable().describe("为空时沿用项目默认值"),
 };
+
+export const EventTypes = z
+  .array(text.refine((type) => LISTED_EVENTS.includes(type), { message: "没有这个事件类型" }))
+  .min(1)
+  .describe(`只返回这些类型：${LISTED_EVENTS.join("、")}`);
 
 const IssueResult = z.object({ issue: Issue });
 const ClaimResult = z.object({ claim: Claim, issue: IssueDetail });
@@ -175,7 +181,11 @@ export const operations = {
   ),
   "issue.claim_next": define(
     "原子领取范围内排在最前的可领取 Issue，没有则返回空",
-    z.object({ project: ProjectKey.optional(), filter: Filter.optional() }),
+    z.object({
+      project: ProjectKey.optional(),
+      view: text.optional().describe("视图 ID。只领取其中的 Issue，并按视图排序"),
+      filter: Filter.optional().describe("进一步收窄范围"),
+    }),
     ClaimResult.nullable(),
   ),
   "issue.cancel": define(
@@ -276,8 +286,8 @@ export const operations = {
 } as const satisfies Record<string, Definition>;
 
 export const queries = {
-  "member.me": define("当前身份", z.object({}), MemberRef),
-  "member.list": define("空间成员", z.object({}), z.array(MemberRef)),
+  "member.me": define("当前身份", z.object({}), Member),
+  "member.list": define("空间成员", z.object({}), z.array(Member)),
   "project.list": define("项目目录", z.object({}), z.array(Project)),
   "project.get": define("项目详情", z.object({ project: ProjectKey }), Project),
   "label.list": define("标签词表", z.object({}), z.array(Label)),
@@ -298,7 +308,13 @@ export const queries = {
       after: z.number().int().min(0).optional().describe("只返回此位置之后的事件，0 为从头"),
       issue: IssueKey.optional(),
       project: ProjectKey.optional(),
-      types: z.array(text).min(1).optional().describe("事件类型，如 question.answered"),
+      before: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe("由近到远返回此位置之前的事件，用于回顾。不能与 after 同时给出"),
+      types: EventTypes.optional(),
       inbox: z.boolean().default(false).describe("只返回送达我收件箱的事件"),
       limit: page.limit,
     }),

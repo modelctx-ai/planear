@@ -14,18 +14,22 @@ export async function listEvents(
   const issue = input.issue === undefined ? undefined : await findIssue(db, input.issue);
   const project = input.project === undefined ? undefined : await findProject(db, input.project);
   const position = await latestSeq(db);
-  const { after } = input;
-  if (after === undefined) {
+  const { after, before } = input;
+  if (after !== undefined && before !== undefined) {
+    throw new PlanearError("invalid_input", "after 与 before 只能给出一个");
+  }
+  if (after === undefined && before === undefined) {
     return { data: { events: [], position, hasMore: false }, position };
   }
-  if (after > position) {
+  if (after !== undefined && after > position) {
     throw new PlanearError("invalid_input", "位置晚于最新事件", { position });
   }
 
   let query = db
     .selectFrom("event")
     .selectAll()
-    .where("seq", ">", after)
+    .$if(after !== undefined, (q) => q.where("seq", ">", after ?? 0))
+    .$if(before !== undefined, (q) => q.where("seq", "<", before ?? 0))
     .where("type", "not like", "view.%");
   if (issue) query = query.where("issue_id", "=", issue.id);
   if (project) query = query.where("project_id", "=", project.id);
@@ -36,12 +40,13 @@ export async function listEvents(
     );
   }
   const rows = await query
-    .orderBy("seq")
+    .orderBy("seq", before === undefined ? "asc" : "desc")
     .limit(input.limit + 1)
     .execute();
 
   const events = await toHistory(db, rows.slice(0, input.limit));
   const hasMore = rows.length > input.limit;
-  const next = hasMore ? (events.at(-1)?.seq ?? position) : position;
+  const end = before === undefined ? position : 1;
+  const next = hasMore ? (events.at(-1)?.seq ?? end) : end;
   return { data: { events, position: next, hasMore }, position };
 }

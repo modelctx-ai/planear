@@ -11,6 +11,7 @@ src/core/       业务规则，GraphQL、MCP 和测试的唯一入口
   filter/       筛选条件编译、排序与分页，见 design/filter.md
   views/        保存视图、分组、完成率与总览，见 design/classification-and-views.md
   documents/    文档与草稿，见 design/documents-and-drafts.md
+  teams/        团队、周期与项目视图，见 design/teams-and-cycles.md
   exchange/     提及、引用、讨论与收件箱，见 design/exchange.md
 src/graphql/    GraphQL 接口
 src/mcp/        MCP 工具、等待、Skills 与资源，约定见 mcp-tools.md

@@ -9,14 +9,16 @@ import type {
 } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
 import type { Database } from "../../db/schema.ts";
-import { activeClaim, loadClaim, loadIssue, loadIssueDetail } from "../read.ts";
-import { firstStatus, type IssueRow } from "../refs.ts";
+import { activeClaim, loadClaim, loadIssue, loadIssueDetail, loadLabels } from "../read.ts";
+import { findIssue, firstStatus, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
 
 /** data 在事件全部写完后才读取，因此总是反映提交时的事实。 */
 export interface Outcome<T> {
   issueId?: string;
   data: () => Promise<T>;
+  /** 写入幂等记录的内容，用来去掉只能返回一次的令牌。默认同 data。 */
+  stored?: (data: T) => T;
 }
 
 export type Handlers<N extends OperationName> = {
@@ -68,6 +70,8 @@ const FIELD_NAMES: Partial<Record<keyof Row<"issue">, string>> = {
   due_date: "dueDate",
   assignee_id: "assignee",
   parent_id: "parent",
+  milestone_id: "milestone",
+  cycle_id: "cycle",
   review_mode: "reviewMode",
 };
 
@@ -272,6 +276,61 @@ export async function withDownstream(tx: Tx, issue: IssueRow, change: () => Prom
       await touch(tx, current.issue as IssueRow);
     }
   });
+}
+
+/** 增减后应有的标签 ID，已排序。单选组内新标签替换旧标签。 */
+export async function nextLabels(
+  tx: Tx,
+  before: string[],
+  add: string[],
+  remove: string[],
+): Promise<string[]> {
+  const adding = await loadLabels(tx.db, [...new Set(add)]);
+  for (const id of [...add, ...remove]) {
+    const known = add.includes(id) ? adding : await loadLabels(tx.db, [id]);
+    if (!known.some((l) => l.id === id)) {
+      throw new SignalError("not_found", "标签不存在", { ref: id });
+    }
+  }
+  const conflict = add.find((id) => remove.includes(id));
+  if (conflict)
+    throw new SignalError("invalid_input", "同一标签不能既添加又移除", { refs: [conflict] });
+  const kept = await loadLabels(
+    tx.db,
+    before.filter((id) => !remove.includes(id)),
+  );
+  const next = new Map(kept.map((l) => [l.id, l]));
+  const chosen = new Map<string, string>();
+  for (const label of adding) {
+    if (label.disabled && !before.includes(label.id)) {
+      throw new SignalError("invalid_input", `标签「${label.name}」已停用`, { refs: [label.id] });
+    }
+    if (label.group?.exclusive) {
+      const other = chosen.get(label.group.id);
+      if (other) {
+        throw new SignalError("invalid_input", `「${label.group.name}」只能选一个标签`, {
+          refs: [other, label.id],
+        });
+      }
+      chosen.set(label.group.id, label.id);
+      for (const l of next.values()) if (l.group?.id === label.group.id) next.delete(l.id);
+    }
+    next.set(label.id, label);
+  }
+  return [...next.keys()].toSorted();
+}
+
+/** 逐条改写同一字段，每条写一个事件。用于周期结束、里程碑删除等。 */
+export async function patchEach(
+  tx: Tx,
+  issueIds: string[],
+  patch: Pick<Partial<Row<"issue">>, "cycle_id" | "milestone_id">,
+) {
+  for (const id of issueIds) {
+    const issue = await findIssue(tx.db, id);
+    const changes = await patchIssue(tx, issue, patch);
+    if (Object.keys(changes).length) await tx.emit("issue.updated", target(issue), { changes });
+  }
 }
 
 /** 编辑前保留原文，供 text.revisions 读取。 */

@@ -101,6 +101,17 @@ const payloads = {
     title: z.string(),
     action: z.enum(["created", "edited", "archived", "restored"]),
   }),
+  "milestone.updated": z.object({
+    milestoneId: z.string(),
+    name: z.string(),
+    action: z.enum(["created", "edited", "deleted"]),
+  }),
+  "cycle.updated": z.object({
+    cycleId: z.string(),
+    teamId: z.string(),
+    number: z.number().int(),
+    action: z.enum(["created", "edited", "closed", "deleted"]),
+  }),
   "view.entered": viewChange,
   "view.left": viewChange,
   "view.changed": viewChange,

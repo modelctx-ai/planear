@@ -1,6 +1,7 @@
 import type {
   Claim,
   Comment,
+  Completion,
   Delivery,
   DependencyCondition,
   EventPayloads,
@@ -12,6 +13,7 @@ import type {
   LabelRef,
   Member,
   MemberRef,
+  Milestone,
   Notices,
   Project,
   Question,
@@ -43,7 +45,11 @@ export const toMember = (m: Row<"member">): MemberRef => ({
   kind: m.kind,
 });
 
-export const toMemberProfile = (m: Row<"member">): Member => ({ ...toMember(m), scope: m.scope });
+export const toMemberProfile = (m: Row<"member">): Member => ({
+  ...toMember(m),
+  scope: m.scope,
+  disabled: m.disabled_at !== null,
+});
 
 export async function membersById(db: Db, ids: (string | null)[]): Promise<Map<string, MemberRef>> {
   const wanted = unique(ids);
@@ -178,7 +184,12 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
     .innerJoin("status", "status.id", "issue.status_id")
     .innerJoin("project", "project.id", "issue.project_id")
     .innerJoin("issue_fact", "issue_fact.issue_id", "issue.id")
+    .leftJoin("milestone", "milestone.id", "issue.milestone_id")
+    .leftJoin("cycle", "cycle.id", "issue.cycle_id")
+    .leftJoin("team", "team.id", "cycle.team_id")
     .selectAll("issue")
+    .select(["milestone.name as milestone_name", "team.key as team_key"])
+    .select(["cycle.number as cycle_number", "cycle.name as cycle_name"])
     .select(["status.name as status_name", "status.phase"])
     .select(["project.key as project_key", "project.stall_minutes"])
     .select(["issue_fact.blocked", "issue_fact.claimable", "issue_fact.open_questions"])
@@ -246,6 +257,15 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
       parentId: i.parent_id,
       subIssues,
       dueDate: i.due_date,
+      milestone: i.milestone_id ? { id: i.milestone_id, name: i.milestone_name ?? "" } : null,
+      cycle: i.cycle_id
+        ? {
+            id: i.cycle_id,
+            number: i.cycle_number ?? 0,
+            name: i.cycle_name,
+            teamKey: i.team_key ?? "",
+          }
+        : null,
       blocked: i.blocked === 1,
       claimable: i.claimable === 1,
       unattendedSince: since.get(i.id) ?? null,
@@ -620,6 +640,62 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
   };
 }
 
+/** 按所在的里程碑或周期统计完成数，数全部未取消、未归档的任务。 */
+export async function countMembers(
+  db: Db,
+  column: "milestone_id" | "cycle_id",
+  ids: string[],
+): Promise<Map<string, Completion>> {
+  const counts = new Map(ids.map((id) => [id, { done: 0, total: 0 }]));
+  if (!ids.length) return counts;
+  const rows = await db
+    .selectFrom("issue")
+    .innerJoin("status", "status.id", "issue.status_id")
+    .select((eb) => [`issue.${column} as id`, "status.phase", eb.fn.countAll<number>().as("count")])
+    .where(`issue.${column}`, "in", ids)
+    .where("issue.archived_at", "is", null)
+    .where("status.phase", "!=", "canceled")
+    .groupBy([`issue.${column}`, "status.phase"])
+    .execute();
+  for (const row of rows) {
+    const count = get(counts, row.id ?? "");
+    count.total += Number(row.count);
+    if (row.phase === "done") count.done += Number(row.count);
+  }
+  return counts;
+}
+
+/** 按项目分组，各组按次序。 */
+export async function loadMilestones(
+  db: Db,
+  projectId?: string,
+): Promise<Map<string, Milestone[]>> {
+  const rows = await db
+    .selectFrom("milestone")
+    .selectAll()
+    .$if(projectId !== undefined, (q) => q.where("project_id", "=", projectId ?? ""))
+    .orderBy("position")
+    .execute();
+  const counts = await countMembers(
+    db,
+    "milestone_id",
+    rows.map((m) => m.id),
+  );
+  const byProject = new Map<string, Milestone[]>();
+  for (const m of rows) {
+    const own = byProject.get(m.project_id) ?? [];
+    byProject.set(m.project_id, own);
+    own.push({
+      id: m.id,
+      name: m.name,
+      description: m.description,
+      targetDate: m.target_date,
+      completion: get(counts, m.id),
+    });
+  }
+  return byProject;
+}
+
 export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
   const rows = await db
     .selectFrom("project")
@@ -645,7 +721,16 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
     .where("issue_fact.phase", "<>", "canceled")
     .groupBy(["issue.project_id", "issue_fact.phase"])
     .execute();
+  const teams = new Map((await db.selectFrom("team").selectAll().execute()).map((t) => [t.id, t]));
+  const labelled = await db
+    .selectFrom("project_label")
+    .selectAll()
+    .$if(id !== undefined, (q) => q.where("project_id", "=", id ?? ""))
+    .execute();
+  const labels = await loadLabels(db, unique(labelled.map((l) => l.label_id)));
+  const milestones = await loadMilestones(db, id);
   return rows.map((p) => {
+    const team = p.team_id ? get(teams, p.team_id) : null;
     const mine = counts.filter((c) => c.project_id === p.id);
     const sum = (list: typeof mine) => list.reduce((n, c) => n + Number(c.count), 0);
     return {
@@ -669,6 +754,11 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
         name: s.name,
         phase: s.phase,
       })),
+      team: team && { id: team.id, key: team.key, name: team.name },
+      labels: labels.filter((l) =>
+        labelled.some((row) => row.project_id === p.id && row.label_id === l.id),
+      ),
+      milestones: milestones.get(p.id) ?? [],
       completion: { done: sum(mine.filter((c) => c.phase === "done")), total: sum(mine) },
       version: p.version,
       createdAt: p.created_at,

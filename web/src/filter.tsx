@@ -1,8 +1,9 @@
 import { ListFilter, X } from "lucide-react";
+import { Fragment, type ReactNode } from "react";
 import type { Filter, FilterCondition, Phase, Priority } from "../../src/contract/index.ts";
 import { read, useRead } from "./api.ts";
 import { Avatar, Dot, labelColor, PhaseIcon, PriorityIcon } from "./bits.tsx";
-import { FACTS, PHASES, PRIORITIES } from "./names.ts";
+import { cycleName, FACTS, PHASES, PRIORITIES } from "./names.ts";
 import { attempt, IconButton, type MenuItem, openMenu } from "./ui.tsx";
 
 /** 界面按一层「同时满足」编辑条件。嵌套的条件组原样保留，只能整体移除。 */
@@ -27,6 +28,10 @@ const LISTS = {
   follower: "关注者",
   project: "项目",
   label: "标签",
+  team: "团队",
+  cycle: "周期",
+  milestone: "里程碑",
+  project_label: "项目标签",
 } as const;
 type ListField = keyof typeof LISTS;
 
@@ -50,6 +55,23 @@ async function valuesOf(field: ListField): Promise<Omit<MenuItem, "run">[]> {
         key: p.id,
         label: `${p.key} ${p.name}`,
       }));
+    case "team":
+      return (await read("team.list", {})).map((t) => ({ key: t.id, label: t.name }));
+    case "cycle": {
+      const teams = await read("team.list", {});
+      const cycles = await Promise.all(teams.map((t) => read("cycle.list", { team: t.id })));
+      return [
+        { key: "current", label: "当前周期" },
+        ...cycles
+          .flatMap((own) => own.toReversed())
+          .map((c) => ({ key: c.id, label: `${c.teamKey} ${cycleName(c)}` })),
+      ];
+    }
+    case "milestone":
+      return (await read("project.list", {})).flatMap((p) =>
+        p.milestones.map((m) => ({ key: m.id, label: `${p.key} ${m.name}` })),
+      );
+    case "project_label":
     case "label":
       return (await read("label.list", {})).map((l) => ({
         key: l.id,
@@ -68,7 +90,7 @@ async function valuesOf(field: ListField): Promise<Omit<MenuItem, "run">[]> {
 
 /** 在已有条件上勾选或取消一个值，取消最后一个即移除条件。 */
 function toggle(conditions: Filter[], field: ListField, value: string): Filter[] {
-  const op = field === "label" ? "any" : "in";
+  const op = field === "label" || field === "project_label" ? "any" : "in";
   const index = conditions.findIndex((c) => "field" in c && c.field === field && "values" in c);
   const found = conditions[index] as ListCondition | undefined;
   if (!found) return [...conditions, { field, op, values: [value] } as Filter];
@@ -176,6 +198,7 @@ function ConditionChip({
   const { data: projects = [] } = useRead("project.list", {});
   const { data: labels = [] } = useRead("label.list", {});
   const { data: members = [] } = useRead("member.list", {});
+  const { data: teams = [] } = useRead("team.list", {});
   if (isGroup(condition)) return <span className="part">条件组</span>;
   if (condition.op === "is" && typeof condition.value === "boolean") {
     const { field, value } = condition as { field: keyof typeof FACTS; value: boolean };
@@ -192,12 +215,15 @@ function ConditionChip({
   if ("values" in condition && condition.field in LISTS && condition.op in OPERATORS) {
     const field = condition.field as ListField;
     const op = condition.op as keyof typeof OPERATORS;
-    const nameOf = (value: string) => {
+    const nameOf = (value: string): ReactNode => {
       if (value === "me") return "我";
+      if (field === "cycle") return value === "current" ? "当前周期" : <CycleName id={value} />;
       if (field === "phase") return PHASES[value as Phase];
       if (field === "priority") return PRIORITIES[value as Priority];
       return (
         projects.find((p) => p.id === value || p.key === value)?.name ??
+        projects.flatMap((p) => p.milestones).find((m) => m.id === value)?.name ??
+        teams.find((t) => t.id === value || t.key === value)?.name ??
         labels.find((l) => l.id === value)?.name ??
         members.find((m) => m.id === value || `@${m.handle}` === value)?.name ??
         value
@@ -218,12 +244,22 @@ function ConditionChip({
           className="part"
           onClick={(event) => choose(field, event.currentTarget)}
         >
-          {condition.values.map(nameOf).join("、")}
+          {condition.values.map((value, index) => (
+            <Fragment key={value}>
+              {index > 0 && "、"}
+              {nameOf(value)}
+            </Fragment>
+          ))}
         </button>
       </>
     );
   }
   return <span className="part">{describe(condition)}</span>;
+}
+
+function CycleName({ id }: { id: string }) {
+  const { data } = useRead("cycle.get", { cycle: id });
+  return data ? `${data.teamKey} ${cycleName(data)}` : null;
 }
 
 /** 界面不提供编辑、但视图可能带有的条件。 */

@@ -1,6 +1,7 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import { type Actor, type MemberKind, SignalError, type SignalService } from "../contract/index.ts";
+import { hashToken, issueCredential } from "../core/credentials.ts";
 import type { Db } from "../db/open.ts";
 
 /** 已认证的调用者。Agent 没有声明会话时 session 为空，由接口层补充或拒绝。 */
@@ -11,8 +12,6 @@ export interface Caller {
   credentialId: string;
   session: Actor["session"] | null;
 }
-
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** 令牌错误或已撤销时返回空。 */
 export async function verifyToken(db: Db, token: string): Promise<Omit<Caller, "session"> | null> {
@@ -131,7 +130,7 @@ export async function createMember(
       .insertInto("member")
       .values({ id, handle, name, kind, scope, created_at: new Date().toISOString() })
       .execute();
-    return issueCredential(trx, id, "default");
+    return issue(trx, id, "default");
   });
 }
 
@@ -153,7 +152,8 @@ export async function createCredential(
 ): Promise<IssuedCredential> {
   const member = await findMember(db, handle);
   if (!member) throw new Error(`没有成员 @${handle}`);
-  return issueCredential(db, member.id, name);
+  if (member.disabled_at) throw new Error(`@${handle} 已停用`);
+  return issue(db, member.id, name);
 }
 
 export async function revokeCredential(db: Db, id: string): Promise<void> {
@@ -185,21 +185,13 @@ export function listMembers(db: Db) {
 }
 
 const findMember = (db: Db, handle: string) =>
-  db.selectFrom("member").select("id").where("handle", "=", handle).executeTakeFirst();
+  db
+    .selectFrom("member")
+    .select(["id", "disabled_at"])
+    .where("handle", "=", handle)
+    .executeTakeFirst();
 
-async function issueCredential(db: Db, memberId: string, name: string): Promise<IssuedCredential> {
-  const id = randomUUID();
-  const token = `sgn_${randomBytes(32).toString("base64url")}`;
-  await db
-    .insertInto("credential")
-    .values({
-      id,
-      member_id: memberId,
-      name,
-      token_hash: hashToken(token),
-      created_at: new Date().toISOString(),
-      revoked_at: null,
-    })
-    .execute();
-  return { id, token };
+async function issue(db: Db, memberId: string, name: string): Promise<IssuedCredential> {
+  const { credential, token } = await issueCredential(db, memberId, name, new Date().toISOString());
+  return { id: credential.id, token };
 }

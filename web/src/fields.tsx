@@ -2,12 +2,13 @@ import type {
   OperationInput,
   Priority,
   Project,
+  ProjectGroupField,
   ProjectHealth,
   ProjectState,
 } from "../../src/contract/index.ts";
-import { memberItems, priorityItems } from "./actions.tsx";
-import { write } from "./api.ts";
-import { HealthIcon, StateIcon } from "./bits.tsx";
+import { memberItems, openLabelMenu, priorityItems } from "./actions.tsx";
+import { read, write } from "./api.ts";
+import { HealthIcon, StateIcon, TeamIcon } from "./bits.tsx";
 import { HEALTH, PROJECT_STATES } from "./names.ts";
 import { attempt, type MenuItem, openMenu } from "./ui.tsx";
 
@@ -25,8 +26,9 @@ export const PROJECT_FIELDS = {
   health: "健康度",
   priority: "优先级",
   lead: "负责人",
-} as const;
-export type ProjectField = keyof typeof PROJECT_FIELDS;
+  team: "团队",
+} as const satisfies Record<ProjectGroupField, string>;
+export type ProjectField = ProjectGroupField;
 
 /** 某个属性的全部取值。空字符串表示未设置。 */
 export async function fieldItems(
@@ -34,7 +36,7 @@ export async function fieldItems(
   isSelected: (key: string) => boolean,
   run: (key: string) => void,
 ): Promise<MenuItem[]> {
-  const items = (): MenuItem[] | Promise<MenuItem[]> => {
+  const items = async (): Promise<MenuItem[]> => {
     switch (field) {
       case "state":
         return (Object.keys(PROJECT_STATES) as ProjectState[]).map((key) => ({
@@ -57,13 +59,23 @@ export async function fieldItems(
         return priorityItems(undefined, run);
       case "lead":
         return memberItems(undefined, (id) => run(id ?? ""), "无负责人");
+      case "team":
+        return [
+          { key: "", label: "无团队", icon: <TeamIcon team={null} />, run: () => run("") },
+          ...(await read("team.list", {})).map((team) => ({
+            key: team.id,
+            label: team.name,
+            icon: <TeamIcon team={team} />,
+            run: () => run(team.id),
+          })),
+        ];
     }
   };
   return (await items()).map((item) => ({ ...item, selected: isSelected(item.key) }));
 }
 
 export const fieldKey = (project: Project, field: ProjectField): string =>
-  (field === "lead" ? project.lead?.id : project[field]) ?? "";
+  (field === "lead" || field === "team" ? project[field]?.id : project[field]) ?? "";
 
 /** 把某个属性改为 fieldItems 给出的取值。 */
 export function setField(project: Project, field: ProjectField, key: string) {
@@ -76,6 +88,8 @@ export function setField(project: Project, field: ProjectField, key: string) {
       return updateProject(project, { priority: key as Priority });
     case "lead":
       return updateProject(project, { lead: key || null });
+    case "team":
+      return updateProject(project, { team: key || null });
   }
 }
 
@@ -88,3 +102,6 @@ export const openFieldMenu = (project: Project, field: ProjectField, anchor: Ele
     );
     openMenu({ anchor, placeholder: PROJECT_FIELDS[field], items });
   });
+
+export const openProjectLabelMenu = (project: Project, anchor: Element) =>
+  openLabelMenu(project.labels, (change) => updateProject(project, change), anchor);

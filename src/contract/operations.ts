@@ -1,13 +1,16 @@
 import { z } from "zod";
 import {
+  CycleKey,
   type Definition,
   DraftKey,
   define,
   IssueKey,
   MemberKey,
+  MilestoneKey,
   ProjectKey,
   page,
   StatusKey,
+  TeamKey,
   text,
 } from "./define.ts";
 import { documentOperations, documentQueries } from "./documents.ts";
@@ -15,6 +18,8 @@ import { HistoryEntry, LISTED_EVENTS, ViewChange } from "./events.ts";
 import { exchangeOperations, exchangeQueries } from "./exchange.ts";
 import { Filter, Sort } from "./filter.ts";
 import { organizeOperations, organizeQueries } from "./organize.ts";
+import { peopleOperations, peopleQueries } from "./people.ts";
+import { ProjectFilter, teamOperations, teamQueries } from "./teams.ts";
 import {
   Claim,
   Comment,
@@ -61,6 +66,8 @@ const issueFields = {
   acceptance: z.string().describe("验收标准，Markdown"),
   priority: Priority,
   dueDate: date.nullable(),
+  milestone: MilestoneKey.nullable(),
+  cycle: CycleKey.nullable().describe("周期 ID、所属团队内的编号，或 current"),
   parent: IssueKey.nullable(),
   related: z.array(IssueKey).describe("整体替换"),
   dependencies: DependenciesInput.describe("整体替换"),
@@ -88,13 +95,15 @@ export const operations = {
       startDate: date.nullable().default(null),
       targetDate: date.nullable().default(null),
       lead: MemberKey.optional().describe("项目负责人"),
+      team: TeamKey.optional(),
+      labels: z.array(z.string()).default([]).describe("标签 ID"),
       reviewMode: ReviewMode.default("peer"),
       stallMinutes: z.number().int().positive().default(120),
     }),
     z.object({ project: Project }),
   ),
   "project.update": define(
-    "修改项目属性、健康度或一句话现状。只有人能修改默认验收方式",
+    "修改项目属性、团队、标签、健康度或一句话现状。换团队会让任务移出原团队未结束的周期。只有人能修改默认验收方式",
     z.object({
       project: ProjectKey,
       version: z.number().int(),
@@ -108,6 +117,9 @@ export const operations = {
       startDate: date.nullable().optional(),
       targetDate: date.nullable().optional(),
       lead: MemberKey.nullable().optional(),
+      team: TeamKey.nullable().optional(),
+      addLabels: z.array(z.string()).optional().describe("标签 ID。单选组会替换原标签"),
+      removeLabels: z.array(z.string()).optional(),
       reviewMode: ReviewMode.optional(),
       stallMinutes: z.number().int().positive().optional(),
       progress: text.nullable().optional(),
@@ -143,6 +155,8 @@ export const operations = {
       labels: z.array(z.string()).default([]).describe("标签 ID"),
       assignee: MemberKey.optional(),
       parent: IssueKey.optional(),
+      milestone: MilestoneKey.optional(),
+      cycle: CycleKey.optional(),
       related: issueFields.related.default([]),
       dependencies: issueFields.dependencies.optional(),
       discoveredFrom: IssueKey.optional().describe("在做哪条 Issue 时发现"),
@@ -165,6 +179,8 @@ export const operations = {
       addLabels: z.array(z.string()).optional().describe("标签 ID。单选组会替换原标签"),
       removeLabels: z.array(z.string()).optional(),
       parent: issueFields.parent.optional(),
+      milestone: issueFields.milestone.optional(),
+      cycle: issueFields.cycle.optional(),
       related: issueFields.related.optional(),
       dependencies: issueFields.dependencies.optional(),
       reviewMode: issueFields.reviewMode.optional(),
@@ -288,13 +304,22 @@ export const operations = {
 
   ...documentOperations,
   ...organizeOperations,
+  ...teamOperations,
+  ...peopleOperations,
   ...exchangeOperations,
 } as const satisfies Record<string, Definition>;
 
 export const queries = {
   "member.me": define("当前身份", z.object({}), Member),
   "member.list": define("空间成员", z.object({}), z.array(Member)),
-  "project.list": define("项目目录", z.object({}), z.array(Project)),
+  "project.list": define(
+    "项目目录",
+    z.object({
+      view: text.optional().describe("项目视图 ID"),
+      filter: ProjectFilter.optional().describe("进一步收窄范围"),
+    }),
+    z.array(Project),
+  ),
   "project.get": define("项目详情", z.object({ project: ProjectKey }), Project),
   "label.list": define("标签词表", z.object({}), z.array(Label)),
   "issue.get": define("Issue 详情", z.object({ issue: IssueKey }), IssueDetail),
@@ -379,6 +404,8 @@ export const queries = {
 
   ...documentQueries,
   ...organizeQueries,
+  ...teamQueries,
+  ...peopleQueries,
   ...exchangeQueries,
 } as const satisfies Record<string, Definition>;
 

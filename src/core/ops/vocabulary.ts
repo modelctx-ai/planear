@@ -45,23 +45,37 @@ const statusOutcome = (tx: Tx, id: string) => ({
   }),
 });
 
-/** 改为单选前，找出已挂同组多个标签的 Issue。 */
-async function requireSingleLabel(tx: Tx, group: Row<"label_group">) {
-  const rows = await tx.db
+/** 单选组内，同一 Issue 或项目不能挂多个标签。label 为将要移入该组的标签。 */
+async function requireSingleLabel(tx: Tx, group: Row<"label_group">, label?: string) {
+  const inGroup = await tx.db
+    .selectFrom("label")
+    .select("id")
+    .where("group_id", "=", group.id)
+    .execute();
+  const labels = [...inGroup.map((row) => row.id), ...(label ? [label] : [])];
+  if (labels.length < 2) return;
+  const issues = await tx.db
     .selectFrom("issue_label")
-    .innerJoin("label", "label.id", "issue_label.label_id")
-    .select("issue_label.issue_id")
-    .where("label.group_id", "=", group.id)
-    .groupBy("issue_label.issue_id")
+    .select("issue_id")
+    .where("label_id", "in", labels)
+    .groupBy("issue_id")
     .having((eb) => eb.fn.countAll(), ">", 1)
     .execute();
-  if (!rows.length) return;
-  const issues = await loadIssueRefs(
+  const projects = await tx.db
+    .selectFrom("project_label")
+    .innerJoin("project", "project.id", "project_label.project_id")
+    .select("project.key")
+    .where("project_label.label_id", "in", labels)
+    .groupBy("project.key")
+    .having((eb) => eb.fn.countAll(), ">", 1)
+    .execute();
+  if (!issues.length && !projects.length) return;
+  const refs = await loadIssueRefs(
     tx.db,
-    rows.map((r) => r.issue_id),
+    issues.map((row) => row.issue_id),
   );
-  throw new SignalError("invalid_input", `有 Issue 挂了「${group.name}」中的多个标签`, {
-    refs: issues.map((i) => i.identifier),
+  throw new SignalError("invalid_input", `有任务或项目挂了「${group.name}」中的多个标签`, {
+    refs: [...projects.map((row) => row.key), ...refs.map((issue) => issue.identifier)],
   });
 }
 
@@ -128,19 +142,31 @@ export const vocabularyOps: Handlers<
       .where("id", "=", args.label)
       .executeTakeFirst();
     if (!label) throw new SignalError("not_found", "标签不存在", { ref: args.label });
-    if (args.name && args.name !== label.name) {
+    const name = args.name ?? label.name;
+    const groupId = args.group === undefined ? label.group_id : args.group;
+    if (name !== label.name || groupId !== label.group_id) {
       const existing = await tx.db
         .selectFrom("label")
         .select("id")
-        .where("name", "=", args.name)
-        .where("group_id", label.group_id ? "=" : "is", label.group_id)
+        .where("name", "=", name)
+        .where("group_id", groupId ? "=" : "is", groupId)
         .executeTakeFirst();
-      if (existing) throw duplicate("标签", args.name);
+      if (existing) throw duplicate("标签", name);
+    }
+    if (groupId && groupId !== label.group_id) {
+      const group = await tx.db
+        .selectFrom("label_group")
+        .selectAll()
+        .where("id", "=", groupId)
+        .executeTakeFirst();
+      if (!group) throw new SignalError("not_found", "标签组不存在", { ref: groupId });
+      if (group.exclusive) await requireSingleLabel(tx, group, label.id);
     }
     await tx.db
       .updateTable("label")
       .set({
-        name: args.name ?? label.name,
+        name,
+        group_id: groupId,
         color: args.color === undefined ? label.color : args.color,
         description: args.description ?? label.description,
         disabled: args.disabled === undefined ? label.disabled : args.disabled ? 1 : 0,

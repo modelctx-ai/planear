@@ -12,7 +12,9 @@ import {
   createIssue,
   deliver,
   openAssigneeMenu,
-  openLabelMenu,
+  openCycleMenu,
+  openIssueLabelMenu,
+  openMilestoneMenu,
   openMoreMenu,
   openPriorityMenu,
   openReviewModeMenu,
@@ -35,7 +37,7 @@ import {
 import { Composer } from "../composer.tsx";
 import { DeliveryCard } from "../delivery.tsx";
 import { Editable } from "../editable.tsx";
-import { PRIORITIES, REVIEW_MODES, UNMET } from "../names.ts";
+import { cycleName, PRIORITIES, REVIEW_MODES, UNMET } from "../names.ts";
 import { QuestionCard } from "../question.tsx";
 import { attempt, Failed, IconButton, PageHeader, useKeys } from "../ui.tsx";
 
@@ -51,7 +53,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
     s: () => void openStatusMenu(issue),
     p: () => openPriorityMenu(issue),
     a: () => void openAssigneeMenu(issue),
-    l: () => void openLabelMenu(issue),
+    l: () => void openIssueLabelMenu(issue),
   });
   const save =
     (field: "title" | "description" | "acceptance") => (value: string, version: number) =>
@@ -190,6 +192,7 @@ const RefRow = ({ issue }: { issue: IssueRef }) => (
 function Properties({ issue }: { issue: IssueDetail }) {
   const { claim: held, progress } = issue;
   const conditions = issue.dependencies.conditions;
+  const { data: project } = useRead("project.get", { project: issue.projectId });
   const replace = (next: DependencyCondition[], added: { upstream: string }[] = []) =>
     updateIssue(issue, {
       dependencies: {
@@ -229,7 +232,7 @@ function Properties({ issue }: { issue: IssueDetail }) {
           <button
             type="button"
             aria-label="标签"
-            onClick={(e) => void openLabelMenu(issue, e.currentTarget)}
+            onClick={(e) => void openIssueLabelMenu(issue, e.currentTarget)}
           >
             {issue.labels.map((label) => (
               <LabelChip key={label.id} label={label} />
@@ -237,6 +240,34 @@ function Properties({ issue }: { issue: IssueDetail }) {
             {issue.labels.length === 0 && <Plus />}
           </button>
         </dd>
+        {Boolean(issue.milestone || project?.milestones.length) && (
+          <>
+            <dt>里程碑</dt>
+            <dd>
+              <button
+                type="button"
+                aria-label="里程碑"
+                onClick={(e) => void openMilestoneMenu(issue, e.currentTarget)}
+              >
+                {issue.milestone?.name ?? "无"}
+              </button>
+            </dd>
+          </>
+        )}
+        {Boolean(issue.cycle || project?.team) && (
+          <>
+            <dt>周期</dt>
+            <dd>
+              <button
+                type="button"
+                aria-label="周期"
+                onClick={(e) => void openCycleMenu(issue, e.currentTarget)}
+              >
+                {issue.cycle ? cycleName(issue.cycle) : "无"}
+              </button>
+            </dd>
+          </>
+        )}
         <dt>截止</dt>
         <dd>
           <input

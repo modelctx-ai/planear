@@ -1,15 +1,30 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Settings } from "lucide-react";
+import { Plus, Settings } from "lucide-react";
 import { Fragment, type ReactNode, useMemo } from "react";
 import { Link } from "wouter";
 import type { Filter, Project } from "../../../src/contract/index.ts";
 import { EventLine, TIMELINE } from "../activity.tsx";
 import { read, useIssues, useRead, write } from "../api.ts";
-import { Avatar, HealthIcon, PriorityIcon, Progress, StateIcon } from "../bits.tsx";
+import {
+  Avatar,
+  HealthIcon,
+  LabelChip,
+  PriorityIcon,
+  Progress,
+  StateIcon,
+  TeamIcon,
+} from "../bits.tsx";
 import { Browser, type Query } from "../browser.tsx";
 import { DISPLAY } from "../display.tsx";
 import { Editable } from "../editable.tsx";
-import { openFieldMenu, PROJECT_FIELDS, type ProjectField, updateProject } from "../fields.tsx";
+import {
+  openFieldMenu,
+  openProjectLabelMenu,
+  PROJECT_FIELDS,
+  type ProjectField,
+  updateProject,
+} from "../fields.tsx";
+import { Milestones } from "../milestones.tsx";
 import { HEALTH, PRIORITIES, PROJECT_STATES } from "../names.ts";
 import { Failed, PageHeader, Tabs } from "../ui.tsx";
 
@@ -156,6 +171,19 @@ export function ProjectOverview({ project: key }: { project: string }) {
                 </dd>
               </Fragment>
             ))}
+            <dt>标签</dt>
+            <dd>
+              <button
+                type="button"
+                aria-label="标签"
+                onClick={(event) => void openProjectLabelMenu(project, event.currentTarget)}
+              >
+                {project.labels.map((label) => (
+                  <LabelChip key={label.id} label={label} />
+                ))}
+                {project.labels.length === 0 && <Plus />}
+              </button>
+            </dd>
             <dt>开始日期</dt>
             <dd>
               <input
@@ -181,6 +209,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
               />
             </dd>
           </dl>
+          <Milestones project={project} />
         </aside>
       </div>
     </>
@@ -211,6 +240,12 @@ function FieldValue({ project, field }: { project: Project; field: ProjectField 
       return (
         <>
           <Avatar member={project.lead} /> {project.lead?.name ?? "无"}
+        </>
+      );
+    case "team":
+      return (
+        <>
+          <TeamIcon team={project.team} /> {project.team?.name ?? "无"}
         </>
       );
   }

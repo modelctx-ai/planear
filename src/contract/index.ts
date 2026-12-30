@@ -7,5 +7,7 @@ export * from "./exchange.ts";
 export * from "./filter.ts";
 export * from "./operations.ts";
 export * from "./organize.ts";
+export * from "./people.ts";
 export * from "./service.ts";
+export * from "./teams.ts";
 export * from "./types.ts";

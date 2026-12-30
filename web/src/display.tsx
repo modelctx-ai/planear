@@ -210,7 +210,16 @@ export function IssueDisplayPanel({
   update: (patch: Partial<ViewDisplay>) => void;
 }) {
   const { data: labelGroups = [] } = useRead("label_group.list", {});
-  const fields = ["status", "phase", "project", "assignee", "priority"] as const;
+  const fields = [
+    "status",
+    "phase",
+    "project",
+    "assignee",
+    "priority",
+    "milestone",
+    "cycle",
+    "team",
+  ] as const;
   const groups: [string, string][] = [
     ["", "不分组"],
     ...fields.map((field): [string, string] => [field, GROUPS[field]]),

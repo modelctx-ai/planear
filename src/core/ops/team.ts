@@ -1,0 +1,101 @@
+import { SignalError } from "../../contract/index.ts";
+import { findActiveMember, findMember, findTeam } from "../refs.ts";
+import { loadTeams } from "../teams/team.ts";
+import { newId, type Tx } from "../tx.ts";
+import type { Handlers } from "./shared.ts";
+
+const teamOutcome = (tx: Tx, id: string) => ({
+  data: async () => {
+    const team = (await loadTeams(tx.db)).find((t) => t.id === id);
+    if (!team) throw new Error(`团队不存在：${id}`);
+    return { team };
+  },
+});
+
+async function requireFreeKey(tx: Tx, key: string) {
+  const existing = await tx.db
+    .selectFrom("team")
+    .select("id")
+    .where("key", "=", key)
+    .executeTakeFirst();
+  if (existing) {
+    throw new SignalError("invalid_input", `短码 ${key} 已被使用`, { refs: [existing.id] });
+  }
+}
+
+async function addMembers(tx: Tx, teamId: string, refs: string[]) {
+  for (const ref of refs) {
+    const member = await findActiveMember(tx.db, ref, tx.member);
+    await tx.db
+      .insertInto("team_member")
+      .values({ team_id: teamId, member_id: member.id })
+      .onConflict((c) => c.doNothing())
+      .execute();
+  }
+}
+
+export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = {
+  async "team.create"(tx, args) {
+    await requireFreeKey(tx, args.key);
+    const id = newId("tem");
+    await tx.db
+      .insertInto("team")
+      .values({
+        id,
+        key: args.key,
+        name: args.name,
+        description: args.description,
+        created_at: tx.at,
+      })
+      .execute();
+    await addMembers(tx, id, args.members);
+    return teamOutcome(tx, id);
+  },
+
+  async "team.update"(tx, args) {
+    const team = await findTeam(tx.db, args.team);
+    if (args.key && args.key !== team.key) await requireFreeKey(tx, args.key);
+    await tx.db
+      .updateTable("team")
+      .set({
+        key: args.key ?? team.key,
+        name: args.name ?? team.name,
+        description: args.description ?? team.description,
+      })
+      .where("id", "=", team.id)
+      .execute();
+    await addMembers(tx, team.id, args.addMembers);
+    for (const ref of args.removeMembers) {
+      const member = await findMember(tx.db, ref, tx.member);
+      await tx.db
+        .deleteFrom("team_member")
+        .where("team_id", "=", team.id)
+        .where("member_id", "=", member.id)
+        .execute();
+    }
+    return teamOutcome(tx, team.id);
+  },
+
+  async "team.delete"(tx, args) {
+    const team = await findTeam(tx.db, args.team);
+    const projects = await tx.db
+      .selectFrom("project")
+      .select("key")
+      .where("team_id", "=", team.id)
+      .execute();
+    if (projects.length) {
+      throw new SignalError("invalid_input", "团队仍有项目，请先移走", {
+        refs: projects.map((p) => p.key),
+      });
+    }
+    const cycle = await tx.db
+      .selectFrom("cycle")
+      .select("id")
+      .where("team_id", "=", team.id)
+      .executeTakeFirst();
+    if (cycle) throw new SignalError("invalid_input", "团队已有周期，不能删除");
+    await tx.db.deleteFrom("team_member").where("team_id", "=", team.id).execute();
+    await tx.db.deleteFrom("team").where("id", "=", team.id).execute();
+    return { data: async () => ({ id: team.id }) };
+  },
+};

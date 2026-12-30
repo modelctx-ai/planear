@@ -323,7 +323,7 @@ main {
   gap: 6px;
   min-width: 0;
 }
-.crumbs > [aria-label="项目设置"]::before {
+.crumbs > [aria-label$="设置"]::before {
   content: none;
 }
 .crumbs svg {
@@ -1683,5 +1683,43 @@ main {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+}
+
+/* 团队、周期与里程碑 */
+.nav-item.nested {
+  padding-left: 34px;
+}
+.cycle {
+  gap: 12px;
+}
+div.cycle:not(.row) {
+  display: flex;
+  align-items: center;
+}
+.dates {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.icon-gap {
+  width: 28px;
+}
+.milestone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.milestone > a:hover {
+  text-decoration: underline;
+}
+.dialog .token {
+  font-family: ui-monospace, monospace;
+}
+@media (max-width: 860px) {
+  .cycle .progress,
+  div.cycle:not(.row) .dates {
+    display: none;
   }
 }

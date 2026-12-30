@@ -1,14 +1,15 @@
-import { Layers, Lock, Star, Trash2 } from "lucide-react";
-import { useMemo } from "react";
+import { Layers, Lock } from "lucide-react";
+import { type ReactNode, useMemo } from "react";
 import { Link } from "wouter";
-import { navigate } from "wouter/use-browser-location";
 import type { Filter, View } from "../../../src/contract/index.ts";
 import { useRead, write } from "../api.ts";
 import { Avatar } from "../bits.tsx";
 import { Browser, type Query } from "../browser.tsx";
 import { DISPLAY, groupByOf } from "../display.tsx";
 import { UNFINISHED } from "../names.ts";
-import { attempt, Failed, IconButton, openMenu, PageHeader, Tabs } from "../ui.tsx";
+import { Empty, Failed, PageHeader, Tabs } from "../ui.tsx";
+import { DeleteViewButton, FavoriteButton } from "../views.tsx";
+import { FavoriteProjectView } from "./projects.tsx";
 
 const ALL: Query = {
   filter: { all: [UNFINISHED] },
@@ -44,44 +45,72 @@ export function MyIssues({ tab = "assigned" }: { tab?: string | undefined }) {
   );
 }
 
-export function ViewsPage() {
+export function ViewsPage({ tab }: { tab?: string | undefined }) {
   const { data: views = [], error } = useRead("view.list", {});
+  const { data: projectViews = [] } = useRead("project_view.list", {});
   const { data: projects = [] } = useRead("project.list", {});
   return (
     <>
-      <PageHeader title={<h1>视图</h1>} />
+      <PageHeader
+        title={<h1>视图</h1>}
+        tabs={
+          <Tabs
+            label="视图"
+            items={[
+              { href: "/views", name: "任务", exact: true },
+              { href: "/views/projects", name: "项目" },
+            ]}
+          />
+        }
+      />
       <Failed error={error} />
-      {views.map((view) => (
-        <div key={view.id} className="row">
-          <Layers className="muted" />
-          <Link href={`/view/${view.id}`} className="row-title truncate">
-            {view.name}
-          </Link>
-          <span className="grow" />
-          {view.projects.map((id) => (
-            <span key={id} className="project-key">
-              {projects.find((p) => p.id === id)?.key}
-            </span>
+      {tab === "projects"
+        ? projectViews.map((view) => (
+            <ViewRow key={view.id} href={`/projects/${view.id}`} view={view}>
+              <FavoriteProjectView view={view} />
+            </ViewRow>
+          ))
+        : views.map((view) => (
+            <ViewRow key={view.id} href={`/view/${view.id}`} view={view}>
+              {view.projects.map((id) => (
+                <span key={id} className="project-key">
+                  {projects.find((p) => p.id === id)?.key}
+                </span>
+              ))}
+              <Favorite view={view} />
+            </ViewRow>
           ))}
-          {view.owner && view.visibility === "private" && <Lock className="muted" />}
-          {view.owner && <Avatar member={view.owner} />}
-          <FavoriteButton view={view} />
-        </div>
-      ))}
+      {tab === "projects" && !projectViews.length && <Empty>没有视图</Empty>}
     </>
   );
 }
 
-const FavoriteButton = ({ view }: { view: View }) => (
-  <IconButton
-    label={view.favorite ? "取消收藏" : "收藏"}
-    pressed={view.favorite}
-    onClick={() =>
-      void attempt(() => write("view.favorite", { view: view.id, favorite: !view.favorite }))
-    }
-  >
-    <Star />
-  </IconButton>
+const ViewRow = ({
+  href,
+  view,
+  children,
+}: {
+  href: string;
+  view: Pick<View, "name" | "owner" | "visibility">;
+  children: ReactNode;
+}) => (
+  <div className="row">
+    <Layers className="muted" />
+    <Link href={href} className="row-title truncate">
+      {view.name}
+    </Link>
+    <span className="grow" />
+    {view.owner && view.visibility === "private" && <Lock className="muted" />}
+    {view.owner && <Avatar member={view.owner} />}
+    {children}
+  </div>
+);
+
+const Favorite = ({ view }: { view: View }) => (
+  <FavoriteButton
+    favorite={view.favorite}
+    save={(favorite) => write("view.favorite", { view: view.id, favorite })}
+  />
 );
 
 export function ViewPage({ id }: { id: string }) {
@@ -120,30 +149,12 @@ export function ViewPage({ id }: { id: string }) {
         view={view}
         actions={
           <>
-            <FavoriteButton view={view} />
+            <Favorite view={view} />
             {view.owner && view.owner.id === me?.id && (
-              <IconButton
-                label="删除视图"
-                onClick={(event) =>
-                  openMenu({
-                    anchor: event.currentTarget,
-                    placeholder: "删除视图",
-                    items: [
-                      {
-                        key: "delete",
-                        label: `删除“${view.name}”`,
-                        run: () =>
-                          void attempt(async () => {
-                            navigate("/issues");
-                            await write("view.delete", { view: id });
-                          }),
-                      },
-                    ],
-                  })
-                }
-              >
-                <Trash2 />
-              </IconButton>
+              <DeleteViewButton
+                name={view.name}
+                remove={() => write("view.delete", { view: id })}
+              />
             )}
           </>
         }

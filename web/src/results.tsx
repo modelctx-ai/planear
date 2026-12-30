@@ -15,7 +15,7 @@ import {
   createIssue,
   moveTo,
   openAssigneeMenu,
-  openLabelMenu,
+  openIssueLabelMenu,
   openPriorityMenu,
   openStatusMenu,
   updateIssue,
@@ -25,7 +25,7 @@ import { Avatar, Dot, labelColor, PhaseIcon, PriorityIcon, Signals } from "./bit
 import { propertiesOf } from "./display.tsx";
 import { PROPERTIES } from "./names.ts";
 import { IssueRow, issuePath, Property } from "./row.tsx";
-import { keysOf, nest, type Section, useSections } from "./sections.ts";
+import { nest, type Section, useKeysOf, useSections } from "./sections.ts";
 import { attempt, IconButton, useKeys } from "./ui.tsx";
 
 function GroupMark({ section, groupBy }: { section: Section; groupBy: GroupBy }) {
@@ -59,6 +59,7 @@ export function Results({
     project,
   });
   const subSections = useSections(items, filter, subGroupBy);
+  const keysOf = useKeysOf();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string | null>>(new Set());
   const shown = useMemo(() => propertiesOf(display), [display]);
   const byId = useMemo(() => new Map(items.map((issue) => [issue.id, issue])), [items]);
@@ -104,7 +105,7 @@ export function Results({
     o: on((issue) => navigate(issuePath(issue))),
     s: on(openStatusMenu),
     p: on(openPriorityMenu),
-    l: on(openLabelMenu),
+    l: on(openIssueLabelMenu),
     a: on(openAssigneeMenu),
   });
 
@@ -227,6 +228,10 @@ function dropOf(groupBy: GroupBy, key: string | null) {
       };
     case "priority":
       return (issue: Issue) => updateIssue(issue, { priority: key as Priority });
+    case "milestone":
+      return (issue: Issue) => updateIssue(issue, { milestone: key });
+    case "cycle":
+      return (issue: Issue) => updateIssue(issue, { cycle: key });
     case "assignee":
       return (issue: Issue) => write("issue.assign", { issue: issue.id, assignee: key });
     default:
@@ -331,6 +336,8 @@ const CARD: DisplayProperty[] = [
   "subIssues",
   "labels",
   "project",
+  "milestone",
+  "cycle",
   "dueDate",
   "claimant",
   "creator",

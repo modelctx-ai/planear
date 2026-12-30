@@ -1,5 +1,6 @@
 import type {
   ClaimEndReason,
+  CycleRef,
   DisplayProperty,
   EndedRange,
   Filter,
@@ -67,6 +68,9 @@ export const GROUPS: Record<GroupBy["field"], string> = {
   assignee: "经办人",
   priority: "优先级",
   label_group: "标签组",
+  milestone: "里程碑",
+  cycle: "周期",
+  team: "团队",
 };
 export const SORTS: Record<Sort["field"], string> = {
   priority: "优先级",
@@ -84,6 +88,8 @@ export const PROPERTIES: Record<DisplayProperty, string> = {
   labels: "标签",
   subIssues: "子任务",
   dueDate: "截止",
+  milestone: "里程碑",
+  cycle: "周期",
   creator: "创建者",
   claimant: "领取者",
   assignee: "经办人",
@@ -112,6 +118,9 @@ export const FACTS: Record<BooleanField, [yes: string, no: string]> = {
   has_upstream: ["有依赖", "没有依赖"],
   dependencies_satisfied: ["依赖已满足", "依赖未满足"],
 };
+
+export const cycleName = ({ name, number }: Pick<CycleRef, "name" | "number">) =>
+  name ?? `周期 ${number}`;
 
 export const UNFINISHED: Filter = {
   field: "phase",

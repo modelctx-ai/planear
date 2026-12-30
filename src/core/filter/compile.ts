@@ -40,6 +40,12 @@ const activeClaim = (condition: RawBuilder<unknown>): Where =>
   sql`exists (select 1 from claim c join session cs on cs.id = c.session_id
     where c.issue_id = issue.id and c.ended_at is null and ${condition})`;
 
+/** 所在周期是其团队最早的未结束周期。 */
+const IN_CURRENT_CYCLE: Where = sql`exists (select 1 from cycle c
+  where c.id = issue.cycle_id and c.closed_at is null and not exists (select 1 from cycle earlier
+    where earlier.team_id = c.team_id and earlier.closed_at is null
+      and earlier.starts_on < c.starts_on))`;
+
 const memberKind = (column: string, kind: string): Where =>
   sql`exists (select 1 from member m where m.id = ${sql.ref(column)} and m.kind = ${kind})`;
 
@@ -120,6 +126,34 @@ function condition(c: FilterCondition, facts: Facts): Where {
       return membership(c.op, phaseIn(c.values));
     case "status":
       return membership(c.op, sql`issue.status_id in (${list(c.values)})`);
+    case "team":
+      return membership(
+        c.op,
+        sql`exists (select 1 from project p
+          where p.id = issue.project_id and p.team_id in (${list(c.values)}))`,
+      );
+    case "project_label":
+      return membership(
+        c.op === "none" ? "not_in" : "in",
+        sql`exists (select 1 from project_label pl
+          where pl.project_id = issue.project_id and pl.label_id in (${list(c.values)}))`,
+      );
+    case "milestone":
+      if (!("values" in c)) return sql`issue.milestone_id is null`;
+      return membership(
+        c.op,
+        sql`(issue.milestone_id is not null and issue.milestone_id in (${list(c.values)}))`,
+      );
+    case "cycle": {
+      if (!("values" in c)) return sql`issue.cycle_id is null`;
+      const ids = c.values.filter((value) => value !== "current");
+      const parts: Where[] = [];
+      if (ids.length) {
+        parts.push(sql`(issue.cycle_id is not null and issue.cycle_id in (${list(ids)}))`);
+      }
+      if (ids.length < c.values.length) parts.push(IN_CURRENT_CYCLE);
+      return membership(c.op, or(parts));
+    }
     case "priority":
       return membership(c.op, sql`issue.priority in (${list(c.values)})`);
     case "creator":

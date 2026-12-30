@@ -34,6 +34,7 @@ export const TIMELINE: ListedEventType[] = [
   "delivery.rejected",
   "discussion.updated",
   "document.updated",
+  "milestone.updated",
 ];
 
 function changesText(changes: Changes, memberName: (id: unknown) => string): string[] {
@@ -70,6 +71,9 @@ function changesText(changes: Changes, memberName: (id: unknown) => string): str
     startDate: "开始日期",
     targetDate: "目标日期",
     lead: "负责人",
+    milestone: "里程碑",
+    cycle: "周期",
+    team: "团队",
     stallMinutes: "停滞时限",
   };
   const names = Object.entries(edited).flatMap(([field, name]) => (changes[field] ? [name] : []));
@@ -132,6 +136,10 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
         archived: "归档了文档",
         restored: "恢复了文档",
       }[event.payload.action];
+    case "milestone.updated":
+      return `${{ created: "新建了", edited: "修改了", deleted: "删除了" }[event.payload.action]}里程碑“${event.payload.name}”`;
+    case "cycle.updated":
+      return `${{ created: "新建了", edited: "修改了", closed: "结束了", deleted: "删除了" }[event.payload.action]}周期 ${event.payload.number}`;
     case "comment.created":
       return "发表了评论";
     case "comment.updated":

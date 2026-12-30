@@ -1,7 +1,16 @@
 import { z } from "zod";
 import { type Definition, define, IssueKey, ProjectKey, page, StatusKey, text } from "./define.ts";
 import { Filter, Sort } from "./filter.ts";
-import { Issue, Label, MemberRef, Phase, Project, StatusRef, Timestamp } from "./types.ts";
+import {
+  Completion,
+  Issue,
+  Label,
+  MemberRef,
+  Phase,
+  Project,
+  StatusRef,
+  Timestamp,
+} from "./types.ts";
 
 /** 工作空间、标签、状态、保存视图与总览。规则见 docs/design/classification-and-views.md。 */
 
@@ -22,6 +31,9 @@ export const GroupField = z.enum([
   "assignee",
   "priority",
   "label_group",
+  "milestone",
+  "cycle",
+  "team",
 ]);
 export const GroupBy = z
   .object({ field: GroupField, labelGroup: text.optional().describe("标签组的 ID 或名称") })
@@ -38,6 +50,8 @@ export const DisplayProperty = z.enum([
   "labels",
   "subIssues",
   "dueDate",
+  "milestone",
+  "cycle",
   "creator",
   "claimant",
   "assignee",
@@ -89,9 +103,6 @@ export const View = z.object({
   updatedAt: Timestamp,
 });
 export type View = z.infer<typeof View>;
-
-export const Completion = z.object({ done: z.number().int(), total: z.number().int() });
-export type Completion = z.infer<typeof Completion>;
 
 export const IssueGroup = z.object({
   key: z.string().nullable().describe("分组值，未指派或无标签时为空"),
@@ -163,6 +174,7 @@ export const organizeOperations = {
     z.object({
       label: text.describe("标签 ID"),
       name: text.optional(),
+      group: text.nullable().optional().describe("移到该标签组，为空时不分组"),
       color: z.string().nullable().optional(),
       description: z.string().optional(),
       disabled: z.boolean().optional(),

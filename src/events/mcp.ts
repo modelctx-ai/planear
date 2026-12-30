@@ -23,6 +23,8 @@ export interface EventsExtensionOptions {
   service: PlanearService;
   /** stdio 进程只有一个身份时传入。HTTP 从每次请求的 authInfo.extra.caller 读取。 */
   caller?: Caller;
+  /** 推送的检查间隔。 */
+  checkIntervalMs?: number;
 }
 
 const Payload = HistoryEntry.omit({ id: true, at: true });
@@ -33,7 +35,7 @@ export function createEventsExtension(options: EventsExtensionOptions): EventsEx
   const { service } = options;
   const extension = new EventsExtension({
     defaultNextPollMs: POLL_MS,
-    checkIntervalMs: 2000,
+    checkIntervalMs: options.checkIntervalMs ?? 2000,
     getPrincipal: (ctx) => {
       const caller = options.caller ?? (ctx.http?.authInfo?.extra?.caller as Caller | undefined);
       return caller ? JSON.stringify(caller) : null;

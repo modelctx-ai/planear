@@ -8,6 +8,8 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "start": "node src/server/main.ts serve",
+    "planear": "node src/server/main.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
@@ -16,6 +18,8 @@
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
+    "graphql": "^17.2.0",
+    "graphql-http": "^1.23.3",
     "kysely": "^0.29.10",
     "zod": "^4.6.7"
   },

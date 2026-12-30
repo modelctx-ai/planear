@@ -1,0 +1,129 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { IncomingHttpHeaders } from "node:http";
+import type { Actor, MemberKind } from "../contract/index.ts";
+import type { Db } from "../db/open.ts";
+
+/** 已认证的调用者。Agent 没有声明会话时 session 为空，由接口层补充或拒绝。 */
+export interface Caller {
+  memberId: string;
+  handle: string;
+  kind: MemberKind;
+  session: Actor["session"] | null;
+}
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/** 令牌错误或已撤销时返回空。 */
+export async function verifyToken(db: Db, token: string): Promise<Omit<Caller, "session"> | null> {
+  const member = await db
+    .selectFrom("credential")
+    .innerJoin("member", "member.id", "credential.member_id")
+    .select(["member.id as memberId", "member.handle", "member.kind"])
+    .where("credential.token_hash", "=", hashToken(token))
+    .where("credential.revoked_at", "is", null)
+    .executeTakeFirst();
+  return member ?? null;
+}
+
+export async function authenticate(db: Db, headers: IncomingHttpHeaders): Promise<Caller | null> {
+  const token = /^Bearer +(\S+)$/i.exec(headers.authorization ?? "")?.[1];
+  const member = token ? await verifyToken(db, token) : null;
+  if (!member) return null;
+  return { ...member, session: member.kind === "human" ? { key: "web" } : sessionFrom(headers) };
+}
+
+function sessionFrom(headers: IncomingHttpHeaders): Actor["session"] | null {
+  const key = headerText(headers["planear-session"]);
+  if (!key) return null;
+  const name = headerText(headers["planear-session-name"]);
+  return name ? { key, name } : { key };
+}
+
+/** Node 按 latin1 解析请求头，还原成 UTF-8 才能使用中文名称。 */
+function headerText(value: string | string[] | undefined): string | undefined {
+  return typeof value === "string"
+    ? Buffer.from(value, "latin1").toString("utf8").trim()
+    : undefined;
+}
+
+export interface IssuedCredential {
+  id: string;
+  /** 只在此时可见，库中只存哈希。 */
+  token: string;
+}
+
+export async function createMember(
+  db: Db,
+  input: { handle: string; kind: MemberKind; name?: string },
+): Promise<IssuedCredential> {
+  const { handle, kind, name = handle } = input;
+  if (!/^[a-z][a-z0-9_-]*$/.test(handle) || handle === "me") {
+    throw new Error("handle 须以小写字母开头，只含小写字母、数字、- 和 _，且不能是 me");
+  }
+  return db.transaction().execute(async (trx) => {
+    if (await findMember(trx, handle)) throw new Error(`@${handle} 已存在`);
+    const id = randomUUID();
+    await trx
+      .insertInto("member")
+      .values({ id, handle, name, kind, created_at: new Date().toISOString() })
+      .execute();
+    return issueCredential(trx, id, "default");
+  });
+}
+
+export async function createCredential(
+  db: Db,
+  handle: string,
+  name: string,
+): Promise<IssuedCredential> {
+  const member = await findMember(db, handle);
+  if (!member) throw new Error(`没有成员 @${handle}`);
+  return issueCredential(db, member.id, name);
+}
+
+export async function revokeCredential(db: Db, id: string): Promise<void> {
+  const result = await db
+    .updateTable("credential")
+    .set({ revoked_at: new Date().toISOString() })
+    .where("id", "=", id)
+    .where("revoked_at", "is", null)
+    .executeTakeFirst();
+  if (result.numUpdatedRows === 0n) throw new Error(`没有可撤销的凭据 ${id}`);
+}
+
+export function listMembers(db: Db) {
+  return db
+    .selectFrom("member")
+    .leftJoin("credential", "credential.member_id", "member.id")
+    .select([
+      "member.handle",
+      "member.kind",
+      "member.name",
+      "credential.id as credential",
+      "credential.name as credentialName",
+      "credential.revoked_at as revokedAt",
+    ])
+    .orderBy("member.created_at")
+    .orderBy("credential.created_at")
+    .execute();
+}
+
+const findMember = (db: Db, handle: string) =>
+  db.selectFrom("member").select("id").where("handle", "=", handle).executeTakeFirst();
+
+async function issueCredential(db: Db, memberId: string, name: string): Promise<IssuedCredential> {
+  const id = randomUUID();
+  const token = `pln_${randomBytes(32).toString("base64url")}`;
+  await db
+    .insertInto("credential")
+    .values({
+      id,
+      member_id: memberId,
+      name,
+      token_hash: hashToken(token),
+      created_at: new Date().toISOString(),
+      revoked_at: null,
+    })
+    .execute();
+  return { id, token };
+}

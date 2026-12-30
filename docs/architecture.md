@@ -31,4 +31,8 @@ src/server/     进程入口、HTTP、凭据认证
 ```sh
 npm ci
 npm run check
+npm run planear -- member create lead --kind human
+npm start
 ```
+
+创建成员时显示令牌。请求格式见 [GraphQL 与服务入口](graphql.md)。

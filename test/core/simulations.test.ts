@@ -402,12 +402,15 @@ test("S17 两人同时验收", async () => {
     w.as("review/a").do("review.accept", { delivery }),
     w.as("lead").do("review.reject", { delivery, reason: "不同意" }),
   ]);
-  assert.equal(accept.status, "fulfilled");
-  assert.ok(reject.status === "rejected");
-  assert.partialDeepStrictEqual(reject.reason.toJSON(), {
+  // 经网络调用时先后不定，先提交者生效，后者得到已有结论。
+  const verdict = accept.status === "fulfilled" ? "accepted" : "rejected";
+  const late = verdict === "accepted" ? reject : accept;
+  assert.ok(late.status === "rejected");
+  assert.partialDeepStrictEqual(late.reason.toJSON(), {
     code: "delivery_closed",
-    facts: { state: "accepted", review: { verdict: "accepted" } },
+    facts: { state: verdict, review: { verdict } },
   });
+  assert.equal((await w.issue("API-7")).deliveries[0]?.state, verdict);
 });
 
 test("S18 交付后自己发现问题", async () => {

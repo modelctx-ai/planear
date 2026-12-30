@@ -399,32 +399,27 @@ const openFilter = (filter: ProjectFilter, update: Update, anchor: Element) =>
     })),
   });
 
-async function filterItems(
-  field: FilterField,
-  isSelected: (key: string) => boolean,
-  run: (key: string) => void,
-): Promise<MenuItem[]> {
+async function filterItems(field: FilterField): Promise<Omit<MenuItem, "run">[]> {
   if (field !== "label") {
-    return fieldItems(
+    const items = await fieldItems(
       field,
-      (key) => isSelected(key || "none"),
-      (key) => run(key || "none"),
+      () => false,
+      () => {},
     );
+    return items.map((item) => ({ ...item, key: item.key || "none" }));
   }
   const labels = await read("label.list", {});
   return [
-    { key: "none", label: "无标签", selected: isSelected("none"), run: () => run("none") },
+    { key: "none", label: "无标签" },
     ...labels.map((label) => ({
       key: label.id,
       label: label.group ? `${label.group.name} / ${label.name}` : label.name,
       icon: <Dot color={labelColor(label)} />,
-      selected: isSelected(label.id),
-      run: () => run(label.id),
     })),
   ];
 }
 
-/** 选一个值后菜单留着，可继续勾选。 */
+/** 选一个值后菜单立即重开，可继续勾选。取值只读一次，否则读取期间按下的 Esc 会失效。 */
 const openFilterValues = (
   field: FilterField,
   filter: ProjectFilter,
@@ -432,18 +427,27 @@ const openFilterValues = (
   anchor: Element,
 ) =>
   attempt(async () => {
-    const chosen: string[] = filter[field];
-    const items = await filterItems(
-      field,
-      (key) => chosen.includes(key),
-      (key) => {
-        const keys = chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key];
-        const next = { ...filter, [field]: keys };
-        update({ filter: next });
-        void openFilterValues(field, next, update, anchor);
-      },
-    );
-    openMenu({ anchor, placeholder: FILTERS[field], items });
+    const items = await filterItems(field);
+    const show = (current: ProjectFilter) => {
+      const chosen: string[] = current[field];
+      openMenu({
+        anchor,
+        placeholder: FILTERS[field],
+        items: items.map((item) => ({
+          ...item,
+          selected: chosen.includes(item.key),
+          run: () => {
+            const keys = chosen.includes(item.key)
+              ? chosen.filter((key) => key !== item.key)
+              : [...chosen, item.key];
+            const next = { ...current, [field]: keys };
+            update({ filter: next });
+            show(next);
+          },
+        })),
+      });
+    };
+    show(filter);
   });
 
 function ProjectFilters({ filter, update }: { filter: ProjectFilter; update: Update }) {

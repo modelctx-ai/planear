@@ -1,0 +1,239 @@
+import {
+  Ban,
+  CircleHelp,
+  Hourglass,
+  SignalHigh,
+  SignalLow,
+  SignalMedium,
+  Siren,
+} from "lucide-react";
+import { useMemo } from "react";
+import ReactMarkdown, { type Components } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Link } from "wouter";
+import type {
+  Issue,
+  LabelRef,
+  MemberRef,
+  Phase,
+  Priority,
+  SessionRef,
+} from "../../src/contract/index.ts";
+import { useRead } from "./api.ts";
+import { PHASES, PRIORITIES } from "./names.ts";
+
+export function PhaseIcon({ phase, title = PHASES[phase] }: { phase: Phase; title?: string }) {
+  const progress = { backlog: 0, todo: 0, in_progress: 0.5, in_review: 0.8, done: 1, canceled: 1 };
+  const length = 2 * Math.PI * 1.9;
+  return (
+    <svg className={`phase ${phase}`} viewBox="0 0 14 14" role="img" aria-label={title}>
+      <title>{title}</title>
+      {phase === "done" || phase === "canceled" ? (
+        <>
+          <circle cx="7" cy="7" r="6.5" fill="currentColor" />
+          <path
+            className="mark"
+            d={phase === "done" ? "M4.2 7.2 6.2 9.2 10 5.2" : "M5 5l4 4M9 5l-4 4"}
+          />
+        </>
+      ) : (
+        <>
+          <circle
+            cx="7"
+            cy="7"
+            r="5.75"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeDasharray={phase === "backlog" ? "1.6 2" : undefined}
+          />
+          {progress[phase] > 0 && (
+            <circle
+              cx="7"
+              cy="7"
+              r="1.9"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3.8"
+              strokeDasharray={`${length * progress[phase]} ${length}`}
+              transform="rotate(-90 7 7)"
+            />
+          )}
+        </>
+      )}
+    </svg>
+  );
+}
+
+const PRIORITY_ICONS = {
+  urgent: Siren,
+  high: SignalHigh,
+  normal: SignalMedium,
+  low: SignalLow,
+} as const;
+export function PriorityIcon({ priority }: { priority: Priority }) {
+  const title = PRIORITIES[priority];
+  if (priority === "none") {
+    return (
+      <span className="priority none" role="img" aria-label={title} title={title}>
+        ···
+      </span>
+    );
+  }
+  const Icon = PRIORITY_ICONS[priority];
+  return (
+    <span className={`priority ${priority}`} role="img" aria-label={title} title={title}>
+      <Icon />
+    </span>
+  );
+}
+
+/** 人为圆形，Agent 为方形。 */
+export function Avatar({ member }: { member: MemberRef | null }) {
+  if (!member) return <span className="avatar nobody" role="img" aria-label="无经办人" />;
+  let hue = 0;
+  for (const char of member.handle) hue = (hue * 31 + char.charCodeAt(0)) % 360;
+  return (
+    <span
+      className={`avatar ${member.kind}`}
+      style={{ "--hue": hue } as React.CSSProperties}
+      role="img"
+      aria-label={member.name}
+      title={`${member.name} @${member.handle}`}
+    >
+      {[...member.name][0]?.toUpperCase()}
+    </span>
+  );
+}
+
+export const sessionName = ({ member, name, key }: SessionRef) =>
+  member.kind === "human" ? member.name : `${member.name} / ${name ?? key.slice(0, 8)}`;
+
+const COLORS = ["#5b7fd6", "#4c9a6a", "#c08a2e", "#c25f5f", "#8a63c4", "#3f97a6", "#b3638f"];
+/** 没有指定颜色的标签按编号取一个固定颜色。 */
+export function labelColor({ id, color }: Pick<LabelRef, "id" | "color">): string {
+  if (color) return color;
+  let sum = 0;
+  for (const char of id) sum = (sum * 31 + char.charCodeAt(0)) >>> 0;
+  return COLORS[sum % COLORS.length] as string;
+}
+export const Dot = ({ color }: { color: string }) => (
+  <span className="dot" style={{ background: color }} aria-hidden />
+);
+export const LabelChip = ({ label }: { label: LabelRef }) => (
+  <span className="chip" title={label.group ? `${label.group.name} / ${label.name}` : label.name}>
+    <Dot color={labelColor(label)} />
+    {label.name}
+  </span>
+);
+
+/** 需要注意的事实，没有则不占位置。 */
+export function Signals({ issue }: { issue: Issue }) {
+  const items = [
+    issue.openQuestions > 0 && { key: "question", text: "等待答复", Icon: CircleHelp },
+    issue.blocked && { key: "blocked", text: "被阻塞", Icon: Ban },
+    issue.stalled && { key: "stalled", text: "停滞", Icon: Hourglass },
+  ];
+  return items.map(
+    (item) =>
+      item && (
+        <span
+          key={item.key}
+          className={item.key === "blocked" ? "signal urgent" : "signal"}
+          role="img"
+          aria-label={item.text}
+          title={item.text}
+        >
+          <item.Icon />
+        </span>
+      ),
+  );
+}
+
+export function Time({ at, date = false }: { at: string; date?: boolean }) {
+  const time = new Date(date ? `${at}T00:00:00` : at);
+  return (
+    <time dateTime={at} title={date ? at : time.toLocaleString("zh-CN")}>
+      {date ? shortDate(time) : ago(time)}
+    </time>
+  );
+}
+const shortDate = (time: Date) => {
+  const year = time.getFullYear() === new Date().getFullYear() ? "" : `${time.getFullYear()}年`;
+  return `${year}${time.getMonth() + 1}月${time.getDate()}日`;
+};
+function ago(time: Date): string {
+  const minutes = Math.floor((Date.now() - time.getTime()) / 60_000);
+  if (minutes < 1) return "刚刚";
+  if (minutes < 60) return `${minutes} 分钟`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} 小时`;
+  if (minutes < 7 * 24 * 60) return `${Math.floor(minutes / 60 / 24)} 天`;
+  return shortDate(time);
+}
+
+export const today = () => {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+export function Progress({ done, total }: { done: number; total: number }) {
+  return (
+    <span className="progress" role="img" aria-label={`完成 ${done}/${total}`}>
+      <span style={{ width: total ? `${(done / total) * 100}%` : 0 }} />
+    </span>
+  );
+}
+
+interface MdNode {
+  type: string;
+  value?: string;
+  url?: string;
+  children?: MdNode[];
+}
+
+/** 正文中的 Issue 编号变成链接。只认已有项目的短码，UTF-8 这类文字不受影响。 */
+const linkIssues = (keys: ReadonlySet<string>) => () => (tree: MdNode) => {
+  const visit = (node: MdNode) => {
+    if (!node.children || node.type === "link") return;
+    node.children = node.children.flatMap((child) => {
+      if (child.type !== "text" || !child.value) {
+        visit(child);
+        return [child];
+      }
+      return child.value.split(/(\b[A-Z][A-Z0-9]{0,9}-\d+\b)/).flatMap((value, index) => {
+        if (!value) return [];
+        const text = { type: "text", value };
+        const linked = index % 2 === 1 && keys.has(value.slice(0, value.lastIndexOf("-")));
+        return [linked ? { type: "link", url: `/issue/${value}`, children: [text] } : text];
+      });
+    });
+  };
+  visit(tree);
+};
+
+const components: Components = {
+  a: ({ href = "", children }) =>
+    href.startsWith("/issue/") ? (
+      <Link href={href}>{children}</Link>
+    ) : (
+      <a href={href} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    ),
+};
+
+export function Markdown({ text }: { text: string }) {
+  const { data: projects } = useRead("project.list", {});
+  const plugins = useMemo(
+    () => [remarkGfm, linkIssues(new Set(projects?.map((p) => p.key)))],
+    [projects],
+  );
+  return (
+    <div className="markdown">
+      <ReactMarkdown remarkPlugins={plugins} components={components}>
+        {text}
+      </ReactMarkdown>
+    </div>
+  );
+}

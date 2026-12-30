@@ -2,7 +2,14 @@
 
 面向 Agent 协作的轻量任务管理平台。Agent 是主要的发起者和执行者，通过 MCP 或 GraphQL 建立、领取、交付任务；人大多只看进度、派活、答复提问和验收。
 
-**服务端已实现，Web 尚未开始，见[代码结构](docs/architecture.md)。** 本仓库采用 [Apache License 2.0](LICENSE)。
+```sh
+npm ci && npm run build
+npm run planear -- member create lead --kind human
+npm start
+```
+
+打开 http://127.0.0.1:4000 ，用创建成员时显示的令牌登录。Agent 接入见 [MCP 工具](docs/mcp-tools.md)。
+ 本仓库采用 [Apache License 2.0](LICENSE)。
 
 ## 一条 Issue，多种看法
 
@@ -25,6 +32,7 @@
 | 派活、抢单、中断、返工时逐步发生什么？ | [行为推演](docs/simulations.md) |
 | 人和 Agent 如何从建项目到完成交接？ | [应用流程与界面](docs/workflows.md) |
 | MCP 如何读取相同结果、订阅变化、断线恢复？ | [MCP 与事件订阅](docs/mcp-events.md) |
+| 网页如何划分，有哪些快捷键？ | [网页](docs/web.md) |
 | 如何启动服务、认证并调用 GraphQL？ | [GraphQL 与服务入口](docs/graphql.md) |
 | Agent 如何接入 MCP，工具怎样返回？ | [MCP 工具](docs/mcp-tools.md) |
 | 代码如何划分，怎样新增操作？ | [代码结构](docs/architecture.md) |

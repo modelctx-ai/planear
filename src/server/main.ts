@@ -1,4 +1,5 @@
 import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { MemberKind } from "../contract/index.ts";
 import { createService } from "../core/index.ts";
@@ -46,13 +47,14 @@ async function serve(db: Db) {
       extensions: [createEventsExtension({ service }), await loadPlanearSkills()],
       waits: createWaits(service),
     }),
+    web: fileURLToPath(new URL("../../dist/web", import.meta.url)),
   });
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, resolve);
   });
   const address = server.address() as AddressInfo;
-  console.log(`Planear 已启动：http://${host}:${address.port}/graphql`);
+  console.log(`Planear 已启动：http://${host}:${address.port}`);
 
   await new Promise<void>((resolve) => {
     const stop = () => {

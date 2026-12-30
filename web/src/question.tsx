@@ -1,0 +1,62 @@
+import { useState } from "react";
+import type { Question } from "../../src/contract/index.ts";
+import { write } from "./api.ts";
+import { Avatar, Markdown, sessionName, Time } from "./bits.tsx";
+import { Composer } from "./composer.tsx";
+import { attempt } from "./ui.tsx";
+
+/** 选项一点即答，也可以写文字。已答复的可以改答。 */
+export function QuestionCard({ question }: { question: Question }) {
+  const [editing, setEditing] = useState(false);
+  const answer = question.answers.at(-1);
+  const open = question.state === "open" || editing;
+  const send = async (input: { option: number } | { text: string }) => {
+    await write("question.answer", { question: question.id, ...input });
+    setEditing(false);
+  };
+  return (
+    <article className={`question ${question.state}`} data-question={question.id}>
+      <header>
+        <Avatar member={question.askedBy.member} />
+        <b>{sessionName(question.askedBy)}</b>
+        {question.addressee && <span className="muted">问 {question.addressee.name}</span>}
+        <span className="grow" />
+        <Time at={question.createdAt} />
+      </header>
+      <Markdown text={question.body} />
+      {open ? (
+        <>
+          <div className="options">
+            {question.options.map((option, index) => (
+              <button
+                key={option}
+                type="button"
+                className={index === question.recommended ? "recommended" : undefined}
+                onClick={() => void attempt(() => send({ option: index }))}
+              >
+                {option}
+                {index === question.recommended && <span className="muted">推荐</span>}
+              </button>
+            ))}
+          </div>
+          <Composer label="答复" send={(text) => send({ text })} />
+        </>
+      ) : question.state === "withdrawn" ? (
+        <p className="muted">已撤回</p>
+      ) : (
+        answer && (
+          <div className="answer">
+            <Avatar member={answer.by} />
+            <div className="grow">
+              {answer.option !== null && <b>{question.options[answer.option]}</b>}
+              {answer.text && <Markdown text={answer.text} />}
+            </div>
+            <button type="button" className="quiet" onClick={() => setEditing(true)}>
+              改答
+            </button>
+          </div>
+        )
+      )}
+    </article>
+  );
+}

@@ -2,7 +2,15 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { PlanearService } from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
 import { createGraphqlHandler } from "../graphql/handler.ts";
-import { authenticate, type Caller } from "./auth.ts";
+import {
+  authenticate,
+  type Caller,
+  type CredentialSource,
+  LOGOUT_COOKIE,
+  login,
+  sameOrigin,
+} from "./auth.ts";
+import { sendWeb } from "./static.ts";
 
 const MAX_BODY = 1024 * 1024;
 
@@ -18,23 +26,31 @@ export interface ServerOptions {
   service: PlanearService;
   /** 挂在 /mcp，接收全部 HTTP 方法。 */
   mcp?: RouteHandler;
+  /** 网页构建结果所在目录。 */
+  web?: string;
 }
 
-export function createHttpServer({ db, service, mcp }: ServerOptions): Server {
-  const routes = new Map<string, RouteHandler>([["/graphql", graphqlRoute(service)]]);
-  if (mcp) routes.set("/mcp", mcp);
+export function createHttpServer({ db, service, mcp, web }: ServerOptions): Server {
+  const routes = new Map<string, { accepts: CredentialSource[]; handle: RouteHandler }>([
+    ["/graphql", { accepts: ["bearer", "cookie"], handle: graphqlRoute(service) }],
+  ]);
+  if (mcp) routes.set("/mcp", { accepts: ["bearer"], handle: mcp });
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const path = (req.url ?? "/").split("?", 1)[0] as string;
     if (path === "/health") return sendJson(res, 200, { status: "ok" });
+    if (path === "/session") return session(db, req, res);
     const route = routes.get(path);
-    if (!route) return sendError(res, 404, "not_found", "没有这个地址");
-    const caller = await authenticate(db, req.headers);
+    if (!route) {
+      if (web && req.method === "GET" && (await sendWeb(web, path, res))) return;
+      return sendError(res, 404, "not_found", "没有这个地址");
+    }
+    const caller = await authenticate(db, req.headers, route.accepts);
     if (!caller) {
       res.setHeader("www-authenticate", "Bearer");
       return sendError(res, 401, "unauthenticated", "令牌缺失、错误或已撤销");
     }
-    await route(req, res, caller);
+    await route.handle(req, res, caller);
   }
 
   return createServer((req, res) => {
@@ -44,6 +60,20 @@ export function createHttpServer({ db, service, mcp }: ServerOptions): Server {
       else sendError(res, 500, "internal_error", "服务内部错误");
     });
   });
+}
+
+/** POST 以人的令牌换 Cookie，DELETE 退出。 */
+async function session(db: Db, req: IncomingMessage, res: ServerResponse) {
+  if (!sameOrigin(req.headers)) return sendError(res, 403, "not_allowed", "拒绝跨站请求");
+  if (req.method === "DELETE") {
+    return res.writeHead(204, { "set-cookie": LOGOUT_COOKIE }).end();
+  }
+  if (req.method !== "POST") return sendError(res, 405, "invalid_input", "只接受 POST 和 DELETE");
+  const token = (await readBody(req))?.trim() ?? "";
+  // 由前置的 HTTPS 代理说明外层协议。
+  const cookie = await login(db, token, req.headers["x-forwarded-proto"] === "https");
+  if (!cookie) return sendError(res, 401, "unauthenticated", "令牌无效，或不属于人");
+  res.writeHead(204, { "set-cookie": cookie }).end();
 }
 
 function graphqlRoute(service: PlanearService): RouteHandler {

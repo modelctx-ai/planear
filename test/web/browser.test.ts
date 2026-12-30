@@ -1,0 +1,238 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { TasksClientExtension } from "@modelcontextprotocol/client/ext/tasks";
+import type { Browser, Page } from "playwright-core";
+import { revokeCredential } from "../../src/server/auth.ts";
+import { type App, launch, openApp } from "./app.ts";
+
+let browser: Browser;
+before(async () => {
+  browser = await launch();
+});
+after(() => browser.close());
+
+/** 以 Agent 身份连接同一服务的 MCP。 */
+async function connectAgent(app: App) {
+  const tasks = new TasksClientExtension();
+  const client = new Client(
+    { name: "test", version: "1" },
+    { versionNegotiation: { mode: "auto" }, extensions: [tasks] },
+  );
+  const headers = { authorization: `Bearer ${app.agent.token}`, "planear-session": "fe-1" };
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${app.url}/mcp`), { requestInit: { headers } }),
+  );
+  return { client, tasks };
+}
+
+const column = (page: Page, name: string) =>
+  page.locator(".column").filter({ has: page.getByRole("heading", { name }) });
+const card = (page: Page, issue: string) => page.locator(`[data-issue="${issue}"]`);
+
+test("Agent 提问后等待，人在首页点选项，Agent 得到答复", async (t) => {
+  const { app, page } = await openApp(t, browser);
+  const { client, tasks } = await connectAgent(app);
+  t.after(() => client.close());
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.ok(!result.isError, JSON.stringify(result.content));
+    return (result.structuredContent as { data: Record<string, { id: string }> }).data;
+  };
+  await call("issue_claim", { issue: "WEB-45" });
+  const { question } = await call("question_ask", {
+    issue: "WEB-45",
+    body: "菜单用抽屉还是下拉？",
+    options: ["抽屉", "下拉"],
+    recommended: 0,
+    blocking: true,
+  });
+  const waiting = await tasks.callTool({
+    name: "question_get",
+    arguments: { question: question?.id, wait: true },
+  });
+  assert.ok(waiting.kind === "task");
+
+  // 首页不刷新即出现新提问。
+  const asked = page.locator(`[data-question="${question?.id}"]`);
+  await asked.getByRole("button", { name: "下拉" }).click();
+  await asked.waitFor({ state: "detached" });
+
+  const done = await tasks.waitFor(waiting.task.taskId, { pollIntervalMs: 20 });
+  assert.ok(done.status === "completed");
+  const { data } = done.result.structuredContent as { data: { answers: { option: number }[] } };
+  assert.equal(data.answers[0]?.option, 1);
+});
+
+test("首页验收：退回须写原因，通过后离开待验收", async (t) => {
+  const { world, page } = await openApp(t, browser);
+  const id = await world.pending("API-7");
+  const delivery = page.locator(`[data-delivery="${id}"]`);
+  await delivery.getByRole("button", { name: "退回" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("缺少高亮范围");
+  await dialog.getByRole("button", { name: "退回" }).click();
+  await delivery.waitFor({ state: "detached" });
+  assert.equal((await world.issue("API-7")).deliveries[0]?.review?.note, "缺少高亮范围");
+
+  // 有未答复的阻塞提问时不能通过。
+  await page.locator(".question").getByRole("button", { name: "带建议" }).click();
+  await page.locator(".question").waitFor({ state: "detached" });
+  const second = await world.pending("WEB-43");
+  await page.locator(`[data-delivery="${second}"]`).getByRole("button", { name: "通过" }).click();
+  await dialog.getByRole("button", { name: "补充结果字段" }).click();
+  await dialog.getByLabel("字段").fill("copy");
+  await dialog.getByLabel("值", { exact: true }).fill("带建议");
+  await dialog.getByRole("button", { name: "通过" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual((await world.issue("WEB-43")).result?.fields, { copy: "带建议" });
+});
+
+test("看板拖动执行真实操作，被拒绝时留在原位", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/project/WEB/issues`);
+  await card(page, "WEB-45").dragTo(column(page, "进行中"));
+  await column(page, "进行中").locator('[data-issue="WEB-45"]').waitFor();
+  assert.equal((await world.issue("WEB-45")).claim?.session.key, "web");
+
+  // 未领取的任务不能直接到待审核。
+  await card(page, "WEB-42").dragTo(column(page, "待审核"));
+  await page.getByText("WEB-42 尚未领取").waitFor();
+  await column(page, "待办").locator('[data-issue="WEB-42"]').waitFor();
+  await world.as("lead").do("issue.assign", { issue: "WEB-42", assignee: null });
+  // 被阻塞时可写明理由后带阻塞开工。
+  await card(page, "WEB-42").dragTo(column(page, "进行中"));
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("先搭框架");
+  await dialog.getByRole("button", { name: "带阻塞开工" }).click();
+  await column(page, "进行中").locator('[data-issue="WEB-42"]').waitFor();
+  assert.equal((await world.issue("WEB-42")).claim?.blockedReason, "先搭框架");
+
+  await card(page, "WEB-45").dragTo(column(page, "待审核"));
+  await dialog.getByPlaceholder("做了什么，如何验证").fill("改用抽屉");
+  await dialog.getByRole("button", { name: "交付" }).click();
+  await column(page, "待审核").locator('[data-issue="WEB-45"]').waitFor();
+});
+
+test("筛选、保存视图，再次打开结果相同", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issues`);
+  await card(page, "WEB-45").waitFor();
+  await page.keyboard.press("f");
+  await page.getByRole("option", { name: "标签" }).click();
+  await page.getByRole("option", { name: "领域 / 搜索" }).click();
+  await page.keyboard.press("Escape");
+  await card(page, "WEB-45").waitFor({ state: "detached" });
+  const shown = () => page.locator("[data-issue]").count();
+  assert.equal(await shown(), 4);
+
+  await page.getByRole("button", { name: "保存视图" }).click();
+  await page.getByRole("option", { name: "保存为视图" }).click();
+  await page.getByLabel("名称").fill("跨项目搜索");
+  await page.getByLabel("共享").check();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.getByRole("heading", { name: "跨项目搜索" }).waitFor();
+  await card(page, "API-7").waitFor();
+  assert.equal(await shown(), 4);
+  const saved = (await world.as("lead").read("view.list", {})).find((v) => v.name === "跨项目搜索");
+  assert.equal(saved?.visibility, "shared");
+});
+
+test("快捷键：移动、改优先级、搜索跳转、新建", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.keyboard.press("g");
+  await page.keyboard.press("a");
+  await page.waitForURL(`${app.url}/issues`);
+  await card(page, "API-7").waitFor();
+  await page.keyboard.press("j");
+  const first = await page.locator(".row.active").getAttribute("data-issue");
+  await page.keyboard.press("p");
+  await page.keyboard.type("低");
+  await page.keyboard.press("Enter");
+  await page.locator(`[data-issue="${first}"]`).getByRole("img", { name: "低" }).waitFor();
+  assert.equal((await world.issue(first ?? "")).priority, "low");
+
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("移动端");
+  await page.getByRole("option", { name: "WEB-45" }).click();
+  await page.waitForURL(`${app.url}/issue/WEB-45`);
+
+  await page.keyboard.press("c");
+  await page.getByLabel("标题").last().fill("补充埋点");
+  await page.keyboard.press("Control+Enter");
+  await page.waitForURL(/\/issue\/(API|WEB)-\d+$/);
+  await page.getByRole("heading", { name: "补充埋点" }).waitFor();
+});
+
+test("编辑描述时他人先改：保留草稿，再次保存才覆盖", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.getByRole("button", { name: "添加描述" }).click();
+  const editor = page.getByRole("textbox", { name: "描述", exact: true });
+  await editor.fill("我的草稿");
+  const { version } = await world.issue("WEB-45");
+  await world
+    .as("codex/a")
+    .do("issue.update", { issue: "WEB-45", version, description: "他人的内容" });
+  await editor.press("Control+Enter");
+  await page.getByText("描述在你编辑时已被修改").waitFor();
+  assert.equal(await editor.inputValue(), "我的草稿");
+  assert.equal((await world.issue("WEB-45")).description, "他人的内容");
+  await editor.press("Control+Enter");
+  await page.locator(".editable").getByText("我的草稿").waitFor();
+  assert.equal((await world.issue("WEB-45")).description, "我的草稿");
+});
+
+test("收件箱打开即已读；复制开工指令", async (t) => {
+  const { app, world, page, context } = await openApp(t, browser);
+  await world
+    .as("codex/a")
+    .do("comment.create", { issue: "WEB-45", body: "@lead 编码是 UTF-8，参见 WEB-42" });
+  await page.goto(`${app.url}/inbox`);
+  await page.getByRole("button", { name: /WEB-45/ }).click();
+  await page.locator(".split-detail").getByRole("link", { name: "WEB-42" }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "UTF-8" }).count(), 0);
+  await page.locator(".topic.unread", { hasText: "WEB-45" }).waitFor({ state: "detached" });
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "复制开工指令" }).click();
+  await page.getByRole("option", { name: "/planear:work WEB-45" }).click();
+  await page.getByText("已复制").waitFor();
+  const copied = await page.evaluate("navigator.clipboard.readText()");
+  assert.equal(copied, "/planear:work WEB-45");
+});
+
+test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢出", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const { discussion } = await world
+    .as("codex/a")
+    .do("discussion.create", { project: "WEB", title: "字段命名", body: "引用 API-7" });
+  await page.goto(`${app.url}/project/WEB/discussions/${discussion.id}`);
+  await page.getByLabel("回复").fill("同意");
+  await page.keyboard.press("Control+Enter");
+  await page.locator(".comment-body", { hasText: "同意" }).waitFor();
+  await page.getByRole("link", { name: "活动" }).click();
+  await page.locator(".event", { hasText: "回复了讨论" }).waitFor();
+  await page.goto(`${app.url}/issues`);
+  await page.getByRole("button", { name: "表格" }).click();
+  await page.getByRole("columnheader", { name: "优先级" }).waitFor();
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  for (const path of ["/", "/issues", "/issue/WEB-43", "/project/WEB", "/inbox"]) {
+    await page.goto(app.url + path);
+    await page.locator(".page-header").first().waitFor();
+    const overflow = await page.evaluate(
+      "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+    );
+    assert.equal(overflow, 0, path);
+  }
+});
+
+test("撤销令牌后网页回到登录", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await revokeCredential(world.db, app.human.id);
+  await page.getByRole("button", { name: "登录" }).waitFor();
+  await page.getByLabel("令牌").fill(app.agent.token);
+  await page.getByRole("button", { name: "登录" }).click();
+  await page.getByRole("alert").getByText("令牌无效，或不属于人").waitFor();
+});

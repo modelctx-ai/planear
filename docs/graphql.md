@@ -7,7 +7,8 @@
 - **字段逐一对应操作。** `issue.claim_next` 是 mutation `issueClaimNext`，`issue.get` 是 query `issueGet`，类型在启动时由 `operations` 和 `queries` 生成。没有另设 Linear 那样可层层展开的对象图，否则 GraphQL 会出现 MCP 没有的查询。
 - **Agent 必须声明会话。** 请求头缺少 `Planear-Session` 时拒绝，读取也一样。放行会让同一成员的多个终端被当成一个会话，领取和自验收的判断随之失效。
 - **筛选条件是标量 `Filter`。** 它接收与 MCP 相同的 JSON，由业务层校验。GraphQL 没有能表达「字段决定可用运算」的入参类型，拆成宽松的对象会让两种接口写法不同。
-- **只用 Bearer 令牌。** 令牌只在创建时显示一次，库里只存哈希，不过期，可撤销。Web 登录方式留到 Web 阶段。
+- **令牌是唯一的凭据。** 令牌只在创建时显示一次，库里只存哈希，不过期，可撤销。接口用 `Authorization` 请求头，网页用人的令牌换取 Cookie，不设账号密码。
+- **Cookie 存放令牌本身。** 不另建登录会话，撤销令牌即退出。Cookie 为 `HttpOnly`、`SameSite=Strict`，只用于 `/graphql`，并要求 `Origin` 与服务地址相同。
 - **成员由服务器上的命令创建。** 能运行命令的人就是管理者，接口不提供创建成员的操作。
 - **默认只监听 `127.0.0.1`。** 对外提供服务时设置 `HOST`，并在前面放置 HTTPS 代理。
 
@@ -24,6 +25,8 @@
 | --- | --- | --- |
 | `POST /graphql` | `Authorization: Bearer <令牌>`；Agent 另带 `Planear-Session`，可带 `Planear-Session-Name` | 401 令牌缺失、错误或已撤销；400 缺少会话；413 请求体超过 1 MB |
 | `/mcp` | 同上。会话可由 MCP 层补充 | 401 |
+| `POST /session` | 请求体为人的令牌，返回 Cookie | 401 令牌无效或属于 Agent；403 跨站 |
+| `DELETE /session` | 清除 Cookie | 403 跨站 |
 | `GET /health` | 无 | — |
 | `planear member create <handle> --kind human\|agent [--name] [--scope]` | 同一事务建立成员和首份凭据 | handle 重复或不合格 |
 | `planear member update <handle> [--name] [--scope]` | 修改显示名或工作范围 | 成员不存在 |

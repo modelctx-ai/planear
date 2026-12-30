@@ -14,7 +14,8 @@ src/core/       业务规则，GraphQL、MCP 和测试的唯一入口
 src/graphql/    GraphQL 接口
 src/mcp/        MCP 工具、等待、Skills 与资源，约定见 mcp-tools.md
 src/events/     视图进出、增量读取与订阅，见 design/events.md
-src/server/     进程入口、HTTP、凭据认证
+src/server/     进程入口、HTTP、凭据认证、网页文件
+web/            网页，见 web.md
 ```
 
 依赖方向：`graphql`、`mcp`、`events`、`server` → `core` → `db` → `contract`。
@@ -38,6 +39,8 @@ src/server/     进程入口、HTTP、凭据认证
 ```sh
 npm ci
 npm run check
+npm run build       # 网页，输出到 dist/web，由服务进程提供
+npm run test:web    # 真实浏览器，须先 build；CHROMIUM_PATH 指定浏览器，默认用系统 Chrome
 npm run planear -- member create lead --kind human
 npm start
 ```

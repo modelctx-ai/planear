@@ -1,0 +1,363 @@
+import { X } from "lucide-react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+
+/** 浮层由模块级状态管理，操作函数不必是组件也能打开菜单、对话框和提示。 */
+
+export interface MenuItem {
+  key: string;
+  label: string;
+  icon?: ReactNode;
+  hint?: string;
+  selected?: boolean;
+  run: () => void;
+}
+interface MenuState {
+  /** 没有时居中显示。 */
+  anchor?: Element | null;
+  placeholder: string;
+  items: MenuItem[];
+  /** 随输入从服务端查找的条目，接在本地条目之后。 */
+  search?: (text: string) => Promise<MenuItem[]>;
+}
+interface Toast {
+  id: number;
+  text: string;
+  error: boolean;
+}
+interface Overlays {
+  menu: MenuState | null;
+  dialog: ReactNode;
+  toasts: Toast[];
+}
+
+let state: Overlays = { menu: null, dialog: null, toasts: [] };
+const listeners = new Set<() => void>();
+function set(patch: Partial<Overlays>) {
+  state = { ...state, ...patch };
+  for (const listener of listeners) listener();
+}
+const useOverlays = () =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => state,
+  );
+
+export const openMenu = (menu: MenuState) => set({ menu });
+export const openDialog = (dialog: ReactNode) => set({ dialog });
+export const closeDialog = () => set({ dialog: null });
+
+let toastId = 0;
+export function toast(text: string, error = false) {
+  const id = ++toastId;
+  set({ toasts: [...state.toasts, { id, text, error }] });
+  setTimeout(() => dismiss(id), error ? 8000 : 3000);
+}
+const dismiss = (id: number) => set({ toasts: state.toasts.filter((t) => t.id !== id) });
+
+/** 执行操作，拒绝原因以提示显示。成功时返回真。 */
+export async function attempt(run: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await run();
+    return true;
+  } catch (error) {
+    toast(error instanceof Error ? error.message : String(error), true);
+    return false;
+  }
+}
+
+export function Overlays() {
+  const { menu, dialog, toasts } = useOverlays();
+  return (
+    <>
+      {dialog}
+      {menu && <Menu key={menu.placeholder} {...menu} />}
+      <div className="toasts" role="status">
+        {toasts.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={t.error ? "toast error" : "toast"}
+            onClick={() => dismiss(t.id)}
+          >
+            {t.text}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Menu({ anchor, placeholder, items, search }: MenuState) {
+  const [text, setText] = useState("");
+  const [active, setActive] = useState(0);
+  const [found, setFound] = useState<MenuItem[]>([]);
+  const box = useRef<HTMLDialogElement>(null);
+  const listId = useId();
+
+  const shown = useMemo(() => {
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    const local = items.filter((item) => {
+      const label = `${item.label} ${item.key}`.toLowerCase();
+      return words.every((word) => label.includes(word));
+    });
+    return [...local, ...found];
+  }, [items, text, found]);
+
+  useEffect(() => {
+    if (!search || !text.trim()) {
+      setFound([]);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(async () => {
+      const results = await search(text.trim()).catch(() => []);
+      if (current) setFound(results);
+    }, 120);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [search, text]);
+
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const previous = document.activeElement;
+    element.showModal();
+    return () => {
+      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // 菜单贴着触发它的元素，放不下时改到上方或左移。
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element || !anchor) return;
+    const at = anchor.getBoundingClientRect();
+    const { offsetWidth: width, offsetHeight: height } = element;
+    const below = at.bottom + 4 + height <= innerHeight - 8;
+    element.style.left = `${Math.max(8, Math.min(at.left, innerWidth - width - 8))}px`;
+    element.style.top = `${below ? at.bottom + 4 : Math.max(8, at.top - height - 4)}px`;
+  });
+
+  const close = () => set({ menu: null });
+  const choose = (item: MenuItem | undefined) => {
+    if (!item) return;
+    close();
+    item.run();
+  };
+  const move = (step: number) => {
+    const next = Math.max(0, Math.min(shown.length - 1, active + step));
+    setActive(next);
+    document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: "nearest" });
+  };
+
+  return (
+    <dialog
+      ref={box}
+      className={anchor ? "menu anchored" : "menu palette"}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      onPointerDown={(event) => event.target === event.currentTarget && close()}
+    >
+      <div>
+        <input
+          autoFocus
+          role="combobox"
+          aria-expanded
+          aria-controls={listId}
+          aria-activedescendant={`${listId}-${active}`}
+          aria-label={placeholder}
+          placeholder={placeholder}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "ArrowDown") move(1);
+            else if (event.key === "ArrowUp") move(-1);
+            else if (event.key === "Enter") choose(shown[active]);
+            else return;
+            event.preventDefault();
+          }}
+        />
+        <div role="listbox" id={listId} aria-label={placeholder}>
+          {shown.map((item, index) => (
+            // biome-ignore lint/a11y/useFocusableInteractive: 焦点留在输入框，由 aria-activedescendant 指示
+            // biome-ignore lint/a11y/useKeyWithClickEvents: 键盘操作在输入框处理
+            <div
+              key={item.key}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={item.selected ?? false}
+              className={index === active ? "option active" : "option"}
+              onPointerMove={() => setActive(index)}
+              onClick={() => choose(item)}
+            >
+              {item.icon}
+              <span className="grow truncate">{item.label}</span>
+              {item.selected && <span aria-hidden>✓</span>}
+              {item.hint && <kbd>{item.hint}</kbd>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+export function Dialog({
+  title,
+  submit,
+  onSubmit,
+  children,
+}: {
+  title: string;
+  submit: string;
+  /** 抛出错误时对话框保持打开。 */
+  onSubmit: (form: FormData) => Promise<unknown>;
+  children: ReactNode;
+}) {
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useLayoutEffect(() => {
+    box.current?.showModal();
+    box.current?.querySelector<HTMLElement>("[data-focus]")?.focus();
+  }, []);
+  const send = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    if (await attempt(() => onSubmit(form))) closeDialog();
+    else setBusy(false);
+  };
+  return (
+    <dialog ref={box} className="dialog" aria-labelledby={titleId} onClose={closeDialog}>
+      <form
+        onSubmit={send}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            event.currentTarget.requestSubmit();
+          }
+        }}
+      >
+        <header>
+          <h2 id={titleId}>{title}</h2>
+          <IconButton label="关闭" onClick={closeDialog}>
+            <X />
+          </IconButton>
+        </header>
+        {children}
+        <footer>
+          <button type="submit" className="primary" disabled={busy}>
+            {submit}
+          </button>
+        </footer>
+      </form>
+    </dialog>
+  );
+}
+
+export const textOf = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
+
+/** 只需要一段文字的操作，如原因或交接说明。 */
+export function askText(
+  title: string,
+  placeholder: string,
+  submit: string,
+  run: (text: string) => Promise<unknown>,
+) {
+  openDialog(
+    <Dialog title={title} submit={submit} onSubmit={(form) => run(textOf(form, "text"))}>
+      <textarea name="text" required data-focus rows={4} placeholder={placeholder} />
+    </Dialog>,
+  );
+}
+
+export function IconButton({
+  label,
+  onClick,
+  children,
+  ...rest
+}: {
+  label: string;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  children: ReactNode;
+  pressed?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="icon"
+      aria-label={label}
+      aria-pressed={rest.pressed}
+      title={label}
+      onClick={onClick}
+    >
+      {children}
+    </button>
+  );
+}
+
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
+// 按下 G 后一秒内，下一个键按“g 键”查找。
+let chordUntil = 0;
+let inChord = false;
+let chordEvent: KeyboardEvent | null = null;
+
+/** 单键快捷键，或“g h”这样的两键组合。输入文字或有浮层时不响应。 */
+export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
+  const latest = useRef(keys);
+  latest.current = keys;
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTyping(event.target) || state.menu || state.dialog) return;
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      // 同一按键会经过多个监听，组合状态只在第一次处理时变化。
+      if (chordEvent !== event) {
+        chordEvent = event;
+        inChord = Date.now() < chordUntil;
+        chordUntil = !inChord && key === "g" ? Date.now() + 1000 : 0;
+      }
+      const run = latest.current[inChord ? `g ${key}` : key];
+      if (!run) return;
+      // 聚焦在按钮或链接上时，回车应触发它自身。
+      const focused = event.target instanceof Element && event.target.closest("a, button");
+      if (event.key === "Enter" && focused) return;
+      event.preventDefault();
+      run(event);
+    };
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
+}
+
+export const hasOverlay = () => Boolean(state.menu || state.dialog);
+
+export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
+export const Failed = ({ error }: { error: Error | null }) =>
+  error ? <p className="empty error">{error.message}</p> : null;

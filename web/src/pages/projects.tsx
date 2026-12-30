@@ -548,11 +548,11 @@ function Timeline({ groups, groupBy }: { groups: Group[]; groupBy: ProjectField 
   const x = (time: number) => Math.round((time - start) / DAY) * DAY_WIDTH;
   const width = x(cursor.getTime());
   const box = useRef<HTMLDivElement>(null);
-  // 打开时停在今天附近。
-  const now = x(today);
+  // 打开时停在今天附近；所有项目都早已到期时停在最后一个的末尾，不留一屏空白。
+  const anchor = Math.min(x(today), x(Math.max(...spans.map((s) => s.to))));
   useLayoutEffect(() => {
-    if (box.current) box.current.scrollLeft = now + NAME_WIDTH - box.current.clientWidth * 0.6;
-  }, [now]);
+    if (box.current) box.current.scrollLeft = anchor + NAME_WIDTH - box.current.clientWidth * 0.6;
+  }, [anchor]);
   return (
     <div className="timeline" ref={box}>
       <div className="timeline-body" style={{ "--track": `${width}px` } as CSSProperties}>

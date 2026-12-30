@@ -327,6 +327,21 @@ test("项目：改健康度、看板拖动、时间线，选项下次沿用", as
   await show("时间线");
   await page.reload();
   await page.locator(".timeline [data-project]").first().waitFor();
+  // 日期都已过去的项目，打开时仍在画面里。
+  const lead = world.as("lead");
+  for (const { key, version } of await lead.read("project.list", {}))
+    await lead.do("project.update", {
+      project: key,
+      version,
+      startDate: "2020-01-10",
+      targetDate: "2020-03-10",
+    });
+  await page.reload();
+  const bar = page.locator('.timeline [data-project="WEB"] .span');
+  await bar.waitFor();
+  const name = await page.locator('.timeline [data-project="WEB"] .timeline-name').boundingBox();
+  const span = await bar.boundingBox();
+  assert.ok(name && span && span.x + span.width > name.x + name.width);
 });
 
 test("草稿：评论自动保存，关闭新建任务时保存，发出后消失", async (t) => {

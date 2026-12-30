@@ -1,6 +1,6 @@
 # 网页与 MCP 能力契约
 
-[返回首页](../../README.md) · [应用流程与界面](../workflows.md) · [MCP 工具](../mcp-tools.md) · 待 tico 确认，尚未实现
+[返回首页](../../README.md) · [应用流程与界面](../workflows.md) · [MCP 工具](../mcp-tools.md)
 
 ## 决定
 

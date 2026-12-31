@@ -19,6 +19,7 @@ import { list, tr } from "../lib/i18n.ts";
 import { CLAIM_ENDS, PHASES, PRIORITIES, REVIEW_MODES } from "../lib/names.ts";
 import { Avatar, sessionLabel, sessionName, Time } from "../ui/bits.tsx";
 import { Empty, Failed } from "../ui/page.tsx";
+import { MarkdownLine } from "./markdown.tsx";
 
 /** 时间线显示的事件。评论在正文中显示，提及和回复只用于通知。 */
 export const TIMELINE: ListedEventType[] = [
@@ -53,8 +54,16 @@ const ACTIONS: ListedEventType[] = [
 ];
 
 const clauses = (parts: string[]) => parts.join(tr("，", ", "));
-const because = (text: string, reason: string | null | undefined) =>
-  reason ? `${text}${tr("：", ": ")}${reason}` : text;
+const because = (text: string, reason: string | null | undefined): ReactNode =>
+  reason ? (
+    <>
+      {text}
+      {tr("：", ": ")}
+      <MarkdownLine text={reason} links />
+    </>
+  ) : (
+    text
+  );
 
 function changesText(changes: Changes, memberName: (id: unknown) => string): string[] {
   const after = (field: string) => changes[field]?.[1];
@@ -177,7 +186,7 @@ const FIELDS: Record<string, string> = {
 function settingsText(
   { object, name, action, changes }: EventPayloads["settings.updated"],
   memberName: (id: unknown) => string,
-): string {
+): ReactNode {
   if (object === "credential")
     return tr(`${VERBS[action]} @${name} 的令牌`, `${VERBS[action]} a token of @${name}`);
   const what = tr(
@@ -211,7 +220,7 @@ function settingsText(
 }
 
 /** 事件的一句话说明。返回空表示不必显示。 */
-function describe(event: HistoryEntry, memberName: (id: unknown) => string): string | null {
+function describe(event: HistoryEntry, memberName: (id: unknown) => string): ReactNode {
   switch (event.type) {
     case "project.created":
       return tr("新建了项目", "created the project");
@@ -240,7 +249,7 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
         ? null
         : because(CLAIM_ENDS[event.payload.reason], event.payload.note);
     case "progress.reported":
-      return event.payload.text;
+      return <MarkdownLine text={event.payload.text} links />;
     case "question.opened":
       return tr("提出了问题", "asked a question");
     case "question.answered":

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Question } from "../../../src/contract/index.ts";
 import { Composer } from "../common/composer.tsx";
-import { Markdown } from "../common/markdown.tsx";
+import { Markdown, MarkdownLine } from "../common/markdown.tsx";
 import { write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
@@ -40,7 +40,7 @@ export function QuestionCard({ question }: { question: Question }) {
                 className={index === question.recommended ? "recommended" : undefined}
                 onClick={() => void attempt(() => send({ option: index }))}
               >
-                {option}
+                <MarkdownLine text={option} />
                 {index === question.recommended && (
                   <span className="muted">{tr("推荐", "Recommended")}</span>
                 )}
@@ -56,7 +56,11 @@ export function QuestionCard({ question }: { question: Question }) {
           <div className="answer">
             <Avatar member={answer.by} />
             <div className="grow">
-              {answer.option !== null && <b>{question.options[answer.option]}</b>}
+              {answer.option !== null && (
+                <b>
+                  <MarkdownLine text={question.options[answer.option] ?? ""} />
+                </b>
+              )}
               {answer.text && <Markdown text={answer.text} />}
             </div>
             <button type="button" className="quiet" onClick={() => setEditing(true)}>

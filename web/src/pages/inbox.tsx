@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import type { InboxReason, InboxTopic, Project } from "../../../src/contract/index.ts";
+import { MarkdownLine } from "../common/markdown.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { REGION, tr } from "../lib/i18n.ts";
 import { Thread } from "../project/discussion.tsx";
@@ -275,7 +276,7 @@ export function InboxPage() {
                       <span className="truncate grow">
                         {latest.by && sessionName(latest.by)} {REASONS[latest.reason]}
                         {tr("：", ": ")}
-                        {latest.excerpt}
+                        <MarkdownLine text={latest.excerpt} />
                       </span>
                       <Time at={latest.at} />
                     </span>

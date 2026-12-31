@@ -41,13 +41,10 @@ export function Peek({ id, close }: { id: string; close: () => void }) {
           {issue.claim && (
             <p>
               <b>{sessionName(issue.claim.session)}</b>{" "}
-              {issue.progress && (
-                <>
-                  {issue.progress.text} <Time at={issue.progress.at} />
-                </>
-              )}
+              {issue.progress && <Time at={issue.progress.at} />}
             </p>
           )}
+          {issue.claim && issue.progress && <Markdown text={issue.progress.text} />}
           {issue.description && <Markdown text={issue.description} />}
           {issue.acceptance && (
             <>

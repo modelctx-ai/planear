@@ -800,3 +800,74 @@ test("界面语言：默认随浏览器，切换后保留，服务端报错同�
   await page.goto(`${app.url}/views`);
   await page.getByRole("link", { name: "Claimable", exact: true }).waitFor();
 });
+
+test("正文按 Markdown 显示，站内链接原地跳转，可在设置中改为新标签", async (t) => {
+  const { app, world, page, context } = await openApp(t, browser);
+  const lead = world.as("lead");
+  const { document } = await lead.do("document.create", {
+    project: "WEB",
+    title: "高亮规范",
+    body: "正文",
+  });
+  const { version } = await world.issue("WEB-45");
+  await lead.do("issue.update", {
+    issue: "WEB-45",
+    version,
+    description: [
+      "@codex 看 WEB-42 和 UTF-8",
+      `第二行 ${app.url}/document/${document.id} [外部](https://example.com) [文件](src/a.ts)`,
+      "",
+      "```ts\nconst a = 1;\n```",
+      "",
+      "```mermaid\ngraph LR; A-->B\n```",
+      "",
+      "```mermaid\n不是图\n```",
+      "",
+      "<img src=x onerror='window.ran = 1'>",
+    ].join("\n"),
+  });
+  await world.claim("codex/a", "WEB-45");
+  await world.as("codex/a").do("progress.report", {
+    claim: (await world.issue("WEB-45")).claim?.id ?? "",
+    text: "**还差测试**",
+  });
+  const issue = `${app.url}/issue/WEB-45`;
+  await page.goto(issue);
+  const body = page.getByRole("button", { name: "编辑描述" });
+  const link = (name: string) => body.getByRole("link", { name, exact: true });
+  await page.locator(".holder strong").getByText("还差测试").waitFor();
+  await body.locator(".hljs-keyword").getByText("const").waitFor();
+  await body.getByRole("img", { name: "图表" }).waitFor();
+  assert.equal(await body.getByRole("img", { name: "图表" }).count(), 1);
+  await body.getByText("不是图").waitFor();
+  assert.equal(await body.locator("br").count(), 1);
+  assert.equal(await body.getByRole("link").count(), 4);
+  assert.equal(await link("@codex").getAttribute("href"), "/member/codex");
+  assert.equal(await link("外部").getAttribute("target"), "_blank");
+  assert.equal(await page.evaluate("window.ran"), undefined);
+
+  // 复制代码不会进入编辑。
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await body.getByRole("button", { name: "复制代码" }).first().click();
+  assert.equal(await page.evaluate("navigator.clipboard.readText()"), "const a = 1;");
+  await body.waitFor();
+
+  // 站内链接不整页刷新；⌘ 点击开新标签。
+  await page.evaluate("window.kept = 1");
+  const [modified] = await Promise.all([
+    context.waitForEvent("page"),
+    link("WEB-42").click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await modified.waitForURL(`${app.url}/issue/WEB-42`);
+  await modified.close();
+  await link("高亮规范").click();
+  await page.waitForURL(`${app.url}/document/${document.id}`);
+  assert.equal(await page.evaluate("window.kept"), 1);
+
+  await page.goto(`${app.url}/settings`);
+  await page.getByRole("button", { name: "新标签页" }).click();
+  await page.goto(issue);
+  const [opened] = await Promise.all([context.waitForEvent("page"), link("WEB-42").click()]);
+  await opened.waitForURL(`${app.url}/issue/WEB-42`);
+  assert.equal(page.url(), issue);
+});

@@ -16,7 +16,7 @@ export interface MenuItem {
   key: string;
   label: string;
   /** 名称之后较淡的一段，放不下时截断。 */
-  detail?: string;
+  detail?: ReactNode;
   icon?: ReactNode;
   hint?: string;
   end?: ReactNode;

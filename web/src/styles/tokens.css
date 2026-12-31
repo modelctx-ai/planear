@@ -16,6 +16,12 @@
   --warn: light-dark(#a96a06, #dfa23c);
   --good: light-dark(#2f7f52, #52ad79);
   --shadow: 0 8px 30px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 55%));
+  --code: light-dark(#f5f4f1, #1b1b1d);
+  --code-keyword: light-dark(#8d4bb5, #c394e0);
+  --code-string: light-dark(#2f7f52, #7cc49a);
+  --code-value: light-dark(#a96a06, #dfa95a);
+  --code-name: light-dark(#3a63b8, #86a9ec);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --text-small: 12px;
   --radius-dialog: 10px;
   --radius-panel: 8px;

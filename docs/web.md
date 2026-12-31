@@ -61,6 +61,18 @@ Windows 和 Linux 上 `⌘` 为 Ctrl，`⌥` 为 Alt。快捷键参照 Linear，
 
 拖到另一组时改对应的属性。排序选「手动」后还能放到两条之间，次序所有人共用，Agent 领取下一条时也按它。
 
+## 正文
+
+任务、评论、进展、提问、交付、项目、讨论和文档的正文都由 `common/markdown.tsx` 按 Markdown 显示，样式在 `styles/text.css`；列表摘要、按钮和操作记录用其中的 `MarkdownLine`，只留加粗、代码等行内格式。原始 HTML 只当文字显示。
+
+| 用途 | 组件 |
+| --- | --- |
+| 解析与渲染 | react-markdown、remark-gfm、remark-breaks（单个换行生效） |
+| 代码高亮 | rehype-highlight，配色用 `styles/tokens.css` 的变量 |
+| 图表 | mermaid，正文里有图时才加载，画成图片显示，语法有误时显示原文 |
+
+任务编号和 `@成员` 自动变成链接，识别规则与服务端的 `src/core/ops/shared/scan.ts` 一致。指向本站页面的地址不整页刷新，直接粘贴的网址显示所指对象的名称。点站内链接在当前页还是新标签页打开，在设置的工作空间页选择，只影响本浏览器；外部链接总是新标签页。
+
 ## 图片与附件
 
 写 Markdown 的输入框都能粘贴或拖入文件，评论框另有按钮。上传后以 `/files/<ID>` 写进正文，见[契约](design/files.md)。

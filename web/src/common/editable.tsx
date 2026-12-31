@@ -101,7 +101,7 @@ export function Editable({
       aria-label={tr(`编辑${label}`, `Edit ${label.toLowerCase()}`)}
       onClick={(event) => {
         const selecting = !getSelection()?.isCollapsed;
-        if (!selecting && !(event.target as Element).closest("a")) edit();
+        if (!selecting && !(event.target as Element).closest("a, button")) edit();
       }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" || event.target !== event.currentTarget) return;

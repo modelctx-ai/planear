@@ -1,5 +1,6 @@
 import { Check, ChevronRight, Ellipsis, SmilePlus } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useLocationProperty } from "wouter/use-browser-location";
 import type { CommentState, Reaction, SessionRef } from "../../../src/contract/index.ts";
 import { useRead, write } from "../lib/api.ts";
 import { list, tr } from "../lib/i18n.ts";
@@ -14,7 +15,7 @@ import {
   openMenu,
 } from "../ui/overlay.tsx";
 import { Composer } from "./composer.tsx";
-import { Markdown } from "./markdown.tsx";
+import { Markdown, MarkdownLine } from "./markdown.tsx";
 import { uploads } from "./uploads.tsx";
 
 /** 评论、讨论回复和项目动态共用的正文、表情与操作。 */
@@ -133,7 +134,7 @@ export function Post({
   const { data: me } = useRead("member.me", {});
   const [draft, setDraft] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const aimed = location.hash === `#${post.id}`;
+  const aimed = useLocationProperty(() => location.hash) === `#${post.id}`;
   useEffect(() => {
     if (aimed) box.current?.scrollIntoView({ block: "center" });
   }, [aimed]);
@@ -286,7 +287,12 @@ export function Thread({
           `${sessionName(resolved.by)} 解决了话题`,
           `${sessionName(resolved.by)} resolved this thread`,
         )}
-        {!open && <span className="muted">{` · ${(answer ?? root).body}`}</span>}
+        {!open && (
+          <span className="muted">
+            {" · "}
+            <MarkdownLine text={(answer ?? root).body} />
+          </span>
+        )}
       </span>
       <Time at={resolved.at} />
     </button>

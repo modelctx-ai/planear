@@ -3,6 +3,7 @@ import { Fragment, useMemo } from "react";
 import type { Filter, Project } from "../../../src/contract/index.ts";
 import { EventFeed } from "../common/activity.tsx";
 import { Editable } from "../common/editable.tsx";
+import { TextLink } from "../common/links.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
 import { DISPLAY } from "../issue/display.tsx";
 import { useRead, write } from "../lib/api.ts";
@@ -97,9 +98,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
             <ul className="links">
               {project.links.map((link) => (
                 <li key={`${link.title} ${link.url}`}>
-                  <a href={link.url} target="_blank" rel="noreferrer">
-                    {link.title}
-                  </a>
+                  <TextLink href={link.url}>{link.title}</TextLink>
                 </li>
               ))}
             </ul>

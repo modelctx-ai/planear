@@ -255,6 +255,7 @@ test("失效引用和空条件指出位置，不扩大结果", async () => {
       return true;
     });
   await rejects({ any: [todo, label("any", "领域/搜索", "没有")] }, "not_found", "any[1].");
+  await assert.rejects(ids(label("any", "搜索")), /是否指 领域\/搜索/);
   await rejects({ field: "created", op: "between" }, "invalid_input", "");
   await rejects({ field: "text", op: "matches", value: " " }, "invalid_input", "");
 });

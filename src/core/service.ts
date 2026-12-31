@@ -49,6 +49,7 @@ import {
   loadProjects,
   loadQuestions,
   loadVocabulary,
+  readablePosition,
   toMemberProfile,
 } from "./read.ts";
 import type { QueryContext, Readers } from "./readers.ts";
@@ -245,7 +246,12 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
     const result: WriteResult<unknown> = {
       data,
       commitId: changed ? tx.commitId : null,
-      position: await latestSeq(trx),
+      position: await readablePosition(
+        trx,
+        { memberId: tx.member.id, sessionKey: tx.session.key },
+        await latestSeq(trx),
+        { issueId: claim?.issue_id },
+      ),
       notices: claim ? await loadNotices(trx, claim) : null,
       unread: await countUnread(trx, tx.member.id),
     };
@@ -286,9 +292,19 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
           a: unknown,
         ) => Promise<unknown>;
         const context = { db: connection, me, sessionKey: sessionKey(me, actor), now: now() };
+        const data = await reader(context, args);
+        const { id } = (data ?? {}) as { id?: string };
         const result = {
-          data: await reader(context, args),
-          position: await latestSeq(connection),
+          data,
+          position: await readablePosition(
+            connection,
+            { memberId: me.id, sessionKey: context.sessionKey },
+            await latestSeq(connection),
+            {
+              issueId: name === "issue.get" ? id : undefined,
+              questionId: name === "question.get" ? id : undefined,
+            },
+          ),
           unread: await countUnread(connection, me.id),
         };
         return result as ReadResult<QueryOutput<typeof name>>;

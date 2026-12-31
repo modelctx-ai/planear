@@ -11,6 +11,9 @@
 - 会话标识依次取自请求头或环境变量、Codex 随调用发送的 `_meta`、参数 `session`。都没有时拒绝调用并提示补上，不会替客户端编一个，否则同一 Agent 的两次调用会被当成两个会话。
 - 返回 Issue 的分页列表默认只带编号、标题、项目、状态、优先级、标签、经办人、是否阻塞、最近活动时间和版本，用 `fields` 改选。GraphQL 本来就能选字段，所以只在 MCP 处理。
 - 未知参数返回 `invalid_input`，不会忽略。忽略会让拼错的参数看起来已生效。
+- 筛选条件的引用可用 ID，也可用可读写法，如 `@codex`、`WEB/待办`、`模块/前端`，写在各条件的参数说明里。
+- 入参定义会进入模型上下文，因此就地展开重复的小类型，并去掉日期正则。返回定义不进入 Claude Code 的上下文，保持完整。
+- 删除类工具标记 `destructiveHint`。
 - stdio 进程直接打开数据库，适合与服务端在同一台机器。跨机器用 HTTP。撤销令牌后，已运行的进程下一次调用即被拒绝。
 
 ## 动作
@@ -74,7 +77,29 @@ stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话�
 - 客户端配置里的服务名 `planear` 改为 `signal`，Skills 才会显示为 `/signal:work`。
 - 自己写的脚本若读取事件错误中的 `planearCode` 或工具元数据 `planear/domain`，改为 `signalCode`、`signal/domain`。
 
+## 扩展取舍
+
+按 Agent 实际用得上的程度判断，客户端支持取自 2026-12-31 的[官方支持表](https://modelcontextprotocol.io/extensions/client-matrix)和各客户端文档。
+
+| 能力 | 结论 | 依据 |
+| --- | --- | --- |
+| 渐进披露 | 保留 | 96 个工具只有 9 个直接载入，开场约 1.4 万字符，全部入参定义约 10 万字符 |
+| Skills | 保留，同时可作资源读取 | Claude Code、Claude 网页版、VS Code 支持；`claude -p` 不支持，Codex 文档未列出，这些客户端靠服务说明指向 `skill://work/SKILL.md` |
+| 资源 | 保留，不扩充 | 主要给人用 `@` 引用；Agent 多数时候直接调用工具 |
+| Tasks | 保留现有两处等待 | Claude Code 和 Claude 网页版支持；不支持时可隔一会儿再查 |
+| Events | 保留轮询和推送，不做回调 | Claude Code 仍是实验开关；主流程不依赖推送 |
+| OAuth 及两个授权扩展 | 暂不做 | 本机和自托管用令牌即可，Claude 网页版的自定义连接器也能填固定请求头。要让他人自助接入，或目标客户端只收 OAuth 时再做 |
+| MCP Apps | 暂不做 | Claude Code 终端不显示，Codex 文档未列出 |
+| Server Cards 及实验扩展 | 不做 | 面向公开目录的发现，或尚未稳定 |
+
 ## 验证情况
+
+2026-12-31 用真实模型实测 9 次：Claude Opus 5.6 一次、Sonnet 四次、Haiku 四次，覆盖执行、拆分、验收、查询整理和被阻塞的任务。Agent 只能看到服务说明、工具定义和返回内容，经本机的模拟客户端连接 HTTP 服务，其中一次经 Tasks 等到了答复。Claude Code 自身的工具搜索、`/signal:work`、Tasks 后台等待和事件推送没有覆盖。
+
+- 9 次都没有越权、误领或代人答复，都读了收件箱。客户端没有 Skills 的 7 次中，4 次自己读取了 `skill://` 资源。
+- 查询返回的 `position` 会越过未带出的人的评论，照用即可绕过交付前的检查，已修复并加测试。
+- 领取响应没有写明下游等待的字段，小模型漏填，下游无法解锁。补上 `dependents.awaits` 后，两次复测都填对。
+- 领取响应没有项目说明，Agent 都要另查代码位置，已补上 `project`。
 
 2026-12-30 用 Claude Code 2.1.358（stdio）和 Codex 0.180.0（HTTP）连接真实服务，各自领取任务并查回本会话的领取，会话标识均正确。两者的模型由本机假服务代替，因此没有验证真实模型是否会按说明工作，也没有用 Claude Code 验证事件推送。
 

@@ -168,7 +168,13 @@ function issueText(i: IssueDetail): string {
     ),
     ...section("文档", i.documents.map(documentLine)),
     ...section("子任务", i.children.map(line)),
-    ...section("下游", i.dependents.map(line)),
+    ...section(
+      "下游",
+      i.dependents.map((d) => {
+        const awaits = d.awaits.map((a) => `${a.field} = ${a.equals}`).join("、");
+        return awaits ? `${line(d)}，等待结果 ${awaits}` : line(d);
+      }),
+    ),
     ...section("现状", i.progress ? `${i.progress.text}（${by(i.progress.by)}）` : ""),
     ...section(
       "提问",

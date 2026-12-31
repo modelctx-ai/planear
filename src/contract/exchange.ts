@@ -1,5 +1,14 @@
 import { z } from "zod";
-import { type Definition, DraftKey, define, IssueKey, ProjectKey, page, text } from "./define.ts";
+import {
+  Body,
+  type Definition,
+  DraftKey,
+  define,
+  IssueKey,
+  ProjectKey,
+  page,
+  text,
+} from "./define.ts";
 import { Comment, IssueRef, SessionRef, Timestamp } from "./types.ts";
 
 /** 项目讨论、编辑、引用、关注与收件箱。规则见 docs/design/exchange.md。 */
@@ -92,7 +101,7 @@ const topicMessage = { message: "issue 与 discussion 须且只能给出一个" 
 export const exchangeOperations = {
   "discussion.create": define(
     "在项目中发起讨论",
-    z.object({ project: ProjectKey, title: text, body: text, draft: DraftKey }),
+    z.object({ project: ProjectKey, title: text, body: Body, draft: DraftKey }),
     z.object({ discussion: Discussion }),
   ),
   "discussion.update": define(
@@ -101,7 +110,7 @@ export const exchangeOperations = {
       discussion: DiscussionKey,
       version: z.number().int().describe("读取时的版本"),
       title: text.optional(),
-      body: text.optional(),
+      body: Body.optional(),
     }),
     z.object({ discussion: Discussion }),
   ),
@@ -109,7 +118,7 @@ export const exchangeOperations = {
     "回复讨论，或回复其中一条",
     z.object({
       discussion: DiscussionKey,
-      body: text,
+      body: Body,
       parent: text.optional(),
       draft: DraftKey,
     }),
@@ -117,7 +126,7 @@ export const exchangeOperations = {
   ),
   "comment.update": define(
     "编辑本人的评论或讨论回复，保留旧文",
-    z.object({ comment: text, body: text }),
+    z.object({ comment: text, body: Body }),
     z.object({ comment: Comment.nullable(), reply: DiscussionComment.nullable() }),
   ),
   "follow.set": define(

@@ -2,7 +2,8 @@ import { z } from "zod";
 import { MemberKind, Phase, Priority } from "./types.ts";
 
 const ids = z.array(z.string()).min(1);
-const members = ids.describe('成员引用，"me" 为当前用户');
+const members = ids.describe('成员 ID、@handle，或 "me"');
+const labels = ids.describe("标签 ID、标签组/标签名，或未分组的标签名");
 const dateRange = {
   from: z.iso.date().optional().describe("含当日，YYYY-MM-DD"),
   to: z.iso.date().optional().describe("含当日，YYYY-MM-DD"),
@@ -11,7 +12,11 @@ const dateRange = {
 /** 单个条件。语义见 docs/views.md 第 2 节。引用可用 ID，也可用项目短码、@handle、Issue 编号、
  * WEB/状态名、WEB/里程碑名、标签组/标签名、团队短码、FE/周期编号、@handle/会话标识。 */
 export const FilterCondition = z.union([
-  z.strictObject({ field: z.literal("project"), op: z.enum(["in", "not_in"]), values: ids }),
+  z.strictObject({
+    field: z.literal("project"),
+    op: z.enum(["in", "not_in"]),
+    values: ids.describe("项目 ID 或短码，如 WEB"),
+  }),
   z.strictObject({
     field: z.literal("phase"),
     op: z.enum(["in", "not_in"]),
@@ -20,19 +25,23 @@ export const FilterCondition = z.union([
   z.strictObject({
     field: z.enum(["status", "team"]),
     op: z.enum(["in", "not_in"]),
-    values: ids,
+    values: ids.describe("ID；状态也可写 WEB/状态名，团队也可写短码"),
   }),
   z.strictObject({
     field: z.literal("cycle"),
     op: z.enum(["in", "not_in"]),
-    values: ids.describe('周期引用，"current" 为各团队的当前周期'),
+    values: ids.describe('周期 ID、FE/编号，或 "current"（各团队的当前周期）'),
   }),
-  z.strictObject({ field: z.literal("milestone"), op: z.enum(["in", "not_in"]), values: ids }),
+  z.strictObject({
+    field: z.literal("milestone"),
+    op: z.enum(["in", "not_in"]),
+    values: ids.describe("里程碑 ID 或 WEB/里程碑名"),
+  }),
   z.strictObject({ field: z.enum(["cycle", "milestone"]), op: z.literal("empty") }),
   z.strictObject({
     field: z.literal("project_label").describe("所属项目的标签"),
     op: z.enum(["any", "none"]),
-    values: ids,
+    values: labels,
   }),
   z.strictObject({
     field: z.literal("priority"),
@@ -45,17 +54,29 @@ export const FilterCondition = z.union([
     values: members,
   }),
   z.strictObject({ field: z.literal("assignee"), op: z.enum(["in", "not_in"]), values: members }),
-  z.strictObject({ field: z.literal("claimant_session"), op: z.literal("in"), values: ids }),
+  z.strictObject({
+    field: z.literal("claimant_session"),
+    op: z.literal("in"),
+    values: ids.describe("会话 ID 或 @handle/会话标识"),
+  }),
   z.strictObject({
     field: z.enum(["creator_kind", "assignee_kind"]),
     op: z.literal("is"),
     value: MemberKind,
   }),
   z.strictObject({ field: z.literal("assignee"), op: z.enum(["empty", "not_empty"]) }),
-  z.strictObject({ field: z.literal("label"), op: z.enum(["any", "all", "none"]), values: ids }),
+  z.strictObject({ field: z.literal("label"), op: z.enum(["any", "all", "none"]), values: labels }),
   z.strictObject({ field: z.literal("label"), op: z.literal("empty") }),
-  z.strictObject({ field: z.literal("label_group"), op: z.literal("empty"), value: z.string() }),
-  z.strictObject({ field: z.literal("parent"), op: z.literal("in"), values: ids }),
+  z.strictObject({
+    field: z.literal("label_group"),
+    op: z.literal("empty"),
+    value: z.string().describe("标签组 ID 或名称"),
+  }),
+  z.strictObject({
+    field: z.literal("parent"),
+    op: z.literal("in"),
+    values: ids.describe("Issue 编号"),
+  }),
   z.strictObject({
     field: z.enum([
       "top_level",

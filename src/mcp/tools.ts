@@ -59,7 +59,11 @@ const FieldNames = z
 
 const writeOptions = {
   idempotencyKey: z.string().min(1).optional().describe("重试时用同一个键，得到原来的结果"),
-  readUpTo: z.number().int().optional().describe("确认已读到的位置，取自响应的 position"),
+  readUpTo: z
+    .number()
+    .int()
+    .optional()
+    .describe("确认已读到的位置，取自响应的 position。只对本会话领取的任务起作用"),
 };
 
 const SessionKey = z.string().trim().min(1);
@@ -78,14 +82,25 @@ function extendInput(definition: Definition, extra: z.ZodRawShape): z.ZodObject 
   return input.safeExtend(Object.fromEntries(added)).strict();
 }
 
+/** 入参会进入模型上下文：重复的小类型就地展开，已有 format 的不再附正则，校验仍由 zod 完成。 */
 const jsonSchema = (schema: z.ZodType, io: "input" | "output") =>
-  z.toJSONSchema(schema, { io, reused: "ref" }) as Tool["inputSchema"];
+  z.toJSONSchema(schema, {
+    io,
+    reused: io === "input" ? "inline" : "ref",
+    override: ({ jsonSchema }) => {
+      if (jsonSchema.format) delete jsonSchema.pattern;
+    },
+  }) as Tool["inputSchema"];
 
-function parse(schema: z.ZodType, args: Args): Args {
+function parse(schema: z.ZodObject, args: Args): Args {
   const parsed = schema.safeParse(args);
   if (!parsed.success) {
     const issues = describeIssues(parsed.error.issues);
-    const message = issues.map((i) => (i.path ? `${i.path}：${i.message}` : i.message)).join("；");
+    const parts = issues.map((i) => (i.path ? `${i.path}：${i.message}` : i.message));
+    if (parsed.error.issues.some((i) => i.code === "unrecognized_keys" && !i.path.length)) {
+      parts.push(`可用参数：${Object.keys(schema.shape).join("、")}`);
+    }
+    const message = parts.join("；");
     throw new SignalError("invalid_input", message, { issues });
   }
   return parsed.data as Args;
@@ -147,7 +162,11 @@ function operationTool(name: OperationName): ToolEntry {
         }),
         "output",
       ),
-      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: name.endsWith(".delete"),
+        openWorldHint: false,
+      },
     },
     async call(service, actor, args) {
       const { idempotencyKey, readUpTo } = parse(input, args) as {

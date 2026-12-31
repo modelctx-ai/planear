@@ -16,6 +16,7 @@ import type {
   Milestone,
   Notices,
   Project,
+  ProjectBrief,
   Question,
   ResultValue,
   ReviewMode,
@@ -548,8 +549,9 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
   const children = await db.selectFrom("issue").select("id").where("parent_id", "=", id).execute();
   const dependents = await db
     .selectFrom("dependency")
-    .select("issue_id")
+    .select(["issue_id", "field", "expected"])
     .where("upstream_id", "=", id)
+    .orderBy("position")
     .execute();
   const relations = await db
     .selectFrom("issue_relation")
@@ -608,10 +610,17 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
       satisfied: fact.dependencies_satisfied === 1,
       conditions,
     },
-    dependents: await loadIssueRefs(
-      db,
-      dependents.map((d) => d.issue_id),
-    ),
+    dependents: (
+      await loadIssueRefs(
+        db,
+        dependents.map((d) => d.issue_id),
+      )
+    ).map((ref) => ({
+      ...ref,
+      awaits: dependents
+        .filter((d) => d.issue_id === ref.id && d.field)
+        .map((d) => ({ field: d.field, equals: JSON.parse(d.expected ?? "null") })),
+    })),
     progress: progress
       ? { text: progress.text, by: get(sessions, progress.session_id), at: progress.created_at }
       : null,
@@ -694,6 +703,15 @@ export async function loadMilestones(
     });
   }
   return byProject;
+}
+
+export async function loadProjectBrief(db: Db, id: string): Promise<ProjectBrief> {
+  const { links, ...brief } = await db
+    .selectFrom("project")
+    .select(["key", "name", "goal", "description", "links"])
+    .where("id", "=", id)
+    .executeTakeFirstOrThrow();
+  return { ...brief, links: JSON.parse(links) };
 }
 
 export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
@@ -830,6 +848,36 @@ export async function loadUnseen(
     }
   }
   return unseen;
+}
+
+/**
+ * 响应可交给调用者确认的位置。本会话领取的任务有人的新输入、而响应没有带出时，停在它之前，
+ * 否则把 position 填进 readUpTo 会把没看过的内容记为已读。shown 是响应已完整带出的任务或提问。
+ */
+export async function readablePosition(
+  db: Db,
+  reader: { memberId: string; sessionKey: string },
+  latest: number,
+  shown: { issueId?: string | undefined; questionId?: string | undefined } = {},
+): Promise<number> {
+  const claims = await db
+    .selectFrom("claim")
+    .innerJoin("session", "session.id", "claim.session_id")
+    .selectAll("claim")
+    .where("claim.ended_at", "is", null)
+    .where("session.member_id", "=", reader.memberId)
+    .where("session.key", "=", reader.sessionKey)
+    .execute();
+  let position = latest;
+  for (const claim of claims) {
+    if (claim.issue_id === shown.issueId) continue;
+    const unseen = await loadUnseen(db, claim.issue_id, claim.read_up_to, claim.session_id);
+    const first = unseen.find(
+      (u) => u.type !== "answer" || u.content.questionId !== shown.questionId,
+    );
+    if (first) position = Math.min(position, first.seq - 1);
+  }
+  return position;
 }
 
 export async function loadNotices(db: Db, claim: Row<"claim">): Promise<Notices> {

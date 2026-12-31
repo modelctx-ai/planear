@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  Body,
   CycleKey,
   type Definition,
   DraftKey,
@@ -31,6 +32,7 @@ import {
   Member,
   Priority,
   Project,
+  ProjectBrief,
   ProjectHealth,
   ProjectState,
   Question,
@@ -49,6 +51,9 @@ export const LinkInput = LinkItem.extend({ title: text, url: z.url({ protocol: /
 const Links = z.array(LinkInput);
 const FieldName = text.max(64);
 const Result = z.record(FieldName, ResultValue);
+const ClaimKey = text.describe("领取 ID，即领取响应或 claim.mine 中的 claim.id");
+const QuestionKey = text.describe("提问 ID");
+const DeliveryKey = text.describe("交付 ID，见 Issue 详情的 deliveries");
 
 export const DependencyConditionInput = z
   .object({ upstream: IssueKey, field: FieldName.optional(), equals: ResultValue.optional() })
@@ -77,7 +82,7 @@ const issueFields = {
 export const EventTypes = z.array(z.enum(LISTED_EVENTS)).min(1).describe("只返回这些类型");
 
 const IssueResult = z.object({ issue: Issue });
-const ClaimResult = z.object({ claim: Claim, issue: IssueDetail });
+const ClaimResult = z.object({ claim: Claim, issue: IssueDetail, project: ProjectBrief });
 const QuestionResult = z.object({ question: Question, issue: Issue });
 const DeliveryResult = z.object({ delivery: Delivery, issue: Issue });
 
@@ -214,7 +219,11 @@ export const operations = {
     z.object({ issue: IssueKey, reason: text }),
     IssueResult,
   ),
-  "issue.archive": define("归档 Issue", z.object({ issue: IssueKey }), IssueResult),
+  "issue.archive": define(
+    "归档 Issue，从默认列表隐藏，可恢复。进行中或待审核的不能归档",
+    z.object({ issue: IssueKey }),
+    IssueResult,
+  ),
   "issue.restore": define("恢复已归档的 Issue", z.object({ issue: IssueKey }), IssueResult),
   "issue.reopen": define(
     "重新打开已完成或已取消的 Issue",
@@ -229,11 +238,11 @@ export const operations = {
   ),
   "claim.release": define(
     "释放领取并留下交接说明",
-    z.object({ claim: text, note: text.describe("交接说明") }),
+    z.object({ claim: ClaimKey, note: text.describe("交接说明") }),
     IssueResult,
   ),
-  "claim.revoke": define("由人收回领取", z.object({ claim: text, reason: text }), IssueResult),
-  "progress.report": define("更新一句话现状", z.object({ claim: text, text }), IssueResult),
+  "claim.revoke": define("由人收回领取", z.object({ claim: ClaimKey, reason: text }), IssueResult),
+  "progress.report": define("更新一句话现状", z.object({ claim: ClaimKey, text }), IssueResult),
 
   "question.ask": define(
     "提出需要人拍板的问题",
@@ -244,7 +253,9 @@ export const operations = {
         options: z.array(text).max(4).default([]).describe("为空，或 2–4 个选项"),
         recommended: z.number().int().min(0).optional().describe("推荐选项的下标，从 0 开始"),
         blocking: z.boolean().default(false),
-        addressee: MemberKey.optional().describe("答复对象，须为人；默认为项目负责人"),
+        addressee: MemberKey.optional().describe(
+          "答复对象，须为人；默认为项目负责人，没有负责人时送达所有人",
+        ),
       })
       .refine((q) => q.options.length !== 1, { message: "选项须为 2–4 个", path: ["options"] })
       .refine((q) => q.recommended === undefined || q.recommended < q.options.length, {
@@ -257,7 +268,7 @@ export const operations = {
     "由人答复或改答",
     z
       .object({
-        question: text,
+        question: QuestionKey,
         option: z.number().int().min(0).optional().describe("选项下标，从 0 开始"),
         text: text.optional(),
       })
@@ -266,39 +277,54 @@ export const operations = {
       }),
     QuestionResult,
   ),
-  "question.withdraw": define("撤回未答复的提问", z.object({ question: text }), QuestionResult),
+  "question.withdraw": define(
+    "撤回未答复的提问",
+    z.object({ question: QuestionKey }),
+    QuestionResult,
+  ),
 
   "delivery.submit": define(
     "提交验收，结束领取",
     z.object({
-      claim: text,
+      claim: ClaimKey,
       readUpTo: z.number().int().describe("最后读到的位置，取自响应的 position"),
       note: text,
-      evidence: Links.default([]),
-      result: Result.default({}),
+      evidence: Links.default([]).describe("证据链接。没有网址的分支、提交写进 note"),
+      result: Result.default({}).describe(
+        "结果字段。Issue 详情的 dependents.awaits 列出下游要求的字段和值，须据实填写",
+      ),
       reviewer: MemberKey.optional().describe("指定验收人"),
     }),
     DeliveryResult.extend({ unfinishedChildren: z.array(z.string()) }),
   ),
   "delivery.withdraw": define(
     "撤回尚未验收的交付并重新领取",
-    z.object({ delivery: text }),
+    z.object({ delivery: DeliveryKey }),
     ClaimResult,
   ),
   "review.accept": define(
     "通过交付，结果生效",
     z.object({
-      delivery: text,
+      delivery: DeliveryKey,
       note: text.optional(),
       result: Result.default({}).describe("补充结果字段，不能改写交付者已填的值"),
     }),
     DeliveryResult,
   ),
-  "review.reject": define("退回交付", z.object({ delivery: text, reason: text }), DeliveryResult),
+  "review.reject": define(
+    "退回交付",
+    z.object({ delivery: DeliveryKey, reason: text }),
+    DeliveryResult,
+  ),
 
   "comment.create": define(
     "评论 Issue 或回复评论",
-    z.object({ issue: IssueKey, body: text, parent: text.optional(), draft: DraftKey }),
+    z.object({
+      issue: IssueKey,
+      body: Body,
+      parent: text.optional().describe("所回复的评论 ID"),
+      draft: DraftKey,
+    }),
     z.object({ comment: Comment, issue: Issue }),
   ),
 
@@ -387,8 +413,8 @@ export const queries = {
       resync: z.boolean().describe("历史不可用，需重新读取快照"),
     }),
   ),
-  "question.get": define("提问与历次答复", z.object({ question: text }), Question),
-  "delivery.get": define("交付与验收结论", z.object({ delivery: text }), Delivery),
+  "question.get": define("提问与历次答复", z.object({ question: QuestionKey }), Question),
+  "delivery.get": define("交付与验收结论", z.object({ delivery: DeliveryKey }), Delivery),
   "comment.list": define(
     "Issue 的评论",
     z.object({

@@ -12,7 +12,9 @@ export const MemberKind = z.enum(["human", "agent"]);
 export type MemberKind = z.infer<typeof MemberKind>;
 
 /** peer 他人验收，human 人工验收，none 免验收。 */
-export const ReviewMode = z.enum(["peer", "human", "none"]);
+export const ReviewMode = z
+  .enum(["peer", "human", "none"])
+  .describe("peer 由交付会话以外的人或 Agent 验收，human 只能由人，none 免验收");
 export type ReviewMode = z.infer<typeof ReviewMode>;
 
 export const ProjectState = z.enum(["planned", "active", "paused", "completed", "canceled"]);
@@ -131,6 +133,16 @@ export const Project = z.object({
 });
 export type Project = z.infer<typeof Project>;
 
+/** 领取时随响应给出，代码位置等约定通常写在项目说明里。 */
+export const ProjectBrief = Project.pick({
+  key: true,
+  name: true,
+  goal: true,
+  description: true,
+  links: true,
+});
+export type ProjectBrief = z.infer<typeof ProjectBrief>;
+
 export const IssueRef = z.object({
   id: z.string(),
   identifier: z.string().describe("显示编号，如 WEB-42"),
@@ -190,6 +202,9 @@ export const DependencyCondition = z.object({
   reason: UnmetReason.nullable(),
 });
 export type DependencyCondition = z.infer<typeof DependencyCondition>;
+
+export const AwaitedResult = z.object({ field: z.string(), equals: ResultValue });
+export type AwaitedResult = z.infer<typeof AwaitedResult>;
 
 export const Dependencies = z.object({
   mode: z.enum(["all", "any"]),
@@ -272,7 +287,13 @@ export const IssueDetail = Issue.extend({
   related: z.array(IssueRef),
   discoveredFrom: IssueRef.nullable(),
   dependencies: Dependencies,
-  dependents: z.array(IssueRef),
+  dependents: z
+    .array(
+      IssueRef.extend({
+        awaits: z.array(AwaitedResult).describe("要求本任务交付的结果字段，为空表示只等完成"),
+      }),
+    )
+    .describe("等待本任务的下游"),
   progress: Progress.nullable(),
   questions: z.array(Question),
   deliveries: z.array(Delivery),

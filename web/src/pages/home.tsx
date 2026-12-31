@@ -14,7 +14,7 @@ import { Empty, Failed, IconButton, PageHeader } from "../ui.tsx";
 export function Home() {
   const { data, error } = useRead("overview", {});
   if (!data) return <Failed error={error} />;
-  const { awaitingAnswer, pendingReview, unattended, stalled, projects } = data;
+  const { awaitingAnswer, pendingReview, unattended, stalled, blocked, projects } = data;
   const clear = ![awaitingAnswer, pendingReview, unattended, stalled].some((c) => c.count);
   return (
     <>
@@ -56,6 +56,7 @@ export function Home() {
           issue.claim && <span className="muted">{sessionName(issue.claim.session)}</span>
         }
       />
+      <Attention name="被阻塞" count={blocked} />
       <section>
         <h2 className="group">项目</h2>
         {projects

@@ -1,5 +1,9 @@
-import type { Filter, FilterCondition } from "../../contract/index.ts";
-import { SignalError } from "../../contract/index.ts";
+import {
+  type Filter,
+  type FilterCondition,
+  relativeDays,
+  SignalError,
+} from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 
 type Lookup = (values: string[]) => Promise<Map<string, string>>;
@@ -200,6 +204,10 @@ export function* conditions(filter: Filter, path = ""): Generator<[string, Filte
 export const usesField = (filter: Filter, ...fields: FilterCondition["field"][]): boolean =>
   [...conditions(filter)].some(([, condition]) => fields.includes(condition.field));
 
-/** 停滞随时间变化，关注不产生事件，用到它们的筛选不能用于订阅。 */
+/** 停滞和相对日期随时间变化，关注不产生事件，用到它们的筛选不能用于订阅。 */
 export const changesWithoutEvents = (filter: Filter): boolean =>
-  usesField(filter, "stalled", "follower");
+  usesField(filter, "stalled", "follower") ||
+  [...conditions(filter)].some(
+    ([, c]) =>
+      c.op === "between" && [c.from, c.to].some((day) => day && relativeDays(day) !== null),
+  );

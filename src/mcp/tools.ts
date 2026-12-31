@@ -46,7 +46,8 @@ const LIST_FIELDS = [
   "priority",
   "labels",
   "assignee",
-  "blocked",
+  "blockedBy",
+  "awaitingAnswerFrom",
   "updatedAt",
   "version",
 ] as const satisfies (keyof Issue)[];

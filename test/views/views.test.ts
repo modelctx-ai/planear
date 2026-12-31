@@ -222,6 +222,51 @@ test("总览的每个数字与明细一致，并给出上次查看后的变化",
   );
 });
 
+test("列表与总览直接给出被哪条任务、被谁卡住", async () => {
+  const w = await World.sample();
+  const lead = w.as("lead");
+  await lead.do("issue.create", {
+    project: "API",
+    title: "接入",
+    dependencies: { mode: "any", conditions: [{ upstream: "API-7" }, { upstream: "API-8" }] },
+  });
+  await w.claim("codex/a", "API-8");
+  const blockedBy = async () => {
+    const { items } = await lead.read("issue.list", {
+      filter: { field: "blocked", op: "is", value: true },
+      sort: [{ field: "identifier", direction: "asc" }],
+    });
+    return items.map((i) => [
+      i.identifier,
+      ...i.blockedBy.map((b) => [b.identifier, b.reason, b.assignee?.handle, b.session?.key]),
+    ]);
+  };
+  const api7 = ["API-7", "not_done", "review", undefined];
+  assert.deepEqual(await blockedBy(), [
+    ["API-9", api7, ["API-8", "not_done", "codex", "a"]],
+    ["WEB-42", api7],
+  ]);
+  const { blockers } = await lead.read("overview", {});
+  assert.deepEqual(
+    blockers.map((b) => [b.identifier, b.blocks.map((i) => i.identifier)]),
+    [
+      ["API-7", ["API-9", "WEB-42"]],
+      ["API-8", ["API-9"]],
+    ],
+  );
+
+  // 完成但结果不符，仍指出是哪条。ANY 已满足的不再列出。
+  const delivery = await w.pending("API-7");
+  await lead.do("review.accept", { delivery, result: { verdict: "fail" } });
+  assert.deepEqual(await blockedBy(), [
+    ["WEB-42", ["API-7", "result_mismatch", "review", undefined]],
+  ]);
+  assert.deepEqual(
+    (await w.issue("WEB-43")).awaitingAnswerFrom.map((m) => m.handle),
+    ["lead"],
+  );
+});
+
 test("删除状态：同阶段迁移，引用它的视图须由维护者处理", async () => {
   const w = await World.sample();
   const lead = w.as("lead");

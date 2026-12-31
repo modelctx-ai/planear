@@ -46,7 +46,7 @@ export const groupByOf = (group: GroupBy | null): GroupBy | null =>
   };
 
 const ENDED_DAYS = { day: 1, week: 7, month: 30 } as const;
-/** 某个结束范围最早包含的日期。 */
+/** 某个结束范围最早包含的日期，按浏览器时区。 */
 export function endedSince(range: Exclude<EndedRange, "all" | "none">): string {
   const from = new Date();
   from.setDate(from.getDate() - ENDED_DAYS[range]);
@@ -59,7 +59,8 @@ export function hidingFilter({ ended, subIssues }: ViewDisplay): Filter[] {
   const filters: Filter[] = [];
   if (ended === "none") filters.push(open);
   else if (ended !== "all") {
-    filters.push({ any: [open, { field: "ended", op: "between", from: endedSince(ended) }] });
+    const from = `today-${ENDED_DAYS[ended]}`;
+    filters.push({ any: [open, { field: "ended", op: "between", from }] });
   }
   if (!subIssues) filters.push({ field: "top_level", op: "is", value: true });
   return filters;

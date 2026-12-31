@@ -1,11 +1,12 @@
+import type { Expression, SqlBool } from "kysely";
 import type { Completion, Filter, QueryOutput } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import { compileFilter, type Viewer } from "../filter/index.ts";
-import { loadProjects } from "../read.ts";
+import { loadBlockers, loadIssueRefs, loadProjects } from "../read.ts";
 import { countByProject } from "./summary.ts";
 
 type Overview = QueryOutput<"overview">;
-type Attention = Exclude<keyof Overview, "projects" | "completion">;
+type Attention = Exclude<keyof Overview, "projects" | "completion" | "blockers">;
 
 /** 每个数字与它的明细使用同一个条件。 */
 const FILTERS: Record<Attention, Filter> = {
@@ -53,8 +54,22 @@ export async function loadOverview(db: Db, viewer: Viewer, since?: string): Prom
       (name) => [...(counts.get(name)?.values() ?? [])].reduce((sum, n) => sum + n, 0),
       (filter) => filter,
     ),
+    blockers: await blockersOf(db, await compileFilter(db, FILTERS.blocked, viewer)),
     projects,
   };
+}
+
+/** 按上游归并，卡住最多的在前。 */
+async function blockersOf(db: Db, blocked: Expression<SqlBool>): Promise<Overview["blockers"]> {
+  const byIssue = await loadBlockers(db, db.selectFrom("issue").select("id").where(blocked));
+  const byUpstream = new Map<string, Overview["blockers"][number]>();
+  for (const issue of await loadIssueRefs(db, [...byIssue.keys()])) {
+    for (const { reason: _, ...blocker } of byIssue.get(issue.id) ?? []) {
+      const found = byUpstream.get(blocker.id) ?? { ...blocker, blocks: [] };
+      byUpstream.set(blocker.id, { ...found, blocks: [...found.blocks, issue] });
+    }
+  }
+  return [...byUpstream.values()].sort((a, b) => b.blocks.length - a.blocks.length);
 }
 
 /** since 之后完成、新增和取消，且现在仍是有效叶子（或仍为已取消）的 Issue。 */

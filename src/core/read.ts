@@ -1,4 +1,6 @@
+import type { SelectQueryBuilder } from "kysely";
 import type {
+  Blocker,
   Claim,
   Comment,
   Completion,
@@ -25,6 +27,7 @@ import type {
   ViewChange,
 } from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
+import type { Database } from "../db/schema.ts";
 import type { IssueRow } from "./refs.ts";
 import { findIssue } from "./refs.ts";
 import type { Row } from "./tx.ts";
@@ -197,10 +200,19 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
     .select("issue_fact.open_blocking_questions")
     .where("issue.id", "in", ids)
     .execute();
-  const members = await membersById(
-    db,
-    rows.flatMap((i) => [i.assignee_id, i.creator_id]),
-  );
+  const questions = await db
+    .selectFrom("question")
+    .select(["issue_id", "addressee_id"])
+    .distinct()
+    .where("issue_id", "in", ids)
+    .where("state", "=", "open")
+    .where("addressee_id", "is not", null)
+    .execute();
+  const members = await membersById(db, [
+    ...rows.flatMap((i) => [i.assignee_id, i.creator_id]),
+    ...questions.map((q) => q.addressee_id),
+  ]);
+  const blockers = await loadBlockers(db, ids);
   const children = await db
     .selectFrom("issue")
     .innerJoin("status", "status.id", "issue.status_id")
@@ -268,6 +280,7 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
           }
         : null,
       blocked: i.blocked === 1,
+      blockedBy: blockers.get(i.id) ?? [],
       claimable: i.claimable === 1,
       unattendedSince: since.get(i.id) ?? null,
       stalled:
@@ -275,6 +288,9 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
         i.open_blocking_questions === 0 &&
         now.getTime() - Date.parse(claim.last_write_at) > i.stall_minutes * 60_000,
       openQuestions: i.open_questions,
+      awaitingAnswerFrom: questions.flatMap((q) =>
+        q.issue_id === i.id && q.addressee_id ? [get(members, q.addressee_id)] : [],
+      ),
       claim: claim ? toClaim(claim, sessions) : null,
       endedAt: i.ended_at,
       archivedAt: i.archived_at,
@@ -284,6 +300,48 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
     });
   }
   return ids.map((id) => get(byId, id));
+}
+
+/** 被阻塞的 Issue 各自未满足的上游，以及谁在做。ids 可以是子查询。 */
+export async function loadBlockers(
+  db: Db,
+  ids: string[] | SelectQueryBuilder<Database, "issue", { id: string }>,
+): Promise<Map<string, Blocker[]>> {
+  const rows = await db
+    .selectFrom("dependency_fact")
+    .innerJoin("issue_fact", "issue_fact.issue_id", "dependency_fact.issue_id")
+    .innerJoin("issue as upstream", "upstream.id", "dependency_fact.upstream_id")
+    .leftJoin("claim", (join) =>
+      join.onRef("claim.issue_id", "=", "upstream.id").on("claim.ended_at", "is", null),
+    )
+    .select(["dependency_fact.issue_id", "dependency_fact.upstream_id", "dependency_fact.reason"])
+    .select(["upstream.assignee_id", "claim.session_id"])
+    .where("issue_fact.blocked", "=", 1)
+    .where("dependency_fact.reason", "is not", null)
+    .where("dependency_fact.issue_id", "in", ids)
+    .orderBy("dependency_fact.position")
+    .execute();
+  const pick = (id: "upstream_id" | "assignee_id" | "session_id") => rows.map((row) => row[id]);
+  const refs = new Map((await loadIssueRefs(db, pick("upstream_id"))).map((ref) => [ref.id, ref]));
+  const members = await membersById(db, pick("assignee_id"));
+  const sessions = await sessionsById(db, pick("session_id"));
+
+  const blockers = new Map<string, Blocker[]>();
+  for (const { issue_id, upstream_id, reason, assignee_id, session_id } of rows) {
+    const own = blockers.get(issue_id) ?? [];
+    // 同一上游可以有多个结果条件，只列一次。
+    if (!reason || own.some((blocker) => blocker.id === upstream_id)) continue;
+    blockers.set(issue_id, [
+      ...own,
+      {
+        ...get(refs, upstream_id),
+        reason,
+        assignee: assignee_id ? get(members, assignee_id) : null,
+        session: session_id ? get(sessions, session_id) : null,
+      },
+    ]);
+  }
+  return blockers;
 }
 
 export async function loadIssue(db: Db, id: string, now: Date): Promise<Issue> {

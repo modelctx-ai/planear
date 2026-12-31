@@ -1,7 +1,7 @@
 import { type Expression, type RawBuilder, type SqlBool, sql } from "kysely";
-import type { Filter, FilterCondition } from "../../contract/index.ts";
+import { type Filter, type FilterCondition, relativeDays } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
-import { startOfDay } from "./day.ts";
+import { addDays, dayOf, startOfDay } from "./day.ts";
 import { resolveFilter, usesField } from "./resolve.ts";
 
 export interface Viewer {
@@ -113,6 +113,12 @@ function flag(field: string, facts: Facts): Where {
   }
 }
 
+/** 相对日期按工作空间时区的今天代入。 */
+function dateOf(day: string, { now, timeZone }: Facts): string {
+  const days = relativeDays(day);
+  return days === null ? day : addDays(dayOf(now, timeZone), days);
+}
+
 /** 单个条件。引用须已解析为 ID。 */
 function condition(c: FilterCondition, facts: Facts): Where {
   const members = (values: string[]) =>
@@ -200,18 +206,19 @@ function condition(c: FilterCondition, facts: Facts): Where {
     case "updated":
     case "ended": {
       const column = sql.ref(`issue.${c.field}_at`);
+      const start = (day: string, days = 0) => startOfDay(dateOf(day, facts), facts.timeZone, days);
       return and([
         sql`${column} is not null`,
-        c.from ? sql`${column} >= ${startOfDay(c.from, facts.timeZone)}` : TRUE,
-        c.to ? sql`${column} < ${startOfDay(c.to, facts.timeZone, 1)}` : TRUE,
+        c.from ? sql`${column} >= ${start(c.from)}` : TRUE,
+        c.to ? sql`${column} < ${start(c.to, 1)}` : TRUE,
       ]);
     }
     case "due":
       if (c.op === "empty") return sql`issue.due_date is null`;
       return and([
         sql`issue.due_date is not null`,
-        c.from ? sql`issue.due_date >= ${c.from}` : TRUE,
-        c.to ? sql`issue.due_date <= ${c.to}` : TRUE,
+        c.from ? sql`issue.due_date >= ${dateOf(c.from, facts)}` : TRUE,
+        c.to ? sql`issue.due_date <= ${dateOf(c.to, facts)}` : TRUE,
       ]);
     case "archived":
       return c.value === "all" ? TRUE : sql`issue.archived_at is not null`;

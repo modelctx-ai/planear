@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -86,4 +87,13 @@ export async function openApp(t: TestContext, browser: Browser) {
   });
   await signIn(page, app);
   return { app, world: app.world, page, context };
+}
+
+/** 页面的 CSP 不允许 waitForFunction 执行字符串，改为反复求值。 */
+export async function until(page: Page, expression: string) {
+  for (let i = 0; i < 100; i++) {
+    if (await page.evaluate(expression)) return;
+    await page.waitForTimeout(50);
+  }
+  assert.fail(`一直不成立：${expression}`);
 }

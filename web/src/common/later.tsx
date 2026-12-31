@@ -1,6 +1,6 @@
 import { REGION, tr } from "../lib/i18n.ts";
 import { Dialog, textOf } from "../ui/dialog.tsx";
-import { type Anchor, openDialog, openMenu } from "../ui/overlay.tsx";
+import { type Menu, openDialog } from "../ui/overlay.tsx";
 
 /** 几天后的某个整点。 */
 const at = (days: number, hour: number) => {
@@ -18,11 +18,11 @@ export const timeText = (time: Date) =>
   });
 
 /** 选一个将来的时间，收件箱稍后提醒和任务提醒共用。已经过去的不列。 */
-export function openLaterMenu(
+export function laterMenu(
   title: string,
   run: (until: Date | null) => unknown,
-  { anchor, clear }: { anchor?: Anchor; clear?: string | false } = {},
-) {
+  { hint, clear }: { hint?: string; clear?: string | false } = {},
+): Menu {
   const toMonday = (8 - new Date().getDay()) % 7 || 7;
   const hour = 3_600_000;
   const options: [string, Date][] = [
@@ -33,9 +33,9 @@ export function openLaterMenu(
     [tr("下周一", "Next Monday"), at(toMonday, 9)],
     [tr("一个月后", "In a month"), at(30, 9)],
   ];
-  openMenu({
-    anchor,
+  return {
     placeholder: title,
+    hint,
     items: [
       ...options
         .filter(([, time]) => time.getTime() > Date.now())
@@ -67,5 +67,5 @@ export function openLaterMenu(
       },
       ...(clear ? [{ key: "clear", label: clear, run: () => void run(null) }] : []),
     ],
-  });
+  };
 }

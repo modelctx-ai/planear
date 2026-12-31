@@ -11,16 +11,27 @@ import { DeliveryCard, deliver } from "../issue/delivery.tsx";
 import { openIssueMenu, useIssueKeys } from "../issue/menu.tsx";
 import { Properties, RefRow } from "../issue/properties.tsx";
 import { QuestionCard } from "../issue/question.tsx";
-import { openStartMenu } from "../issue/start.tsx";
+import { startMenu } from "../issue/start.tsx";
 import { claim } from "../issue/status.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { issuePath } from "../lib/paths.ts";
+import { useVisited } from "../lib/recent.ts";
 import { IconButton } from "../ui/controls.tsx";
-import { attempt } from "../ui/overlay.tsx";
+import { attempt, showMenu } from "../ui/overlay.tsx";
 import { Crumbs, Failed, PageHeader } from "../ui/page.tsx";
 
 export function IssuePage({ id }: { id: string }) {
   const { data: issue, error } = useRead("issue.get", { issue: id });
+  useVisited(
+    issue && {
+      kind: "issue",
+      id: issue.id,
+      name: `${issue.identifier} ${issue.title}`,
+      href: issuePath(issue),
+      phase: issue.phase,
+    },
+  );
   return issue ? <Detail issue={issue} /> : <Failed error={error} />;
 }
 
@@ -94,7 +105,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
               <button
                 type="button"
                 className="primary"
-                onClick={(e) => openStartMenu(issue, e.currentTarget)}
+                onClick={(e) => void showMenu(startMenu(issue), e.currentTarget)}
               >
                 <Clipboard /> {tr("复制开工指令", "Copy prompt")}
               </button>

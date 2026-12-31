@@ -1,0 +1,72 @@
+import { FileText, MessageSquare, Newspaper } from "lucide-react";
+import { navigate } from "wouter/use-browser-location";
+import type { SearchHit } from "../../../src/contract/index.ts";
+import { read } from "../lib/api.ts";
+import { tr } from "../lib/i18n.ts";
+import { PhaseIcon } from "../ui/icons.tsx";
+import type { MenuItem } from "../ui/overlay.tsx";
+import { MarkdownLine } from "./markdown.tsx";
+
+export const pathOf = (hit: SearchHit) => {
+  const project = `/project/${hit.projectKey}`;
+  switch (hit.kind) {
+    case "issue":
+      return `/issue/${hit.issue?.identifier}`;
+    case "comment":
+      return `/issue/${hit.issue?.identifier}#${hit.id}`;
+    case "document":
+      return `/document/${hit.id}`;
+    case "discussion":
+      return `${project}/discussions/${hit.id}`;
+    case "discussion_comment":
+      return `${project}/discussions/${hit.discussionId}#${hit.id}`;
+    case "project_update":
+      return `${project}#${hit.id}`;
+    case "project":
+      return project;
+  }
+};
+export const iconOf = (hit: SearchHit) => {
+  if (hit.kind === "issue" && hit.issue) return <PhaseIcon phase={hit.issue.phase} />;
+  if (hit.kind === "document") return <FileText className="muted" />;
+  if (hit.kind === "project") return <span className="project-key">{hit.projectKey}</span>;
+  if (hit.kind === "project_update") return <Newspaper className="muted" />;
+  return <MessageSquare className="muted" />;
+};
+
+/** 标题里已有的不再重复显示命中的句子。 */
+export const nameOf = (hit: SearchHit) =>
+  hit.issue ? `${hit.issue.identifier} ${hit.issue.title}` : hit.title;
+export const excerptOf = (hit: SearchHit) =>
+  hit.excerpt && !nameOf(hit).includes(hit.excerpt) ? hit.excerpt : "";
+
+export const HIT_GROUPS = {
+  issues: { name: tr("任务", "Issues"), kinds: ["issue"] },
+  projects: { name: tr("项目", "Projects"), kinds: ["project", "project_update"] },
+  documents: { name: tr("文档", "Documents"), kinds: ["document"] },
+  comments: {
+    name: tr("讨论与评论", "Discussions and comments"),
+    kinds: ["discussion", "discussion_comment", "comment"],
+  },
+} as const satisfies Record<string, { name: string; kinds: SearchHit["kind"][] }>;
+
+/** 命令菜单中的全局搜索，每类最多 5 条。 */
+export async function searchAll(query: string): Promise<MenuItem[]> {
+  const hits = await read("search", { query: query.slice(0, 200), limit: 100 });
+  return Object.values(HIT_GROUPS).flatMap(({ name, kinds }) =>
+    hits
+      .filter((hit) => (kinds as readonly string[]).includes(hit.kind))
+      // 按名称找到的项目，命令菜单已在前面列出。
+      .filter((hit) => hit.kind !== "project" || excerptOf(hit))
+      .slice(0, 5)
+      .map((hit) => ({
+        key: `${hit.kind} ${hit.id}`,
+        label: nameOf(hit),
+        icon: iconOf(hit),
+        section: name,
+        ...(excerptOf(hit) && { detail: <MarkdownLine text={excerptOf(hit)} /> }),
+        href: pathOf(hit),
+        run: () => navigate(pathOf(hit)),
+      })),
+  );
+}

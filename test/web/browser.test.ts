@@ -1142,9 +1142,11 @@ test("定时重复、提醒、删除与恢复", async (t) => {
   const { app, world, page } = await openApp(t, browser);
   await page.goto(`${app.url}/issue/WEB-45`);
   await page.getByRole("button", { name: "更多操作" }).click();
-  await page.getByRole("option", { name: "定时重复" }).click();
+  await page.getByRole("menuitem", { name: "转换" }).click();
+  await page.getByRole("menuitem", { name: "定时重复" }).click();
   await page.getByRole("option", { name: "每 2 周" }).click();
   await page.getByRole("button", { name: "定时重复" }).click();
+  await page.getByRole("option", { name: "修改以后的任务…" }).click();
   await page.getByLabel("间隔").fill("3");
   await page.getByRole("button", { name: "保存" }).click();
   await page.getByText("每 3 周", { exact: true }).waitFor();
@@ -1170,7 +1172,7 @@ test("定时重复、提醒、删除与恢复", async (t) => {
   await page.keyboard.press("Control+Backspace");
   await page.goto(`${app.url}/archive/deleted`);
   await card(page, "API-8").click({ button: "right" });
-  await page.getByRole("option", { name: "恢复" }).click();
+  await page.getByRole("menuitem", { name: "恢复" }).click();
   await card(page, "API-8").waitFor({ state: "detached" });
   assert.equal((await world.issue("API-8")).deletedAt, null);
 });

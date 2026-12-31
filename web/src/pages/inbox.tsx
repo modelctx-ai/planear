@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { InboxReason, InboxTopic, Project } from "../../../src/contract/index.ts";
-import { openLaterMenu } from "../common/later.tsx";
+import { laterMenu } from "../common/later.tsx";
 import { MarkdownLine } from "../common/markdown.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
@@ -18,7 +18,7 @@ import { Thread } from "../project/discussion.tsx";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon, PhaseIcon } from "../ui/icons.tsx";
-import { useKeys } from "../ui/keys.ts";
+import { keyText, useKeys } from "../ui/keys.ts";
 import { type Anchor, attempt, type MenuItem, openMenu, pointOf } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 import { DocumentPage } from "./documents.tsx";
@@ -57,7 +57,10 @@ const snooze = (topic: InboxTopic, until: Date | null) =>
   );
 
 const openSnoozeMenu = (topic: InboxTopic, anchor?: Anchor) =>
-  openLaterMenu(tr("稍后提醒", "Snooze until"), (until) => snooze(topic, until), { anchor });
+  openMenu({
+    anchor,
+    ...laterMenu(tr("稍后提醒", "Snooze until"), (until) => snooze(topic, until), { hint: "H" }),
+  });
 
 /** 打开即标已读。 */
 export function InboxPage() {
@@ -115,7 +118,7 @@ export function InboxPage() {
       key: "remove",
       label: tr("移除", "Remove"),
       icon: <Archive />,
-      hint: "⌫",
+      hint: "E",
       run: () => void remove(topic),
     },
   ];
@@ -125,7 +128,7 @@ export function InboxPage() {
         key={item.key}
         label={item.label}
         onClick={(event) =>
-          item.key === "snooze" ? openSnoozeMenu(topic, event.currentTarget) : item.run()
+          item.key === "snooze" ? openSnoozeMenu(topic, event.currentTarget) : item.run?.()
         }
       >
         {item.icon}
@@ -137,6 +140,8 @@ export function InboxPage() {
       placeholder: tr("更多操作", "More actions"),
       items: itemsOf(topic, anchor),
     });
+  const markAllRead = () => void attempt(() => write("inbox.mark_read", {}));
+  const removeRead = () => void attempt(() => write("inbox.remove", { allRead: true }));
   const openListMenu = (anchor: Anchor) =>
     openMenu({
       anchor,
@@ -146,13 +151,15 @@ export function InboxPage() {
           key: "read",
           label: tr("全部标为已读", "Mark all as read"),
           icon: <CheckCheck />,
-          run: () => void attempt(() => write("inbox.mark_read", {})),
+          run: markAllRead,
+          hint: keyText("alt+u"),
         },
         {
           key: "clear",
           label: tr("移除全部已读", "Remove all read"),
           icon: <Archive />,
-          run: () => void attempt(() => write("inbox.remove", { allRead: true })),
+          run: removeRead,
+          hint: keyText("shift+Backspace"),
         },
       ],
     });
@@ -169,6 +176,9 @@ export function InboxPage() {
     u: on(toggleRead),
     h: on((topic) => (snoozed ? snooze(topic, null) : openSnoozeMenu(topic))),
     Backspace: on(remove),
+    e: on(remove),
+    "alt+u": markAllRead,
+    "shift+Backspace": removeRead,
   });
   const project = projects.find((p) => p.id === selected?.projectUpdate?.projectId);
   return (

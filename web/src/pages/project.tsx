@@ -9,6 +9,7 @@ import { DISPLAY } from "../issue/display.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { HEALTH, PRIORITIES, PROJECT_STATES } from "../lib/names.ts";
+import { useVisited } from "../lib/recent.ts";
 import {
   openFieldMenu,
   openProjectLabelMenu,
@@ -48,6 +49,14 @@ export function ProjectIssues({ project }: { project: string }) {
 
 export function ProjectOverview({ project: key }: { project: string }) {
   const { data: project, error } = useRead("project.get", { project: key });
+  useVisited(
+    project && {
+      kind: "project",
+      id: project.id,
+      name: `${project.key} ${project.name}`,
+      href: `/project/${project.key}`,
+    },
+  );
   if (!project) return <Failed error={error} />;
   const save =
     (field: "name" | "goal" | "description" | "progress") => (value: string, version: number) =>

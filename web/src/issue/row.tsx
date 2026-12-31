@@ -10,20 +10,20 @@ import { cycleName, PRIORITIES } from "../lib/names.ts";
 import { issuePath } from "../lib/paths.ts";
 import { Avatar, LabelChip, Ring, sessionName, Time } from "../ui/bits.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
-import { pointOf } from "../ui/overlay.tsx";
+import { pointOf, showMenu } from "../ui/overlay.tsx";
 import { isEnded } from "./change.ts";
 import { DISPLAY, propertiesOf } from "./display.tsx";
 import { openIssueMenu } from "./menu.tsx";
 import {
-  openAssigneeMenu,
-  openCycleMenu,
-  openDueMenu,
-  openMilestoneMenu,
-  openPriorityMenu,
+  assigneeMenu,
+  cycleMenu,
+  dueMenu,
+  milestoneMenu,
+  priorityMenu,
 } from "./property-menus.tsx";
 import { Pick } from "./selection.tsx";
 import { Signals } from "./signals.tsx";
-import { openStatusMenu } from "./status.tsx";
+import { statusMenu } from "./status.tsx";
 
 function Due({ issue }: { issue: Issue }) {
   if (!issue.dueDate) return null;
@@ -33,7 +33,7 @@ function Due({ issue }: { issue: Issue }) {
     <button
       type="button"
       className={`bare due${urgency}`}
-      onClick={(event) => openDueMenu(issue, event.currentTarget)}
+      onClick={(event) => void showMenu(dueMenu(issue), event.currentTarget)}
     >
       <Time at={issue.dueDate} date />
     </button>
@@ -58,7 +58,7 @@ export function Property({
         <button
           type="button"
           className="bare"
-          onClick={(event) => void openStatusMenu(issue, event.currentTarget)}
+          onClick={(event) => void showMenu(statusMenu(issue), event.currentTarget)}
         >
           <PhaseIcon phase={issue.phase} title={issue.status.name} /> {named && issue.status.name}
         </button>
@@ -68,7 +68,7 @@ export function Property({
         <button
           type="button"
           className="bare"
-          onClick={(event) => openPriorityMenu(issue, event.currentTarget)}
+          onClick={(event) => void showMenu(priorityMenu(issue), event.currentTarget)}
         >
           <PriorityIcon priority={issue.priority} />
           {named && issue.priority !== "none" && PRIORITIES[issue.priority]}
@@ -79,7 +79,7 @@ export function Property({
         <button
           type="button"
           className="bare"
-          onClick={(event) => void openAssigneeMenu(issue, event.currentTarget)}
+          onClick={(event) => void showMenu(assigneeMenu(issue), event.currentTarget)}
         >
           <Avatar member={issue.assignee} /> {named && issue.assignee?.name}
         </button>
@@ -117,7 +117,7 @@ export function Property({
           <button
             type="button"
             className="chip"
-            onClick={(event) => void openMilestoneMenu(issue, event.currentTarget)}
+            onClick={(event) => void showMenu(milestoneMenu(issue), event.currentTarget)}
           >
             <Milestone /> {issue.milestone.name}
           </button>
@@ -129,7 +129,7 @@ export function Property({
           <button
             type="button"
             className="chip"
-            onClick={(event) => void openCycleMenu(issue, event.currentTarget)}
+            onClick={(event) => void showMenu(cycleMenu(issue), event.currentTarget)}
           >
             <RefreshCw /> {cycleName(issue.cycle)}
           </button>

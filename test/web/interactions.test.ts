@@ -49,7 +49,7 @@ test("多选：X、⇧↓ 选中后批量改优先级，Esc 取消；空格预�
     .click({ modifiers: ["Shift"] });
   await bar.getByText("已选 3 条").waitFor();
   await bar.getByRole("button", { name: "更多操作" }).click();
-  await option(page, "取消任务").click();
+  await page.getByRole("menuitem", { name: "取消…" }).click();
   await page.getByRole("dialog").getByRole("textbox").fill("不做了");
   await page.keyboard.press("Control+Enter");
   await row(page, "WEB-45").getByRole("img", { name: "已取消" }).waitFor();
@@ -60,7 +60,8 @@ test("右键菜单：标为重复；移到其他项目后地址换成新编号",
   const { app, world, page } = await openApp(t, browser);
   await page.goto(`${app.url}/issues`);
   await row(page, "WEB-45").click({ button: "right" });
-  await option(page, "标为重复").click();
+  await page.getByRole("menuitem", { name: "关系" }).hover();
+  await page.getByRole("menuitem", { name: "重复" }).click();
   await page.keyboard.type("高亮");
   await option(page, "WEB-42").click();
   await page.getByText("WEB-45 已标为与 WEB-42 重复").waitFor();
@@ -71,8 +72,9 @@ test("右键菜单：标为重复；移到其他项目后地址换成新编号",
   await page.goto(`${app.url}/issue/API-8`);
   await page.getByRole("heading", { name: "统一错误码" }).waitFor();
   await page.getByRole("button", { name: "更多操作" }).click();
-  await option(page, "移到其他项目").click();
-  await option(page, "WEB").click();
+  await page.getByRole("menuitem", { name: "更多属性" }).click();
+  await page.keyboard.press("Shift+P");
+  await option(page, "搜索改版").click();
   await page.waitForURL(/\/issue\/WEB-\d+$/);
   await page.getByRole("heading", { name: "统一错误码" }).waitFor();
 });
@@ -213,9 +215,11 @@ test("项目动态、模板、全局搜索、链接与快捷键帮助", async (t
   await page.locator(".properties").getByRole("link", { name: "example.com" }).waitFor();
 
   await page.keyboard.press("?");
-  await page.getByRole("heading", { name: "快捷键" }).waitFor();
-  await page.getByRole("button", { name: "关闭" }).click();
-  await dialog.waitFor({ state: "detached" });
+  const shortcuts = page.getByRole("complementary", { name: "快捷键" });
+  await shortcuts.getByLabel("查找快捷键").fill("归档");
+  await shortcuts.getByText("归档").first().waitFor();
+  await page.keyboard.press("Escape");
+  await shortcuts.waitFor({ state: "detached" });
   await page.keyboard.press("Control+k");
   await page.keyboard.type("还没定");
   await option(page, "字段还没定").click();
@@ -335,4 +339,52 @@ test("清单直接勾选：连点都保存，保留他人同时改的内容，�
   await box("新增").click();
   await page.getByText("清单里没有这一项").waitFor();
   assert.equal((await world.issue("WEB-45")).description, "- [ ] 只剩这条");
+});
+
+test("命令菜单针对当前任务，数字键选优先级，标签连续选；搜索页", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issues`);
+  await row(page, "WEB-45").hover();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("button", { name: "WEB-45 修复移动端菜单" }).waitFor();
+  await page.keyboard.type("优先");
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: "紧急" }).waitFor();
+  await page.keyboard.press("4");
+  await row(page, "WEB-45").getByRole("img", { name: "低" }).waitFor();
+  assert.equal((await world.issue("WEB-45")).priority, "low");
+
+  // 清空针对的任务后是全局命令。
+  await page.keyboard.press("Control+k");
+  await page.getByRole("button", { name: "WEB-45 修复移动端菜单" }).waitFor();
+  await page.keyboard.press("Backspace");
+  await page.getByRole("button", { name: "WEB-45 修复移动端菜单" }).waitFor({ state: "detached" });
+  await page.keyboard.press("Escape");
+
+  await row(page, "WEB-45").hover();
+  await page.keyboard.press("l");
+  await page.getByRole("option", { name: "搜索" }).click();
+  await page.getByRole("option", { name: "移动端" }).waitFor({ state: "detached" });
+  await page.keyboard.type("移动端");
+  await page.getByRole("option", { name: "新建标签“移动端”" }).click();
+  await row(page, "WEB-45").getByText("移动端", { exact: true }).waitFor();
+  const labels = (await world.issue("WEB-45")).labels.map((label) => label.name);
+  assert.ok(labels.includes("搜索") && labels.includes("移动端"), labels.join());
+
+  await page.keyboard.press("Shift+D");
+  await page.keyboard.type("2030-02-03");
+  await page.keyboard.press("Enter");
+  await until(
+    page,
+    `document.querySelector('[data-issue="WEB-45"]')?.textContent.includes("2030")`,
+  );
+  assert.equal((await world.issue("WEB-45")).dueDate, "2030-02-03");
+
+  await page.keyboard.press("/");
+  await page.waitForURL(/\/search$/);
+  await page.keyboard.type("高亮");
+  await page.getByRole("link", { name: /WEB-42/ }).waitFor();
+  await page.getByRole("link", { name: /^任务/ }).click();
+  await row(page, "WEB-42").waitFor();
+  assert.match(page.url(), /\/search\/issues\?q=/);
 });

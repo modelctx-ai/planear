@@ -7,6 +7,7 @@ import { Editable } from "../common/editable.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { read, useRead, write } from "../lib/api.ts";
 import { REGION, tr } from "../lib/i18n.ts";
+import { useVisited } from "../lib/recent.ts";
 import { ProjectHeader } from "../project/header.tsx";
 import { Avatar, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
@@ -15,7 +16,7 @@ import { attempt, copy, openDialog, openMenu, toast } from "../ui/overlay.tsx";
 import { Crumbs, Empty, Failed, PageHeader } from "../ui/page.tsx";
 
 /** 选项目，空字符串为工作空间。 */
-const createDocument = (project?: string) =>
+export const createDocument = (project?: string) =>
   attempt(async () => {
     const projects = await read("project.list", {});
     openDialog(
@@ -126,6 +127,7 @@ export function Documents({ project }: { project?: string }) {
 export function DocumentPage({ id }: { id: string }) {
   const { data: document, error } = useRead("document.get", { document: id });
   const { data: projects = [] } = useRead("project.list", {});
+  useVisited(document && { kind: "document", id, name: document.title, href: `/document/${id}` });
   if (!document) return <Failed error={error} />;
   const project = projects.find((p) => p.id === document.projectId);
   const save = (field: "title" | "body") => (value: string, version: number) =>

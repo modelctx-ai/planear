@@ -4,7 +4,7 @@ import { plural, tr } from "../lib/i18n.ts";
 import { PHASES } from "../lib/names.ts";
 import { askText } from "../ui/dialog.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
-import { type Anchor, attempt, openMenu, toast } from "../ui/overlay.tsx";
+import { attempt, type Menu, type MenuItem, toast } from "../ui/overlay.tsx";
 import {
   common,
   isEnded,
@@ -15,68 +15,89 @@ import {
   updateIssue,
 } from "./change.ts";
 import { deliver, review, withdrawDelivery } from "./delivery.tsx";
+import { duplicateMenu } from "./relations.tsx";
 
-export async function openStatusMenu(issues: Targets, anchor?: Anchor) {
+/** 从现在到目标状态要填写内容的，名称后带「…」；到不了的淡显。 */
+function reach(issue: Issue, { phase }: Pick<StatusRef, "phase">): "now" | "asks" | "blocked" {
+  const from = issue.phase;
+  if (phase === from || (isOpen(phase) && isOpen(from))) return "now";
+  if (phase === "canceled") return isEnded(from) ? "blocked" : "asks";
+  if (isEnded(from)) return isOpen(phase) ? "asks" : "blocked";
+  if (phase === "in_progress") return "now";
+  if (isOpen(phase)) return "asks";
+  return isOpen(from) || (from === "in_progress" && phase === "done") ? "blocked" : "asks";
+}
+
+export async function statusMenu(issues: Targets): Promise<Menu> {
   const all = listOf(issues);
-  const [issue] = all;
-  if (!issue) return;
-  if (all.length > 1) return openManyStatusMenu(all, anchor);
-  await attempt(async () => {
-    const project = await read("project.get", { project: issue.projectId });
-    openMenu({
-      anchor,
-      placeholder: tr("改变状态", "Change status"),
-      items: project.statuses.map((status) => ({
-        key: status.id,
-        label: status.name,
-        icon: <PhaseIcon phase={status.phase} />,
-        selected: status.id === issue.status.id,
-        run: () => void moveTo(issue, status),
-      })),
-    });
-  });
+  const [issue] = all as [Issue];
+  const menu = { placeholder: tr("状态", "Status"), hint: "S" };
+  if (all.length > 1) return { ...menu, items: await manyStatuses(all) };
+  const project = await read("project.get", { project: issue.projectId });
+  return {
+    ...menu,
+    items: [
+      ...project.statuses.map((status, index) => {
+        const way = reach(issue, status);
+        return {
+          key: status.id,
+          label: way === "asks" ? `${status.name}…` : status.name,
+          icon: <PhaseIcon phase={status.phase} />,
+          selected: status.id === issue.status.id,
+          dim: way === "blocked",
+          ...(index < 9 && { digit: index + 1 }),
+          run: () => void moveTo(issue, status),
+        };
+      }),
+      ...(isEnded(issue.phase)
+        ? []
+        : [
+            {
+              key: "duplicate",
+              label: tr("重复…", "Duplicate…"),
+              icon: <PhaseIcon phase="canceled" />,
+              menu: () => duplicateMenu(issue),
+            },
+          ]),
+    ],
+  };
 }
 
 /** 多条一起改时，只提供不必逐条填写说明的状态。 */
-async function openManyStatusMenu(issues: Issue[], anchor: Anchor) {
-  await attempt(async () => {
-    const ids = [...new Set(issues.map((issue) => issue.projectId))];
-    const projects = await Promise.all(ids.map((project) => read("project.get", { project })));
-    const [only] = projects;
-    // 跨项目时各用本项目该阶段的第一个状态。
-    const options =
-      only && projects.length === 1
-        ? only.statuses.filter((s) => isOpen(s.phase))
-        : (["backlog", "todo"] as const).map((phase) => ({ id: "", name: PHASES[phase], phase }));
-    const current = common(issues, (issue) => issue.status.id);
-    const move = (status: { id: string; phase: Issue["phase"] }) =>
-      attempt(async () => {
-        for (const project of projects) {
-          const id = status.id || project.statuses.find((s) => s.phase === status.phase)?.id;
-          const own = issues.filter((issue) => issue.projectId === project.id);
-          if (id) await write("issue.update_many", { issues: own.map((i) => i.id), status: id });
-        }
-      });
-    openMenu({
-      anchor,
-      placeholder: tr("改变状态", "Change status"),
-      items: [
-        ...options.map((status) => ({
-          key: status.id || status.phase,
-          label: status.name,
-          icon: <PhaseIcon phase={status.phase} />,
-          selected: status.id === current,
-          run: () => void move(status),
-        })),
-        {
-          key: "canceled",
-          label: PHASES.canceled,
-          icon: <PhaseIcon phase="canceled" />,
-          run: () => cancel(issues),
-        },
-      ],
+async function manyStatuses(issues: Issue[]): Promise<MenuItem[]> {
+  const ids = [...new Set(issues.map((issue) => issue.projectId))];
+  const projects = await Promise.all(ids.map((project) => read("project.get", { project })));
+  const [only] = projects;
+  // 跨项目时各用本项目该阶段的第一个状态。
+  const options =
+    only && projects.length === 1
+      ? only.statuses.filter((s) => isOpen(s.phase))
+      : (["backlog", "todo"] as const).map((phase) => ({ id: "", name: PHASES[phase], phase }));
+  const current = common(issues, (issue) => issue.status.id);
+  const move = (status: { id: string; phase: Issue["phase"] }) =>
+    attempt(async () => {
+      for (const project of projects) {
+        const id = status.id || project.statuses.find((s) => s.phase === status.phase)?.id;
+        const own = issues.filter((issue) => issue.projectId === project.id);
+        if (id) await write("issue.update_many", { issues: own.map((i) => i.id), status: id });
+      }
     });
-  });
+  return [
+    ...options.map((status, index) => ({
+      key: status.id || status.phase,
+      label: status.name,
+      icon: <PhaseIcon phase={status.phase} />,
+      selected: status.id === current,
+      digit: index + 1,
+      run: () => void move(status),
+    })),
+    {
+      key: "canceled",
+      label: `${PHASES.canceled}…`,
+      icon: <PhaseIcon phase="canceled" />,
+      run: () => cancel(issues),
+    },
+  ];
 }
 
 /** 把目标状态换成对应的真实操作。跨阶段的变化经领取、交付、验收、取消完成，不直接改字段。 */
@@ -125,6 +146,11 @@ async function firstStatus(issue: Target, phase: Issue["phase"]) {
 
 export async function claim(issue: Target, startBlockedReason?: string): Promise<unknown> {
   try {
+    // 待整理的不能直接领取，先移到待办。
+    if (issue.phase === "backlog") {
+      const status = await firstStatus(issue, "todo");
+      if (status) await write("issue.update", { issue: issue.id, version: issue.version, status });
+    }
     return await write("issue.claim", {
       issue: issue.id,
       ...(startBlockedReason && { startBlockedReason }),
@@ -176,10 +202,18 @@ export function cancel(issues: Targets) {
     },
   );
 }
-export const reopen = (issue: Target) =>
+export const reopen = (issues: Targets) => {
+  const all = listOf(issues);
+  const name =
+    all.length > 1
+      ? tr(`${all.length} 条任务`, plural(all.length, "issue"))
+      : (all[0]?.identifier ?? "");
   askText(
-    tr(`重新打开 ${issue.identifier}`, `Reopen ${issue.identifier}`),
+    tr(`重新打开 ${name}`, `Reopen ${name}`),
     tr("原因", "Reason"),
     tr("重新打开", "Reopen"),
-    (reason) => write("issue.reopen", { issue: issue.id, reason }),
+    async (reason) => {
+      for (const issue of all) await write("issue.reopen", { issue: issue.id, reason });
+    },
   );
+};

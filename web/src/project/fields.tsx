@@ -6,12 +6,12 @@ import type {
   ProjectHealth,
   ProjectState,
 } from "../../../src/contract/index.ts";
-import { memberItems, openLabelMenu, priorityItems } from "../common/choices.tsx";
+import { labelMenu, memberItems, priorityItems } from "../common/choices.tsx";
 import { read, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { HEALTH, PROJECT_STATES } from "../lib/names.ts";
 import { HealthIcon, StateIcon, TeamIcon } from "../ui/icons.tsx";
-import { attempt, type MenuItem, openMenu } from "../ui/overlay.tsx";
+import { attempt, type MenuItem, openMenu, showMenu } from "../ui/overlay.tsx";
 
 /** 项目属性的修改与菜单，概览、项目列表和看板共用。 */
 
@@ -115,4 +115,11 @@ export const openFieldMenu = (project: Project, field: ProjectField, anchor: Ele
   });
 
 export const openProjectLabelMenu = (project: Project, anchor: Element) =>
-  openLabelMenu(project.labels, (change) => updateProject(project, change), anchor);
+  showMenu(
+    labelMenu(project.labels, async (change) => {
+      // 连续选时每次都改了版本。
+      const { version } = await read("project.get", { project: project.id });
+      await write("project.update", { project: project.id, version, ...change });
+    }),
+    anchor,
+  );

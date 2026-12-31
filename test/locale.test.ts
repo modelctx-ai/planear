@@ -32,8 +32,9 @@ function untranslated(node: Node): Node[] {
 }
 
 test("界面、报错和说明都有英文", async () => {
-  // 语言名称本来就用各自的文字；内置视图的原名在迁移里，显示时另有英文。
-  const except = /i18n\.ts$|db\/migrations/;
+  // 语言名称本来就用各自的文字；内置视图的原名在迁移里，显示时另有英文；
+  // parse-date 里的中文用来识别输入，不显示，中英文写法都认（见 parse-date.test.ts）。
+  const except = /i18n\.ts$|db\/migrations|lib\/parse-date\.ts$/;
   for (const directory of ["src", "web/src"]) {
     const names = await readdir(new URL(directory, root), { recursive: true });
     for (const name of names) {

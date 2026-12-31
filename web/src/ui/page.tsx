@@ -38,24 +38,28 @@ export function PageHeader({
 export function Tabs({
   label,
   items,
+  query = "",
 }: {
   label: string;
-  items: { href: string; name: string; exact?: boolean }[];
+  items: { href: string; name: string; exact?: boolean; count?: number | undefined }[];
+  /** 各页签共用的查询串，如 ?q=文字。 */
+  query?: string;
 }) {
   const [location] = useLocation();
   const box = useRef<HTMLElement>(null);
   // 窄屏放不下时横向滚动，当前页签须看得见。
   useLayoutEffect(() => {
-    const tab = box.current?.querySelector<HTMLElement>(`[href="${location}"]`);
+    const tab = box.current?.querySelector<HTMLElement>("[aria-current]");
     if (box.current && tab) box.current.scrollLeft = tab.offsetLeft - box.current.offsetLeft - 48;
   }, [location]);
   return (
     <nav ref={box} className="tabs" aria-label={label}>
-      {items.map(({ href, name, exact }) => {
+      {items.map(({ href, name, exact, count }) => {
         const current = location === href || (!exact && location.startsWith(`${href}/`));
         return (
-          <Link key={href} href={href} aria-current={current ? "page" : undefined}>
+          <Link key={href} href={href + query} aria-current={current ? "page" : undefined}>
             {name}
+            {count !== undefined && <span className="count">{count}</span>}
           </Link>
         );
       })}

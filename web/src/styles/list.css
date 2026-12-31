@@ -409,3 +409,40 @@ main:has(> .page-header > .bar + .bar) {
   padding: 0 8px 0 27px;
   color: var(--text);
 }
+.search.wide {
+  flex: 1;
+  max-width: 640px;
+}
+.search.wide input {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  outline: none;
+}
+.tabs .count {
+  margin-left: 5px;
+  color: var(--muted);
+}
+.hit {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 6px var(--gutter);
+  border-bottom: 1px solid var(--line-soft, var(--line));
+}
+.hit:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+.hit .grow {
+  min-width: 0;
+}
+.hit .grow > span {
+  display: block;
+}
+mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+}

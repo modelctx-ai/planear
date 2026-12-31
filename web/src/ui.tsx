@@ -18,6 +18,8 @@ import { tr } from "./i18n.ts";
 export interface MenuItem {
   key: string;
   label: string;
+  /** 名称之后较淡的一段，放不下时截断。 */
+  detail?: string;
   icon?: ReactNode;
   hint?: string;
   end?: ReactNode;
@@ -26,9 +28,15 @@ export interface MenuItem {
   selected?: boolean;
   run: () => void;
 }
+/** 菜单贴着的位置：触发它的元素，或右键的点。 */
+export type Anchor = Pick<Element, "getBoundingClientRect" | "isConnected"> | null | undefined;
+export const pointOf = (event: { clientX: number; clientY: number }): Anchor => {
+  const rect = new DOMRect(event.clientX, event.clientY, 0, 0);
+  return { getBoundingClientRect: () => rect, isConnected: true };
+};
 interface MenuState {
   /** 没有时居中显示。 */
-  anchor?: Element | null;
+  anchor?: Anchor;
   placeholder: string;
   items: MenuItem[];
   /** 随输入从服务端查找的条目，接在本地条目之后。 */
@@ -217,8 +225,11 @@ function Menu({ anchor, placeholder, items, search }: MenuState) {
               onPointerMove={() => setActive(index)}
               onClick={() => choose(item)}
             >
-              {item.icon}
-              <span className="grow truncate">{item.label}</span>
+              {item.icon && <span className="option-icon">{item.icon}</span>}
+              <span className="grow truncate">
+                {item.label}
+                {item.detail && <span className="muted"> {item.detail}</span>}
+              </span>
               {item.end}
               {item.selected && <span aria-hidden>✓</span>}
               {item.hint && <kbd>{item.hint}</kbd>}
@@ -238,9 +249,10 @@ export function Dialog({
   children,
 }: {
   title: string;
-  submit: string;
+  /** 只供查看的对话框没有提交按钮。 */
+  submit?: string;
   /** 抛出错误时对话框保持打开。 */
-  onSubmit: (form: FormData) => Promise<unknown>;
+  onSubmit?: (form: FormData) => Promise<unknown>;
   /** 未提交就关闭时调用。 */
   onDismiss?: (form: FormData) => void;
   children: ReactNode;
@@ -259,7 +271,7 @@ export function Dialog({
   };
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !onSubmit) return;
     const form = new FormData(event.currentTarget);
     setBusy(true);
     if (await attempt(() => onSubmit(form))) closeDialog();
@@ -283,11 +295,13 @@ export function Dialog({
           </IconButton>
         </header>
         {children}
-        <footer>
-          <button type="submit" className="primary" disabled={busy}>
-            {submit}
-          </button>
-        </footer>
+        {submit && (
+          <footer>
+            <button type="submit" className="primary" disabled={busy}>
+              {submit}
+            </button>
+          </footer>
+        )}
       </form>
     </dialog>
   );
@@ -334,35 +348,70 @@ export function IconButton({
   );
 }
 
+/** 删除前确认：贴着按钮的菜单，再点一次才执行。 */
+export const confirmMenu = (
+  title: string,
+  label: string,
+  run: () => Promise<unknown>,
+  anchor?: Anchor,
+) =>
+  openMenu({
+    anchor,
+    placeholder: title,
+    items: [{ key: "confirm", label, run: () => void attempt(run) }],
+  });
+
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
-// 按下 G 后一秒内，下一个键按“g 键”查找。
-let chordUntil = 0;
-let inChord = false;
+// 按下 G 或 M 后一秒内，下一个键按“g 键”查找。
+const PREFIXES = ["g", "m"];
+let pending: { prefix: string; until: number } | null = null;
+let chord: string | null = null;
 let chordEvent: KeyboardEvent | null = null;
 
-/** 单键快捷键，或“g h”这样的两键组合。输入文字或有浮层时不响应。 */
+const isMac = /Mac|iP(hone|ad)/.test(navigator.platform);
+/** 快捷键提示中的 ⌘ 与 ⌥，在 Windows 和 Linux 上为 Ctrl 与 Alt。 */
+export const MOD = isMac ? "⌘" : "Ctrl ";
+export const ALT = isMac ? "⌥" : "Alt ";
+
+const CODES: Record<string, string> = { Comma: ",", Period: "." };
+/** 按键的名称，如 x、?、shift+d、alt+ArrowUp、mod+shift+m。mod 为 ⌘ 或 Ctrl。 */
+function nameOf(event: KeyboardEvent): string {
+  const mod = event.metaKey || event.ctrlKey;
+  const single = event.key.length === 1;
+  let key = single ? event.key.toLowerCase() : event.key;
+  // 与 ⌥ 或 ⌘⇧ 同按时，key 可能是别的字符，改按键位判断。
+  if (event.altKey || (mod && event.shiftKey)) {
+    key = /^Key([A-Z])$/.exec(event.code)?.[1]?.toLowerCase() ?? CODES[event.code] ?? key;
+  }
+  if (key === " ") key = "Space";
+  const shift = event.shiftKey && (mod || event.altKey || !single || /^[a-z]$/.test(key));
+  return `${mod ? "mod+" : ""}${event.altKey ? "alt+" : ""}${shift ? "shift+" : ""}${key}`;
+}
+
+/** 快捷键，名称见 nameOf，或“g h”这样的两键组合。输入文字或有浮层时不响应。 */
 export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
   const latest = useRef(keys);
   latest.current = keys;
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.isComposing) return;
       if (isTyping(event.target) || state.menu || state.dialog) return;
-      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      const key = nameOf(event);
       // 同一按键会经过多个监听，组合状态只在第一次处理时变化。
       if (chordEvent !== event) {
         chordEvent = event;
-        inChord = Date.now() < chordUntil;
-        chordUntil = !inChord && key === "g" ? Date.now() + 1000 : 0;
+        chord = pending && Date.now() < pending.until ? pending.prefix : null;
+        pending =
+          !chord && PREFIXES.includes(key) ? { prefix: key, until: Date.now() + 1000 } : null;
       }
-      const run = latest.current[inChord ? `g ${key}` : key];
+      const run = latest.current[chord ? `${chord} ${key}` : key];
       if (!run) return;
-      // 聚焦在按钮或链接上时，回车应触发它自身。
+      // 聚焦在按钮或链接上时，回车和空格应触发它自身。
       const focused = event.target instanceof Element && event.target.closest("a, button");
-      if (event.key === "Enter" && focused) return;
+      if ((key === "Enter" || key === "Space") && focused) return;
       event.preventDefault();
       run(event);
     };

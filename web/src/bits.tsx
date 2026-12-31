@@ -7,6 +7,7 @@ import {
   CircleHelp,
   CirclePause,
   Hourglass,
+  Paperclip,
   SignalHigh,
   SignalLow,
   SignalMedium,
@@ -285,7 +286,7 @@ export function Time({ at, date = false }: { at: string; date?: boolean }) {
     </time>
   );
 }
-const shortDate = (time: Date) =>
+export const shortDate = (time: Date) =>
   time.toLocaleDateString(REGION, {
     ...(time.getFullYear() !== new Date().getFullYear() && { year: "numeric" }),
     month: tr("long", "short"),
@@ -371,9 +372,24 @@ const components: Components = {
     href.startsWith("/issue/") ? (
       <Link href={href}>{children}</Link>
     ) : (
-      <a href={href} target="_blank" rel="noreferrer">
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        {...(href.startsWith("/files/") && { className: "file" })}
+      >
+        {href.startsWith("/files/") && <Paperclip />}
         {children}
       </a>
+    ),
+  /** 点开看原图。上传完成前没有地址，只显示文字。 */
+  img: ({ src, alt }) =>
+    src ? (
+      <a href={String(src)} target="_blank" rel="noreferrer">
+        <img src={String(src)} alt={alt ?? ""} loading="lazy" />
+      </a>
+    ) : (
+      <span className="muted">{alt}</span>
     ),
 };
 

@@ -3,11 +3,12 @@ import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Draft } from "../../../src/contract/index.ts";
 import { saveDraft, useRead, write } from "../api.ts";
-import { Avatar, Markdown, sessionName, Time } from "../bits.tsx";
+import { Avatar, Time } from "../bits.tsx";
+import { Post, Thread as Topic, threadsOf } from "../comments.tsx";
 import { Composer } from "../composer.tsx";
 import { tr } from "../i18n.ts";
 import { attempt, Dialog, Empty, Failed, openDialog, textOf, toast } from "../ui.tsx";
-import { CommentBody } from "./issue.tsx";
+import { uploads } from "../uploads.tsx";
 import { ProjectHeader } from "./project.tsx";
 
 export const createDiscussion = (project: string, draft?: Draft) =>
@@ -55,6 +56,7 @@ export const createDiscussion = (project: string, draft?: Draft) =>
         aria-label={tr("正文", "Body")}
         placeholder={tr("正文", "Body")}
         defaultValue={draft?.body}
+        {...uploads}
       />
     </Dialog>,
   );
@@ -103,22 +105,35 @@ export function Discussions({
 
 export function Thread({ id }: { id: string }) {
   const { data, error } = useRead("discussion.get", { discussion: id, limit: 200 });
+  const { data: project } = useRead(
+    "project.get",
+    { project: data?.discussion.projectId ?? "" },
+    data !== undefined,
+  );
   if (!data) return <Failed error={error} />;
   const { discussion, comments } = data;
+  const link = project && `/project/${project.key}/discussions/${id}`;
   return (
     <article className="content">
       <h1>{discussion.title}</h1>
-      <div className="comment-body">
-        <header>
-          <Avatar member={discussion.by.member} />
-          <b>{sessionName(discussion.by)}</b>
-          <Time at={discussion.createdAt} />
-        </header>
-        <Markdown text={discussion.body} />
-      </div>
-      {comments.map((comment) => (
-        <CommentBody key={comment.id} comment={comment} />
-      ))}
+      <Post
+        post={discussion}
+        link={link}
+        save={(body) =>
+          write("discussion.update", { discussion: id, version: discussion.version, body })
+        }
+      />
+      <ol className="activity">
+        {threadsOf(comments).map(({ root, replies }) => (
+          <Topic
+            key={root.id}
+            root={root}
+            replies={replies}
+            {...(link && { link })}
+            reply={(body) => write("discussion.reply", { discussion: id, parent: root.id, body })}
+          />
+        ))}
+      </ol>
       <Composer
         label={tr("回复", "Reply")}
         draftOf={{ kind: "reply", discussion: id }}

@@ -5,6 +5,7 @@ import type {
   Draft,
   Issue,
   IssueDetail,
+  IssueTemplate,
   LabelRef,
   LinkItem,
   OperationInput,
@@ -16,9 +17,11 @@ import type {
 } from "../../src/contract/index.ts";
 import { ApiError, read, readWithPosition, saveDraft, useRead, write } from "./api.ts";
 import { Avatar, CycleIcon, Dot, labelColor, PhaseIcon, PriorityIcon } from "./bits.tsx";
-import { tr } from "./i18n.ts";
-import { cycleName, PRIORITIES, REVIEW_MODES } from "./names.ts";
+import { plural, tr } from "./i18n.ts";
+import { cycleName, PHASES, PRIORITIES, REVIEW_MODES } from "./names.ts";
+import { LabelChips } from "./templates.tsx";
 import {
+  type Anchor,
   askText,
   attempt,
   Dialog,
@@ -29,17 +32,47 @@ import {
   textOf,
   toast,
 } from "./ui.tsx";
+import { uploads } from "./uploads.tsx";
 
-type Anchor = Element | null | undefined;
 /** 属性菜单只需要列表中的字段，详情页同样适用。 */
 type Target = Issue;
+/** 属性菜单也可一次改多条。 */
+export type Targets = Issue | Issue[];
+export const listOf = (issues: Targets): Issue[] => (Array.isArray(issues) ? issues : [issues]);
 
 const update = (issue: Target, change: Omit<OperationInput<"issue.update">, "issue" | "version">) =>
   attempt(() => write("issue.update", { issue: issue.id, version: issue.version, ...change }));
 
+type SharedChange = Omit<OperationInput<"issue.update_many">, "issues">;
+/** 单条带版本提交，多条全部成功或全部不改。 */
+export function change(issues: Targets, { assignee, ...fields }: SharedChange) {
+  const all = listOf(issues);
+  const [only] = all;
+  if (only && all.length === 1) {
+    if (assignee === undefined) return update(only, fields);
+    return attempt(() => write("issue.assign", { issue: only.id, assignee }));
+  }
+  return attempt(() =>
+    write("issue.update_many", {
+      issues: all.map((issue) => issue.id),
+      ...fields,
+      ...(assignee !== undefined && { assignee }),
+    }),
+  );
+}
+/** 全部相同时的取值，不同时为 undefined。 */
+export function common<T>(issues: Targets, pickFrom: (issue: Issue) => T): T | undefined {
+  const [first, ...rest] = listOf(issues).map(pickFrom);
+  return rest.every((value) => value === first) ? first : undefined;
+}
+
 /* 状态 */
 
-export async function openStatusMenu(issue: Target, anchor?: Anchor) {
+export async function openStatusMenu(issues: Targets, anchor?: Anchor) {
+  const all = listOf(issues);
+  const [issue] = all;
+  if (!issue) return;
+  if (all.length > 1) return openManyStatusMenu(all, anchor);
   await attempt(async () => {
     const project = await read("project.get", { project: issue.projectId });
     openMenu({
@@ -56,8 +89,50 @@ export async function openStatusMenu(issue: Target, anchor?: Anchor) {
   });
 }
 
-const isOpen = (phase: Issue["phase"]) => phase === "backlog" || phase === "todo";
-const isEnded = (phase: Issue["phase"]) => phase === "done" || phase === "canceled";
+/** 多条一起改时，只提供不必逐条填写说明的状态。 */
+async function openManyStatusMenu(issues: Issue[], anchor: Anchor) {
+  await attempt(async () => {
+    const ids = [...new Set(issues.map((issue) => issue.projectId))];
+    const projects = await Promise.all(ids.map((project) => read("project.get", { project })));
+    const [only] = projects;
+    // 跨项目时各用本项目该阶段的第一个状态。
+    const options =
+      only && projects.length === 1
+        ? only.statuses.filter((s) => isOpen(s.phase))
+        : (["backlog", "todo"] as const).map((phase) => ({ id: "", name: PHASES[phase], phase }));
+    const current = common(issues, (issue) => issue.status.id);
+    const move = (status: { id: string; phase: Issue["phase"] }) =>
+      attempt(async () => {
+        for (const project of projects) {
+          const id = status.id || project.statuses.find((s) => s.phase === status.phase)?.id;
+          const own = issues.filter((issue) => issue.projectId === project.id);
+          if (id) await write("issue.update_many", { issues: own.map((i) => i.id), status: id });
+        }
+      });
+    openMenu({
+      anchor,
+      placeholder: tr("改变状态", "Change status"),
+      items: [
+        ...options.map((status) => ({
+          key: status.id || status.phase,
+          label: status.name,
+          icon: <PhaseIcon phase={status.phase} />,
+          selected: status.id === current,
+          run: () => void move(status),
+        })),
+        {
+          key: "canceled",
+          label: PHASES.canceled,
+          icon: <PhaseIcon phase="canceled" />,
+          run: () => cancel(issues),
+        },
+      ],
+    });
+  });
+}
+
+export const isOpen = (phase: Issue["phase"]) => phase === "backlog" || phase === "todo";
+export const isEnded = (phase: Issue["phase"]) => phase === "done" || phase === "canceled";
 
 /** 把目标状态换成对应的真实操作。跨阶段的变化经领取、交付、验收、取消完成，不直接改字段。 */
 export async function moveTo(issue: Target, status: Pick<StatusRef, "phase"> & { id?: string }) {
@@ -141,13 +216,21 @@ export async function endClaim(issue: Target) {
   }
 }
 
-export const cancel = (issue: Target) =>
+export function cancel(issues: Targets) {
+  const open = listOf(issues).filter((issue) => !isEnded(issue.phase));
+  const [first] = open;
+  if (!first) return;
   askText(
-    tr(`取消 ${issue.identifier}`, `Cancel ${issue.identifier}`),
+    open.length > 1
+      ? tr(`取消 ${open.length} 条任务`, `Cancel ${plural(open.length, "issue")}`)
+      : tr(`取消 ${first.identifier}`, `Cancel ${first.identifier}`),
     tr("原因", "Reason"),
     tr("取消任务", "Cancel issue"),
-    (reason) => write("issue.cancel", { issue: issue.id, reason }),
+    async (reason) => {
+      for (const issue of open) await write("issue.cancel", { issue: issue.id, reason });
+    },
   );
+}
 export const reopen = (issue: Target) =>
   askText(
     tr(`重新打开 ${issue.identifier}`, `Reopen ${issue.identifier}`),
@@ -206,6 +289,7 @@ function DeliverDialog({
         required
         data-focus
         rows={5}
+        {...uploads}
         placeholder={tr("做了什么，如何验证", "What was done, and how to verify it")}
       />
       <Pairs
@@ -339,11 +423,14 @@ export const priorityItems = (
     run: () => run(priority),
   }));
 
-export const openPriorityMenu = (issue: Target, anchor?: Anchor) =>
+export const openPriorityMenu = (issues: Targets, anchor?: Anchor) =>
   openMenu({
     anchor,
     placeholder: tr("设置优先级", "Set priority"),
-    items: priorityItems(issue.priority, (priority) => void update(issue, { priority })),
+    items: priorityItems(
+      common(issues, (issue) => issue.priority),
+      (priority) => void change(issues, { priority }),
+    ),
   });
 
 export async function memberItems(
@@ -374,14 +461,14 @@ export async function memberItems(
   ];
 }
 
-export async function openAssigneeMenu(issue: Target, anchor?: Anchor) {
+export async function openAssigneeMenu(issues: Targets, anchor?: Anchor) {
   await attempt(async () => {
-    const assign = (assignee: string | null) =>
-      void attempt(() => write("issue.assign", { issue: issue.id, assignee }));
+    const current = common(issues, (issue) => issue.assignee?.id ?? null);
+    const assign = (assignee: string | null) => void change(issues, { assignee });
     openMenu({
       anchor,
       placeholder: tr("指派给", "Assign to"),
-      items: await memberItems(issue.assignee?.id ?? null, assign),
+      items: await memberItems(current, assign),
     });
   });
 }
@@ -415,10 +502,19 @@ export async function openLabelMenu(
     });
   });
 }
-export const openIssueLabelMenu = (issue: Target, anchor?: Anchor) =>
-  openLabelMenu(issue.labels, (change) => update(issue, change), anchor);
+/** 多条时，全部都有的标签才算已选。 */
+export function openIssueLabelMenu(issues: Targets, anchor?: Anchor) {
+  const all = listOf(issues);
+  const shared = (all[0]?.labels ?? []).filter((label) =>
+    all.every((issue) => issue.labels.some((l) => l.id === label.id)),
+  );
+  return openLabelMenu(shared, (labels) => change(issues, labels), anchor);
+}
 
-export async function openMilestoneMenu(issue: Target, anchor?: Anchor) {
+export async function openMilestoneMenu(issues: Targets, anchor?: Anchor) {
+  const [issue] = listOf(issues);
+  if (!issue) return;
+  const current = common(issues, (i) => i.milestone?.id ?? null);
   await attempt(async () => {
     const { milestones } = await read("project.get", { project: issue.projectId });
     openMenu({
@@ -428,8 +524,8 @@ export async function openMilestoneMenu(issue: Target, anchor?: Anchor) {
         ({ id, name }) => ({
           key: id ?? "",
           label: name,
-          selected: id === (issue.milestone?.id ?? null),
-          run: () => void update(issue, { milestone: id }),
+          selected: id === current,
+          run: () => void change(issues, { milestone: id }),
         }),
       ),
     });
@@ -437,11 +533,13 @@ export async function openMilestoneMenu(issue: Target, anchor?: Anchor) {
 }
 
 /** 只列出未结束的周期，已在其中的除外。 */
-export async function openCycleMenu(issue: Target, anchor?: Anchor) {
+export async function openCycleMenu(issues: Targets, anchor?: Anchor) {
+  const [issue] = listOf(issues);
+  if (!issue) return;
   await attempt(async () => {
     const { team } = await read("project.get", { project: issue.projectId });
     const cycles = team ? await read("cycle.list", { team: team.id }) : [];
-    const current = issue.cycle?.id ?? null;
+    const current = common(issues, (i) => i.cycle?.id ?? null);
     openMenu({
       anchor,
       placeholder: tr("周期", "Cycle"),
@@ -449,8 +547,8 @@ export async function openCycleMenu(issue: Target, anchor?: Anchor) {
         {
           key: "",
           label: tr("无周期", "No cycle"),
-          selected: !current,
-          run: () => update(issue, { cycle: null }),
+          selected: current === null,
+          run: () => void change(issues, { cycle: null }),
         },
         ...cycles
           .filter((c) => !c.closedAt || c.id === current)
@@ -459,7 +557,7 @@ export async function openCycleMenu(issue: Target, anchor?: Anchor) {
             label: cycleName(c),
             icon: <CycleIcon cycle={c} />,
             selected: c.id === current,
-            run: () => void update(issue, { cycle: c.id }),
+            run: () => void change(issues, { cycle: c.id }),
           })),
       ],
     });
@@ -551,55 +649,6 @@ If you need a decision from me, ask a question on the issue. When you are done, 
   });
 }
 
-/* 更多 */
-
-export function openMoreMenu(issue: IssueDetail, anchor?: Anchor) {
-  const items: (MenuItem | false)[] = [
-    {
-      key: "copy-link",
-      label: tr("复制链接", "Copy link"),
-      run: () => void copy(`${location.origin}/issue/${issue.identifier}`),
-    },
-    {
-      key: "copy-id",
-      label: tr("复制编号", "Copy ID"),
-      run: () => void copy(issue.identifier),
-    },
-    issue.phase === "in_progress" && {
-      key: "release",
-      label: tr("结束领取", "End claim"),
-      run: () => void endClaim(issue),
-    },
-    !isEnded(issue.phase) && {
-      key: "cancel",
-      label: tr("取消任务", "Cancel issue"),
-      run: () => cancel(issue),
-    },
-    isEnded(issue.phase) &&
-      !issue.archivedAt && {
-        key: "reopen",
-        label: tr("重新打开", "Reopen"),
-        run: () => reopen(issue),
-      },
-    issue.archivedAt
-      ? {
-          key: "restore",
-          label: tr("恢复", "Restore"),
-          run: () => void attempt(() => write("issue.restore", { issue: issue.id })),
-        }
-      : {
-          key: "archive",
-          label: tr("归档", "Archive"),
-          run: () => void attempt(() => write("issue.archive", { issue: issue.id })),
-        },
-  ];
-  openMenu({
-    anchor,
-    placeholder: tr("更多操作", "More actions"),
-    items: items.filter((item) => item !== false),
-  });
-}
-
 export { update as updateIssue };
 
 /* 新建 */
@@ -610,14 +659,16 @@ export interface IssueDefaults {
   status?: StatusRef;
   cycle?: string;
   draft?: Draft;
+  template?: IssueTemplate;
 }
 
 export async function createIssue(defaults: IssueDefaults = {}) {
   await attempt(async () => {
-    const [projects, labels, members] = await Promise.all([
+    const [projects, labels, members, templates] = await Promise.all([
       read("project.list", {}),
       read("label.list", {}),
       read("member.list", {}),
+      read("template.list", {}),
     ]);
     if (!projects.length) return createProject();
     openDialog(
@@ -625,6 +676,7 @@ export async function createIssue(defaults: IssueDefaults = {}) {
         projects={projects}
         labels={labels.filter((l) => !l.disabled)}
         members={members.filter((m) => !m.disabled)}
+        templates={templates}
         defaults={defaults}
       />,
     );
@@ -635,14 +687,16 @@ function CreateIssue({
   projects,
   labels,
   members,
+  templates,
   defaults,
 }: {
   projects: Project[];
   labels: Awaited<ReturnType<typeof read<"label.list">>>;
   members: Awaited<ReturnType<typeof read<"member.list">>>;
+  templates: IssueTemplate[];
   defaults: IssueDefaults;
 }) {
-  const { draft } = defaults;
+  const { draft, template } = defaults;
   // GraphQL 把草稿中没填的属性返回为 null。
   const fields = draft?.fields ?? {};
   const parent = defaults.parent ?? fields.parent ?? undefined;
@@ -650,8 +704,23 @@ function CreateIssue({
   const [projectId, setProject] = useState(
     projects.find((p) => p.id === wanted || p.key === wanted)?.id ?? projects[0]?.id ?? "",
   );
-  const [chosen, setChosen] = useState<string[]>(fields.labels ?? []);
+  const [chosen, setChosen] = useState<string[]>(
+    fields.labels ?? template?.labels.map((l) => l.id) ?? [],
+  );
   const project = projects.find((p) => p.id === projectId);
+  const usable = templates.filter((t) => !t.project || t.project.id === projectId);
+  /** 模板中填了的才覆盖，已写的内容不清空。 */
+  const apply = (form: HTMLFormElement, id: string) => {
+    const chosenTemplate = usable.find((t) => t.id === id);
+    if (!chosenTemplate) return;
+    const { title, description, acceptance, priority, assignee } = chosenTemplate;
+    const values = { title, description, acceptance, priority, assignee: assignee?.id };
+    for (const [name, value] of Object.entries(values)) {
+      const field = form.elements.namedItem(name);
+      if (value && field && "value" in field) field.value = value;
+    }
+    if (chosenTemplate.labels.length) setChosen(chosenTemplate.labels.map((l) => l.id));
+  };
   const statuses = project?.statuses.filter((s) => isOpen(s.phase));
   const team = project?.team?.id;
   const { data: cycles = [] } = useRead("cycle.list", { team: team ?? "" }, Boolean(team));
@@ -663,6 +732,7 @@ function CreateIssue({
     const assignee = textOf(form, "assignee");
     const milestone = textOf(form, "milestone");
     const cycle = textOf(form, "cycle");
+    const dueDate = textOf(form, "dueDate");
     return {
       acceptance: textOf(form, "acceptance"),
       status: textOf(form, "status"),
@@ -671,6 +741,7 @@ function CreateIssue({
       ...(assignee && { assignee }),
       ...(milestone && { milestone }),
       ...(cycle && { cycle }),
+      ...(dueDate && { dueDate }),
       ...(parent && { parent }),
     };
   };
@@ -715,23 +786,42 @@ function CreateIssue({
         data-focus
         aria-label={tr("标题", "Title")}
         placeholder={tr("标题", "Title")}
-        defaultValue={draft?.title}
+        defaultValue={draft?.title ?? template?.title}
       />
       <textarea
         name="description"
         rows={5}
         aria-label={tr("描述", "Description")}
         placeholder={tr("描述", "Description")}
-        defaultValue={draft?.body}
+        defaultValue={draft?.body ?? template?.description}
+        {...uploads}
       />
       <textarea
         name="acceptance"
         rows={3}
         aria-label={tr("验收标准", "Acceptance criteria")}
         placeholder={tr("验收标准", "Acceptance criteria")}
-        defaultValue={fields.acceptance ?? ""}
+        defaultValue={fields.acceptance ?? template?.acceptance ?? ""}
+        {...uploads}
       />
       <div className="properties-row">
+        {usable.length > 0 && (
+          <select
+            aria-label={tr("模板", "Template")}
+            defaultValue={template?.id ?? ""}
+            onChange={(event) => {
+              const { form, value } = event.target;
+              if (form) apply(form, value);
+            }}
+          >
+            <option value="">{tr("不用模板", "No template")}</option>
+            {usable.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           aria-label={tr("项目", "Project")}
           value={projectId}
@@ -759,7 +849,7 @@ function CreateIssue({
         <select
           name="priority"
           aria-label={tr("优先级", "Priority")}
-          defaultValue={fields.priority ?? "none"}
+          defaultValue={fields.priority ?? template?.priority ?? "none"}
         >
           {(Object.keys(PRIORITIES) as Priority[]).map((p) => (
             <option key={p} value={p}>
@@ -770,7 +860,7 @@ function CreateIssue({
         <select
           name="assignee"
           aria-label={tr("经办人", "Assignee")}
-          defaultValue={fields.assignee ?? ""}
+          defaultValue={fields.assignee ?? template?.assignee?.id ?? ""}
         >
           <option value="">{tr("无经办人", "No assignee")}</option>
           {members.map((m) => (
@@ -809,33 +899,15 @@ function CreateIssue({
             ))}
           </select>
         )}
+        <input
+          type="date"
+          name="dueDate"
+          aria-label={tr("截止日期", "Due date")}
+          title={tr("截止日期", "Due date")}
+          defaultValue={fields.dueDate ?? ""}
+        />
       </div>
-      {labels.length > 0 && (
-        <div className="properties-row">
-          {labels.map((label) => {
-            const on = chosen.includes(label.id);
-            return (
-              <button
-                key={label.id}
-                type="button"
-                className="chip"
-                aria-pressed={on}
-                onClick={() => {
-                  // 单选组内换选。
-                  const others = chosen.filter((id) => {
-                    const other = labels.find((l) => l.id === id);
-                    return !label.group?.exclusive || other?.group?.id !== label.group.id;
-                  });
-                  setChosen(on ? chosen.filter((id) => id !== label.id) : [...others, label.id]);
-                }}
-              >
-                <Dot color={labelColor(label)} />
-                {label.name}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <LabelChips labels={labels} chosen={chosen} onChange={setChosen} />
     </Dialog>
   );
 }

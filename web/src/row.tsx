@@ -1,6 +1,7 @@
 import { Milestone, RefreshCw } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
 import { Link } from "wouter";
+import { navigate } from "wouter/use-browser-location";
 import type { DisplayProperty, Issue } from "../../src/contract/index.ts";
 import {
   openAssigneeMenu,
@@ -22,7 +23,10 @@ import {
 } from "./bits.tsx";
 import { DISPLAY, propertiesOf } from "./display.tsx";
 import { tr } from "./i18n.ts";
+import { openDueMenu, openIssueMenu } from "./issue-menu.tsx";
 import { cycleName, PRIORITIES } from "./names.ts";
+import { Pick } from "./selection.tsx";
+import { pointOf } from "./ui.tsx";
 
 export const issuePath = (issue: { identifier: string }) => `/issue/${issue.identifier}`;
 
@@ -30,9 +34,13 @@ export function Due({ issue }: { issue: Issue }) {
   if (!issue.dueDate) return null;
   const late = issue.dueDate < today() && issue.phase !== "done" && issue.phase !== "canceled";
   return (
-    <span className={late ? "due late" : "due"}>
+    <button
+      type="button"
+      className={late ? "bare due late" : "bare due"}
+      onClick={(event) => openDueMenu(issue, event.currentTarget)}
+    >
       <Time at={issue.dueDate} date />
-    </span>
+    </button>
   );
 }
 
@@ -163,6 +171,33 @@ const TRAILING = ["labels", "project", "milestone", "cycle", "dueDate", "claiman
 const LAST = ["creator", "assignee", "created", "updated"] as const;
 const DEFAULT = propertiesOf(DISPLAY);
 
+/** 多选与右键菜单。onMenu 决定对哪些任务操作。 */
+export interface Picking {
+  picked: boolean;
+  onPick: (range: boolean) => void;
+  onMenu: (anchor: ReturnType<typeof pointOf>) => void;
+}
+/** 行与卡片共用：右键打开菜单，⇧ 点击选到这一条，点空白处打开详情。 */
+export const pointerOf = (issue: Issue, picking: Picking) => ({
+  onContextMenu: (event: MouseEvent) => {
+    // 链接和文字上的右键同样给出任务菜单，按住 ⇧ 仍可用浏览器自己的。
+    if (event.shiftKey) return;
+    event.preventDefault();
+    picking.onMenu(pointOf(event));
+  },
+  onClickCapture: (event: MouseEvent) => {
+    if (!event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+    picking.onPick(true);
+  },
+  onClick: (event: MouseEvent) => {
+    const target = event.target as Element;
+    if (event.defaultPrevented || target.closest("a, button, input")) return;
+    navigate(issuePath(issue));
+  },
+});
+
 /** 图标直接改对应属性，其余位置打开详情。 */
 export function IssueRow({
   issue,
@@ -172,6 +207,8 @@ export function IssueRow({
   shown = DEFAULT,
   depth = 0,
   context = false,
+  picking,
+  drag,
 }: {
   issue: Issue;
   active?: boolean;
@@ -181,20 +218,38 @@ export function IssueRow({
   depth?: number;
   /** 只为说明子任务的归属而显示。 */
   context?: boolean;
+  picking?: Picking;
+  drag?: HTMLAttributes<HTMLDivElement>;
 }) {
   const properties = (names: readonly DisplayProperty[]) =>
     names
       .filter((name) => shown.has(name))
       .map((name) => <Property key={name} name={name} issue={issue} />);
+  const pointer = picking
+    ? pointerOf(issue, picking)
+    : {
+        onContextMenu: (event: MouseEvent) => {
+          event.preventDefault();
+          openIssueMenu(issue, pointOf(event));
+        },
+      };
+  const names = ["row"];
+  if (active) names.push("active");
+  if (context) names.push("context");
+  if (picking) names.push("pickable");
+  if (picking?.picked) names.push("picked");
   return (
     <div
-      className={`row${active ? " active" : ""}${context ? " context" : ""}`}
+      className={names.join(" ")}
       style={depth ? ({ "--depth": depth } as CSSProperties) : undefined}
       data-issue={context ? undefined : issue.identifier}
       onPointerMove={onActive}
+      {...pointer}
+      {...drag}
     >
+      {picking && <Pick issue={issue} picked={picking.picked} onPick={picking.onPick} />}
       {properties(LEADING)}
-      <Link href={issuePath(issue)} className="row-title truncate">
+      <Link href={issuePath(issue)} className="row-title truncate" draggable={false}>
         {issue.title}
       </Link>
       <Signals issue={issue} />

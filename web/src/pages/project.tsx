@@ -26,7 +26,8 @@ import {
 import { tr } from "../i18n.ts";
 import { Milestones } from "../milestones.tsx";
 import { HEALTH, PRIORITIES, PROJECT_STATES } from "../names.ts";
-import { Failed, PageHeader, Tabs } from "../ui.tsx";
+import { Failed, IconButton, PageHeader, Tabs } from "../ui.tsx";
+import { ProjectUpdates, writeUpdate } from "../updates.tsx";
 
 export function ProjectHeader({
   project,
@@ -130,6 +131,13 @@ export function ProjectOverview({ project: key }: { project: string }) {
             version={project.version}
             save={save("progress")}
           />
+          <h2>
+            {tr("动态", "Updates")}
+            <IconButton label={tr("发布动态", "Post update")} onClick={() => writeUpdate(project)}>
+              <Plus />
+            </IconButton>
+          </h2>
+          <ProjectUpdates project={project} />
           <h2>{tr("目标", "Goal")}</h2>
           <Editable
             label={tr("目标", "Goal")}

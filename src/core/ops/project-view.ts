@@ -1,8 +1,9 @@
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import { loadProjectViews, readProjectView, resolveProjectFilter } from "../teams/project-views.ts";
+import { loadProjectViews, readProjectView, resolveProjectFilter } from "../read/project-view.ts";
 import { newId, type Tx } from "../tx.ts";
-import { emitView, type Handlers } from "./shared.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { emitView } from "./shared/settings.ts";
 
 const load = async (tx: Tx, id: string) => {
   const view = (await loadProjectViews(tx.db, tx.member.id)).find((v) => v.id === id);

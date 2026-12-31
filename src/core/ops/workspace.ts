@@ -1,0 +1,46 @@
+import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
+import { usesField } from "../filter/index.ts";
+import { allViews } from "../read/view.ts";
+import { readWorkspace } from "../read/workspace.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { diff, emitSettings } from "./shared/settings.ts";
+
+function requireTimeZone(timeZone: string) {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+  } catch {
+    throw new SignalError(
+      "invalid_input",
+      tr(`无效的时区：${timeZone}`, `Invalid time zone: ${timeZone}`),
+    );
+  }
+}
+
+export const workspaceOps: Handlers<"workspace.update"> = {
+  async "workspace.update"(tx, args) {
+    const current = await readWorkspace(tx.db);
+    const timeZone = args.timeZone ?? current.timeZone;
+    requireTimeZone(timeZone);
+    await tx.db
+      .updateTable("workspace")
+      .set({ name: args.name ?? current.name, time_zone: timeZone })
+      .execute();
+    if (timeZone !== current.timeZone) {
+      // 自然日的边界变了，按日期筛选的视图等于换了条件。
+      for (const view of await allViews(tx.db)) {
+        if (!usesField(view.ownFilter, "created", "updated", "ended")) continue;
+        await tx.db
+          .updateTable("saved_view")
+          .set({ query_version: view.queryVersion + 1 })
+          .where("id", "=", view.id)
+          .execute();
+      }
+    }
+    const before = { name: current.name, timeZone: current.timeZone };
+    const after = { name: args.name ?? current.name, timeZone };
+    const named = { id: "workspace", name: after.name };
+    await emitSettings(tx, "workspace", named, "edited", diff(before, after));
+    return { data: async () => ({ workspace: await readWorkspace(tx.db) }) };
+  },
+};

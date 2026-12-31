@@ -11,18 +11,14 @@ import { after, before, beforeEach, mock, test } from "node:test";
 import { promisify } from "node:util";
 import {
   type Actor,
+  type Caller,
   operations,
   queries,
   SignalError,
   type SignalService,
 } from "../src/contract/index.ts";
+import { createCredential, createMember, revokeCredential } from "../src/core/index.ts";
 import { type Db, openDatabase } from "../src/db/open.ts";
-import {
-  type Caller,
-  createCredential,
-  createMember,
-  revokeCredential,
-} from "../src/server/auth.ts";
 import { createHttpServer } from "../src/server/http.ts";
 
 interface Call {
@@ -270,7 +266,12 @@ test("/mcp 需要认证，未声明会话时交给 MCP 层处理", async () => {
   assert.equal((await fetch(`${base}/mcp`)).status, 401);
   const response = await fetch(`${base}/mcp`, { headers: { authorization: `Bearer ${agent}` } });
   assert.equal(await response.text(), "mcp");
-  assert.equal(mcpCaller?.handle, "codex");
+  const codex = await db
+    .selectFrom("member")
+    .select("id")
+    .where("handle", "=", "codex")
+    .executeTakeFirst();
+  assert.equal(mcpCaller?.memberId, codex?.id);
   assert.equal(mcpCaller?.session, null);
 });
 

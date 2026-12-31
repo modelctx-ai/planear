@@ -8,6 +8,7 @@ import {
   type ClientOptions,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
+import type { Caller } from "../../src/contract/index.ts";
 import {
   type Actor,
   operations,
@@ -15,7 +16,7 @@ import {
   SignalError,
   type SignalService,
 } from "../../src/contract/index.ts";
-import { type Caller, createMcpHandler } from "../../src/mcp/index.ts";
+import { createMcpHandler } from "../../src/mcp/index.ts";
 import { INSTRUCTIONS } from "../../src/mcp/server.ts";
 
 type Call = { actor: Actor; name: string; input: unknown; options?: unknown };

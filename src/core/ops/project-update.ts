@@ -1,9 +1,10 @@
 import type { Changes } from "../../contract/index.ts";
-import { findProjectUpdate, loadProjectUpdate } from "../exchange/project-updates.ts";
-import { publish } from "../exchange/publish.ts";
+import { findProjectUpdate, loadProjectUpdate } from "../read/project-update.ts";
 import { findProject } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
-import { eraseText, type Handlers, keepRevision, requireAuthor } from "./shared.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { publish } from "./shared/publish.ts";
+import { eraseText, keepRevision, requireAuthor } from "./shared/text.ts";
 
 const outcome = (tx: Tx, id: string) => ({
   data: async () => ({ update: await loadProjectUpdate(tx.db, id) }),

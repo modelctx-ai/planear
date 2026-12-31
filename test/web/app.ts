@@ -2,9 +2,10 @@ import type { AddressInfo } from "node:net";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright-core";
+import { createCredential } from "../../src/core/index.ts";
 import { createEventsExtension, projectViews, withEvents } from "../../src/events/index.ts";
 import { createMcpHandler, createWaits, loadSignalSkills } from "../../src/mcp/index.ts";
-import { createCredential, withCredentials } from "../../src/server/auth.ts";
+import { withCredentials } from "../../src/server/auth.ts";
 import { createHttpServer } from "../../src/server/http.ts";
 import { World } from "../core/world.ts";
 

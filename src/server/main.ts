@@ -4,20 +4,20 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { MemberKind } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
-import { createService } from "../core/index.ts";
-import { type Db, openDatabase } from "../db/open.ts";
-import { createEventsExtension, projectViews, withEvents } from "../events/index.ts";
-import { createMcpHandler, createWaits, loadSignalSkills, serveMcpStdio } from "../mcp/index.ts";
 import {
   createCredential,
   createMember,
+  createService,
   type IssuedCredential,
   listMembers,
   revokeCredential,
   updateMember,
   verifyToken,
-  withCredentials,
-} from "./auth.ts";
+} from "../core/index.ts";
+import { type Db, openDatabase } from "../db/open.ts";
+import { createEventsExtension, projectViews, withEvents } from "../events/index.ts";
+import { createMcpHandler, createWaits, loadSignalSkills, serveMcpStdio } from "../mcp/index.ts";
+import { withCredentials } from "./auth.ts";
 import { createHttpServer } from "./http.ts";
 
 const USAGE = tr(

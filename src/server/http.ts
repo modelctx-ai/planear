@@ -1,29 +1,18 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { MAX_FILE_BYTES, SignalError, type SignalService } from "../contract/index.ts";
+import { type Caller, MAX_FILE_BYTES, SignalError, type SignalService } from "../contract/index.ts";
 import { localeOf, tr, withLocale } from "../contract/locale.ts";
 import type { Db } from "../db/open.ts";
 import { createGraphqlHandler } from "../graphql/handler.ts";
-import {
-  authenticate,
-  type Caller,
-  type CredentialSource,
-  LOGOUT_COOKIES,
-  login,
-  sameOrigin,
-} from "./auth.ts";
+import { authenticate, type CredentialSource, LOGOUT_COOKIES, login, sameOrigin } from "./auth.ts";
 import { sendFile } from "./files.ts";
 import { sendWeb } from "./static.ts";
 
 const MAX_BODY = 1024 * 1024;
 
 /** 认证后的处理函数。请求体尚未读取。 */
-export type RouteHandler = (
-  req: IncomingMessage,
-  res: ServerResponse,
-  caller: Caller,
-) => Promise<void>;
+type RouteHandler = (req: IncomingMessage, res: ServerResponse, caller: Caller) => Promise<void>;
 
-export interface ServerOptions {
+interface ServerOptions {
   db: Db;
   service: SignalService;
   /** 挂在 /mcp，接收全部 HTTP 方法。 */
@@ -115,10 +104,7 @@ function graphqlRoute(service: SignalService): RouteHandler {
         400,
         "invalid_input",
         tr(
-          tr(
-            "Agent 须用请求头 Signal-Session 声明会话标识",
-            "Agents must state their session with the Signal-Session header",
-          ),
+          "Agent 须用请求头 Signal-Session 声明会话标识",
           "An agent must declare its session in the Signal-Session header",
         ),
       );

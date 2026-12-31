@@ -1,10 +1,18 @@
-import type { Changes, Phase, ProjectState, ReviewMode } from "../../contract/index.ts";
-import { SignalError } from "../../contract/index.ts";
+import {
+  type Changes,
+  type Phase,
+  type ProjectState,
+  type ReviewMode,
+  SignalError,
+} from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import { isLooser, loadProjects, loadVocabulary } from "../read.ts";
+import { loadProjects } from "../read/project.ts";
 import { findActiveMember, findProject, findTeam } from "../refs.ts";
+import { isLooser } from "../review-mode.ts";
 import { newId, type Tx } from "../tx.ts";
-import { emitSettings, type Handlers, nextLabels, patchEach } from "./shared.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { patchEach } from "./shared/issue.ts";
+import { nextLabels } from "./shared/label.ts";
 
 /** 用创建项目时的语言。 */
 const defaultStatuses = (): [name: string, phase: Phase][] => [
@@ -52,9 +60,7 @@ async function leaveCycles(tx: Tx, projectId: string) {
   );
 }
 
-export const projectOps: Handlers<
-  "project.create" | "project.update" | "label_group.create" | "label.create"
-> = {
+export const projectOps: Handlers<"project.create" | "project.update"> = {
   async "project.create"(tx, args) {
     if (isLooser(args.reviewMode, "peer"))
       tx.requireHuman(
@@ -208,75 +214,5 @@ export const projectOps: Handlers<
       if (changes.team) await leaveCycles(tx, project.id);
     }
     return projectOutcome(tx, project.id);
-  },
-
-  async "label_group.create"(tx, args) {
-    const existing = await tx.db
-      .selectFrom("label_group")
-      .select("id")
-      .where("name", "=", args.name)
-      .executeTakeFirst();
-    if (existing)
-      throw new SignalError(
-        "invalid_input",
-        tr(`标签组「${args.name}」已存在`, `Label group “${args.name}” already exists`),
-        {
-          refs: [existing.id],
-        },
-      );
-    const group = { id: newId("lgr"), name: args.name, exclusive: args.exclusive };
-    await tx.db
-      .insertInto("label_group")
-      .values({ ...group, exclusive: args.exclusive ? 1 : 0 })
-      .execute();
-    await emitSettings(tx, "label_group", group, "created");
-    return { data: async () => ({ group }) };
-  },
-
-  async "label.create"(tx, args) {
-    if (args.group) {
-      const group = await tx.db
-        .selectFrom("label_group")
-        .select("id")
-        .where("id", "=", args.group)
-        .executeTakeFirst();
-      if (!group)
-        throw new SignalError("not_found", tr("标签组不存在", "Label group not found"), {
-          ref: args.group,
-        });
-    }
-    const existing = await tx.db
-      .selectFrom("label")
-      .select("id")
-      .where("name", "=", args.name)
-      .where("group_id", args.group ? "=" : "is", args.group ?? null)
-      .executeTakeFirst();
-    if (existing)
-      throw new SignalError(
-        "invalid_input",
-        tr(`标签「${args.name}」已存在`, `Label “${args.name}” already exists`),
-        {
-          refs: [existing.id],
-        },
-      );
-    const id = newId("lbl");
-    await tx.db
-      .insertInto("label")
-      .values({
-        id,
-        group_id: args.group ?? null,
-        name: args.name,
-        color: args.color ?? null,
-        description: args.description,
-      })
-      .execute();
-    await emitSettings(tx, "label", { id, name: args.name }, "created");
-    return {
-      data: async () => {
-        const [label] = await loadVocabulary(tx.db, id);
-        if (!label) throw new Error(`标签不存在：${id}`);
-        return { label };
-      },
-    };
   },
 };

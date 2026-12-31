@@ -1,9 +1,14 @@
 import type { QueryArgs, QueryOutput, ReadResult } from "../contract/index.ts";
 import { SignalError } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
-import { toHistory } from "../core/index.ts";
-import { findIssue, findMember, findProject } from "../core/refs.ts";
-import { latestSeq, requireMember } from "../core/tx.ts";
+import {
+  findIssue,
+  findMember,
+  findProject,
+  latestSeq,
+  requireMember,
+  toHistory,
+} from "../core/index.ts";
 import type { Db } from "../db/open.ts";
 
 /** 操作事件的增量读取。视图事件因查看者而异，只能经 view.changes 读取。 */

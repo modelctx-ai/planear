@@ -7,6 +7,7 @@ import {
 import { z } from "zod";
 import {
   type Actor,
+  type Caller,
   type ErrorCode,
   type EventType,
   EventTypes,
@@ -20,15 +21,7 @@ import {
 } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
 
-/** 连接的身份。Agent 未提供会话标识时 session 为空。 */
-export interface Caller {
-  memberId: string;
-  session: Actor["session"] | null;
-  /** 供业务层在长期连接中复核，见 Actor。 */
-  credentialId?: string | undefined;
-}
-
-export interface EventsExtensionOptions {
+interface EventsExtensionOptions {
   /** withEvents 返回的服务。 */
   service: SignalService;
   /** stdio 进程只有一个身份时传入。HTTP 从每次请求的 authInfo.extra.caller 读取。 */

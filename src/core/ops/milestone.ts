@@ -1,10 +1,11 @@
 import type { EventPayloads } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import { loadMilestones } from "../read.ts";
+import { loadMilestones } from "../read/milestone.ts";
 import { findMilestone, findProject } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
-import { type Handlers, patchEach } from "./shared.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { patchEach } from "./shared/issue.ts";
 
 const ofProject = (tx: Tx, projectId: string) =>
   tx.db

@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { tr } from "./locale.ts";
 
+export const after = z
+  .number()
+  .int()
+  .default(0)
+  .describe(tr("只返回此位置之后的内容", "Only return content after this position"));
+
 export interface Definition<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
   summary: string;
   input: I;
@@ -39,11 +45,32 @@ export const CycleKey = text.describe(
     'Cycle ID, number within the team, or "current" for the current cycle',
   ),
 );
+export const ClaimKey = text.describe(
+  tr(
+    "领取 ID，即领取响应或 claim.mine 中的 claim.id",
+    "Claim ID: claim.id from the claim response or claim.mine",
+  ),
+);
 export const DraftKey = text
   .optional()
   .describe(
     tr("由哪份草稿发出，成功后一并删除它", "The draft this is sent from. It is deleted on success"),
   );
+
+export const DiscussionKey = text.describe(tr("讨论 ID", "Discussion ID"));
+
+export const date = z.iso.date();
+/** 项目与团队的短码。 */
+export const ShortKey = z.string().regex(/^[A-Z][A-Z0-9]{0,9}$/, {
+  error: () =>
+    tr(
+      "短码为 1–10 位大写字母或数字，以字母开头",
+      "A key is 1–10 uppercase letters or digits, starting with a letter",
+    ),
+});
+/** 结果字段名。 */
+export const FieldName = text.max(64);
+export const deleted = z.object({ id: z.string() });
 
 export const page = {
   limit: z.number().int().min(1).max(200).default(50),

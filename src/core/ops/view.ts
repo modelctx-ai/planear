@@ -2,10 +2,12 @@ import type { Filter, OperationArgs, ViewDisplay } from "../../contract/index.ts
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import { resolveFilter } from "../filter/index.ts";
+import { resolveGroupBy } from "../read/issue-group.ts";
+import { loadViews, readView, type SavedView } from "../read/view.ts";
 import { findProject } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
-import { loadViews, readView, resolveGroupBy, type SavedView } from "../views/index.ts";
-import { emitView, type Handlers } from "./shared.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { emitView } from "./shared/settings.ts";
 
 const viewOutcome = (tx: Tx, id: string) => ({
   data: async () => {

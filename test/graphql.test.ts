@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { type GraphQLOutputType, type GraphQLSchema, getNamedType, isObjectType } from "graphql";
 import { type Actor, SignalError, type SignalService } from "../src/contract/index.ts";
+import { createCredential } from "../src/core/index.ts";
 import type { Db } from "../src/db/open.ts";
 import { createGraphqlSchema } from "../src/graphql/schema.ts";
-import { createCredential } from "../src/server/auth.ts";
 import { createHttpServer } from "../src/server/http.ts";
 import { World } from "./core/world.ts";
 

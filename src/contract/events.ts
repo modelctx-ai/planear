@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { TextSource } from "./exchange.ts";
 import { tr } from "./locale.ts";
+import { TextSource } from "./text.ts";
 import {
   ClaimEndReason,
   Phase,

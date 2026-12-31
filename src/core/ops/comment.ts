@@ -1,19 +1,50 @@
-import type { TextSource } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import type { ReactionTarget } from "../../db/schema.ts";
-import { type Topic, toTextSource } from "../exchange/publish.ts";
-import { loadReactions } from "../exchange/reactions.ts";
-import { findDiscussion, loadDiscussionComments } from "../exchange/readers.ts";
-import { loadComments } from "../read.ts";
+import { loadComments } from "../read/comment.ts";
+import { findDiscussion, loadDiscussionComments } from "../read/discussion.ts";
+import { loadIssue } from "../read/issue.ts";
 import { findIssue, type IssueRow } from "../refs.ts";
-import type { Row, Tx } from "../tx.ts";
-import { eraseText, type Handlers, requireAuthor, target } from "./shared.ts";
+import { newId, type Row, type Tx } from "../tx.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { target, touch } from "./shared/issue.ts";
+import { publish, type ReplyTo } from "./shared/publish.ts";
+import { eraseText, keepRevision, requireAuthor, spendDraft } from "./shared/text.ts";
+
+export async function touchDiscussion(tx: Tx, id: string) {
+  await tx.db.updateTable("discussion").set({ updated_at: tx.at }).where("id", "=", id).execute();
+}
+
+async function commentEdited(tx: Tx, { row, issue }: Found<"comment">, body: string) {
+  const seq = await tx.emit("comment.updated", target(issue), { commentId: row.id });
+  await touch(tx, issue);
+  await publish(tx, {
+    source: { kind: "comment", id: row.id, issue },
+    before: [row.body],
+    after: [body],
+    seq,
+  });
+}
+
+async function replyEdited(tx: Tx, { row, discussion }: Found<"discussion_comment">, body: string) {
+  const seq = await tx.emit(
+    "discussion.updated",
+    { projectId: discussion.project_id },
+    { discussionId: discussion.id, action: "edited", commentId: row.id },
+  );
+  await touchDiscussion(tx, discussion.id);
+  await publish(tx, {
+    source: { kind: "discussion_comment", id: row.id, discussion },
+    before: [row.body],
+    after: [body],
+    seq,
+  });
+}
 
 /** 任务的评论与讨论的回复规则相同，只是存放的表不同。 */
-type Found =
+type AnyComment =
   | { table: "comment"; row: Row<"comment">; issue: IssueRow }
   | { table: "discussion_comment"; row: Row<"discussion_comment">; discussion: Row<"discussion"> };
+type Found<T extends AnyComment["table"] = AnyComment["table"]> = Extract<AnyComment, { table: T }>;
 
 export async function findComment(tx: Tx, id: string): Promise<Found> {
   const row = await tx.db
@@ -35,7 +66,7 @@ export async function findComment(tx: Tx, id: string): Promise<Found> {
   return { table: "discussion_comment", row: reply, discussion };
 }
 
-const placeOf = (found: Found) =>
+export const placeOf = (found: Found) =>
   found.table === "comment"
     ? { target: target(found.issue), discussionId: null }
     : {
@@ -43,7 +74,7 @@ const placeOf = (found: Found) =>
         discussionId: found.discussion.id,
       };
 
-export const commentOutcome = (tx: Tx, { table, row }: Found) => ({
+const commentOutcome = (tx: Tx, { table, row }: Found) => ({
   data: async () =>
     table === "comment"
       ? {
@@ -131,67 +162,83 @@ async function prune(tx: Tx, table: Found["table"], id: string) {
   }
 }
 
-interface ReactionPlace {
-  kind: ReactionTarget;
-  id: string;
-  target: { projectId: string | null; issue?: { id: string; version: number } };
-  source: TextSource;
-}
+export const commentOps: Handlers<
+  "comment.create" | "comment.update" | "comment.resolve" | "comment.delete"
+> = {
+  async "comment.create"(tx, args) {
+    const issue = await findIssue(tx.db, args.issue);
+    await spendDraft(tx, args.draft);
+    let replyTo: ReplyTo | null = null;
+    if (args.parent) {
+      const parent = await tx.db
+        .selectFrom("comment")
+        .innerJoin("session", "session.id", "comment.session_id")
+        .select(["comment.id", "comment.issue_id", "comment.deleted_at", "session.member_id"])
+        .where("comment.id", "=", args.parent)
+        .executeTakeFirst();
+      if (parent?.issue_id !== issue.id) {
+        throw new SignalError(
+          "not_found",
+          tr("被回复的评论不存在", "The comment being replied to does not exist"),
+          { ref: args.parent },
+        );
+      }
+      if (!parent.deleted_at) replyTo = { commentId: parent.id, memberId: parent.member_id };
+    }
+    const id = newId("cmm");
+    const parentId = args.parent ?? null;
+    const seq = await tx.emit("comment.created", target(issue), { commentId: id, parentId });
+    await tx.db
+      .insertInto("comment")
+      .values({
+        id,
+        issue_id: issue.id,
+        parent_id: parentId,
+        session_id: tx.session.id,
+        body: args.body,
+        seq,
+        created_at: tx.at,
+      })
+      .execute();
+    if (parentId) await reopenThread(tx, "comment", parentId);
+    await touch(tx, issue);
+    await publish(tx, {
+      source: { kind: "comment", id, issue },
+      after: [args.body],
+      seq,
+      replyTo,
+      notifyFollowers: true,
+    });
+    return {
+      issueId: issue.id,
+      data: async () => {
+        const [comment] = await loadComments(tx.db, { commentIds: [id] });
+        if (!comment) throw new Error(`评论不存在：${id}`);
+        return { comment, issue: await loadIssue(tx.db, issue.id, tx.now) };
+      },
+    };
+  },
 
-const NO_TOPIC: Topic = {
-  issue_id: null,
-  discussion_id: null,
-  document_id: null,
-  project_update_id: null,
-};
+  async "comment.update"(tx, args) {
+    const found = await findComment(tx, args.comment);
+    const { table, row } = found;
+    await requireAuthor(tx, row.session_id);
+    if (args.body !== row.body) {
+      await keepRevision(tx, row.id, null, row.body);
+      await tx.db
+        .updateTable(table)
+        .set({ body: args.body, edited_at: tx.at })
+        .where("id", "=", row.id)
+        .execute();
+      if (found.table === "comment") await commentEdited(tx, found, args.body);
+      else await replyEdited(tx, found, args.body);
+    }
+    return {
+      ...(found.table === "comment" && { issueId: found.issue.id }),
+      ...commentOutcome(tx, found),
+    };
+  },
 
-/** 可以加表情的对象。编号和任务 ID 指任务描述，其余按 ID 查找。 */
-async function findReactionTarget(tx: Tx, ref: string): Promise<ReactionPlace> {
-  const place = (
-    kind: ReactionTarget,
-    id: string,
-    at: ReactionPlace["target"],
-    topic: Partial<Topic>,
-  ): ReactionPlace => ({
-    kind,
-    id,
-    target: at,
-    source: toTextSource(kind, id, { ...NO_TOPIC, ...topic }),
-  });
-  const discussion = await tx.db
-    .selectFrom("discussion")
-    .select(["id", "project_id"])
-    .where("id", "=", ref)
-    .executeTakeFirst();
-  if (discussion) {
-    const topic = { discussion_id: discussion.id };
-    return place("discussion", discussion.id, { projectId: discussion.project_id }, topic);
-  }
-  const update = await tx.db
-    .selectFrom("project_update")
-    .select(["id", "project_id"])
-    .where("id", "=", ref)
-    .executeTakeFirst();
-  if (update) {
-    const topic = { project_update_id: update.id };
-    return place("project_update", update.id, { projectId: update.project_id }, topic);
-  }
-  const comment = await findComment(tx, ref).catch((error) => {
-    if (error instanceof SignalError && error.code === "not_found") return null;
-    throw error;
-  });
-  if (comment) {
-    const topic =
-      comment.table === "comment"
-        ? { issue_id: comment.issue.id }
-        : { discussion_id: comment.discussion.id };
-    return place(comment.table, comment.row.id, placeOf(comment).target, topic);
-  }
-  const issue = await findIssue(tx.db, ref);
-  return place("issue", issue.id, target(issue), { issue_id: issue.id });
-}
-
-export const commentOps: Handlers<"comment.resolve" | "comment.delete" | "reaction.set"> = {
   async "comment.resolve"(tx, args) {
     const found = await findComment(tx, args.comment);
     const { table, row } = found;
@@ -252,33 +299,5 @@ export const commentOps: Handlers<"comment.resolve" | "comment.delete" | "reacti
       commentSeq: row.seq,
     });
     return { data: async () => ({ id: row.id }) };
-  },
-
-  async "reaction.set"(tx, args) {
-    const place = await findReactionTarget(tx, args.target);
-    const key = { target_id: place.id, member_id: tx.member.id, emoji: args.emoji };
-    const changed = args.on
-      ? await tx.db
-          .insertInto("reaction")
-          .values({ ...key, target_kind: place.kind, created_at: tx.at })
-          .onConflict((c) => c.doNothing())
-          .returning("target_id")
-          .execute()
-      : await tx.db
-          .deleteFrom("reaction")
-          .where("target_id", "=", key.target_id)
-          .where("member_id", "=", key.member_id)
-          .where("emoji", "=", key.emoji)
-          .returning("target_id")
-          .execute();
-    if (changed.length) {
-      const payload = { source: place.source, emoji: args.emoji, on: args.on };
-      await tx.emit("reaction.updated", place.target, payload);
-    }
-    return {
-      data: async () => ({
-        reactions: (await loadReactions(tx.db, [place.id])).get(place.id) ?? [],
-      }),
-    };
   },
 };

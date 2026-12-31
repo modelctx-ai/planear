@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { text } from "./define.ts";
 import { tr } from "./locale.ts";
 
 /** 返回值的形状。GraphQL 类型与 MCP outputSchema 都从这里生成或对照。 */
@@ -48,6 +49,7 @@ export type ResultFields = z.infer<typeof ResultFields>;
 
 export const LinkItem = z.object({ title: z.string(), url: z.string() });
 export type LinkItem = z.infer<typeof LinkItem>;
+export const LinkInput = LinkItem.extend({ title: text, url: z.url({ protocol: /^https?$/ }) });
 
 export const MemberRef = z.object({
   id: z.string(),

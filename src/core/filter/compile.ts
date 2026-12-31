@@ -10,7 +10,7 @@ export interface Viewer {
   now: Date;
 }
 
-export interface Facts extends Viewer {
+interface Facts extends Viewer {
   timeZone: string;
   /** 各项目用到的停滞时长。先算出截止时刻再比较，SQL 中不做日期运算。 */
   stallMinutes: number[];

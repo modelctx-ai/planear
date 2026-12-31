@@ -1,9 +1,5 @@
 import type { z } from "zod";
-
-export interface InputIssue {
-  path: string;
-  message: string;
-}
+import type { InputIssue } from "../contract/index.ts";
 
 type RawIssue = z.core.$ZodIssue;
 

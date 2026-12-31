@@ -1,3 +1,4 @@
+export * from "./checklist.ts";
 export * from "./claim.ts";
 export * from "./comment.ts";
 export * from "./cycle.ts";

@@ -78,6 +78,19 @@
   opacity: 1;
   vertical-align: -2px;
 }
+.markdown .task-list-item input:enabled {
+  position: relative;
+  cursor: pointer;
+}
+/* 方框小，点到四周也算。 */
+.markdown .task-list-item input:enabled::after {
+  position: absolute;
+  inset: -7px;
+  content: "";
+}
+.markdown .task-list-item input:enabled:hover {
+  border-color: var(--accent);
+}
 .markdown .task-list-item input:checked {
   border-color: var(--accent);
   background:

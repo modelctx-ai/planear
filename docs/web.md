@@ -69,13 +69,18 @@ Windows 和 Linux 上 `⌘` 为 Ctrl，`⌥` 为 Alt。快捷键参照 Linear，
 | --- | --- |
 | 解析与渲染 | react-markdown、remark-gfm、remark-breaks（单个换行生效） |
 | 代码高亮 | rehype-highlight，配色用 `styles/tokens.css` 的变量 |
+| `@` 候选 | @github/combobox-nav 处理键盘与无障碍属性，dom-input-range 找到 `@` 的位置 |
 | 图表 | mermaid，正文里有图时才加载，画成图片显示，语法有误时显示原文 |
 
 任务编号和 `@成员` 自动变成链接，识别规则与服务端的 `src/core/ops/shared/scan.ts` 一致。指向本站页面的地址不整页刷新，直接粘贴的网址显示所指对象的名称。点站内链接在当前页还是新标签页打开，在设置的工作空间页选择，只影响本浏览器；外部链接总是新标签页。
 
+写 Markdown 的输入框都用 `common/field.tsx`。输入 `@` 列出成员、项目、任务和文档，还没输入文字时任务和文档给最近更新的：成员写成 `@登录名`，任务写成编号，项目和文档写成 `[名称](/document/<ID>)` 这样的链接。停用的成员不列出。
+
+清单点方框即勾选，不必进入编辑。描述、验收标准、项目和文档的清单人人可勾，评论、讨论和动态的只有作者可勾，进展、提问和交付的只显示。勾选用 `text.check` 只改这一项，见[契约](design/exchange.md)。
+
 ## 图片与附件
 
-写 Markdown 的输入框都能粘贴或拖入文件，评论框另有按钮。上传后以 `/files/<ID>` 写进正文，见[契约](design/files.md)。
+这些输入框都能粘贴或拖入文件，评论框另有按钮。上传后以 `/files/<ID>` 写进正文，见[契约](design/files.md)。
 
 ## 改状态对应的操作
 

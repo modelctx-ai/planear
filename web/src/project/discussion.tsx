@@ -2,7 +2,7 @@ import { navigate } from "wouter/use-browser-location";
 import type { Draft } from "../../../src/contract/index.ts";
 import { Post, Thread as Topic, threadsOf } from "../common/comments.tsx";
 import { Composer } from "../common/composer.tsx";
-import { uploads } from "../common/uploads.tsx";
+import { MarkdownField } from "../common/field.tsx";
 import { saveDraft, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Dialog, textOf } from "../ui/dialog.tsx";
@@ -47,14 +47,13 @@ export const createDiscussion = (project: string, draft?: Draft) =>
         placeholder={tr("标题", "Title")}
         defaultValue={draft?.title}
       />
-      <textarea
+      <MarkdownField
         name="body"
         required
         rows={6}
         aria-label={tr("正文", "Body")}
         placeholder={tr("正文", "Body")}
         defaultValue={draft?.body}
-        {...uploads}
       />
     </Dialog>,
   );

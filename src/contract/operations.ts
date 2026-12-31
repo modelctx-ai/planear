@@ -26,7 +26,7 @@ import { searchQueries } from "./search.ts";
 import { statusOperations } from "./status.ts";
 import { teamOperations, teamQueries } from "./team.ts";
 import { templateOperations, templateQueries } from "./template.ts";
-import { textQueries } from "./text.ts";
+import { textOperations, textQueries } from "./text.ts";
 import { viewOperations, viewQueries } from "./view.ts";
 import { workspaceOperations, workspaceQueries } from "./workspace.ts";
 
@@ -44,6 +44,7 @@ export const operations = {
   ...deliveryOperations,
   ...commentOperations,
   ...reactionOperations,
+  ...textOperations,
   ...templateOperations,
   ...documentOperations,
   ...draftOperations,

@@ -72,6 +72,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
             value={project.progress ?? ""}
             version={project.version}
             save={save("progress")}
+            checks={{ target: project.id, field: "progress" }}
           />
           <h2>
             {tr("动态", "Updates")}
@@ -86,6 +87,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
             value={project.goal}
             version={project.version}
             save={save("goal")}
+            checks={{ target: project.id, field: "goal" }}
           />
           <h2>{tr("说明", "Description")}</h2>
           <Editable
@@ -93,6 +95,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
             value={project.description}
             version={project.version}
             save={save("description")}
+            checks={{ target: project.id, field: "description" }}
           />
           {project.links.length > 0 && (
             <ul className="links">

@@ -16,7 +16,7 @@ interface ReactionPlace {
 }
 
 /** 可以加表情的对象。编号和任务 ID 指任务描述，其余按 ID 查找。 */
-async function findReactionTarget(tx: Tx, ref: string): Promise<ReactionPlace> {
+export async function findReactionTarget(tx: Tx, ref: string): Promise<ReactionPlace> {
   const place = (
     kind: ReactionTarget,
     id: string,

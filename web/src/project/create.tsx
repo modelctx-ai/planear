@@ -1,5 +1,6 @@
 import { navigate } from "wouter/use-browser-location";
 import type { TeamRef } from "../../../src/contract/index.ts";
+import { MarkdownField } from "../common/field.tsx";
 import { write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Dialog, textOf } from "../ui/dialog.tsx";
@@ -39,7 +40,7 @@ export const createProject = (team?: TeamRef) =>
           placeholder={tr("短码，如 WEB", "Identifier, e.g. WEB")}
         />
       </div>
-      <textarea
+      <MarkdownField
         name="goal"
         rows={3}
         aria-label={tr("目标", "Goal")}

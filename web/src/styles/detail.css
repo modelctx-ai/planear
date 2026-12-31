@@ -602,3 +602,40 @@ section .delivery {
   width: 20px;
   height: 20px;
 }
+
+/* 目录浮在正文右侧的空白里，放不下时不出现 */
+.outline {
+  position: sticky;
+  z-index: 1;
+  top: 64px;
+  float: right;
+  display: flex;
+  flex-direction: column;
+  width: 156px;
+  max-height: calc(100dvh - 120px);
+  margin: 20px 10px 0 -166px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+.outline button {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 26px;
+  border-radius: 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: left;
+}
+.outline button:hover,
+.outline [aria-current] {
+  color: var(--text);
+}
+.outline [aria-current] {
+  box-shadow: inset 2px 0 var(--accent);
+}
+@container (max-width: 1120px) {
+  .outline {
+    display: none;
+  }
+}

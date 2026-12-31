@@ -8,6 +8,7 @@ import { PhaseIcon } from "../ui/icons.tsx";
 import { attempt, openMenu } from "../ui/overlay.tsx";
 import { createIssue } from "./create.tsx";
 import { DISPLAY, propertiesOf } from "./display.tsx";
+import { useDrag } from "./drag.ts";
 import { IssueRow } from "./row.tsx";
 
 const SHOWN = new Set([...propertiesOf(DISPLAY)].filter((name) => name !== "project"));
@@ -33,6 +34,7 @@ export function SubIssues({
     issue.children.length > 0,
   );
   const { done, total } = issue.subIssues;
+  const drag = useDrag(null, null, "asc");
   return (
     <>
       <h2>
@@ -51,9 +53,9 @@ export function SubIssues({
           <Plus />
         </IconButton>
       </h2>
-      <div className="sub-list">
+      <div className="sub-list" {...drag.group(null)}>
         {items.map((child) => (
-          <IssueRow key={child.id} issue={child} shown={SHOWN} />
+          <IssueRow key={child.id} issue={child} shown={SHOWN} drag={drag.item(child, null)} />
         ))}
         {writing && <AddSubIssue issue={issue} close={close} />}
       </div>

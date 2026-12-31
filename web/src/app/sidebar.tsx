@@ -1,6 +1,7 @@
 import {
   Archive,
   Box,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -35,18 +36,21 @@ import { navigate } from "wouter/use-browser-location";
 import type { Favorite, Me, Team } from "../../../src/contract/index.ts";
 import { FavoriteIcon, favoritePath, setFavorite } from "../common/favorites.tsx";
 import { createIssue } from "../issue/create.tsx";
+import { openTemplateMenu } from "../issue/template.tsx";
 import { signOut, useRead, write } from "../lib/api.ts";
 import { LANGUAGES, type Language, language, setLanguage, tr } from "../lib/i18n.ts";
 import { cycleName } from "../lib/names.ts";
 import { cyclePath } from "../lib/paths.ts";
 import { useStored } from "../lib/stored.ts";
 import { applyTheme, currentTheme, THEMES, type Theme } from "../lib/theme.ts";
+import { createDocument } from "../pages/documents.tsx";
 import { createProject } from "../project/create.tsx";
 import { createTeam } from "../team/create.tsx";
 import { invitePeople } from "../team/invite.tsx";
 import { Avatar } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon, HealthIcon } from "../ui/icons.tsx";
+import { keyText } from "../ui/keys.ts";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt, type MenuItem, openMenu, pointOf } from "../ui/overlay.tsx";
 import { toggleShortcuts } from "./shortcuts.tsx";
@@ -194,7 +198,32 @@ function RailLink({
   );
 }
 
-export function Sidebar({ fold }: { fold: () => void }) {
+/** 新建按钮旁的其他新建方式。 */
+const creations = (): MenuItem[] => [
+  {
+    key: "template",
+    icon: <LayoutTemplate />,
+    label: tr("从模板新建", "From template"),
+    hint: keyText("alt+c"),
+    run: () => void openTemplateMenu(),
+  },
+  {
+    key: "project",
+    icon: <Box />,
+    label: tr("新建项目", "New project"),
+    hint: "N P",
+    run: () => createProject(),
+  },
+  {
+    key: "document",
+    icon: <FileText />,
+    label: tr("新建文档", "New document"),
+    hint: "N D",
+    run: () => void createDocument(),
+  },
+];
+
+export function Sidebar({ folded, fold }: { folded: boolean; fold: () => void }) {
   const { data: workspace } = useRead("workspace.get", {});
   const { data: projects } = useRead("project.list", {});
   const { data: favorites = [] } = useRead("favorite.list", {});
@@ -208,8 +237,28 @@ export function Sidebar({ fold }: { fold: () => void }) {
     <nav className="sidebar" aria-label={tr("导航", "Navigation")}>
       <header>
         <span className="workspace-name truncate">{workspace?.name}</span>
-        <IconButton label={tr("收起侧栏 [", "Collapse sidebar [")} className="fold" onClick={fold}>
+        <IconButton
+          label={
+            folded ? tr("固定侧栏 [", "Pin sidebar [") : tr("收起侧栏 [", "Collapse sidebar [")
+          }
+          className="fold"
+          onClick={fold}
+        >
           <PanelLeft />
+        </IconButton>
+        <IconButton
+          label={tr("新建其他", "Create something else")}
+          className="more-new"
+          onClick={(event) =>
+            openMenu({
+              anchor: event.currentTarget,
+              placeholder: tr("新建", "Create"),
+              plain: true,
+              items: creations(),
+            })
+          }
+        >
+          <ChevronDown />
         </IconButton>
         <IconButton
           label={tr("新建任务 C", "New issue C")}

@@ -174,7 +174,13 @@ export function ProjectBrowser({
       <Failed error={error} />
       {projects?.length === 0 && <Empty>{tr("没有项目", "No projects")}</Empty>}
       {items.length > 0 && display.layout === "list" && (
-        <ProjectTable groups={groups} groupBy={groupBy} shown={shown} />
+        <ProjectTable
+          groups={groups}
+          groupBy={groupBy}
+          shown={shown}
+          sort={display.sort}
+          setSort={(sort) => update({ sort })}
+        />
       )}
       {items.length > 0 && display.layout === "timeline" && (
         <Timeline groups={groups} groupBy={groupBy} />

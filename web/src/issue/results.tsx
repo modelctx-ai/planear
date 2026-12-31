@@ -11,7 +11,7 @@ import { type Manual, reorder, useDrag } from "./drag.ts";
 import { useEstimated } from "./estimate.tsx";
 import { AddToGroup, GroupCount, GroupMark, phaseOf, presetOf } from "./group.tsx";
 import { openIssueMenu, useIssueKeys } from "./menu.tsx";
-import { Peek } from "./peek.tsx";
+import { Peek, usePeeking } from "./peek.tsx";
 import { IssueRow, type Picking } from "./row.tsx";
 import { nest, type Section, useAncestors, useKeysOf, useSections } from "./sections.ts";
 import { SelectionBar } from "./selection.tsx";
@@ -164,7 +164,7 @@ export function Results({
     if (active && from && to) drag.moveTo(active, from.key, to.key);
   };
 
-  const [peeking, setPeeking] = useState(false);
+  const [peeking, peek, unpeek] = usePeeking();
   const open = () => active && navigate(issuePath(active));
   useKeys({
     j: () => void step(1),
@@ -179,8 +179,8 @@ export function Results({
     "alt+ArrowDown": shift(1),
     x: () => active && pick(active, false),
     "mod+a": () => setPicked(new Set(order.map((issue) => issue.id))),
-    Space: () => setPeeking(!peeking && active !== undefined),
-    Escape: () => (peeking ? setPeeking(false) : clear()),
+    Space: (event) => active && peek(event),
+    Escape: () => (peeking ? unpeek() : clear()),
     Enter: open,
     t: () => {
       const at = sections.find(({ items }) => items.some((issue) => issue.id === activeId));
@@ -206,7 +206,7 @@ export function Results({
   const floating = (
     <>
       <SelectionBar issues={chosen} clear={clear} />
-      {peeking && active && <Peek id={active.id} close={() => setPeeking(false)} />}
+      {peeking && active && <Peek id={active.id} close={unpeek} />}
     </>
   );
   if (board && groupBy) {

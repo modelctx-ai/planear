@@ -6,11 +6,63 @@
 }
 .nav {
   display: grid;
-  grid-template-columns: 48px 244px;
+  position: relative;
+  grid-template-columns: 48px var(--sidebar);
   min-height: 0;
 }
 .nav.folded {
   grid-template-columns: 48px;
+}
+.resizer {
+  position: absolute;
+  z-index: 3;
+  inset: 0 -4px 0 auto;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.resizer::after {
+  content: "";
+  position: absolute;
+  inset: 20px 3px;
+  border-radius: 1px;
+}
+.resizer:is(:hover, :active, :focus-visible)::after {
+  background: var(--line);
+}
+/* 收起后指针移到左边缘时临时滑出 */
+.nav > .edge {
+  position: fixed;
+  z-index: 4;
+  inset: 0 auto 0 0;
+  width: 6px;
+}
+.nav.peeking .sidebar {
+  position: fixed;
+  z-index: 6;
+  inset: 8px auto 8px 48px;
+  width: var(--sidebar);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--side);
+  box-shadow: var(--shadow);
+  animation: slide-out 0.12s ease-out;
+}
+@keyframes slide-out {
+  from {
+    opacity: 0;
+    translate: -8px;
+  }
+}
+.offline {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  margin: 0;
+  padding: 5px 16px;
+  background: color-mix(in srgb, var(--warn) 18%, var(--page));
+  font-size: 12px;
+  text-align: center;
 }
 .rail {
   display: flex;
@@ -96,6 +148,11 @@
 .sidebar header h1 {
   flex: 1;
   min-width: 0;
+}
+.sidebar header .more-new {
+  order: 1;
+  width: 18px;
+  margin-left: -4px;
 }
 .sidebar header .round {
   background: var(--raised);

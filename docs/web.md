@@ -56,6 +56,8 @@ Windows 和 Linux 上 `⌘` 为 Ctrl，`⌥` 为 Alt。按键名称写作 `mod+s
 
 任务描述和文档的历史版本用 `common/versions.tsx`，左侧为各版，右侧为与上一版的差异，差异由 diff 按词算出。
 
+按钮的名称写在 `title`，由 `ui/tips.tsx` 统一显示成提示，不要另做提示组件。侧栏宽度由 `ui/resize.tsx` 调整。
+
 列表的「⋯」可导出当前条件内的全部任务为 CSV。`/new?title=…` 打开预填的新建弹窗，另可给 `description`、`acceptance`、`project`、`priority`、`assignee`、`labels`（标签名，逗号分隔）。
 
 ## 正文

@@ -623,3 +623,84 @@ test("进度图：项目概览按天显示，点数字打开对应任务；周�
   await page.getByRole("button", { name: "上一个周期" }).click();
   await page.waitForURL(/\/cycle\/1$/);
 });
+
+test("项目列表：快捷键、右键菜单、点列头排序", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/projects`);
+  const project = (key: string) => page.locator(`tr[data-project="${key}"]`);
+  await project("WEB").hover();
+  await page.keyboard.press("p");
+  await page.getByRole("option", { name: "高" }).click();
+  await project("WEB").getByRole("img", { name: "高" }).waitFor();
+  const { priority } = await world.as("lead").read("project.get", { project: "WEB" });
+  assert.equal(priority, "high");
+
+  const first = `document.querySelector("tr[data-project]").dataset.project`;
+  await page.getByRole("columnheader", { name: "优先级" }).getByRole("button").click();
+  await until(page, `${first} === "WEB"`);
+  await page.getByRole("columnheader", { name: "优先级" }).getByRole("button").click();
+  await until(page, `${first} === "API"`);
+
+  await project("API").getByRole("link").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "收藏" }).click();
+  await page.locator(".favorite", { hasText: "接口建设" }).waitFor();
+});
+
+test("预览里验收；按住空格松开即关；提示与断线", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await world.pending("API-7");
+  await page.goto(`${app.url}/issues`);
+  const peek = page.locator(".peek");
+  await row(page, "API-7").hover();
+  await page.keyboard.down("Space");
+  await peek.waitFor();
+  await page.waitForTimeout(400);
+  await page.keyboard.up("Space");
+  await peek.waitFor({ state: "detached" });
+  await page.keyboard.press("Space");
+  await peek.getByRole("button", { name: "通过", exact: true }).click();
+  await page.getByText("API-7 已完成").waitFor();
+  assert.equal((await world.issue("API-7")).phase, "done");
+
+  await page.getByRole("button", { name: "新建任务 C" }).hover();
+  await page.locator(".tip", { hasText: "新建任务 C" }).waitFor();
+  await page.route("**/graphql", (route) => route.abort());
+  const offline = page.getByText("连接已断开");
+  await offline.waitFor();
+  await page.unroute("**/graphql");
+  await offline.waitFor({ state: "detached" });
+});
+
+test("侧栏调宽、收起后滑出；子任务拖动排序；移除的消息可撤销", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const sidebar = page.locator(".sidebar");
+  const width = async () => (await sidebar.boundingBox())?.width ?? 0;
+  await page.getByRole("separator", { name: "调整宽度" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await until(page, `document.querySelector(".sidebar").offsetWidth === 260`);
+  await page.reload();
+  await sidebar.waitFor();
+  assert.equal(await width(), 260);
+  await page.getByRole("button", { name: "收起侧栏" }).click();
+  await sidebar.waitFor({ state: "detached" });
+  await page.mouse.move(2, 400);
+  await sidebar.waitFor();
+  await page.mouse.move(800, 400);
+  await sidebar.waitFor({ state: "detached" });
+
+  await page.goto(`${app.url}/issue/WEB-40`);
+  const children = page.locator(".sub-list [data-issue]");
+  await children.nth(1).waitFor();
+  const last = await children.nth(1).getAttribute("data-issue");
+  await children.nth(1).dragTo(children.nth(0), { targetPosition: { x: 200, y: 3 } });
+  await until(page, `document.querySelector(".sub-list [data-issue]").dataset.issue === "${last}"`);
+
+  await world.as("copy/a").do("comment.create", { issue: "WEB-42", body: "@lead 看一下" });
+  await page.goto(`${app.url}/inbox`);
+  const topic = page.locator(".topic", { hasText: "WEB-42" });
+  await topic.click();
+  await page.keyboard.press("e");
+  await topic.waitFor({ state: "detached" });
+  await page.keyboard.press("Control+z");
+  await topic.waitFor();
+});

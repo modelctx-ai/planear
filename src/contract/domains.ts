@@ -131,6 +131,7 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "inbox.mark_read": "exchange",
   "inbox.mark_unread": "exchange",
   "inbox.remove": "exchange",
+  "inbox.restore": "exchange",
   "inbox.snooze": "exchange",
   "reminder.list": "exchange",
   "reminder.set": "exchange",

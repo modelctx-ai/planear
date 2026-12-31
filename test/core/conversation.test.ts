@@ -193,6 +193,9 @@ test("收件箱：标回未读、稍后提醒、移除", async () => {
 
   assert.equal((await codex.do("inbox.remove", one)).removed, 1);
   assert.equal((await items()).length, 1);
+  assert.equal((await codex.do("inbox.restore", one)).restored, 1);
+  assert.equal((await items()).length, 2);
+  assert.deepEqual((await codex.do("inbox.remove", one)).items, one.items);
   await codex.do("inbox.mark_read", {});
   assert.equal((await codex.do("inbox.remove", { allRead: true })).removed, 1);
   assert.deepEqual(await items(), []);
@@ -201,6 +204,7 @@ test("收件箱：标回未读、稍后提醒、移除", async () => {
   const [mine] = (await inbox(w, "lead")).topics.flatMap((t) => t.items);
   assert.ok(mine);
   assert.equal((await codex.do("inbox.remove", { items: [mine.id] })).removed, 0);
+  assert.equal((await codex.do("inbox.restore", { items: [mine.id] })).restored, 0);
   assert.ok((await inbox(w, "lead")).topics.length > 0);
 });
 

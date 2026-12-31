@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Menu as MenuIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useState } from "react";
 import { Route, Switch, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import { read, SIGNED_IN, Unauthenticated, useLiveRefresh } from "../lib/api.ts";
+import { read, SIGNED_IN, Unauthenticated, useLiveRefresh, useOffline } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { useStored } from "../lib/stored.ts";
 import { ArchivePage } from "../pages/archive.tsx";
@@ -33,6 +33,7 @@ import { useKeys } from "../ui/keys.ts";
 import { hasOverlay } from "../ui/overlay.tsx";
 import { Overlays } from "../ui/overlays.tsx";
 import { Empty } from "../ui/page.tsx";
+import { useResize } from "../ui/resize.tsx";
 import { undoLast } from "../ui/undo.ts";
 import { commandKeys } from "./commands.tsx";
 import { NewIssue } from "./new-issue.tsx";
@@ -73,6 +74,14 @@ export function App() {
   );
 }
 
+/** 断线时提示，恢复后自动消失。 */
+const Offline = () =>
+  useOffline() && (
+    <p className="offline" role="status">
+      {tr("连接已断开，正在重试", "Connection lost. Retrying")}
+    </p>
+  );
+
 function Workspace() {
   useLiveRefresh();
   const [location] = useLocation();
@@ -81,6 +90,8 @@ function Workspace() {
   const [hidden, setHidden] = useStored<true>("sidebar");
   // 收件箱的列表占侧栏的位置。窄屏的导航盖在页面上，不收起。
   const folded = (hidden === true || location === "/inbox") && !open;
+  const [peeking, setPeeking] = useState(false);
+  const { width, resizer } = useResize("sidebar width", { from: 200, to: 320, usual: 244 });
 
   const project = /^\/project\/([^/]+)/.exec(location)?.[1];
 
@@ -107,14 +118,22 @@ function Workspace() {
 
   return (
     <div className={open ? "shell nav-open" : "shell"}>
-      <div className={folded ? "nav folded" : "nav"}>
+      <div
+        className={["nav", folded && "folded", folded && peeking && "peeking"]
+          .filter(Boolean)
+          .join(" ")}
+        style={{ "--sidebar": `${width}px` } as CSSProperties}
+        onPointerLeave={() => setPeeking(false)}
+      >
         <Rail />
-        {!folded &&
+        {folded && <span className="edge" onPointerEnter={() => setPeeking(true)} />}
+        {(!folded || peeking) &&
           (location.startsWith("/settings") ? (
             <SettingsNav />
           ) : (
-            <Sidebar fold={() => setHidden(true)} />
+            <Sidebar folded={folded} fold={() => setHidden(folded ? null : true)} />
           ))}
+        {!folded && resizer}
       </div>
       <button
         type="button"
@@ -123,6 +142,7 @@ function Workspace() {
         onClick={() => setOpen(false)}
       />
       <main>
+        <Offline />
         <div className="nav-toggle">
           <IconButton label={tr("导航", "Navigation")} onClick={() => setOpen(true)}>
             <MenuIcon />

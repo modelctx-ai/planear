@@ -4,7 +4,7 @@ import { navigate } from "wouter/use-browser-location";
 import type { Count, Issue } from "../../../src/contract/index.ts";
 import { DeliveryCard, DeliveryOutcome } from "../issue/delivery.tsx";
 import { useIssueKeys } from "../issue/menu.tsx";
-import { Peek } from "../issue/peek.tsx";
+import { Peek, usePeeking } from "../issue/peek.tsx";
 import { QuestionCard } from "../issue/question.tsx";
 import { IssueRow } from "../issue/row.tsx";
 import { useSequence } from "../issue/sequence.ts";
@@ -78,15 +78,15 @@ export function Attention({ groups }: { groups: [GroupProps, GroupProps, ...Grou
     activate(next);
     elementOf(next)?.scrollIntoView({ block: "nearest" });
   };
-  const [peeking, setPeeking] = useState(false);
+  const [peeking, peek, unpeek] = usePeeking();
   useKeys({
     j: () => step(1),
     ArrowDown: () => step(1),
     k: () => step(-1),
     ArrowUp: () => step(-1),
     Enter: () => active && navigate(issuePath(active.issue)),
-    Space: () => setPeeking(!peeking && Boolean(active)),
-    Escape: () => setPeeking(false),
+    Space: (event) => active && peek(event),
+    Escape: unpeek,
   });
   useIssueKeys(active ? [active.issue] : [], () => (active ? elementOf(active) : null));
   return (
@@ -94,7 +94,7 @@ export function Attention({ groups }: { groups: [GroupProps, GroupProps, ...Grou
       {all.map((group) => (
         <GroupSection key={group.name} group={group} activeKey={active?.key} onActive={activate} />
       ))}
-      {peeking && active && <Peek id={active.issue.id} close={() => setPeeking(false)} />}
+      {peeking && active && <Peek id={active.issue.id} close={unpeek} />}
     </>
   );
 }

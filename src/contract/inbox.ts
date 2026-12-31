@@ -80,7 +80,16 @@ export const inboxOperations = {
       .refine((r) => (r.items === undefined) !== (r.allRead === undefined), {
         error: () => tr("items 与 allRead 须给出一个", "Give exactly one of items and allRead"),
       }),
-    z.object({ removed: z.number().int() }),
+    z.object({
+      removed: z.number().int(),
+      items: z.array(z.string()).describe(tr("移除了哪些", "IDs of the removed items")),
+    }),
+  ),
+
+  "inbox.restore": define(
+    tr("把移除的消息放回收件箱，仍为已读", "Put removed items back in your inbox, still read"),
+    z.object({ items: InboxItems }),
+    z.object({ restored: z.number().int() }),
   ),
 
   "inbox.snooze": define(

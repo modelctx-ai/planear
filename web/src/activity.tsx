@@ -224,7 +224,7 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
         null
       );
     case "issue.assigned":
-      return changesText(event.payload.changes, memberName).join("，") || null;
+      return clauses(changesText(event.payload.changes, memberName)) || null;
     case "issue.reordered":
       return tr("调整了排序", "changed its order");
     case "issue.dependencies_changed":

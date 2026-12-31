@@ -318,6 +318,31 @@ main:has(> .page-header > .bar + .bar) {
   min-width: 0;
   overflow: hidden;
 }
+.row-labels .merged {
+  display: none;
+}
+/* 放不下时依次收起，级数由 issue/fit.ts 量出 */
+.row[data-fold] .row-labels:has(.merged) > :not(.merged) {
+  display: none;
+}
+.row[data-fold] .row-labels .merged {
+  display: inline-flex;
+}
+.row[data-fold] .row-labels:has(.merged) {
+  flex: none;
+}
+.row:is([data-fold="2"], [data-fold="3"], [data-fold="4"]) [data-property="cycle"],
+.row:is([data-fold="3"], [data-fold="4"]) [data-property="milestone"],
+.row[data-fold="4"] .chip.project {
+  display: none;
+}
+.merged .dot + .dot {
+  margin-left: -7px;
+  box-shadow: 0 0 0 1px var(--page);
+}
+.row .chip.project {
+  flex: none;
+}
 .row .updated {
   width: 52px;
   text-align: right;

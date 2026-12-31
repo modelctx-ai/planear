@@ -5,7 +5,7 @@ import { tr } from "../lib/i18n.ts";
 import { createDiscussion, Thread } from "../project/discussion.tsx";
 import { ProjectHeader } from "../project/header.tsx";
 import { Avatar, Time } from "../ui/bits.tsx";
-import { Empty, Failed } from "../ui/page.tsx";
+import { Empty, Loading } from "../ui/page.tsx";
 
 export function Discussions({
   project,
@@ -25,7 +25,7 @@ export function Discussions({
           </button>
         }
       />
-      <Failed error={error} />
+      <Loading error={error} done={data !== undefined} />
       {data?.items.length === 0 && <Empty>{tr("还没有讨论", "No discussions yet")}</Empty>}
       <div className={selected ? "split chosen" : "split"}>
         <div className="split-list">

@@ -283,6 +283,9 @@ details.question > :not(summary) {
 .sub-list {
   margin: 0 -8px;
 }
+.mentioned {
+  margin-top: 40px;
+}
 .sub-list .row {
   min-height: 36px;
   padding: 0 8px;

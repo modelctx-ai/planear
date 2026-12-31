@@ -229,3 +229,33 @@ test("成员：只有人能管理，令牌不进幂等记录，停用即撤销�
   await lead.rejected("credential.create", { member: "@tester" }, "invalid_input");
   await lead.rejected("member.update", { member: "me", disabled: true }, "not_allowed");
 });
+
+test("批量修改项目：全部成功，或全部不改并指出是哪个", async () => {
+  const w = await World.sample();
+  const lead = w.as("lead");
+  const { projects } = await w.step(
+    () =>
+      lead.do("project.update_many", {
+        projects: ["WEB", "API", "WEB"],
+        priority: "high",
+        lead: null,
+      }),
+    ["project.updated", "project.updated"],
+  );
+  assert.deepEqual(
+    projects.map((p) => [p.key, p.priority, p.lead]),
+    [
+      ["API", "high", null],
+      ["WEB", "high", null],
+    ],
+  );
+  await lead.do("project.create", { key: "OLD", name: "旧项目", state: "completed" });
+  await lead.do("project.archive", { project: "OLD" });
+  await lead.rejected(
+    "project.update_many",
+    { projects: ["WEB", "OLD"], priority: "low" },
+    "not_allowed",
+  );
+  assert.equal((await lead.read("project.get", { project: "WEB" })).priority, "high");
+  await lead.rejected("project.update_many", { projects: ["WEB"] }, "invalid_input");
+});

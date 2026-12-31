@@ -139,7 +139,8 @@ main {
   .row.pickable[style] {
     padding-left: calc(var(--gutter) + var(--depth, 0) * 26px);
   }
-  .row .pick {
+  .row .pick,
+  .table .pick {
     display: none;
   }
   .branch {
@@ -155,7 +156,7 @@ main {
   .selection {
     left: 50%;
   }
-  .selection .quiet > span:not(.priority) {
+  .selection .quiet > span:last-child {
     display: none;
   }
   .topic-tools {
@@ -225,6 +226,17 @@ main {
 }
 /* 手指点按 */
 @media (pointer: coarse) {
+  .option kbd {
+    display: none;
+  }
+  /* 长按打开菜单，不选中文字，也不弹出系统的链接预览 */
+  .row,
+  .card,
+  .topic,
+  .table tr {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
   button.icon {
     width: 34px;
     min-height: 34px;
@@ -256,6 +268,16 @@ main {
     content: "";
     position: absolute;
     inset: -12px -4px;
+  }
+}
+/* 没有输入框的菜单从底部升起，有输入框的会被软键盘挡住，仍贴着触发处 */
+@media (max-width: 560px) {
+  .menu.anchored.plain {
+    inset: auto 8px 8px !important;
+    width: auto;
+  }
+  .menu.anchored.plain .menu-panel {
+    width: auto;
   }
 }
 /* 任务和文档在手机上只留当前一级，标题不与按钮重叠 */
@@ -300,10 +322,20 @@ main {
   .table.issues tr:not(.group-row) > :first-child {
     display: none;
   }
-  .table td:nth-child(2) {
-    min-width: 0;
+  .table.issues table {
+    min-width: 0 !important;
+    table-layout: auto;
   }
-  .table.issues tr > :nth-child(2) {
+  .table :is(colgroup, .resizer) {
+    display: none;
+  }
+  .table.issues tr:not(.group-row) > :nth-child(2) {
+    position: static;
+    width: 100%;
+    max-width: 0;
+    padding-left: var(--gutter);
+  }
+  .table.projects :is(th, td):first-child {
     padding-left: var(--gutter);
   }
   .table.projects td:first-child {

@@ -1,5 +1,6 @@
 import {
   Archive,
+  CircleDashed,
   Columns3,
   Download,
   Ellipsis,
@@ -18,10 +19,10 @@ import { useIssues, useRead, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { useStored } from "../lib/stored.ts";
 import { IconButton } from "../ui/controls.tsx";
-import { useKeys } from "../ui/keys.ts";
+import { keyText, useKeys } from "../ui/keys.ts";
 import { type Anchor, copy, type MenuItem, openMenu } from "../ui/overlay.tsx";
-import { Empty, Failed, PageHeader } from "../ui/page.tsx";
-import { useCreateDefaults } from "./create.tsx";
+import { Empty, Loading, PageHeader } from "../ui/page.tsx";
+import { createIssue, useCreateDefaults } from "./create.tsx";
 import { DISPLAY, hidingFilter, IssueDisplayPanel } from "./display.tsx";
 import { exportIssues } from "./export.ts";
 import { Facets } from "./facets.tsx";
@@ -112,6 +113,8 @@ export function Browser({
   useCreateDefaults(full);
   const hiding = hidingFilter(display);
   const visible: Filter = hiding.length ? { all: [full, ...hiding] } : full;
+  /** 选值的菜单里，数量在这个范围内统计。 */
+  const within: Filter = { all: [...(scope ? [scope] : []), ...hiding] };
   const { items, total, error } = useIssues(visible, display.sort);
   const { data: everything } = useRead("issue.list", { filter: full, limit: 1 }, hiding.length > 0);
   const hidden = hiding.length > 0 && everything && total !== undefined && everything.total - total;
@@ -123,7 +126,7 @@ export function Browser({
   const saveButton = useRef<HTMLSpanElement>(null);
   const own = scope && project;
   useKeys({
-    f: () => openFilterMenu(filter, edit, filterButton.current),
+    f: () => openFilterMenu(filter, edit, filterButton.current, within),
     "shift+f": () => {
       const { mode, items } = groupOf(filter);
       if (items.length) edit(filterOf({ mode, items: items.slice(0, -1) }));
@@ -199,7 +202,7 @@ export function Browser({
               </span>
             )}
             <span ref={filterButton}>
-              <FilterButton filter={filter} edit={edit} />
+              <FilterButton filter={filter} edit={edit} within={within} />
             </span>
             <IssueDisplayPanel display={display} layouts={LAYOUTS} update={update} reset={reset} />
             <IconButton
@@ -213,12 +216,29 @@ export function Browser({
           </>
         }
       />
-      <FilterBar filter={filter} edit={edit} />
+      <FilterBar filter={filter} edit={edit} within={within} />
       <div className={facets ? "browse with-facets" : "browse"}>
         <div className="browse-main">
-          <Failed error={error} />
+          <Loading error={error} done={total !== undefined || items.length > 0} />
           {!error && total === 0 && !hidden && display.layout !== "board" && (
-            <Empty>{tr("没有任务", "No issues")}</Empty>
+            <Empty
+              icon={<CircleDashed />}
+              action={
+                same(filter, defaults.filter)
+                  ? {
+                      name: tr("新建任务", "New issue"),
+                      hint: "C",
+                      run: () => createIssue({ project }),
+                    }
+                  : {
+                      name: tr("清除筛选", "Clear filters"),
+                      hint: keyText("alt+shift+f"),
+                      run: () => edit(defaults.filter),
+                    }
+              }
+            >
+              {tr("没有任务", "No issues")}
+            </Empty>
           )}
           {!error && (total !== undefined || items.length > 0) && (
             <Results

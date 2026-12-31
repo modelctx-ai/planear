@@ -22,6 +22,24 @@ export const updateProject = (project: Project, change: Change) =>
     write("project.update", { project: project.id, version: project.version, ...change }),
   );
 
+/** 属性菜单也可一次改多个，全部成功或全部不改。 */
+export type Targets = Project | Project[];
+const listOf = (projects: Targets) => (Array.isArray(projects) ? projects : [projects]);
+type SharedChange = Omit<OperationInput<"project.update_many">, "projects">;
+
+export function changeProjects(targets: Targets, change: SharedChange) {
+  const [first, ...rest] = listOf(targets);
+  if (first && !rest.length) return updateProject(first, change);
+  return attempt(() =>
+    write("project.update_many", { projects: listOf(targets).map(({ id }) => id), ...change }),
+  );
+}
+/** 全部相同时的取值，不同时为 undefined。 */
+export function common<T>(targets: Targets, pickFrom: (project: Project) => T): T | undefined {
+  const [first, ...rest] = listOf(targets).map(pickFrom);
+  return rest.every((value) => value === first) ? first : undefined;
+}
+
 export const PROJECT_FIELDS = {
   state: tr("状态", "Status"),
   health: tr("健康度", "Health"),
@@ -89,33 +107,37 @@ export const fieldKey = (project: Project, field: ProjectField): string =>
   (field === "lead" || field === "team" ? project[field]?.id : project[field]) ?? "";
 
 /** 把某个属性改为 fieldItems 给出的取值。 */
-export function setField(project: Project, field: ProjectField, key: string) {
+export function setField(projects: Targets, field: ProjectField, key: string) {
   switch (field) {
     case "state":
-      return updateProject(project, { state: key as ProjectState });
+      return changeProjects(projects, { state: key as ProjectState });
     case "health":
-      return updateProject(project, { health: (key || null) as ProjectHealth | null });
+      return changeProjects(projects, { health: (key || null) as ProjectHealth | null });
     case "priority":
-      return updateProject(project, { priority: key as Priority });
+      return changeProjects(projects, { priority: key as Priority });
     case "lead":
-      return updateProject(project, { lead: key || null });
+      return changeProjects(projects, { lead: key || null });
     case "team":
-      return updateProject(project, { team: key || null });
+      return changeProjects(projects, { team: key || null });
   }
 }
 
-export const fieldMenu = async (project: Project, field: ProjectField): Promise<Menu> => ({
+export const fieldMenu = async (projects: Targets, field: ProjectField): Promise<Menu> => ({
   placeholder: PROJECT_FIELDS[field],
   items: await fieldItems(
     field,
-    (key) => key === fieldKey(project, field),
-    (key) => void setField(project, field, key),
+    (key) => key === common(projects, (project) => fieldKey(project, field)),
+    (key) => void setField(projects, field, key),
   ),
 });
 
-export const projectLabelMenu = (project: Project) =>
-  labelMenu(project.labels, async (change) => {
-    // 连续选时每次都改了版本。
-    const { version } = await read("project.get", { project: project.id });
-    await write("project.update", { project: project.id, version, ...change });
-  });
+/** 多个时，全部都有的标签才算已选。 */
+export function projectLabelMenu(targets: Targets) {
+  const [first, ...rest] = listOf(targets);
+  const shared = (first?.labels ?? []).filter(({ id }) =>
+    rest.every(({ labels }) => labels.some((label) => label.id === id)),
+  );
+  return labelMenu(shared, (change) =>
+    write("project.update_many", { projects: listOf(targets).map(({ id }) => id), ...change }),
+  );
+}

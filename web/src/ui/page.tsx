@@ -67,9 +67,49 @@ export function Tabs({
   );
 }
 
-export const Empty = ({ children }: { children: ReactNode }) => <p className="empty">{children}</p>;
+/** 没有内容时：淡图标、一句话和接下来能做的事。 */
+export const Empty = ({
+  children,
+  icon,
+  action,
+}: {
+  children: ReactNode;
+  icon?: ReactNode;
+  action?: { name: string; hint?: string; run: () => unknown };
+}) => (
+  <div className="empty">
+    {icon}
+    <p>{children}</p>
+    {action && (
+      <button type="button" onClick={() => void action.run()}>
+        {action.name} {action.hint && <kbd>{action.hint}</kbd>}
+      </button>
+    )}
+  </div>
+);
 export const Failed = ({ error }: { error: Error | null }) =>
   error ? <p className="empty error">{error.message}</p> : null;
+
+/** 读取失败时显示原因，还没读到时按行高显示灰条。很快读到的不显示，见 .loading。 */
+export function Loading({
+  error,
+  done = false,
+  page = false,
+}: {
+  error: Error | null;
+  done?: boolean;
+  /** 占满整页，连同页头和正文。 */
+  page?: boolean;
+}) {
+  if (error || done) return <Failed error={error} />;
+  return (
+    <div className={page ? "loading page" : "loading"} aria-hidden>
+      {Array.from({ length: 8 }, (_, index) => (
+        <span key={index} />
+      ))}
+    </div>
+  );
+}
 
 export const Page = ({
   title,

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChartGantt, Columns3, List, ListFilter, Plus, Save } from "lucide-react";
+import { Box, ChartGantt, Columns3, List, ListFilter, Plus, Save } from "lucide-react";
 import type { ReactNode } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { EndedRange, ProjectDisplay, ProjectView, Team } from "../../../src/contract/index.ts";
@@ -16,12 +16,20 @@ import {
   SortChoice,
   Switch,
 } from "../ui/controls.tsx";
-import { Empty, Failed, PageHeader } from "../ui/page.tsx";
+import { Empty, Loading, PageHeader } from "../ui/page.tsx";
 import { ProjectBoard } from "./board.tsx";
 import { createProject } from "./create.tsx";
 import { PROJECT_FIELDS, type ProjectField } from "./fields.tsx";
 import { openFilter, ProjectFilters } from "./filters.tsx";
-import { compare, groupsOf, isShown, PROPERTIES, type ProjectQuery, type Update } from "./query.ts";
+import {
+  compare,
+  groupsOf,
+  isShown,
+  NO_FILTER,
+  PROPERTIES,
+  type ProjectQuery,
+  type Update,
+} from "./query.ts";
 import { ProjectTable } from "./table.tsx";
 import { Timeline } from "./timeline.tsx";
 
@@ -171,8 +179,23 @@ export function ProjectBrowser({
         }
       />
       <ProjectFilters filter={filter} update={update} />
-      <Failed error={error} />
-      {projects?.length === 0 && <Empty>{tr("没有项目", "No projects")}</Empty>}
+      <Loading error={error} done={projects !== undefined} />
+      {projects?.length === 0 && (
+        <Empty
+          icon={<Box />}
+          action={
+            Object.values(filter).some((values) => values.length)
+              ? { name: tr("清除筛选", "Clear filters"), run: () => update({ filter: NO_FILTER }) }
+              : {
+                  name: tr("新建项目", "New project"),
+                  hint: "N P",
+                  run: () => createProject(team),
+                }
+          }
+        >
+          {tr("没有项目", "No projects")}
+        </Empty>
+      )}
       {items.length > 0 && display.layout === "list" && (
         <ProjectTable
           groups={groups}

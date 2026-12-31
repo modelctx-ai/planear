@@ -1,9 +1,9 @@
 import type { InboxReason } from "../../../contract/index.ts";
+import { scan } from "../../../contract/scan.ts";
 import { topicOf, toTextSource } from "../../read/topic.ts";
 import type { IssueRow } from "../../refs.ts";
 import type { Row, Tx } from "../../tx.ts";
 import { insertInboxItem } from "./inbox.ts";
-import { scan } from "./scan.ts";
 
 /** 正文所在位置。 */
 type Source =

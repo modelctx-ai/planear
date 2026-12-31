@@ -1,4 +1,4 @@
-import { Clipboard } from "lucide-react";
+import { CircleCheck, Clipboard } from "lucide-react";
 import { Link } from "wouter";
 import type { Issue, ProjectOverview } from "../../../src/contract/index.ts";
 import { startMenu } from "../issue/start.tsx";
@@ -10,18 +10,22 @@ import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { showMenu } from "../ui/overlay.tsx";
-import { Empty, Failed, PageHeader } from "../ui/page.tsx";
+import { Empty, Loading, PageHeader } from "../ui/page.tsx";
 import { Attention, OpenQuestions, PendingDelivery } from "./attention.tsx";
 
 export function Home() {
   const { data, error } = useRead("overview", {});
-  if (!data) return <Failed error={error} />;
+  if (!data) return <Loading error={error} page />;
   const { awaitingAnswer, pendingReview, unattended, stalled, blocked, projects } = data;
   const clear = ![awaitingAnswer, pendingReview, unattended, stalled].some((c) => c.count);
   return (
     <>
       <PageHeader title={<h1>{tr("等我处理", "Needs attention")}</h1>} />
-      {clear && <Empty>{tr("没有等你处理的事", "Nothing needs your attention")}</Empty>}
+      {clear && (
+        <Empty icon={<CircleCheck />}>
+          {tr("没有等你处理的事", "Nothing needs your attention")}
+        </Empty>
+      )}
       <Attention
         groups={[
           {

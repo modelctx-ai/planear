@@ -25,17 +25,72 @@ table {
 .table :is(th, td):last-child {
   padding-right: var(--gutter);
 }
-.table.issues :is(th, td):first-child {
+/* 列宽固定，编号与标题留在左侧 */
+.table.issues table {
+  table-layout: fixed;
+}
+.table.issues th {
   position: relative;
+}
+.table.issues :is(th, td) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.table.issues tr:not(.group-row) > :first-child {
+  position: sticky;
+  z-index: 1;
+  left: 0;
   padding-left: 36px;
+  background: inherit;
+}
+.table.issues tr:not(.group-row) > :nth-child(2) {
+  position: sticky;
+  z-index: 1;
+  left: 104px;
+  background: inherit;
+}
+.table.issues .group-row th {
+  overflow: visible;
+}
+.table.issues .group-row th:has(> .group) {
+  background: color-mix(in srgb, var(--tint, var(--muted)) 7%, var(--page));
+}
+.table.issues .group-row th > span {
+  background: none;
+  position: sticky;
+  left: 0;
+  width: max-content;
+}
+.table.issues .pick {
+  top: 5px;
+}
+.table tr {
+  background: var(--page);
+}
+.table .resizer {
+  inset: 0 0 0 auto;
+}
+.table .resizer::after {
+  inset: 8px 0 8px auto;
+  width: 2px;
+}
+.table.projects .pickable {
+  position: relative;
+}
+.table.projects :is(th, td):first-child {
+  padding-left: 36px;
+}
+.table.projects td:first-child {
+  position: relative;
+}
+.table.projects .group-row th {
+  padding-left: 0;
+}
+.table.projects .pick {
+  top: 11px;
 }
 .table.issues .group-row th:first-child {
   padding-left: 0;
-}
-.table td:nth-child(2) {
-  width: 100%;
-  max-width: 0;
-  min-width: 240px;
 }
 .table tr.active {
   background: var(--hover);

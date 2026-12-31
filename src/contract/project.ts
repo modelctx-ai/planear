@@ -14,6 +14,18 @@ import { tr } from "./locale.ts";
 import { ProjectFilter } from "./project-view.ts";
 import { LinkInput, Priority, Project, ProjectHealth, ProjectState, ReviewMode } from "./types.ts";
 
+const labelChange = {
+  addLabels: z
+    .array(z.string())
+    .optional()
+    .describe(
+      tr(
+        "标签 ID。单选组会替换原标签",
+        "Label IDs. In a single-choice group, the new label replaces the old one",
+      ),
+    ),
+  removeLabels: z.array(z.string()).optional(),
+};
 const Repositories = z
   .array(text)
   .describe(
@@ -68,21 +80,38 @@ export const projectOperations = {
       targetDate: date.nullable().optional(),
       lead: MemberKey.nullable().optional(),
       team: TeamKey.nullable().optional(),
-      addLabels: z
-        .array(z.string())
-        .optional()
-        .describe(
-          tr(
-            "标签 ID。单选组会替换原标签",
-            "Label IDs. In a single-choice group, the new label replaces the old one",
-          ),
-        ),
-      removeLabels: z.array(z.string()).optional(),
+      ...labelChange,
       reviewMode: ReviewMode.optional(),
       stallMinutes: z.number().int().positive().optional(),
       progress: text.nullable().optional(),
     }),
     z.object({ project: Project }),
+  ),
+
+  "project.update_many": define(
+    tr(
+      "对多个项目做相同的修改，全部成功或全部不改",
+      "Make the same change to several projects. All succeed or none change",
+    ),
+    z
+      .object({
+        projects: z.array(ProjectKey).min(1).max(200),
+        state: ProjectState.optional(),
+        priority: Priority.optional(),
+        health: ProjectHealth.nullable().optional(),
+        startDate: date.nullable().optional(),
+        targetDate: date.nullable().optional(),
+        lead: MemberKey.nullable().optional(),
+        team: TeamKey.nullable().optional(),
+        ...labelChange,
+      })
+      .refine(
+        ({ projects: _, ...changes }) => Object.values(changes).some((v) => v !== undefined),
+        {
+          error: () => tr("须给出至少一项修改", "Give at least one change"),
+        },
+      ),
+    z.object({ projects: z.array(Project) }),
   ),
 
   "project.archive": define(

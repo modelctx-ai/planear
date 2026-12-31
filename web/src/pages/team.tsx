@@ -20,7 +20,7 @@ import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt, openMenu } from "../ui/overlay.tsx";
-import { Crumbs, Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
+import { Crumbs, Empty, Loading, PageHeader, Tabs } from "../ui/page.tsx";
 
 function TeamProjects({ team, title }: { team: Team; title: ReactNode }) {
   const [query, setQuery] = useState<ProjectQuery>({
@@ -39,7 +39,11 @@ export function TeamPage({ team: key, tab }: { team: string; tab?: string | unde
     return phase ? { all: [own, phase] } : own;
   }, [key, tab]);
   if (!team)
-    return teams ? <Empty>{tr("没有这个团队", "Team not found")}</Empty> : <Failed error={error} />;
+    return teams ? (
+      <Empty>{tr("没有这个团队", "Team not found")}</Empty>
+    ) : (
+      <Loading error={error} page />
+    );
   const title = (
     <Crumbs>
       <Link href={`/team/${key}`}>
@@ -86,7 +90,7 @@ function Cycles({ team, title }: { team: Team; title: ReactNode }) {
           </button>
         }
       />
-      <Failed error={error} />
+      <Loading error={error} done={cycles !== undefined} />
       {cycles?.length === 0 && <Empty>{tr("没有周期", "No cycles")}</Empty>}
       {cycles?.toReversed().map((cycle) => (
         <Fragment key={cycle.id}>
@@ -149,7 +153,7 @@ export function CyclePage({ team, number }: { team: string; number: string }) {
     () => (id ? { field: "cycle", op: "in", values: [id] } : undefined),
     [id],
   );
-  if (!cycle || !scope) return <Failed error={error} />;
+  if (!cycle || !scope) return <Loading error={error} page />;
   const index = cycles?.findIndex((c) => c.id === cycle.id) ?? -1;
   const [previous, next] = [cycles?.[index - 1], cycles?.[index + 1]];
   return (
@@ -218,7 +222,7 @@ export function Teams() {
           </button>
         }
       />
-      <Failed error={error} />
+      <Loading error={error} done={teams !== undefined} />
       {teams?.length === 0 && <Empty>{tr("没有团队", "No teams")}</Empty>}
       {teams?.map((team) => {
         const joined = me && team.members.some((m) => m.id === me.id);

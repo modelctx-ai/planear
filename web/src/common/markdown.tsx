@@ -14,6 +14,7 @@ import {
   nodesIn,
   parseLinks,
 } from "../../../src/contract/body-links.ts";
+import { IDENTIFIER, MENTION } from "../../../src/contract/scan.ts";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { sameUrl } from "../lib/links.ts";
@@ -25,10 +26,6 @@ import { LinkContent, TextLink } from "./links.tsx";
 
 /** 图表库较大，正文里有图时才加载。 */
 const Diagram = lazy(() => import("./diagram.tsx"));
-
-/** 与服务端识别提及和编号的规则一致，见 src/core/ops/shared/scan.ts。 */
-const MENTION = /(?<![\w@./-])@([a-z0-9][a-z0-9_-]*)/gi;
-const IDENTIFIER = /(?<![\w-])([A-Z][A-Z0-9]{0,9})-(\d{1,9})(?![\w-])/g;
 
 /** 任务编号和 @成员 变成链接。只认已有的项目短码和成员，UTF-8 这类文字不受影响。 */
 const linkReferences =

@@ -74,8 +74,106 @@ async function leaveCycles(tx: Tx, projectId: string) {
   );
 }
 
+/** 除版本以外的检查和修改，单个与批量共用。 */
+async function updateProject(
+  tx: Tx,
+  project: Awaited<ReturnType<typeof findProject>>,
+  args: Omit<Parameters<Handlers<"project.update">["project.update"]>[1], "project" | "version">,
+) {
+  requireOpenProject(project);
+  if (args.reviewMode && args.reviewMode !== project.review_mode) {
+    tx.requireHuman(
+      tr(
+        "只有人能修改项目的默认验收方式",
+        "Only a human can change the default review mode of a project",
+      ),
+    );
+  }
+  const lead =
+    args.lead === undefined
+      ? undefined
+      : args.lead === null
+        ? null
+        : (await findActiveMember(tx.db, args.lead, tx.member)).id;
+  const next = {
+    name: args.name,
+    icon: args.icon,
+    color: args.color,
+    goal: args.goal,
+    description: args.description,
+    repositories: args.repositories && repositoriesOf(args.repositories),
+    links: args.links && JSON.stringify(args.links),
+    state: args.state,
+    priority: args.priority,
+    health: args.health,
+    start_date: args.startDate,
+    target_date: args.targetDate,
+    team_id: args.team ? (await findTeam(tx.db, args.team)).id : args.team,
+    lead_id: lead,
+    review_mode: args.reviewMode as ReviewMode | undefined,
+    stall_minutes: args.stallMinutes,
+    progress: args.progress,
+  };
+  const fields: Record<keyof typeof next, string> = {
+    name: "name",
+    icon: "icon",
+    color: "color",
+    goal: "goal",
+    description: "description",
+    repositories: "repositories",
+    links: "links",
+    state: "state",
+    priority: "priority",
+    health: "health",
+    start_date: "startDate",
+    target_date: "targetDate",
+    team_id: "team",
+    lead_id: "lead",
+    review_mode: "reviewMode",
+    stall_minutes: "stallMinutes",
+    progress: "progress",
+  };
+  const changes: Changes = {};
+  for (const column of Object.keys(next) as (keyof typeof next)[]) {
+    const value = next[column];
+    if (value === undefined || value === project[column]) delete next[column];
+    else changes[fields[column]] = [project[column], value];
+  }
+  if (args.addLabels || args.removeLabels) {
+    const rows = await tx.db
+      .selectFrom("project_label")
+      .select("label_id")
+      .where("project_id", "=", project.id)
+      .execute();
+    const before = rows.map((row) => row.label_id).toSorted();
+    const after = await nextLabels(tx, before, args.addLabels ?? [], args.removeLabels ?? []);
+    if (JSON.stringify(before) !== JSON.stringify(after)) {
+      await replaceLabels(tx, project.id, after);
+      changes.labels = [before, after];
+    }
+  }
+  if (Object.keys(changes).length) {
+    await tx.db
+      .updateTable("project")
+      .set({
+        ...next,
+        ...(next.state && { ended_at: isClosed(next.state) ? tx.at : null }),
+        version: project.version + 1,
+        updated_at: tx.at,
+      })
+      .where("id", "=", project.id)
+      .execute();
+    await tx.emit("project.updated", { projectId: project.id }, { changes });
+    if (changes.team) await leaveCycles(tx, project.id);
+  }
+}
+
 export const projectOps: Handlers<
-  "project.create" | "project.update" | "project.archive" | "project.restore"
+  | "project.create"
+  | "project.update"
+  | "project.update_many"
+  | "project.archive"
+  | "project.restore"
 > = {
   async "project.create"(tx, args) {
     if (isLooser(args.reviewMode, "peer"))
@@ -153,93 +251,31 @@ export const projectOps: Handlers<
         },
       );
     }
-    requireOpenProject(project);
-    if (args.reviewMode && args.reviewMode !== project.review_mode) {
-      tx.requireHuman(
-        tr(
-          "只有人能修改项目的默认验收方式",
-          "Only a human can change the default review mode of a project",
-        ),
-      );
-    }
-    const lead =
-      args.lead === undefined
-        ? undefined
-        : args.lead === null
-          ? null
-          : (await findActiveMember(tx.db, args.lead, tx.member)).id;
-    const next = {
-      name: args.name,
-      icon: args.icon,
-      color: args.color,
-      goal: args.goal,
-      description: args.description,
-      repositories: args.repositories && repositoriesOf(args.repositories),
-      links: args.links && JSON.stringify(args.links),
-      state: args.state,
-      priority: args.priority,
-      health: args.health,
-      start_date: args.startDate,
-      target_date: args.targetDate,
-      team_id: args.team ? (await findTeam(tx.db, args.team)).id : args.team,
-      lead_id: lead,
-      review_mode: args.reviewMode as ReviewMode | undefined,
-      stall_minutes: args.stallMinutes,
-      progress: args.progress,
-    };
-    const fields: Record<keyof typeof next, string> = {
-      name: "name",
-      icon: "icon",
-      color: "color",
-      goal: "goal",
-      description: "description",
-      repositories: "repositories",
-      links: "links",
-      state: "state",
-      priority: "priority",
-      health: "health",
-      start_date: "startDate",
-      target_date: "targetDate",
-      team_id: "team",
-      lead_id: "lead",
-      review_mode: "reviewMode",
-      stall_minutes: "stallMinutes",
-      progress: "progress",
-    };
-    const changes: Changes = {};
-    for (const column of Object.keys(next) as (keyof typeof next)[]) {
-      const value = next[column];
-      if (value === undefined || value === project[column]) delete next[column];
-      else changes[fields[column]] = [project[column], value];
-    }
-    if (args.addLabels || args.removeLabels) {
-      const rows = await tx.db
-        .selectFrom("project_label")
-        .select("label_id")
-        .where("project_id", "=", project.id)
-        .execute();
-      const before = rows.map((row) => row.label_id).toSorted();
-      const after = await nextLabels(tx, before, args.addLabels ?? [], args.removeLabels ?? []);
-      if (JSON.stringify(before) !== JSON.stringify(after)) {
-        await replaceLabels(tx, project.id, after);
-        changes.labels = [before, after];
+    await updateProject(tx, project, args);
+    return projectOutcome(tx, project.id);
+  },
+
+  async "project.update_many"(tx, { projects: refs, ...args }) {
+    const ids = new Set<string>();
+    for (const ref of refs) ids.add((await findProject(tx.db, ref)).id);
+    for (const id of ids) {
+      const project = await findProject(tx.db, id);
+      try {
+        await updateProject(tx, project, args);
+      } catch (error) {
+        if (!(error instanceof SignalError)) throw error;
+        throw new SignalError(
+          error.code,
+          `${project.name}${tr("：", ": ")}${error.message}`,
+          error.facts,
+        );
       }
     }
-    if (Object.keys(changes).length) {
-      await tx.db
-        .updateTable("project")
-        .set({
-          ...next,
-          ...(next.state && { ended_at: isClosed(next.state) ? tx.at : null }),
-          version: project.version + 1,
-          updated_at: tx.at,
-        })
-        .where("id", "=", project.id)
-        .execute();
-      await tx.emit("project.updated", { projectId: project.id }, { changes });
-      if (changes.team) await leaveCycles(tx, project.id);
-    }
-    return projectOutcome(tx, project.id);
+    return {
+      data: async () => ({
+        projects: (await loadProjects(tx.db)).filter((project) => ids.has(project.id)),
+      }),
+    };
   },
 
   async "project.archive"(tx, args) {

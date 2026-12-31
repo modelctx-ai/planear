@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { scan } from "../../src/core/ops/shared/scan.ts";
+import { scan } from "../../src/contract/scan.ts";
 
 test("识别正文中的提及和编号", () => {
   assert.deepEqual(scan("请@Lead 与 **@front-end** 看 WEB-42、API-7，再看 WEB-42。"), {

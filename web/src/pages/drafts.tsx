@@ -9,7 +9,7 @@ import { createDiscussion } from "../project/discussion.tsx";
 import { Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { attempt, toast } from "../ui/overlay.tsx";
-import { Empty, Failed, PageHeader } from "../ui/page.tsx";
+import { Empty, Loading, PageHeader } from "../ui/page.tsx";
 import { remember } from "../ui/undo.ts";
 
 const KINDS: Record<DraftKind, [name: string, icon: typeof SquarePen]> = {
@@ -57,7 +57,7 @@ export function Drafts() {
   return (
     <>
       <PageHeader title={<h1>{tr("草稿", "Drafts")}</h1>} />
-      <Failed error={error} />
+      <Loading error={error} done={drafts !== undefined} />
       {drafts?.length === 0 && <Empty>{tr("没有草稿", "No drafts")}</Empty>}
       {drafts?.map((draft) => {
         const [name, Icon] = KINDS[draft.kind];

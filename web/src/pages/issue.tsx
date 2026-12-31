@@ -20,7 +20,7 @@ import { useVisited } from "../lib/recent.ts";
 import { useStored } from "../lib/stored.ts";
 import { useKeys } from "../ui/keys.ts";
 import { attempt } from "../ui/overlay.tsx";
-import { Failed } from "../ui/page.tsx";
+import { Loading } from "../ui/page.tsx";
 
 export function IssuePage({ id }: { id: string }) {
   const { data: issue, error } = useRead("issue.get", { issue: id });
@@ -33,7 +33,7 @@ export function IssuePage({ id }: { id: string }) {
       phase: issue.phase,
     },
   );
-  return issue ? <Detail key={issue.id} issue={issue} /> : <Failed error={error} />;
+  return issue ? <Detail key={issue.id} issue={issue} /> : <Loading error={error} page />;
 }
 
 function Detail({ issue }: { issue: IssueDetail }) {

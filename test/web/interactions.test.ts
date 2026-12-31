@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
-import { launch, openApp, until } from "./app.ts";
+import { launch, openApp, signIn, until } from "./app.ts";
 
 let browser: Browser;
 before(async () => {
@@ -11,6 +11,14 @@ before(async () => {
 after(() => browser.close());
 
 const row = (page: Page, issue: string) => page.locator(`[data-issue="${issue}"]`);
+/** 反复检查，直到成立。 */
+async function eventually(check: () => Promise<boolean>) {
+  for (let i = 0; i < 100; i++) {
+    if (await check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.fail(`一直不成立：${check}`);
+}
 const option = (page: Page, name: string) => page.getByRole("option", { name });
 const queryOf = (display: object) =>
   `/issues?q=${encodeURIComponent(JSON.stringify({ filter: { all: [] }, display }))}`;
@@ -737,4 +745,117 @@ test("从详情按 Esc 回到列表原来的位置；已选的多条一起拖动
     moved.map(({ priority }) => priority),
     ["urgent", "urgent"],
   );
+});
+
+test("项目列表多选后批量修改，收件箱按项目筛选", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/projects`);
+  await page.getByRole("checkbox", { name: "选择 接口建设" }).click();
+  await page.keyboard.press("Shift+ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+  const bar = page.getByRole("toolbar", { name: "批量操作" });
+  await bar.getByText("已选 2 个").waitFor();
+  await bar.getByRole("button", { name: "优先级" }).click();
+  await option(page, "高").click();
+  await eventually(async () =>
+    (await world.as("lead").read("project.list", {})).every((p) => p.priority === "high"),
+  );
+  await page.keyboard.press("Escape");
+  await bar.waitFor({ state: "detached" });
+
+  await page.goto(`${app.url}/inbox`);
+  const topic = page.locator(".topic", { hasText: "WEB-43" });
+  await topic.waitFor();
+  await page.getByRole("button", { name: "筛选" }).click();
+  await option(page, "搜索改版").click();
+  await topic.waitFor();
+  await page.getByRole("button", { name: "只看搜索改版" }).click();
+  await option(page, "提醒").click();
+  await topic.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "清除筛选" }).click();
+  await topic.waitFor();
+});
+
+test("表格：拖列宽并记住，点列头排序；筛选的值旁有数量", async (t) => {
+  const { app, page } = await openApp(t, browser);
+  await page.goto(`${app.url}${queryOf({ layout: "table", groupBy: null })}`);
+  const head = page.locator('th[data-column="labels"]');
+  const widthOf = async () => (await head.boundingBox())?.width ?? 0;
+  await head.waitFor();
+  const before = await widthOf();
+  const edge = await head.getByRole("separator").boundingBox();
+  assert.ok(edge);
+  await page.mouse.move(edge.x + 2, edge.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + 82, edge.y + 10);
+  await page.mouse.up();
+  await eventually(async () => Math.abs((await widthOf()) - before - 80) < 2);
+  await page.reload();
+  await head.waitFor();
+  assert.ok(Math.abs((await widthOf()) - before - 80) < 2);
+
+  const priority = page.locator('th[data-column="priority"]');
+  await priority.getByRole("button").click();
+  await eventually(async () => (await priority.getAttribute("aria-sort")) === "descending");
+  const first = page.locator("tr[data-issue]").first();
+  await eventually(async () => (await first.getAttribute("data-issue")) === "WEB-45");
+
+  await page.keyboard.press("f");
+  await option(page, "优先级").click();
+  await option(page, "紧急").getByText("1", { exact: true }).waitFor();
+});
+
+test("触屏：长按打开菜单，选择后点其他行继续选；放不下时标签合成一个", async (t) => {
+  const { app, world, page: wide } = await openApp(t, browser);
+  const lead = world.as("lead");
+  const labels: string[] = [];
+  for (const name of ["性能优化", "用户反馈", "需要设计", "前端组件", "无障碍支持"])
+    labels.push((await lead.do("label.create", { name })).label.id);
+  await lead.do("issue.update_many", { issues: ["WEB-42"], addLabels: labels });
+  await wide.setViewportSize({ width: 1100, height: 800 });
+  await wide.goto(`${app.url}/issues`);
+  await row(wide, "WEB-42")
+    .getByText(/^\d 个标签$/)
+    .click();
+  await option(wide, "性能优化").waitFor();
+
+  const context = await browser.newContext({
+    locale: "zh-CN",
+    viewport: { width: 390, height: 780 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await signIn(page, app);
+  await page.goto(`${app.url}/issues`);
+  const at = await row(page, "WEB-42").locator(".row-title").boundingBox();
+  assert.ok(at);
+  const touch = await context.newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: at.x + 20, y: at.y + 10 }],
+  });
+  const select = page.getByRole("menuitem", { name: "选择" });
+  await select.waitFor();
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await select.tap();
+  await row(page, "WEB-45").locator(".row-title").tap();
+  await page.getByText("已选 2 条").waitFor();
+  assert.equal(new URL(page.url()).pathname, "/issues");
+});
+
+test("文档末尾列出提到的任务，可直接改状态", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const { document } = await world.as("lead").do("document.create", {
+    title: "方案",
+    body: "先做 WEB-45，编码用 UTF-8，另见 WEB-999。",
+  });
+  await page.goto(`${app.url}/document/${document.id}`);
+  const list = page.locator(".mentioned [data-issue]");
+  await list.first().waitFor();
+  assert.equal(await list.count(), 1);
+  await list.getByRole("button", { name: "待办" }).click();
+  await option(page, "待整理").click();
+  await eventually(async () => (await world.issue("WEB-45")).phase === "backlog");
 });

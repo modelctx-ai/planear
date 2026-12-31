@@ -2,7 +2,9 @@
 
 [返回首页](../README.md) · [附件存储](file-storage.md) · [GraphQL 与服务入口](graphql.md)
 
-推到 `main` 且检查通过后，服务器 p-tgz 上的 runner 构建 Docker 镜像并替换线上容器。服务监听内网地址 `10.1.1.6:4000`，不对公网开放。
+推到 `main` 且检查通过后，服务器 p-tgz 上的 runner 构建 Docker 镜像并替换线上容器。公网地址是 https://signal.lyriktrip.dev ，MCP 用 `https://signal.lyriktrip.dev/mcp`。
+
+服务只监听内网地址 `10.1.1.6:4000`，公网请求经 Cloudflare 隧道 `lyrik-devtools-p-tgz` 转发，服务器不开放端口。隧道规则和解析在 Cloudflare 上管理，这条隧道同时承载 `devtools.lyriktrip.com`，改规则时要保留它。前面没有另加 Cloudflare Access，只靠 Signal 的令牌认证，否则 Agent 接入还要多带一套凭据。
 
 ## 过程
 

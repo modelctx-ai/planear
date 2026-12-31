@@ -5,8 +5,8 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
-// 按下 G、M 或 O 后一秒内，下一个键按“g 键”查找。
-const PREFIXES = ["g", "m", "o"];
+// 按下 G、M、N 或 O 后一秒内，下一个键按“g 键”查找。
+const PREFIXES = ["g", "m", "n", "o"];
 let pending: { prefix: string; until: number } | null = null;
 let chord: string | null = null;
 let chordEvent: KeyboardEvent | null = null;
@@ -18,7 +18,7 @@ export const ALT = isMac ? "⌥" : "Alt ";
 
 const CODES: Record<string, string> = { Comma: ",", Period: "." };
 /** 按键的名称，如 x、?、shift+d、alt+ArrowUp、mod+shift+m。mod 为 ⌘ 或 Ctrl。 */
-function nameOf(event: KeyboardEvent): string {
+export function keyName(event: KeyboardEvent): string {
   const mod = event.metaKey || event.ctrlKey;
   const single = event.key.length === 1;
   let key = single ? event.key.toLowerCase() : event.key;
@@ -30,16 +30,41 @@ function nameOf(event: KeyboardEvent): string {
   const shift = event.shiftKey && (mod || event.altKey || !single || /^[a-z]$/.test(key));
   return `${mod ? "mod+" : ""}${event.altKey ? "alt+" : ""}${shift ? "shift+" : ""}${key}`;
 }
+const SYMBOLS: Record<string, string> = {
+  "mod+": MOD,
+  "alt+": ALT,
+  "shift+": "⇧",
+  Backspace: "⌫",
+  Enter: "↵",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Escape: "Esc",
+};
+/** 按键名称的显示，如 mod+shift+d 为 ⌘⇧D。 */
+export const keyText = (name: string) =>
+  name
+    .split(" ")
+    .map((key) =>
+      key
+        .replace(
+          /mod\+|alt\+|shift\+|Backspace|Enter|Escape|Arrow\w+/g,
+          (part) => SYMBOLS[part] ?? part,
+        )
+        .replace(/(^|[^a-z])([a-z])$/i, (_, before, letter) => before + letter.toUpperCase()),
+    )
+    .join(" ");
 
-/** 快捷键，名称见 nameOf，或“g h”这样的两键组合。输入文字或有浮层时不响应。 */
-export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
+/** 快捷键，名称见 keyName，或“g h”这样的两键组合。输入文字或有浮层时不响应。 */
+export function useKeys(keys: Record<string, (event: KeyboardEvent) => unknown>) {
   const latest = useRef(keys);
   latest.current = keys;
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (isTyping(event.target) || hasOverlay()) return;
-      const key = nameOf(event);
+      const key = keyName(event);
       // 同一按键会经过多个监听，组合状态只在第一次处理时变化。
       if (chordEvent !== event) {
         chordEvent = event;
@@ -52,8 +77,8 @@ export function useKeys(keys: Record<string, (event: KeyboardEvent) => void>) {
       // 聚焦在按钮或链接上时，回车和空格应触发它自身。
       const focused = event.target instanceof Element && event.target.closest("a, button");
       if ((key === "Enter" || key === "Space") && focused) return;
-      event.preventDefault();
-      run(event);
+      // 返回 false 表示不处理，按键照常起作用。
+      if (run(event) !== false) event.preventDefault();
     };
     window.addEventListener("keydown", listen);
     return () => window.removeEventListener("keydown", listen);

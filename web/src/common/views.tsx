@@ -5,7 +5,7 @@ import { read } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
-import { attempt, type MenuItem, openDialog, openMenu } from "../ui/overlay.tsx";
+import { type Anchor, attempt, type MenuItem, openDialog, openMenu } from "../ui/overlay.tsx";
 
 /** 任务视图与项目视图共用的收藏、删除和保存。 */
 
@@ -67,7 +67,7 @@ export function openSaveViewMenu({
   create,
   update,
 }: {
-  anchor: Element;
+  anchor: Anchor;
   view: { name: string; owner: MemberRef | null } | undefined;
   create: (fields: { name: string; visibility: View["visibility"] }) => Promise<unknown>;
   update: () => Promise<unknown>;

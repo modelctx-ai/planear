@@ -46,7 +46,7 @@ import { invitePeople } from "../team/invite.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon, HealthIcon } from "../ui/icons.tsx";
 import { type MenuItem, openMenu } from "../ui/overlay.tsx";
-import { openShortcuts } from "./shortcuts.tsx";
+import { toggleShortcuts } from "./shortcuts.tsx";
 
 function openThemeMenu() {
   openMenu({
@@ -96,7 +96,7 @@ export const account = (me: Me | undefined): MenuItem[] => [
 ];
 
 /** 最左侧的图标栏，在任何页面都在。 */
-export function Rail({ search }: { search: () => void }) {
+export function Rail() {
   const { data: me } = useRead("member.me", {});
   const { data: workspace } = useRead("workspace.get", {});
   const { data: overview } = useRead("overview", {});
@@ -124,20 +124,15 @@ export function Rail({ search }: { search: () => void }) {
       <RailLink href="/inbox" name={tr("收件箱", "Inbox")} count={inbox?.unread}>
         <Inbox />
       </RailLink>
-      <button
-        type="button"
-        aria-label={tr("搜索", "Search")}
-        title={tr("搜索 /", "Search /")}
-        onClick={search}
-      >
+      <RailLink href="/search" under="/search" name={tr("搜索", "Search")}>
         <Search />
-      </button>
+      </RailLink>
       <span className="grow" />
       <button
         type="button"
         aria-label={tr("快捷键", "Keyboard shortcuts")}
         title={tr("快捷键 ?", "Keyboard shortcuts ?")}
-        onClick={openShortcuts}
+        onClick={toggleShortcuts}
       >
         <CircleHelp />
       </button>

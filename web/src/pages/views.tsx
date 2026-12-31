@@ -7,6 +7,7 @@ import { Browser, type Query } from "../issue/browser.tsx";
 import { DISPLAY, groupByOf } from "../issue/display.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { useVisited } from "../lib/recent.ts";
 import { ProjectBrowser } from "../project/browser.tsx";
 import { ProjectTabs, ProjectTitle } from "../project/header.tsx";
 import { queryOf } from "../project/query.ts";
@@ -102,6 +103,14 @@ export function ViewPage({ id, project }: { id: string; project?: string }) {
       : undefined;
     return { defaults: query, scope: range };
   }, [key]);
+  useVisited(
+    view && {
+      kind: "view",
+      id,
+      name: view.name,
+      href: project ? `/project/${project}/view/${id}` : `/view/${id}`,
+    },
+  );
   if (!view) return <Failed error={error} />;
   const broken = view.problems.filter((p) => p.kind === "invalid");
   return (

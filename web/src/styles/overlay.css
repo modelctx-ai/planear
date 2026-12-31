@@ -13,7 +13,7 @@ dialog,
 }
 .menu.anchored {
   position: fixed;
-  width: 257px;
+  width: 260px;
   margin: 0;
 }
 .menu.panel {
@@ -78,21 +78,119 @@ dialog,
   color: var(--text);
 }
 .menu.palette {
-  width: min(600px, calc(100vw - 24px));
+  width: min(720px, calc(100vw - 24px));
   margin: 15vh auto auto;
 }
-.menu:not(.panel) input {
+.menu-input {
+  display: flex;
+  align-items: center;
+  padding-right: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.menu-input input {
+  flex: 1;
+  min-width: 0;
   height: 38px;
   padding: 0 12px;
   border: 0;
-  border-bottom: 1px solid var(--line);
   border-radius: 0;
   background: none;
   outline: none;
 }
-.menu.palette input {
-  height: 46px;
+.menu.palette .menu-input input {
+  height: 52px;
   font-size: 15px;
+}
+.menu-panel.child {
+  position: fixed;
+  width: 260px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--over);
+  box-shadow: var(--shadow);
+}
+.menu.plain,
+.menu-panel.child.plain {
+  width: 220px;
+}
+.menu-panel [role="menu"] {
+  max-height: calc(100dvh - 16px);
+  padding: 4px;
+  overflow-y: auto;
+  outline: none;
+}
+.menu-panel hr {
+  height: 1px;
+  margin: 4px -4px;
+  border: 0;
+  background: var(--line);
+}
+.menu-section {
+  padding: 10px 8px 4px;
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 500;
+}
+.menu-none {
+  padding: 8px;
+  color: var(--muted);
+}
+.menu-path {
+  display: flex;
+  gap: 6px;
+  padding: 12px 12px 0;
+}
+.menu-path .chip {
+  max-width: 320px;
+}
+.menu-panel .option .chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.option.dim > :not(kbd) {
+  opacity: 0.45;
+}
+.option.danger,
+.option.danger .option-icon svg {
+  color: var(--danger);
+}
+.calendar {
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+.calendar header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.days > * {
+  justify-content: center;
+  min-height: 28px;
+  border-radius: 6px;
+  line-height: 28px;
+}
+.days button:hover {
+  background: var(--hover);
+}
+.days .other {
+  color: var(--muted);
+  opacity: 0.6;
+}
+.days [aria-current="date"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.days [aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .candidates {
   position: fixed;
@@ -134,7 +232,10 @@ dialog,
   min-width: 28px;
 }
 .palette .option {
-  min-height: 36px;
+  min-height: 40px;
+}
+.menu.palette [role="listbox"] {
+  max-height: min(398px, 60vh);
 }
 .candidates .option:hover {
   background: var(--hover);
@@ -268,11 +369,37 @@ kbd {
   opacity: 0;
 }
 .shortcuts {
-  columns: 2;
-  column-gap: 32px;
+  position: fixed;
+  z-index: 5;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  width: min(360px, calc(100vw - 16px));
+  padding: 0 16px 16px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-dialog);
+  background: var(--over);
+  box-shadow: var(--shadow);
+}
+.shortcuts > header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 -8px 8px -16px;
+  padding: 8px 0 8px 8px;
+  background: var(--over);
+}
+.shortcuts .search {
+  flex: 1;
+}
+.shortcuts .search input {
+  width: 100%;
+  border: 0;
 }
 .shortcuts section {
-  break-inside: avoid;
   margin-bottom: 18px;
 }
 .shortcuts h3 {

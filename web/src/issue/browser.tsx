@@ -9,10 +9,12 @@ import { plural, tr } from "../lib/i18n.ts";
 import { useStored } from "../lib/stored.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { useKeys } from "../ui/keys.ts";
+import type { Anchor } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 import { hidingFilter, IssueDisplayPanel } from "./display.tsx";
 import { Facets } from "./facets.tsx";
 import { FilterBar, FilterButton, openFilterMenu } from "./filter/bar.tsx";
+import { filterOf, groupOf } from "./filter/model.ts";
 import { Results } from "./results.tsx";
 
 type Layout = ViewDisplay["layout"];
@@ -99,8 +101,16 @@ export function Browser({
   const toggleFacets = () => setFacets(facets ? null : true);
 
   const filterButton = useRef<HTMLSpanElement>(null);
+  const saveButton = useRef<HTMLSpanElement>(null);
+  const own = scope && project;
   useKeys({
     f: () => openFilterMenu(filter, edit, filterButton.current),
+    "shift+f": () => {
+      const { mode, items } = groupOf(filter);
+      if (items.length) edit(filterOf({ mode, items: items.slice(0, -1) }));
+    },
+    "alt+shift+f": () => edit({ all: [] }),
+    "alt+v": () => changed && openSaveMenu({ filter, display }, saveButton.current, view, own),
     "mod+b": () => update({ layout: display.layout === "board" ? "list" : "board" }),
     "mod+i": toggleFacets,
     "]": toggleFacets,
@@ -115,14 +125,14 @@ export function Browser({
         tools={
           <>
             {changed && (
-              <IconButton
-                label={tr("保存视图", "Save view")}
-                onClick={(e) =>
-                  openSaveMenu({ filter, display }, e.currentTarget, view, scope && project)
-                }
-              >
-                <Save />
-              </IconButton>
+              <span ref={saveButton}>
+                <IconButton
+                  label={tr("保存视图", "Save view")}
+                  onClick={(e) => openSaveMenu({ filter, display }, e.currentTarget, view, own)}
+                >
+                  <Save />
+                </IconButton>
+              </span>
             )}
             <span ref={filterButton}>
               <FilterButton filter={filter} edit={edit} />
@@ -179,7 +189,7 @@ export function Browser({
 
 const openSaveMenu = (
   { filter, display }: Query,
-  anchor: Element,
+  anchor: Anchor,
   view: View | undefined,
   project: string | undefined,
 ) =>

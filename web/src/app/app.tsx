@@ -1,28 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import {
-  Archive,
-  Box,
-  CircleCheck,
-  CircleUser,
-  FileText,
-  Inbox,
-  Keyboard,
-  Layers,
-  LayoutTemplate,
-  List,
-  Menu as MenuIcon,
-  PencilLine,
-  Plus,
-  SquarePen,
-  Users,
-  UsersRound,
-} from "lucide-react";
+import { Menu as MenuIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Route, Switch, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import { createIssue } from "../issue/create.tsx";
-import { openTemplateMenu } from "../issue/template.tsx";
-import { read, SIGNED_IN, Unauthenticated, useLiveRefresh, useRead } from "../lib/api.ts";
+import { read, SIGNED_IN, Unauthenticated, useLiveRefresh } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { useStored } from "../lib/stored.ts";
 import { ArchivePage } from "../pages/archive.tsx";
@@ -37,6 +18,7 @@ import { Join, Login, Reset } from "../pages/login.tsx";
 import { MemberProfile, Members } from "../pages/member.tsx";
 import { ActivityPage, ProjectIssues, ProjectOverview } from "../pages/project.tsx";
 import { ProjectsPage } from "../pages/projects.tsx";
+import { SearchPage } from "../pages/search.tsx";
 import { LabelSettings } from "../pages/settings/labels.tsx";
 import { AccountSettings, MemberPage, MemberSettings } from "../pages/settings/members.tsx";
 import { ProjectSettings } from "../pages/settings/project.tsx";
@@ -46,15 +28,16 @@ import { TemplateSettings } from "../pages/settings/templates.tsx";
 import { WorkspaceSettings } from "../pages/settings/workspace.tsx";
 import { CyclePage, TeamPage, Teams } from "../pages/team.tsx";
 import { ProjectViewPage, ViewPage, ViewsPage } from "../pages/views.tsx";
-import { createProject } from "../project/create.tsx";
 import { IconButton } from "../ui/controls.tsx";
-import { ALT, useKeys } from "../ui/keys.ts";
-import { hasOverlay, Overlays, openMenu } from "../ui/overlay.tsx";
+import { useKeys } from "../ui/keys.ts";
+import { hasOverlay } from "../ui/overlay.tsx";
+import { Overlays } from "../ui/overlays.tsx";
 import { Empty } from "../ui/page.tsx";
+import { commandKeys } from "./commands.tsx";
 import { OPEN_KEYS } from "./open.tsx";
-import { searchAll } from "./search.tsx";
-import { openShortcuts } from "./shortcuts.tsx";
-import { account, Rail, SettingsNav, Sidebar } from "./sidebar.tsx";
+import { openPalette } from "./palette.tsx";
+import { toggleShortcuts } from "./shortcuts.tsx";
+import { Rail, SettingsNav, Sidebar } from "./sidebar.tsx";
 
 export function App() {
   const { data: signedIn, error } = useQuery({
@@ -97,179 +80,32 @@ function Workspace() {
   // 收件箱的列表占侧栏的位置。窄屏的导航盖在页面上，不收起。
   const folded = (hidden === true || location === "/inbox") && !open;
 
-  const { data: me } = useRead("member.me", {});
-  const { data: projects } = useRead("project.list", {});
-  const { data: views } = useRead("view.list", {});
-  const { data: projectViews } = useRead("project_view.list", {});
-  const { data: teams } = useRead("team.list", {});
   const project = /^\/project\/([^/]+)/.exec(location)?.[1];
-
-  const openPalette = () =>
-    openMenu({
-      placeholder: tr("搜索或输入命令", "Search or type a command"),
-      items: [
-        {
-          key: "create",
-          icon: <SquarePen />,
-          label: tr("新建任务", "New issue"),
-          hint: "C",
-          run: () => void createIssue({ project }),
-        },
-        {
-          key: "template",
-          icon: <LayoutTemplate />,
-          label: tr("从模板新建任务", "New issue from template"),
-          hint: `${ALT}C`,
-          run: () => void openTemplateMenu(project),
-        },
-        {
-          key: "home",
-          icon: <CircleCheck />,
-          label: tr("等我处理", "Needs attention"),
-          hint: "G H",
-          run: () => navigate("/"),
-        },
-        {
-          key: "inbox",
-          icon: <Inbox />,
-          label: tr("收件箱", "Inbox"),
-          hint: "G I",
-          run: () => navigate("/inbox"),
-        },
-        {
-          key: "my",
-          icon: <CircleUser />,
-          label: tr("我的任务", "My issues"),
-          hint: "G M",
-          run: () => navigate("/my/assigned"),
-        },
-        {
-          key: "drafts",
-          icon: <PencilLine />,
-          label: tr("草稿", "Drafts"),
-          run: () => navigate("/drafts"),
-        },
-        {
-          key: "projects",
-          icon: <Box />,
-          label: tr("项目", "Projects"),
-          hint: "G P",
-          run: () => navigate("/projects"),
-        },
-        {
-          key: "documents",
-          icon: <FileText />,
-          label: tr("文档", "Documents"),
-          hint: "G D",
-          run: () => navigate("/documents"),
-        },
-        {
-          key: "views",
-          icon: <Layers />,
-          label: tr("视图", "Views"),
-          run: () => navigate("/views"),
-        },
-        {
-          key: "members",
-          icon: <Users />,
-          label: tr("成员", "Members"),
-          run: () => navigate("/members"),
-        },
-        {
-          key: "teams",
-          icon: <UsersRound />,
-          label: tr("团队", "Teams"),
-          run: () => navigate("/teams"),
-        },
-        {
-          key: "issues",
-          icon: <List />,
-          label: tr("所有任务", "All issues"),
-          hint: "G E",
-          run: () => navigate("/issues"),
-        },
-        {
-          key: "archive",
-          icon: <Archive />,
-          label: tr("归档", "Archive"),
-          hint: "G X",
-          run: () => navigate("/archive"),
-        },
-        ...(teams ?? []).map((t) => ({
-          key: t.id,
-          icon: <UsersRound />,
-          label: `${t.key} ${t.name}`,
-          run: () => navigate(`/team/${t.key}`),
-        })),
-        ...(projects ?? []).map((p) => ({
-          key: p.id,
-          icon: <Box />,
-          label: `${p.key} ${p.name}`,
-          run: () => navigate(`/project/${p.key}`),
-        })),
-        ...(views ?? []).map((v) => ({
-          key: v.id,
-          icon: <Layers />,
-          label: v.name,
-          run: () => navigate(`/view/${v.id}`),
-        })),
-        ...(projectViews ?? []).map((v) => ({
-          key: v.id,
-          icon: <Layers />,
-          label: v.name,
-          run: () => navigate(`/projects/${v.id}`),
-        })),
-        {
-          key: "shortcuts",
-          icon: <Keyboard />,
-          label: tr("快捷键", "Keyboard shortcuts"),
-          hint: "?",
-          run: openShortcuts,
-        },
-        {
-          key: "new-project",
-          icon: <Plus />,
-          label: tr("新建项目", "New project"),
-          run: () => createProject(),
-        },
-        ...account(me),
-      ],
-      search: searchAll,
-    });
 
   useEffect(() => {
     const listen = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
-      if (!hasOverlay()) openPalette();
+      if (!hasOverlay()) void openPalette(project);
     };
     window.addEventListener("keydown", listen);
     return () => window.removeEventListener("keydown", listen);
   });
 
   useKeys({
-    c: () => void createIssue({ project }),
-    "alt+c": () => void openTemplateMenu(project),
-    "?": openShortcuts,
-    "/": openPalette,
-    "g h": () => navigate("/"),
-    "g i": () => navigate("/inbox"),
+    ...commandKeys(project),
+    "?": toggleShortcuts,
+    "mod+/": toggleShortcuts,
+    "/": () => navigate("/search"),
     "[": () => setHidden(hidden ? null : true),
-    "g a": () => navigate("/issues/active"),
-    "g b": () => navigate("/issues/backlog"),
-    "g e": () => navigate("/issues"),
-    "g m": () => navigate("/my/assigned"),
-    "g p": () => navigate("/projects"),
-    "g d": () => navigate("/documents"),
     "g s": () => navigate("/settings"),
-    "g x": () => navigate("/archive"),
     ...OPEN_KEYS,
   });
 
   return (
     <div className={open ? "shell nav-open" : "shell"}>
       <div className={folded ? "nav folded" : "nav"}>
-        <Rail search={openPalette} />
+        <Rail />
         {!folded &&
           (location.startsWith("/settings") ? (
             <SettingsNav />
@@ -298,6 +134,7 @@ function Workspace() {
           </Route>
           <Route path="/issues/:tab?">{({ tab }) => <AllIssues key={tab} tab={tab} />}</Route>
           <Route path="/my/:tab?">{({ tab }) => <MyIssues key={tab} tab={tab} />}</Route>
+          <Route path="/search/:tab?">{({ tab }) => <SearchPage tab={tab} />}</Route>
           <Route path="/drafts">
             <Drafts />
           </Route>

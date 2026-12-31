@@ -86,6 +86,14 @@ function DeliverDialog({
   );
 }
 
+/** 对待验收的那次交付下结论。 */
+const conclude = (run: (issue: Target, delivery: string) => void) => (issue: Target) =>
+  attempt(async () => {
+    const delivery = await pendingDelivery(issue);
+    if (!delivery) throw new Error(tr("没有待验收的交付", "No delivery is awaiting review"));
+    run(issue, delivery.id);
+  });
+
 export async function review(issue: Target) {
   await attempt(async () => {
     const delivery = await pendingDelivery(issue);
@@ -136,6 +144,9 @@ const reject = (issue: Target, delivery: string) =>
     tr("退回", "Reject"),
     (reason) => write("review.reject", { delivery, reason }),
   );
+
+export const acceptDelivery = conclude(accept);
+export const rejectDelivery = conclude(reject);
 
 /** 可增减的两栏输入。 */
 function Pairs(props: { name: string; add: string; first: string; second: string; type?: string }) {

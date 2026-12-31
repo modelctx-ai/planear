@@ -98,6 +98,17 @@ export const queryClient = new QueryClient({
   },
 });
 
+/** 页面上已有且没有过时的直接用，否则读取。 */
+export const readCached = <N extends QueryName>(
+  name: N,
+  input: QueryInput<N>,
+): Promise<QueryOutput<N>> =>
+  queryClient.fetchQuery({
+    queryKey: [name, input],
+    queryFn: () => read(name, input),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
 /** enabled 为假时不请求。 */
 export const useRead = <N extends QueryName>(
   name: N,

@@ -5,13 +5,14 @@ import type { Count, Issue, ProjectOverview } from "../../../src/contract/index.
 import { DeliveryCard } from "../issue/delivery.tsx";
 import { QuestionCard } from "../issue/question.tsx";
 import { IssueRow } from "../issue/row.tsx";
-import { openStartMenu } from "../issue/start.tsx";
+import { startMenu } from "../issue/start.tsx";
 import { useIssues, useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { PROJECT_STATES } from "../lib/names.ts";
 import { Progress, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon } from "../ui/icons.tsx";
+import { showMenu } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 
 export function Home() {
@@ -45,7 +46,7 @@ export function Home() {
             )}
             <IconButton
               label={tr("复制开工指令", "Copy prompt")}
-              onClick={(event) => openStartMenu(issue, event.currentTarget)}
+              onClick={(event) => void showMenu(startMenu(issue), event.currentTarget)}
             >
               <Clipboard />
             </IconButton>

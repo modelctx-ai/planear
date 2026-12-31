@@ -18,6 +18,7 @@ import { DateInput } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { attempt, openDialog, toast } from "../ui/overlay.tsx";
 import { isOpen } from "./change.ts";
+import type { Content } from "./content-fields.tsx";
 
 export interface IssueDefaults {
   project?: string | undefined;
@@ -31,6 +32,8 @@ export interface IssueDefaults {
   cycle?: string;
   draft?: Draft;
   template?: IssueTemplate;
+  /** 照着现有任务填好内容。 */
+  content?: Content;
 }
 
 export async function createIssue(defaults: IssueDefaults = {}) {
@@ -68,6 +71,7 @@ function CreateIssue({
   defaults: IssueDefaults;
 }) {
   const { draft, template } = defaults;
+  const content = template ?? defaults.content;
   // GraphQL 把草稿中没填的属性返回为 null。
   const fields = draft?.fields ?? {};
   const parent = defaults.parent ?? fields.parent ?? undefined;
@@ -76,7 +80,7 @@ function CreateIssue({
     projects.find((p) => p.id === wanted || p.key === wanted)?.id ?? projects[0]?.id ?? "",
   );
   const [chosen, setChosen] = useState<string[]>(
-    fields.labels ?? defaults.labels ?? template?.labels.map((l) => l.id) ?? [],
+    fields.labels ?? defaults.labels ?? content?.labels?.map((l) => l.id) ?? [],
   );
   const project = projects.find((p) => p.id === projectId);
   const usable = templates.filter((t) => !t.project || t.project.id === projectId);
@@ -158,21 +162,21 @@ function CreateIssue({
         data-focus
         aria-label={tr("标题", "Title")}
         placeholder={tr("标题", "Title")}
-        defaultValue={draft?.title ?? template?.title}
+        defaultValue={draft?.title ?? content?.title}
       />
       <MarkdownField
         name="description"
         rows={5}
         aria-label={tr("描述", "Description")}
         placeholder={tr("描述", "Description")}
-        defaultValue={draft?.body ?? template?.description}
+        defaultValue={draft?.body ?? content?.description}
       />
       <MarkdownField
         name="acceptance"
         rows={3}
         aria-label={tr("验收标准", "Acceptance criteria")}
         placeholder={tr("验收标准", "Acceptance criteria")}
-        defaultValue={fields.acceptance ?? template?.acceptance ?? ""}
+        defaultValue={fields.acceptance ?? content?.acceptance ?? ""}
       />
       <div className="properties-row">
         {usable.length > 0 && (
@@ -219,7 +223,7 @@ function CreateIssue({
         <select
           name="priority"
           aria-label={tr("优先级", "Priority")}
-          defaultValue={fields.priority ?? defaults.priority ?? template?.priority ?? "none"}
+          defaultValue={fields.priority ?? defaults.priority ?? content?.priority ?? "none"}
         >
           {(Object.keys(PRIORITIES) as Priority[]).map((p) => (
             <option key={p} value={p}>
@@ -230,7 +234,7 @@ function CreateIssue({
         <select
           name="assignee"
           aria-label={tr("经办人", "Assignee")}
-          defaultValue={fields.assignee ?? defaults.assignee ?? template?.assignee?.id ?? ""}
+          defaultValue={fields.assignee ?? defaults.assignee ?? content?.assignee?.id ?? ""}
         >
           <option value="">{tr("无经办人", "No assignee")}</option>
           {members.map((m) => (

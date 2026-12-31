@@ -35,20 +35,21 @@ import { Avatar, LabelChip, sessionName, Time } from "../ui/bits.tsx";
 import { DateInput, IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
-import { openDialog } from "../ui/overlay.tsx";
+import { openDialog, showMenu } from "../ui/overlay.tsx";
+import { reminderMenu } from "./actions.tsx";
 import { updateIssue } from "./change.ts";
-import { copies, openReminderMenu } from "./menu.tsx";
+import { copies } from "./copies.ts";
 import { pickIssue } from "./pick.tsx";
 import {
-  openAssigneeMenu,
-  openCycleMenu,
-  openIssueLabelMenu,
-  openMilestoneMenu,
-  openPriorityMenu,
-  openReviewModeMenu,
+  assigneeMenu,
+  cycleMenu,
+  labelsMenu,
+  milestoneMenu,
+  priorityMenu,
+  reviewModeMenu,
 } from "./property-menus.tsx";
-import { openRecurMenu } from "./recurrence.tsx";
-import { openStatusMenu } from "./status.tsx";
+import { recurMenu } from "./recurrence.tsx";
+import { statusMenu } from "./status.tsx";
 
 export const RefRow = ({ issue }: { issue: IssueRef }) => (
   <Link href={`/issue/${issue.identifier}`} className="ref">
@@ -98,10 +99,10 @@ export function Properties({ issue }: { issue: IssueDetail }) {
       </div>
       <section className="values">
         <h3>{tr("属性", "Properties")}</h3>
-        <button type="button" onClick={(e) => void openStatusMenu(issue, e.currentTarget)}>
+        <button type="button" onClick={(e) => void showMenu(statusMenu(issue), e.currentTarget)}>
           <PhaseIcon phase={issue.phase} /> {issue.status.name}
         </button>
-        <button type="button" onClick={(e) => openPriorityMenu(issue, e.currentTarget)}>
+        <button type="button" onClick={(e) => void showMenu(priorityMenu(issue), e.currentTarget)}>
           <PriorityIcon priority={issue.priority} />
           {issue.priority === "none" ? (
             <Unset>{tr("设置优先级", "Set priority")}</Unset>
@@ -109,7 +110,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
             PRIORITIES[issue.priority]
           )}
         </button>
-        <button type="button" onClick={(e) => void openAssigneeMenu(issue, e.currentTarget)}>
+        <button type="button" onClick={(e) => void showMenu(assigneeMenu(issue), e.currentTarget)}>
           <Avatar member={issue.assignee} />
           {issue.assignee?.name ?? <Unset>{tr("指派给", "Assign")}</Unset>}
         </button>
@@ -117,7 +118,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
           <button
             type="button"
             aria-label={tr("里程碑", "Milestone")}
-            onClick={(e) => void openMilestoneMenu(issue, e.currentTarget)}
+            onClick={(e) => void showMenu(milestoneMenu(issue), e.currentTarget)}
           >
             <Milestone />
             {issue.milestone?.name ?? <Unset>{tr("归入里程碑", "Add to milestone")}</Unset>}
@@ -127,7 +128,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
           <button
             type="button"
             aria-label={tr("周期", "Cycle")}
-            onClick={(e) => void openCycleMenu(issue, e.currentTarget)}
+            onClick={(e) => void showMenu(cycleMenu(issue), e.currentTarget)}
           >
             <RefreshCw />
             {issue.cycle ? cycleName(issue.cycle) : <Unset>{tr("排入周期", "Add to cycle")}</Unset>}
@@ -142,14 +143,17 @@ export function Properties({ issue }: { issue: IssueDetail }) {
             onChange={(date) => void updateIssue(issue, { dueDate: date || null })}
           />
         </span>
-        <button type="button" onClick={(e) => openReviewModeMenu(issue, e.currentTarget)}>
+        <button
+          type="button"
+          onClick={(e) => void showMenu(reviewModeMenu(issue), e.currentTarget)}
+        >
           <BadgeCheck /> {REVIEW_MODES[issue.reviewMode.effective]}
         </button>
         {issue.recurrence && (
           <button
             type="button"
             aria-label={tr("定时重复", "Repeat")}
-            onClick={(e) => void openRecurMenu(issue, e.currentTarget)}
+            onClick={(e) => void showMenu(recurMenu(issue), e.currentTarget)}
           >
             <Repeat /> {everyName(issue.recurrence.every)}
           </button>
@@ -158,7 +162,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
           <button
             type="button"
             aria-label={tr("提醒", "Reminder")}
-            onClick={(e) => void openReminderMenu(issue, e.currentTarget)}
+            onClick={(e) => void showMenu(reminderMenu(issue), e.currentTarget)}
           >
             <AlarmClock /> {timeText(new Date(reminder.at))}
           </button>
@@ -169,7 +173,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         <button
           type="button"
           aria-label={tr("标签", "Labels")}
-          onClick={(e) => void openIssueLabelMenu(issue, e.currentTarget)}
+          onClick={(e) => void showMenu(labelsMenu(issue), e.currentTarget)}
         >
           {issue.labels.map((label) => (
             <LabelChip key={label.id} label={label} />

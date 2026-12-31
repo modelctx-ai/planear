@@ -46,20 +46,27 @@ export function TextLink({
   );
 }
 
-/** 图标与文字。只写了网址的显示所指内容的名称，另写了文字的保留原文。 */
+/** 图标与文字。只写了网址的显示所指内容的名称，另写了文字的用原文作标题。 */
 export function LinkContent({ href, children, bare = false, icon }: Props) {
   const path = innerPath(href);
   if (path !== null) return bare ? <Target path={path} /> : children;
   const target = readLink(href);
   if (target && bare) return <External href={href} target={target} />;
-  const shown = target ? (
-    <PlatformIcon {...target} />
-  ) : href.startsWith("/files/") ? (
-    <Paperclip />
-  ) : (
-    icon
-  );
+  if (target)
+    return (
+      <Labelled icon={<PlatformIcon {...target} />}>
+        {typeof children === "string" ? titled(target, children) : children}
+      </Labelled>
+    );
+  const shown = href.startsWith("/files/") ? <Paperclip /> : icon;
   return shown ? <Labelled icon={shown}>{children}</Labelled> : children;
+}
+
+/** 另写了文字的补上类型和编号，文字里已有的不重复，如「PR #41」。仓库名不必说明是仓库。 */
+function titled({ platform, kind, ref }: LinkTarget, text: string): string {
+  const type = kindName(platform, kind);
+  if (kind === "repository" || text.toLowerCase().includes(type.toLowerCase())) return text;
+  return `${type}: ${ref && !text.includes(ref) ? `${ref} ` : ""}${text}`;
 }
 
 /** 类型、编号与标题，如「issue: #23 标题」。没有标题时编号前写明仓库。 */

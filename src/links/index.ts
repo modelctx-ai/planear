@@ -14,11 +14,21 @@ import { createTitles, type TitleOptions } from "./titles.ts";
 
 export type { LinkSettings } from "./platforms.ts";
 
+/** 等这么久还没查到，就先返回已知的，不让一个慢平台拖住其他链接。 */
+const PATIENCE = 2000;
+async function within<T>(ms: number, work: Promise<T>): Promise<T | undefined> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 /** 给业务服务加上链接查询，其余原样转交。要访问外网，因此不在数据库事务内进行。 */
 export function withLinks(
   db: Db,
   service: SignalService,
-  options: TitleOptions = {},
+  { patience = PATIENCE, ...options }: TitleOptions & { patience?: number } = {},
 ): SignalService {
   const titleOf = createTitles(db, options);
 
@@ -26,8 +36,8 @@ export function withLinks(
     const target = readLink(url);
     if (!target) return null;
     const { platform, kind, ref } = target;
-    const title = (await titleOf(target, new URL(url))) ?? target.title;
-    return { url, platform, kind, ref, title };
+    const title = await within(patience, titleOf(target, new URL(url)));
+    return { url, platform, kind, ref, title: title ?? target.title, pending: title === undefined };
   }
 
   const query = async (

@@ -1,4 +1,6 @@
 import type { LinkTarget } from "../contract/link-target.ts";
+import type { Lookup } from "./lookup.ts";
+import { feishuPage, githubPage, googlePage, notionPage } from "./pages.ts";
 
 export interface LinkSettings {
   githubToken?: string | undefined;
@@ -9,16 +11,9 @@ export interface LinkSettings {
   notionToken?: string | undefined;
 }
 
-/** 到哪里查、怎样从结果中取出标题。地址只能由固定的主机和编码后的片段拼成。 */
-export interface Lookup {
-  url: string;
-  headers: Record<string, string>;
-  /** 给出时用 POST 发送 JSON。 */
-  body?: object;
-  title: (data: unknown) => unknown;
-}
-
-type Finder = (target: LinkTarget, url: URL) => Lookup | null;
+/** 按顺序试，查到为止。 */
+type Finder = (target: LinkTarget, url: URL) => Lookup[];
+type Single = (target: LinkTarget, url: URL) => Lookup | null;
 
 /** 按路径取值，中途没有就返回空。 */
 const at =
@@ -28,7 +23,7 @@ const at =
 
 const segments = (scope: string) => scope.split("/").map(encodeURIComponent).join("/");
 
-function github({ githubToken: token }: LinkSettings): Finder {
+function github({ githubToken: token }: LinkSettings): Single {
   const headers = {
     accept: "application/vnd.github+json",
     "user-agent": "signal",
@@ -79,7 +74,7 @@ function github({ githubToken: token }: LinkSettings): Finder {
 
 const GITLAB = "https://gitlab.com";
 
-function gitlab({ gitlabUrl = GITLAB, gitlabToken }: LinkSettings): Finder {
+function gitlab({ gitlabUrl = GITLAB, gitlabToken }: LinkSettings): Single {
   const own = new URL(gitlabUrl).origin;
   return ({ kind, scope, id }, { origin }) => {
     if (origin !== own && origin !== GITLAB) return null;
@@ -113,7 +108,7 @@ function gitlab({ gitlabUrl = GITLAB, gitlabToken }: LinkSettings): Finder {
   };
 }
 
-function linear({ linearToken }: LinkSettings): Finder {
+function linear({ linearToken }: LinkSettings): Single {
   const fields: Partial<Record<LinkTarget["kind"], [name: string, field: string]>> = {
     issue: ["issue", "title"],
     document: ["document", "title"],
@@ -133,7 +128,7 @@ function linear({ linearToken }: LinkSettings): Finder {
   };
 }
 
-function notion({ notionToken }: LinkSettings): Finder {
+function notion({ notionToken }: LinkSettings): Single {
   const plain = (parts: unknown) =>
     Array.isArray(parts) ? parts.map((part) => part?.plain_text ?? "").join("") : null;
   return ({ kind, id }) => {
@@ -152,13 +147,40 @@ function notion({ notionToken }: LinkSettings): Finder {
   };
 }
 
+/** 允许匿名访问的站点不用令牌。 */
+const jira: Single = ({ kind, id }, { hostname }) => {
+  const path = kind === "issue" ? `issue/${id}?fields=summary` : `project/${id}`;
+  return {
+    url: `https://${hostname}/rest/api/3/${path}`,
+    headers: {},
+    title: kind === "issue" ? at("fields", "summary") : at("name"),
+  };
+};
+const confluence: Single = ({ id }, { hostname }) =>
+  id
+    ? { url: `https://${hostname}/wiki/api/v2/pages/${id}`, headers: {}, title: at("title") }
+    : null;
+
 /** 能查标题的平台。没有列出的只显示网址中读得出的内容。 */
 export function createFinder(settings: LinkSettings): Finder {
-  const finders: Partial<Record<LinkTarget["platform"], Finder>> = {
+  const api = {
     github: github(settings),
     gitlab: gitlab(settings),
     linear: linear(settings),
     notion: notion(settings),
+    jira,
+    confluence,
+  } satisfies Partial<Record<LinkTarget["platform"], Single>>;
+  const pages: Partial<Record<LinkTarget["platform"], (target: LinkTarget, url: URL) => Lookup[]>> =
+    {
+      github: githubPage,
+      notion: (target, url) => [notionPage(target, url)],
+      google: (target, url) => [googlePage(target, url)],
+      feishu: (target, url) => [feishuPage(target, url)],
+    };
+  return (target, url) => {
+    const { platform } = target;
+    const first = platform in api ? api[platform as keyof typeof api](target, url) : null;
+    return [...(first ? [first] : []), ...(pages[platform]?.(target, url) ?? [])];
   };
-  return (target, url) => finders[target.platform]?.(target, url) ?? null;
 }

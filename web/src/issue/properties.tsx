@@ -4,6 +4,7 @@ import type { DependencyCondition, IssueDetail, IssueRef } from "../../../src/co
 import { readLink } from "../../../src/contract/link-target.ts";
 import { ItemLink } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
+import { pasteLink } from "../common/pasted.ts";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
@@ -257,6 +258,7 @@ const addLink = (issue: IssueDetail) =>
         data-focus
         aria-label={tr("网址", "URL")}
         placeholder="https://"
+        onPaste={pasteLink("title")}
       />
       <input
         name="title"

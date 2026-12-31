@@ -10,6 +10,7 @@ import type {
 import { MarkdownField } from "../common/field.tsx";
 import { ItemLink } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
+import { pasteLink } from "../common/pasted.ts";
 import { read, readWithPosition, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
@@ -151,6 +152,7 @@ function Pairs(props: { name: string; add: string; first: string; second: string
             type={type}
             aria-label={second}
             placeholder={second}
+            onPaste={type === "url" ? pasteLink(`${name}-key`) : undefined}
           />
           <IconButton
             label={tr("移除", "Remove")}

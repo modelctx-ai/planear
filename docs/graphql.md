@@ -11,7 +11,7 @@
 - **Cookie 存放令牌本身。** 不另建登录会话，撤销令牌即退出。Cookie 为 `HttpOnly`、`SameSite=Strict`，只用于 `/graphql`，并要求 `Origin` 与服务地址相同。
 - **首位成员由服务器上的命令创建。** 之后人可以在网页或接口中新建、停用成员，签发和撤销凭据。Agent 不能管理成员。
 - **默认只监听 `127.0.0.1`。** 对外提供服务时设置 `HOST`，并在前面放置 HTTPS 代理。
-- **外部平台的令牌可不配置。** 用来显示 GitHub、GitLab、Linear、Notion 链接的标题，环境变量见[仓库与链接契约](design/links.md#配置)。
+- **外部平台的令牌可不配置。** 公开内容的标题不用令牌也能显示，配置后还能读到 GitHub、GitLab、Linear、Notion 上的私有内容，环境变量见[仓库与链接契约](design/links.md#配置)。
 
 ## 数据
 

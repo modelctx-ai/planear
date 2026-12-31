@@ -123,6 +123,7 @@ export const useLinkTitle = (url: string): string | null =>
     queryFn: () => previewLink(url),
     staleTime: 10 * 60 * 1000,
     retry: false,
+    refetchInterval: ({ state }) => (state.data?.pending ? 1000 : false),
   }).data?.title ?? null;
 
 /** 逐页读完，已到的先显示。 */

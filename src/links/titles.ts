@@ -1,11 +1,13 @@
 import type { LinkTarget } from "../contract/link-target.ts";
 import type { Db } from "../db/open.ts";
-import { createFinder, type LinkSettings, type Lookup } from "./platforms.ts";
+import type { Lookup } from "./lookup.ts";
+import { createFinder, type LinkSettings } from "./platforms.ts";
 
 const FRESH = 6 * 60 * 60 * 1000;
 const RETRY = 10 * 60 * 1000;
 const TIMEOUT = 5000;
 const REMEMBERED = 5000;
+const PAGE_START = 256 * 1024;
 
 export interface TitleOptions extends LinkSettings {
   /** 测试可代替网络请求和时钟。 */
@@ -26,15 +28,27 @@ export function createTitles(
   /** 被限流的主机。 */
   const paused = new Map<string, number>();
 
-  /** 仓库改名后 API 会转到新地址。只跟随同一主机的跳转，令牌不会发往别处。 */
-  async function send({ url, headers, body }: Lookup): Promise<Response> {
+  /** 仓库改名后 API 会转到新地址。只跟随同一主机的跳转，令牌不会发往别处；网页限于平台自己的域名。 */
+  async function send({ url, headers, body, page }: Lookup): Promise<Response> {
     const { origin } = new URL(url);
-    const signal = AbortSignal.timeout(TIMEOUT);
+    const allowed = (next: URL) =>
+      page
+        ? next.protocol === "https:" &&
+          !next.port &&
+          page.domains.some((d) => next.hostname === d || next.hostname.endsWith(`.${d}`))
+        : next.origin === origin;
+    const signal = AbortSignal.timeout(page?.timeout ?? TIMEOUT);
+    const cookies = new Map<string, string>();
     let to = url;
     for (let hop = 0; ; hop++) {
       const response = await request(to, {
         method: body ? "POST" : "GET",
-        headers: { accept: "application/json", "content-type": "application/json", ...headers },
+        headers: {
+          accept: "application/json",
+          "content-type": "application/json",
+          ...headers,
+          ...(cookies.size && { cookie: [...cookies].map((pair) => pair.join("=")).join("; ") }),
+        },
         redirect: "manual",
         signal,
         ...(body && { body: JSON.stringify(body) }),
@@ -42,26 +56,35 @@ export function createTitles(
       const next = URL.parse(response.headers.get("location") ?? "", to);
       if (response.status < 300 || response.status > 399 || !next) return response;
       await response.body?.cancel();
-      if (next.origin !== origin || hop === 3) return response;
+      if (!allowed(next) || hop === (page ? 10 : 3)) return response;
+      if (page?.cookies)
+        for (const cookie of response.headers.getSetCookie()) {
+          const [, name, value] = /^([^=;]+)=([^;]*)/.exec(cookie) ?? [];
+          if (name) cookies.set(name.trim(), value ?? "");
+        }
       to = next.href;
     }
   }
 
-  async function load(source: string, lookup: Lookup): Promise<string | null> {
+  async function ask(lookup: Lookup): Promise<string | null> {
     const { host } = new URL(lookup.url);
     if ((paused.get(host) ?? 0) > now()) return null;
-    let title: string | null = null;
     try {
       const response = await send(lookup);
-      if (response.ok) title = clean(lookup.title(await response.json()));
-      else {
-        await response.body?.cancel();
-        const until = limitedUntil(response, now());
-        if (until) paused.set(host, until);
-      }
+      if (response.ok)
+        return clean(lookup.title(lookup.page ? await start(response) : await response.json()));
+      await response.body?.cancel();
+      const until = limitedUntil(response, now());
+      if (until) paused.set(host, until);
     } catch {
-      // 网络不通、超时或返回的不是 JSON，稍后再试。
+      // 网络不通、超时或返回的内容读不懂，稍后再试。
     }
+    return null;
+  }
+
+  async function load(source: string, lookups: Lookup[]): Promise<string | null> {
+    let title: string | null = null;
+    for (const lookup of lookups) title ??= await ask(lookup);
     if (title === null) {
       if (missing.size >= REMEMBERED) missing.clear();
       missing.set(source, now() + RETRY);
@@ -76,16 +99,17 @@ export function createTitles(
     return title;
   }
 
-  function loadOnce(source: string, lookup: Lookup): Promise<string | null> {
+  function loadOnce(source: string, lookups: Lookup[]): Promise<string | null> {
     if ((missing.get(source) ?? 0) > now()) return Promise.resolve(null);
     const pending =
-      running.get(source) ?? load(source, lookup).finally(() => running.delete(source));
+      running.get(source) ?? load(source, lookups).finally(() => running.delete(source));
     running.set(source, pending);
     return pending;
   }
 
   return async (target: LinkTarget, url: URL): Promise<string | null> => {
-    const lookup = find(target, url);
+    const lookups = find(target, url);
+    const [lookup] = lookups;
     if (!lookup) return null;
     const source = lookup.body ? `${lookup.url} ${JSON.stringify(lookup.body)}` : lookup.url;
     const cached = await db
@@ -93,11 +117,22 @@ export function createTitles(
       .select(["title", "fetched_at"])
       .where("source", "=", source)
       .executeTakeFirst();
-    if (!cached) return loadOnce(source, lookup);
+    if (!cached) return loadOnce(source, lookups);
     if (Date.parse(cached.fetched_at) + FRESH < now())
-      loadOnce(source, lookup).catch((error) => console.error(error));
+      loadOnce(source, lookups).catch((error) => console.error(error));
     return cached.title;
   };
+}
+
+/** 标题在网页开头，不必读完。 */
+async function start(response: Response): Promise<string> {
+  const decoder = new TextDecoder();
+  let html = "";
+  for await (const chunk of response.body ?? []) {
+    html += decoder.decode(chunk, { stream: true });
+    if (html.length > PAGE_START) break;
+  }
+  return html;
 }
 
 /** 提交说明等取第一行。 */

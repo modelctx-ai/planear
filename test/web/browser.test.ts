@@ -903,7 +903,7 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   assert.equal(await icon.getAttribute("src"), dark);
   assert.equal(
     await body.locator("p").first().innerText(),
-    "见 issue: #23 结账页在 Safari 上白屏，参考上次的修复，还有 issue: ENG-12 fix login；再看 https://example.com/a。",
+    "见 issue: #23 结账页在 Safari 上白屏，参考PR: #41 上次的修复，还有 issue: ENG-12 fix login；再看 https://example.com/a。",
   );
   await body.getByRole("link", { name: "issue: acme/private#7" }).waitFor();
   // 前面断开过网址，后面的清单仍勾到原来那一项。
@@ -918,6 +918,29 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   ).data;
   assert.match(saved?.body ?? "", /- \[ \] 合并 .*\n- \[x\] 通知客服\n/);
 
+  // 剪贴板里带着标题的，粘贴时一并写入；只有网址或混着别的内容的照常粘贴。
+  const paste = async (field: Locator, plain: string, html: string) => {
+    await field.focus();
+    return page.evaluate(`(() => {
+      const data = new DataTransfer();
+      data.setData("text/plain", ${JSON.stringify(plain)});
+      data.setData("text/html", ${JSON.stringify(html)});
+      const event = { clipboardData: data, bubbles: true, cancelable: true };
+      return document.activeElement.dispatchEvent(new ClipboardEvent("paste", event));
+    })()`);
+  };
+  const doc = "https://acme.feishu.cn/docx/AbC";
+  const reply = page.getByRole("textbox", { name: "评论" });
+  assert.equal(await paste(reply, doc, `<a href="${doc}">支付方案 [v2] - 飞书云文档</a>`), false);
+  assert.equal(await reply.inputValue(), `[支付方案 \\[v2\\]](${doc})`);
+  for (const html of [`<a href="${doc}">${doc}</a>`, `先看 <a href="${doc}">支付方案</a>`, ""])
+    assert.equal(await paste(reply, doc, html), true);
+  await reply.press("ControlOrMeta+z");
+  assert.equal(await reply.inputValue(), "");
+  await reply.fill(`看 [支付方案](${doc})`);
+  await reply.press("ControlOrMeta+Enter");
+  await page.getByRole("link", { name: "文档: 支付方案" }).waitFor();
+
   // 不填标题的链接显示那边的标题。
   const dialog = page.getByRole("dialog");
   await page.getByRole("button", { name: "添加链接" }).click();
@@ -929,6 +952,13 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
     "[...document.querySelectorAll('.lead img')].every((image) => image.naturalWidth > 0)",
   );
   assert.match((await merge.locator("img").getAttribute("src")) ?? "", /^\/assets\//);
+
+  await page.getByRole("button", { name: "添加链接" }).click();
+  const notion = "https://app.notion.com/p/acme/0123456789abcdef0123456789abcdef";
+  await paste(dialog.getByLabel("网址"), notion, `<a href="${notion}">上线计划 | Notion</a>`);
+  assert.equal(await dialog.getByLabel("标题").inputValue(), "上线计划");
+  await dialog.getByRole("button", { name: "添加" }).click();
+  await page.getByRole("link", { name: "页面: 上线计划" }).waitFor();
 
   await page.goto(`${app.url}/project/WEB`);
   await page.getByRole("button", { name: "添加仓库" }).click();

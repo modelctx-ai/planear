@@ -20,6 +20,11 @@ export const LinkPreview = z.object({
         "Falls back to the name in the URL, or null, when unavailable",
       ),
     ),
+  pending: z
+    .boolean()
+    .describe(
+      tr("标题还在查，过几秒再取", "The title is still being fetched, ask again in a few seconds"),
+    ),
 });
 export type LinkPreview = z.infer<typeof LinkPreview>;
 

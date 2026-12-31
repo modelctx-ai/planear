@@ -261,16 +261,20 @@ function jira({ host, url, path }: Address): Found | null {
   if (!under(host, "atlassian.net") || path[0] === "wiki") return null;
   const issue =
     url.searchParams.get("selectedIssue") ?? (path[0] === "browse" ? path[1] : "") ?? "";
-  if (JIRA_KEY.test(issue)) return { kind: "issue", ref: issue };
+  if (JIRA_KEY.test(issue)) return { kind: "issue", ref: issue, id: issue };
   const at = path.indexOf("projects");
   const project = path[0] === "browse" ? path[1] : at >= 0 ? path[at + 1] : undefined;
-  return project ? { kind: "project", ref: project } : null;
+  return /^[A-Z][A-Z0-9_]+$/.test(project ?? "")
+    ? { kind: "project", ref: project ?? null, id: project ?? "" }
+    : null;
 }
 
 function confluence({ host, path }: Address): Found | null {
   if (!under(host, "atlassian.net") || path[0] !== "wiki") return null;
   const at = path.indexOf("pages");
-  return at < 0 ? { kind: "page" } : { kind: "document", title: words(path[at + 2] ?? "") };
+  const id = path[at + 1];
+  if (at < 0 || !isNumber(id)) return { kind: "page" };
+  return { kind: "document", title: words(path[at + 2] ?? ""), id };
 }
 
 const READERS: Record<LinkPlatform, (address: Address) => Found | null> = {

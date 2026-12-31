@@ -4,7 +4,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { TasksClientExtension } from "@modelcontextprotocol/client/ext/tasks";
 import type { Browser, Locator, Page } from "playwright-core";
 import { revokeCredential } from "../../src/core/index.ts";
-import { type App, launch, openApp, startApp } from "./app.ts";
+import { type App, launch, openApp, startApp, until } from "./app.ts";
 
 let browser: Browser;
 before(async () => {
@@ -286,7 +286,7 @@ test("设置：标签、项目状态与工作空间", async (t) => {
   assert.equal(await page.getByLabel("时区").inputValue(), "UTC");
   await page.getByLabel("时区").fill("Asia/Shanghai");
   await page.keyboard.press("Enter");
-  await page.waitForFunction("document.activeElement === document.body");
+  await until(page, "document.activeElement === document.body");
 
   await page.getByRole("link", { name: "标签" }).click();
   await page.getByLabel("新标签组").fill("平台");
@@ -313,7 +313,8 @@ test("设置：标签、项目状态与工作空间", async (t) => {
   await page.keyboard.press("Enter");
   const status = (name: string) => page.locator(`[data-status="${name}"]`);
   await status("已排期").dragTo(status("待办"));
-  await page.waitForFunction(
+  await until(
+    page,
     `[...document.querySelectorAll("[data-status]")].map((e) => e.dataset.status).indexOf("已排期") === 1`,
   );
   await page.getByRole("button", { name: "待办的操作" }).click();
@@ -384,7 +385,7 @@ test("草稿：评论自动保存，关闭新建任务时保存，发出后消�
   // 不等自动保存就离开。
   await page.getByRole("link", { name: "草稿" }).click();
   await page.getByRole("button", { name: /写到一半/ }).click();
-  await page.waitForFunction(`document.querySelector(".composer textarea")?.value === "写到一半"`);
+  await until(page, `document.querySelector(".composer textarea")?.value === "写到一半"`);
   await comment.fill("写完了");
   await page.keyboard.press("Control+Enter");
   await page.locator(".comment", { hasText: "写完了" }).waitFor();
@@ -1013,9 +1014,7 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   await body.getByRole("link", { name: "issue: acme/private#7" }).waitFor();
   // 前面断开过网址，后面的清单仍勾到原来那一项。
   await body.getByRole("checkbox", { name: "通知客服" }).click();
-  await page.waitForFunction(
-    `document.querySelector('[id="${comment.id}"] input[type=checkbox]:checked')`,
-  );
+  await until(page, `document.querySelector('[id="${comment.id}"] input[type=checkbox]:checked')`);
   const [saved] = (
     await world.service.query({ memberId: "lead", session: { key: "web" } }, "comment.list", {
       issue: "WEB-45",
@@ -1053,7 +1052,8 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   await dialog.getByRole("button", { name: "添加" }).click();
   const merge = page.getByRole("link", { name: "MR: !12 订单接口加上幂等键" });
   await merge.waitFor();
-  await page.waitForFunction(
+  await until(
+    page,
     "[...document.querySelectorAll('.lead img')].every((image) => image.naturalWidth > 0)",
   );
   assert.match((await merge.locator("img").getAttribute("src")) ?? "", /^\/assets\//);
@@ -1115,9 +1115,7 @@ test("鼠标停在正文的链接上，可改文字和网址，也可取消链�
   await bar.getByRole("button", { name: "编辑链接" }).click();
   await bar.getByLabel("网址").fill("example.com/a");
   await bar.getByRole("button", { name: "确认" }).click();
-  await page.waitForFunction(
-    "document.querySelector('.editable a[href=\"https://example.com/a\"]')",
-  );
+  await until(page, "document.querySelector('.editable a[href=\"https://example.com/a\"]')");
   assert.equal(await page.getByRole("textbox", { name: "描述" }).count(), 0);
 
   // 自动变成链接的任务编号不能改。

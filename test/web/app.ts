@@ -87,3 +87,12 @@ export async function openApp(t: TestContext, browser: Browser) {
   await signIn(page, app);
   return { app, world: app.world, page, context };
 }
+
+/** 页面的 CSP 不允许 waitForFunction 执行字符串，改为反复求值。 */
+export async function until(page: Page, expression: string) {
+  for (let i = 0; i < 100; i++) {
+    if (await page.evaluate(expression)) return;
+    await page.waitForTimeout(50);
+  }
+  throw new Error(`一直不成立：${expression}`);
+}

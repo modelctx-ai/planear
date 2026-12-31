@@ -5,7 +5,7 @@ import { findTemplate, readTemplate, type TemplateRow } from "../read/template.t
 import { findActiveMember, findProject } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
 import type { Handlers } from "./shared/handlers.ts";
-import { nextLabels } from "./shared/label.ts";
+import { replacedLabels } from "./shared/label.ts";
 import { diff, emitSettings } from "./shared/settings.ts";
 
 async function requireFreeName(tx: Tx, projectId: string | null, name: string, ownId = "") {
@@ -80,14 +80,7 @@ const columnsOf = async (tx: Tx, fields: Partial<Fields>, current: string[]) => 
   ...(fields.acceptance !== undefined && { acceptance: fields.acceptance }),
   ...(fields.priority !== undefined && { priority: fields.priority }),
   ...(fields.labels !== undefined && {
-    labels: JSON.stringify(
-      await nextLabels(
-        tx,
-        current,
-        fields.labels,
-        current.filter((id) => !fields.labels?.includes(id)),
-      ),
-    ),
+    labels: JSON.stringify(await replacedLabels(tx, current, fields.labels)),
   }),
   ...(fields.assignee !== undefined && {
     assignee_id: fields.assignee

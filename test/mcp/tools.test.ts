@@ -88,49 +88,132 @@ test("新旧协议的客户端得到同一份清单", async (t) => {
   }
 });
 
-test("没有直接列出的操作经通用入口调用，结果与直接调用相同", async (t) => {
-  const { service, calls } = stub((name) => ({ name }));
+test("以前的工具名仍可调用，返回也与当时相同", async (t) => {
+  const { service, calls } = stub((name) => ({ name, note: null }));
   const { client, call } = await connect(t, service);
-  const direct = await call("issue_history", { issue: "API-8" });
-  const through = await call("signal_read", {
-    operation: "issue.history",
-    input: { issue: "API-8" },
+  const { structuredContent } = await call("issue_history", { issue: "API-8" });
+  assert.deepEqual(structuredContent, {
+    data: { name: "issue.history", note: null },
+    position: 7,
+    unread: 0,
   });
-  assert.deepEqual(through, direct);
-  // 有些模型把 input 写成字符串，或沿用下划线写法。
-  await call("signal_read", { operation: "issue_history", input: '{"issue":"API-8"}' });
-  await call("signal_write", {
-    operation: "issue.archive",
-    input: { issue: "API-8", idempotencyKey: "k" },
-  });
-  await call("signal_delete", { operation: "issue.delete", input: { issues: ["API-8"] } });
-  assert.deepEqual(
-    calls.map(({ name, input, options }) => ({ name, input, options })),
-    [
-      ...Array(3).fill({ name: "issue.history", input: { issue: "API-8" }, options: undefined }),
-      { name: "issue.archive", input: { issue: "API-8" }, options: { idempotencyKey: "k" } },
-      { name: "issue.delete", input: { issues: ["API-8"] }, options: {} },
-    ],
-  );
-  const found = await call("signal_find", { query: "归档项目" });
-  assert.match(
-    (found.content[0] as { text: string }).text,
-    /^project\.archive：.*\n.*signal_write/,
-  );
+  assert.equal(calls[0]?.name, "issue.history");
   await assert.rejects(client.callTool({ name: "nope", arguments: {} }), /没有工具 nope/);
 });
 
-test("通用入口调用有误时，说明怎样改正，且不调用业务层", async (t) => {
+test("一次执行多步，后面的步骤引用前面的返回", async (t) => {
+  const { service, calls } = stub((name) =>
+    name === "issue.list"
+      ? { items: [{ identifier: "API-1" }, { identifier: "API-2" }], total: 2, nextCursor: null }
+      : {
+          issue: {
+            id: "i9",
+            identifier: "API-9",
+            status: { id: "s", name: "待办", phase: "todo" },
+          },
+        },
+  );
+  const { call } = await connect(t, service);
+  const result = await call("signal_write", {
+    calls: [
+      { operation: "issue.list", as: "found", select: ["identifier"] },
+      { operation: "issue.create", as: "a", input: { project: "API", title: "甲" } },
+      {
+        operation: "issue.create",
+        input: { project: "API", title: "乙", parent: "$a.issue.identifier", idempotencyKey: "k" },
+      },
+      {
+        operation: "issue_update_many",
+        input: '{"issues":"$found.items.identifier","priority":"high"}',
+      },
+      { operation: "comment.create", input: { issue: "$found.items.1.identifier", body: "$5.00" } },
+    ],
+  });
+  assert.deepEqual(
+    calls.map(({ name, input, options }) => ({ name, input, options })),
+    [
+      { name: "issue.list", input: {}, options: undefined },
+      { name: "issue.create", input: { project: "API", title: "甲" }, options: {} },
+      {
+        name: "issue.create",
+        input: { project: "API", title: "乙", parent: "API-9" },
+        options: { idempotencyKey: "k" },
+      },
+      {
+        name: "issue.update_many",
+        input: { issues: ["API-1", "API-2"], priority: "high" },
+        options: {},
+      },
+      { name: "comment.create", input: { issue: "API-2", body: "$5.00" }, options: {} },
+    ],
+  );
+  const receipt = { issue: { identifier: "API-9", status: "待办" } };
+  assert.deepEqual(result.structuredContent, {
+    results: [
+      { items: [{ identifier: "API-1" }, { identifier: "API-2" }], total: 2 },
+      ...Array(4).fill(receipt),
+    ],
+    position: 7,
+    unread: 0,
+  });
+});
+
+test("写错时说明怎样改正，整批都不执行", async (t) => {
   const { service, calls } = stub();
   const { call } = await connect(t, service);
-  const read = (operation: string, input = {}) => call("signal_read", { operation, input });
-  assert.match(failure(await read("issue.delete")).message, /signal_delete/);
-  assert.match(failure(await read("label.lst")).message, /label\.list/);
+  const good = { operation: "issue.archive", input: { issue: "API-8" } };
+  const write = async (...steps: unknown[]) =>
+    failure(await call("signal_write", { calls: [good, ...steps] }));
+  assert.match((await write({ operation: "issue.delete" })).message, /signal_delete/);
+  assert.match((await write({ operation: "label.lst" })).message, /label\.list/);
+  const select = await write({ operation: "issue.list", select: ["items.titel"] });
+  assert.match(select.message, /没有字段 items\.titel。可选：.*title/);
+  const ahead = { operation: "issue.archive", as: "b", input: { issue: "$c.issue.identifier" } };
+  assert.match((await write(ahead)).message, /没有名为 c 的步骤/);
+  const partial = { operation: "issue.claim", input: { issue: "API-8" }, select: ["claim.id"] };
+  assert.match((await write(partial)).message, /完整阅读/);
   assert.match(failure(await call("signal_read", {})).message, /operation/);
-  const wrong = await call("signal_write", { operation: "issue.move", input: { id: "API-8" } });
+  const wrong = await call("signal_write", {
+    calls: [good, { operation: "issue.move", input: { id: "API-8" } }],
+  });
   assert.equal(failure(wrong).code, "invalid_input");
   assert.match((wrong.content[1] as { text: string }).text, /issue\.move：[\s\S]*issue: string/);
   assert.deepEqual(calls, []);
+});
+
+test("执行中出错：查询互不影响，写操作停在出错处并说明还剩几步", async (t) => {
+  const { service, calls } = stub((name) => {
+    if (name === "issue.get") throw new SignalError("not_found", "没有这条");
+    if (name === "issue.archive") throw new Error("SQLITE 内部细节");
+    return { id: "p1", name: "接口", description: "" };
+  });
+  const { call, errors } = await connect(t, service);
+  const get = { operation: "issue.get", input: { issue: "API-8" } };
+  const project = { operation: "project.get", input: { project: "API" } };
+  const read = failure(await call("signal_read", { calls: [get, project] }));
+  assert.deepEqual(read.results, [
+    { error: { code: "not_found", message: "没有这条" } },
+    { id: "p1", name: "接口" },
+  ]);
+  const archive = { operation: "issue.archive", input: { issue: "API-8" } };
+  const write = failure(await call("signal_write", { calls: [project, archive, archive, get] }));
+  assert.deepEqual(write.results[1], {
+    error: { code: "internal_error", message: "服务内部错误" },
+  });
+  assert.equal(write.skipped, 2);
+  assert.equal(calls.length, 4);
+  assert.match(String(errors[0]), /SQLITE/);
+});
+
+test("列表太长时不返回，提示缩小范围", async (t) => {
+  const items = Array.from({ length: 200 }, (_, i) => ({ id: `${i}`, body: "长".repeat(200) }));
+  const { call } = await connect(t, stub(() => items).service);
+  const list = (extra = {}) =>
+    call("signal_read", {
+      calls: [{ operation: "comment.list", input: { issue: "API-8" }, ...extra }],
+    });
+  assert.match(failure(await list()).results[0].error.message, /select/);
+  assert.equal((await list({ select: ["id"] })).isError, undefined);
 });
 
 test("写操作的重试键和已读位置与业务参数分开传递", async (t) => {

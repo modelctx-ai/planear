@@ -5,6 +5,7 @@ import {
   define,
   deleted,
   IssueKey,
+  LabelKey,
   MemberKey,
   ProjectKey,
   text,
@@ -76,10 +77,7 @@ export const recurrenceOperations = {
       acceptance: z.string().optional(),
       priority: Priority.optional(),
       estimate: Estimate.nullable().optional(),
-      labels: z
-        .array(z.string())
-        .optional()
-        .describe(tr("标签 ID，整体替换", "Label IDs, replacing the whole list")),
+      labels: z.array(LabelKey).optional().describe(tr("整体替换", "Replaces the whole value")),
       assignee: MemberKey.nullable().optional(),
       every: Every.optional(),
       nextDue: date

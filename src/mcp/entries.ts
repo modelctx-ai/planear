@@ -9,7 +9,7 @@ import {
   HUMAN_ONLY,
   Issue,
   invalidInput,
-  Notices,
+  type Notices,
   type OperationName,
   operations,
   type QueryName,
@@ -24,7 +24,20 @@ import { isWaitable } from "./waits.ts";
 
 type Args = Record<string, unknown>;
 
-/** 一个操作或查询。直接列为工具与经通用入口调用时走同一个 call。 */
+interface CallOptions {
+  localFiles: boolean;
+  /** 列表返回完整的 Issue。按旧工具名调用时只给默认字段。 */
+  whole?: boolean;
+}
+
+export interface Result extends Record<string, unknown> {
+  data: unknown;
+  position: number;
+  unread: number;
+  notices?: Notices | null;
+}
+
+/** 一个操作或查询。 */
 export interface Entry {
   name: OperationName | QueryName;
   summary: string;
@@ -34,17 +47,14 @@ export interface Entry {
   remote?: z.ZodObject;
   /** own 加上每个操作都有的 session、idempotencyKey 等。 */
   input: z.ZodObject;
+  /** data 的形状。 */
   output: z.ZodType;
+  write: boolean;
   annotations: ToolAnnotations;
-  call(
-    service: SignalService,
-    actor: Actor,
-    args: Args,
-    options: { localFiles: boolean },
-  ): Promise<Record<string, unknown>>;
+  call(service: SignalService, actor: Actor, args: Args, options: CallOptions): Promise<Result>;
 }
 
-/** 列表默认字段，见 docs/mcp-events.md 第 1 节。 */
+/** 按旧工具名调用 issue_list 时的默认字段。 */
 const LIST_FIELDS = [
   "identifier",
   "title",
@@ -62,13 +72,7 @@ const LIST_FIELDS = [
 const FieldNames = z
   .array(z.enum(Object.keys(Issue.shape) as [keyof Issue, ...(keyof Issue)[]]))
   .min(1)
-  .optional()
-  .describe(
-    tr(
-      `每条返回哪些字段，默认 ${LIST_FIELDS.join("、")}`,
-      `Fields to return for each item. Default: ${LIST_FIELDS.join(", ")}`,
-    ),
-  );
+  .optional();
 
 const writeOptions = {
   idempotencyKey: z
@@ -144,13 +148,6 @@ const waitOption = {
     ),
 };
 
-const unread = z
-  .number()
-  .int()
-  .describe(
-    tr("收件箱未读数，用 inbox_list 查看", "Unread inbox count. Read them with inbox_list"),
-  );
-
 const commonOptions = { ...writeOptions, ...sessionArgument };
 const fileShape = operations["file.create"].input.shape;
 /** 上传在 stdio 接入时可以只给路径，由本进程读取，内容不必经过模型。 */
@@ -193,13 +190,8 @@ function operationEntry(name: OperationName): Entry {
     own,
     ...(uploads && { remote: definition.input as z.ZodObject }),
     input,
-    output: z.object({
-      data: definition.output,
-      commitId: z.string().nullable(),
-      position: z.number().int(),
-      notices: Notices.nullable(),
-      unread,
-    }),
+    output: definition.output,
+    write: true,
     annotations: {
       readOnlyHint: false,
       destructiveHint: name.endsWith(".delete"),
@@ -231,27 +223,25 @@ function queryEntry(name: QueryName): Entry {
   const selectable = listsIssues(definition.output);
   const given = definition.input as z.ZodObject;
   const own = extendInput(given, {
-    ...(selectable && { fields: FieldNames }),
     ...(isWaitable(name) && waitOption),
   });
-  const input = extendInput(own, sessionArgument);
+  const input = extendInput(own, {
+    ...(selectable && { fields: FieldNames }),
+    ...sessionArgument,
+  });
   const extra = ["fields", "wait", "session"].filter((key) => !(key in given.shape));
-  const output = selectable
-    ? (definition.output as z.ZodObject).extend({
-        items: z.array(Issue.partial().required({ identifier: true })),
-      })
-    : definition.output;
   return {
     name,
     summary: definition.summary,
     own,
     input,
-    output: z.object({ data: output, position: z.number().int(), unread }),
+    output: definition.output,
+    write: false,
     annotations: { readOnlyHint: true, openWorldHint: false },
-    async call(service, actor, args) {
+    async call(service, actor, args, { whole }) {
       const parsed = parse(input, args);
       const result = await service.query(actor, name, without(args, extra) as never);
-      if (!selectable) return { ...result };
+      if (!selectable || whole) return { ...result };
       const fields = new Set<string>([
         "identifier",
         ...((parsed.fields as string[] | undefined) ?? LIST_FIELDS),
@@ -265,7 +255,7 @@ function queryEntry(name: QueryName): Entry {
   };
 }
 
-/** 全部操作和查询，按域排列，键为工具名。 */
+/** 全部操作和查询，按域排列，键为下划线写法的名称，也是以前各操作单独成为工具时的名称。 */
 export const entries = new Map<string, Entry>();
 const names = Object.keys(domainOf) as (OperationName | QueryName)[];
 for (const domain of Object.keys(DOMAINS)) {

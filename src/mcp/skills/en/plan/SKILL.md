@@ -6,7 +6,7 @@ description: Break a goal down into projects, issues and dependencies in Signal.
 
 # Break work down
 
-Names with a dot, such as `project.list`, are not separate tools. Look up their input with `signal_find`, several at once if needed, then run them with `signal_read` or `signal_write`.
+Names such as `project.list` are operations. Look up their input with `signal_find`, and run them with `signal_read` or `signal_write`. Create a whole batch of issues in one `signal_write`: a later one can refer to an earlier one named a as `"$a.issue.identifier"`, without waiting for its identifier.
 
 1. Search before creating. Find projects with `project.list`, and search existing issues, documents and discussions with `search`. If the goal is the same, add to the existing record.
 2. Use `project.create` only when no project fits. In `goal`, write an outcome that can be judged as met or not. When the work involves code, set `repositories` so that whoever claims an issue knows where to work.
@@ -32,4 +32,4 @@ Names with a dot, such as `project.list`, are not separate tools. Look up their 
 
 To tell the user where a project stands, post an update with `project_update.create`, giving its health, progress and risks.
 
-When done, check the result with `issue_list`, and give the user the identifiers, the order, and what can be started now.
+When done, check the result with `issue.list`, and give the user the identifiers, the order, and what can be started now.

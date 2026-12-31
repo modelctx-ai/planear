@@ -70,6 +70,11 @@ test("等待人答复：未决时挂起，网页答复后得到同一结构的�
   assert.deepEqual(done.result.structuredContent, settled.result.structuredContent);
   const { data } = settled.result.structuredContent as { data: { state: string } };
   assert.equal(data.state, "answered");
+  const batch = { calls: [{ operation: "question.get", input: args }] };
+  const once = await client.callTool({ name: "signal_read", arguments: batch });
+  const waited = await tasks.get(`${taskId}:calls`);
+  assert.ok(waited.status === "completed");
+  assert.deepEqual(waited.result.structuredContent, once.structuredContent);
   await assert.rejects(tasks.get("question.get:nope"), { code: -32602 });
   await assert.rejects(tasks.get("issue.get:WEB-1"), { code: -32602 });
   await client.listTools();
@@ -105,12 +110,14 @@ test("只有人能用的操作不介绍给 Agent，直接调用仍被拒绝", as
     .do("question.ask", { issue: "WEB-1", body: "用哪版？" });
   const { client } = await connect(t, w, agent("frontend", "f"));
   const { tools } = await client.listTools();
-  assert.ok(tools.find((tool) => tool.name === "issue_claim")?._meta?.["anthropic/alwaysLoad"]);
+  assert.ok(tools.every((tool) => tool._meta?.["anthropic/alwaysLoad"]));
   const listed = await client.callTool({ name: "signal_find", arguments: {} });
   assert.doesNotMatch(JSON.stringify(listed.content), /question\.answer|claim\.revoke/);
   const refused = await client.callTool({
     name: "signal_write",
-    arguments: { operation: "question.answer", input: { question: question.id, text: "我来答" } },
+    arguments: {
+      calls: [{ operation: "question.answer", input: { question: question.id, text: "我来答" } }],
+    },
   });
   assert.equal(refused.isError, true);
   assert.match(JSON.stringify(refused.content), /human_required/);
@@ -146,4 +153,41 @@ test("Skills 与资源", async (t) => {
   });
   assert.ok(completion.values.includes("WEB-42"));
   await assert.rejects(client.readResource({ uri: "issue://WEB-999" }));
+});
+
+test("经通用入口返回的内容精简，没读过的评论不会因此算作已读", async (t) => {
+  const w = await World.empty();
+  await w.as("lead").do("project.create", { key: "WEB", name: "网页" });
+  const { group } = await w.as("lead").do("label_group.create", { name: "模块" });
+  await w.as("lead").do("label.create", { name: "前端", group: group.id });
+  await w.as("lead").do("issue.create", { project: "WEB", title: "写文案" });
+  const { client } = await connect(t, w, agent("codex", "a"));
+  const run = async (name: string, ...calls: unknown[]) => {
+    const { structuredContent } = await client.callTool({ name, arguments: { calls } });
+    return structuredContent as { results: Record<string, never>[]; position: number };
+  };
+
+  const update = { issue: "WEB-1", version: 1, addLabels: ["模块/前端"] };
+  const claimed = await run(
+    "signal_write",
+    { operation: "issue.update", input: update },
+    { operation: "issue.claim", input: { issue: "WEB-1" } },
+  );
+  assert.deepEqual(claimed.results[0], {
+    issue: { identifier: "WEB-1", title: "写文案", status: "待办", version: 2 },
+  });
+  const { issue, project } = claimed.results[1] as never as Record<string, Record<string, unknown>>;
+  assert.deepEqual(
+    [issue?.status, issue?.labels, issue?.assignee, issue?.dueDate, project],
+    ["进行中", ["模块/前端"], "@codex", undefined, { key: "WEB", name: "网页" }],
+  );
+
+  await w.as("lead").do("comment.create", { issue: "WEB-1", body: "改成短句" });
+  const get = { operation: "issue.get", input: { issue: "WEB-1" } };
+  // 多写了一层 issue 也认。
+  const part = await run("signal_read", { ...get, select: ["issue.title"] });
+  assert.deepEqual(part.results, [{ title: "写文案" }]);
+  const full = await run("signal_read", get, { operation: "member.me" });
+  assert.match(JSON.stringify(full.results), /改成短句/);
+  assert.ok(part.position < full.position, "只取标题时没有带出评论");
 });

@@ -10,10 +10,16 @@ import {
   type TaskStore,
   TasksExtension,
 } from "@modelcontextprotocol/server/ext/tasks";
-import { type Caller, SignalError, type SignalService } from "../contract/index.ts";
+import { type Caller, queries, SignalError, type SignalService } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
+import { brief } from "./brief.ts";
 
 const POLL_MS = 10_000;
+
+/** 任务编号末尾带上它，表示由通用入口发起，结果也按那里的样子返回。 */
+const BATCH = "calls";
+export const waitId = (name: WaitableQuery, id: string, batch: boolean) =>
+  [name, id, ...(batch ? [BATCH] : [])].join(":");
 
 /** 可以等待的对象。任务编号为「查询名:ID」，状态每次从数据库读取，因此不需要另存。 */
 export const WAITABLE = {
@@ -68,13 +74,16 @@ class WaitStore implements TaskStore {
   }
 
   async get(taskId: string, access?: TaskAccess): Promise<DetailedTask | undefined> {
-    const [name = "", id = ""] = taskId.split(":");
+    const [name = "", id = "", form] = taskId.split(":");
     if (!isWaitable(name) || !id || !access?.principal) return undefined;
     const caller: Caller = JSON.parse(access.principal);
     const actor = { ...caller, session: caller.session ?? { key: "" } };
     const { argument, pending, message } = WAITABLE[name];
     try {
       const result = await this.#service.query(actor, name, { [argument]: id } as never);
+      const { data, position, unread } = result;
+      const compacted = brief({ name, output: queries[name].output, write: false }, data);
+      const batch = { results: [compacted], position, unread };
       const base = {
         taskId,
         createdAt: result.data.createdAt,
@@ -84,7 +93,11 @@ class WaitStore implements TaskStore {
       };
       return result.data.state === pending
         ? { ...base, status: "working", statusMessage: message }
-        : { ...base, status: "completed", result: toolResult({ ...result }) };
+        : {
+            ...base,
+            status: "completed",
+            result: toolResult(form === BATCH ? batch : { ...result }),
+          };
     } catch (error) {
       if (error instanceof SignalError) return undefined;
       throw error;

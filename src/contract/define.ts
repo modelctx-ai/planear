@@ -35,6 +35,12 @@ export const MemberKey = text.describe(
 export const StatusKey = text.describe(
   tr("状态 ID，或该项目内的状态名称", "Status ID, or a status name in the project"),
 );
+export const LabelKey = text.describe(
+  tr(
+    "标签 ID，或「组/名称」，如 模块/前端。没有组的只写名称",
+    "Label ID, or group/name, e.g. Area/Frontend. Just the name when it has no group",
+  ),
+);
 export const TeamKey = text.describe(tr("团队的 ID 或短码，如 FE", "Team ID or key, e.g. FE"));
 export const MilestoneKey = text.describe(
   tr("里程碑 ID，或该项目内的里程碑名称", "Milestone ID, or a milestone name in the project"),

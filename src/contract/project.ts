@@ -4,6 +4,7 @@ import {
   type Definition,
   date,
   define,
+  LabelKey,
   MemberKey,
   ProjectKey,
   ShortKey,
@@ -16,15 +17,12 @@ import { LinkInput, Priority, Project, ProjectHealth, ProjectState, ReviewMode }
 
 const labelChange = {
   addLabels: z
-    .array(z.string())
+    .array(LabelKey)
     .optional()
     .describe(
-      tr(
-        "标签 ID。单选组会替换原标签",
-        "Label IDs. In a single-choice group, the new label replaces the old one",
-      ),
+      tr("单选组会替换原标签", "In a single-choice group, the new label replaces the old one"),
     ),
-  removeLabels: z.array(z.string()).optional(),
+  removeLabels: z.array(LabelKey).optional(),
 };
 const Repositories = z
   .array(text)
@@ -52,7 +50,7 @@ export const projectOperations = {
       targetDate: date.nullable().default(null),
       lead: MemberKey.optional().describe(tr("项目负责人", "Project lead")),
       team: TeamKey.optional(),
-      labels: z.array(z.string()).default([]).describe(tr("标签 ID", "Label ID")),
+      labels: z.array(LabelKey).default([]),
       reviewMode: ReviewMode.default("peer"),
       stallMinutes: z.number().int().positive().default(120),
     }),

@@ -15,6 +15,7 @@ import type {
 
 /** 0 或 1。 */
 type Flag = number;
+export type ReactionTarget = Exclude<TextSource["kind"], "question" | "document">;
 type Defaulted<T> = ColumnType<T, T | undefined, T>;
 
 export interface Database {
@@ -244,6 +245,10 @@ export interface Database {
     seq: number;
     created_at: string;
     edited_at: Defaulted<string | null>;
+    resolved_at: Defaulted<string | null>;
+    resolved_by: Defaulted<string | null>;
+    resolution_id: Defaulted<string | null>;
+    deleted_at: Defaulted<string | null>;
   };
   saved_view: {
     id: string;
@@ -280,6 +285,27 @@ export interface Database {
     seq: number;
     created_at: string;
     edited_at: string | null;
+    resolved_at: Defaulted<string | null>;
+    resolved_by: Defaulted<string | null>;
+    resolution_id: Defaulted<string | null>;
+    deleted_at: Defaulted<string | null>;
+  };
+  project_update: {
+    id: string;
+    project_id: string;
+    health: ProjectHealth;
+    progress: string | null;
+    body: string;
+    session_id: string;
+    created_at: string;
+    edited_at: string | null;
+  };
+  reaction: {
+    target_kind: ReactionTarget;
+    target_id: string;
+    member_id: string;
+    emoji: string;
+    created_at: string;
   };
   document: {
     id: string;
@@ -327,10 +353,13 @@ export interface Database {
     issue_id: string | null;
     discussion_id: string | null;
     document_id: string | null;
+    project_update_id: string | null;
     source_kind: TextSource["kind"];
     source_id: string;
     excerpt: string;
     read_at: string | null;
+    snoozed_until: string | null;
+    removed_at: string | null;
   };
   event: {
     seq: number;

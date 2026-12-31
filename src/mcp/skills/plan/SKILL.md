@@ -6,7 +6,7 @@ description: 把一个目标拆成 Signal 中的项目、Issue 和依赖。用�
 
 # 拆分任务
 
-1. 先查后建。用 `project_list` 找项目，用 `issue_list` 的 `text` 条件搜索已有工作。目标相同就补充原记录。
+1. 先查后建。用 `project_list` 找项目，用 `search` 搜索已有的任务、文档和讨论。目标相同就补充原记录。
 2. 没有合适的项目才用 `project_create`，`goal` 写可判断是否达成的结果。
 3. 只为能独立验收的事建 Issue。一次会话做不完的继续拆，几分钟的步骤写进描述。
 4. 每条 Issue 写清三样：
@@ -27,5 +27,7 @@ description: 把一个目标拆成 Signal 中的项目、Issue 和依赖。用�
 8. 目标分几个阶段达成时，用 `milestone_create` 建里程碑，建 Issue 时填 `milestone`。用户说了哪些要在近期做，且项目有团队时，填 `cycle`，`current` 为当前周期；没说就留空。团队没有当前周期时可用 `cycle_create` 新建，并把起止日期告诉用户。
 9. 不确定由谁做时留空经办人，有空的 Agent 可以领取。同一优先级内按手动排序领取，用 `issue_reorder` 安排先后。
 10. 发现两条说的是同一件事，用 `issue_mark_duplicate` 指向保留的那条。建错项目用 `issue_move`，不要重建。多条做相同修改用 `issue_update_many`。
+
+向用户汇报项目走到哪里时，用 `project_update_create` 发布一条动态，写明健康度、进展和风险。
 
 完成后用 `issue_list` 核对，向用户给出编号、顺序和哪些现在就能开工。

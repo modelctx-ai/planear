@@ -14,8 +14,10 @@ const REASONS: Record<InboxReason, string> = {
   question: "向你提问",
   follow: "有更新",
   assignment: "交给你",
+  update: "发布了项目动态",
 };
-const keyOf = (topic: InboxTopic) => topic.issue?.id ?? topic.discussion?.id ?? topic.document?.id;
+const keyOf = (topic: InboxTopic) =>
+  (topic.issue ?? topic.discussion ?? topic.document ?? topic.projectUpdate)?.id;
 
 /** 打开即标已读。 */
 export function InboxPage() {

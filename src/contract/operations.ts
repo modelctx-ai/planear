@@ -20,6 +20,8 @@ import { exchangeOperations, exchangeQueries } from "./exchange.ts";
 import { Filter, Sort } from "./filter.ts";
 import { organizeOperations, organizeQueries } from "./organize.ts";
 import { peopleOperations, peopleQueries } from "./people.ts";
+import { projectUpdateOperations, projectUpdateQueries } from "./project-updates.ts";
+import { searchQueries } from "./search.ts";
 import { ProjectFilter, teamOperations, teamQueries } from "./teams.ts";
 import { TemplateKey, templateOperations, templateQueries } from "./templates.ts";
 import {
@@ -384,6 +386,7 @@ export const operations = {
   ...teamOperations,
   ...peopleOperations,
   ...exchangeOperations,
+  ...projectUpdateOperations,
 } as const satisfies Record<string, Definition>;
 
 export const queries = {
@@ -486,6 +489,8 @@ export const queries = {
   ...teamQueries,
   ...peopleQueries,
   ...exchangeQueries,
+  ...projectUpdateQueries,
+  ...searchQueries,
 } as const satisfies Record<string, Definition>;
 
 export type Operations = typeof operations;

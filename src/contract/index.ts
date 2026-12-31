@@ -8,6 +8,8 @@ export * from "./filter.ts";
 export * from "./operations.ts";
 export * from "./organize.ts";
 export * from "./people.ts";
+export * from "./project-updates.ts";
+export * from "./search.ts";
 export * from "./service.ts";
 export * from "./teams.ts";
 export * from "./templates.ts";

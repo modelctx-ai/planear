@@ -65,7 +65,7 @@ function stalled({ now, stallMinutes }: Facts): Where {
 }
 
 /** 每个词都出现在其中某一列。 */
-function containsWords(value: string, columns: string[]): Where {
+export function containsWords(value: string, columns: string[]): Where {
   const words = value.trim().split(/\s+/);
   return and(
     words.map((word) => {

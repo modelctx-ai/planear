@@ -30,7 +30,7 @@ export function withEvents(db: Db, service: SignalService): SignalService {
       return {
         ...result,
         position: await readablePosition(db, reader, result.position),
-        unread: await countUnread(db, actor.memberId),
+        unread: await countUnread(db, actor.memberId, new Date().toISOString()),
       };
     };
     switch (name) {

@@ -4,11 +4,12 @@ import type { Row, Tx } from "../tx.ts";
 import { insertInboxItem } from "./inbox.ts";
 import { scan } from "./scan.ts";
 
-/** 正文所在位置，issue、discussion、document 三者有一。 */
+/** 正文所在位置。 */
 export type Source =
   | { kind: "issue" | "comment" | "question"; id: string; issue: IssueRow }
   | { kind: "discussion" | "discussion_comment"; id: string; discussion: Row<"discussion"> }
-  | { kind: "document"; id: string; document: Row<"document"> };
+  | { kind: "document"; id: string; document: Row<"document"> }
+  | { kind: "project_update"; id: string; update: Row<"project_update"> };
 
 export interface ReplyTo {
   commentId: string;
@@ -26,33 +27,38 @@ interface Publication {
   question?: { addresseeId: string | null };
   /** 新任务直接指派给他人。 */
   assignment?: { memberId: string; title: string } | null;
+  /** 发布项目动态时通知项目负责人。 */
+  leadId?: string | null;
   notifyFollowers?: boolean;
 }
 
-interface Topic {
+export interface Topic {
   issue_id: string | null;
   discussion_id: string | null;
   document_id: string | null;
+  project_update_id: string | null;
 }
 const topicOf = (source: Source): Topic => ({
   issue_id: "issue" in source ? source.issue.id : null,
   discussion_id: "discussion" in source ? source.discussion.id : null,
   document_id: "document" in source ? source.document.id : null,
+  project_update_id: "update" in source ? source.update.id : null,
 });
 
 const eventTarget = (source: Source) => {
   if ("issue" in source) return { projectId: source.issue.project_id, issue: source.issue };
   if ("discussion" in source) return { projectId: source.discussion.project_id };
+  if ("update" in source) return { projectId: source.update.project_id };
   return { projectId: source.document.project_id };
 };
 
-/** 自动关注。明确取消过的不恢复。文档不能关注。 */
+/** 自动关注。明确取消过的不恢复。文档和项目动态不能关注。 */
 export async function autoFollow(tx: Tx, source: Source, memberId: string) {
-  const { document_id, ...topic } = topicOf(source);
-  if (document_id) return;
+  const { issue_id, discussion_id } = topicOf(source);
+  if (!issue_id && !discussion_id) return;
   await tx.db
     .insertInto("follow")
-    .values({ ...topic, member_id: memberId, following: 1 })
+    .values({ issue_id, discussion_id, member_id: memberId, following: 1 })
     .onConflict((c) => c.doNothing())
     .execute();
 }
@@ -62,7 +68,7 @@ export async function autoFollow(tx: Tx, source: Source, memberId: string) {
  * 同一次写入对同一成员只送达一条，先到的原因优先；不通知自己。
  */
 export async function publish(tx: Tx, publication: Publication) {
-  const { source, before, after, seq, replyTo, question, assignment, notifyFollowers } =
+  const { source, before, after, seq, replyTo, question, assignment, leadId, notifyFollowers } =
     publication;
   const place = eventTarget(source);
   const topic = topicOf(source);
@@ -133,6 +139,8 @@ export async function publish(tx: Tx, publication: Publication) {
     for (const { id } of humans) await deliver(id, "question", seq);
   }
 
+  if (leadId) await deliver(leadId, "update", seq);
+
   if (notifyFollowers) {
     const followers = await tx.db
       .selectFrom("follow")
@@ -154,6 +162,7 @@ export const toTextSource = (kind: TextSource["kind"], id: string, topic: Topic)
   issueId: topic.issue_id,
   discussionId: topic.discussion_id,
   documentId: topic.document_id,
+  projectUpdateId: topic.project_update_id,
 });
 
 /** 整体重算该处正文引用的 Issue。不存在的编号当作普通文字，引用自己不记。 */

@@ -3,6 +3,7 @@ import { publish, type ReplyTo } from "../exchange/publish.ts";
 import { loadComments, loadIssue, loadQuestions } from "../read.ts";
 import { findActiveMember, findIssue, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
+import { reopenThread } from "./comment.ts";
 import { type Handlers, requirePhase, spendDraft, target, touch, UNFINISHED } from "./shared.ts";
 
 const questionOutcome = (tx: Tx, issue: IssueRow, id: string) => ({
@@ -157,13 +158,13 @@ export const questionOps: Handlers<
       const parent = await tx.db
         .selectFrom("comment")
         .innerJoin("session", "session.id", "comment.session_id")
-        .select(["comment.id", "comment.issue_id", "session.member_id"])
+        .select(["comment.id", "comment.issue_id", "comment.deleted_at", "session.member_id"])
         .where("comment.id", "=", args.parent)
         .executeTakeFirst();
       if (parent?.issue_id !== issue.id) {
         throw new SignalError("not_found", "被回复的评论不存在", { ref: args.parent });
       }
-      replyTo = { commentId: parent.id, memberId: parent.member_id };
+      if (!parent.deleted_at) replyTo = { commentId: parent.id, memberId: parent.member_id };
     }
     const id = newId("cmm");
     const parentId = args.parent ?? null;
@@ -180,6 +181,7 @@ export const questionOps: Handlers<
         created_at: tx.at,
       })
       .execute();
+    if (parentId) await reopenThread(tx, "comment", parentId);
     await touch(tx, issue);
     await publish(tx, {
       source: { kind: "comment", id, issue },

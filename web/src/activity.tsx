@@ -39,6 +39,7 @@ export const TIMELINE: ListedEventType[] = [
   "delivery.rejected",
   "discussion.updated",
   "document.updated",
+  "project_update.updated",
   "milestone.updated",
   "settings.updated",
 ];
@@ -218,6 +219,14 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
       return "发表了评论";
     case "comment.updated":
       return "编辑了评论";
+    case "comment.resolved":
+      return event.payload.resolved ? "解决了话题" : "重新打开了话题";
+    case "comment.deleted":
+      return "删除了评论";
+    case "reaction.updated":
+      return event.payload.on ? `添加了 ${event.payload.emoji}` : `取消了 ${event.payload.emoji}`;
+    case "project_update.updated":
+      return `${{ created: "发布了", edited: "编辑了", deleted: "删除了" }[event.payload.action]}项目动态`;
     case "mention.created":
     case "reply.created":
       return null;

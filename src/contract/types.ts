@@ -75,8 +75,22 @@ export const Member = MemberRef.extend({
   disabled: z
     .boolean()
     .describe(tr("已停用，不能再指派", "Disabled, and can no longer be assigned")),
+  admin: z
+    .boolean()
+    .describe(
+      tr(
+        "管理员，能邀请和管理其他人的账号",
+        "Admin, who can invite people and manage their accounts",
+      ),
+    ),
 });
 export type Member = z.infer<typeof Member>;
+
+/** 当前身份。 */
+export const Me = Member.extend({
+  hasPassword: z.boolean().describe(tr("已设置登录密码", "Has set a password")),
+});
+export type Me = z.infer<typeof Me>;
 
 export const SessionRef = z.object({
   id: z.string(),

@@ -10,15 +10,21 @@ import { useEffect } from "react";
 import type {
   Failure,
   Filter,
+  InvitePreview,
   Issue,
   LinkPreview,
+  MemberRef,
   OperationInput,
   OperationName,
   OperationOutput,
+  PasswordChange,
+  PasswordLogin,
+  PasswordReset,
   QueryInput,
   QueryName,
   QueryOutput,
   ReadResult,
+  Registration,
   Sort,
   WriteResult,
 } from "../../../src/contract/index.ts";
@@ -78,9 +84,10 @@ export async function write<N extends OperationName>(name: N, input: OperationIn
 
 export const SIGNED_IN = ["signed-in"];
 const PREVIEW = "link.preview";
+const LINK = "account-link";
 /** 链接标题来自外部平台，本站的改动不影响它。 */
 const isData = ({ queryKey }: { queryKey: readonly unknown[] }) =>
-  queryKey[0] !== SIGNED_IN[0] && queryKey[0] !== PREVIEW;
+  queryKey[0] !== SIGNED_IN[0] && queryKey[0] !== PREVIEW && queryKey[0] !== LINK;
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -175,16 +182,54 @@ export function useLiveRefresh() {
   }, []);
 }
 
-export async function signIn(token: string) {
-  const response = await fetch("/session", {
+type AccountPath =
+  | "/session"
+  | "/account/invite"
+  | "/account/register"
+  | "/account/reset-link"
+  | "/account/reset"
+  | "/account/password";
+
+/** 注册、登录与密码不经 GraphQL。body 为文字时是令牌。 */
+async function account(path: AccountPath, body: object | string) {
+  const token = typeof body === "string";
+  const response = await fetch(path, {
     method: "POST",
-    headers: { "accept-language": locale },
-    body: token,
+    headers: {
+      "accept-language": locale,
+      "content-type": token ? "text/plain" : "application/json",
+    },
+    body: token ? body : JSON.stringify(body),
+  }).catch(() => {
+    throw new Error(tr("无法连接服务", "Cannot reach the server"));
   });
   if (!response.ok) throw new Error((await response.json()).errors[0].message);
+  return response.status === 204 ? null : response.json();
+}
+
+async function enter(path: AccountPath, body: object | string) {
+  await account(path, body);
   queryClient.removeQueries({ predicate: isData });
   queryClient.setQueryData(SIGNED_IN, true);
 }
+export const signIn = (login: PasswordLogin | string) => enter("/session", login);
+export const register = (input: Registration) => enter("/account/register", input);
+export const resetPassword = (input: PasswordReset) => enter("/account/reset", input);
+
+export async function changePassword(input: PasswordChange) {
+  await account("/account/password", input);
+  void queryClient.invalidateQueries({ predicate: isData });
+}
+
+const useLink = <T>(path: AccountPath, token: string): UseQueryResult<T> =>
+  useQuery({
+    queryKey: [LINK, path, token],
+    queryFn: () => account(path, { token }) as Promise<T>,
+    retry: false,
+  });
+/** 邀请或重设密码的链接指向什么，链接失效时为错误。 */
+export const useInvite = (token: string) => useLink<InvitePreview>("/account/invite", token);
+export const useReset = (token: string) => useLink<MemberRef>("/account/reset-link", token);
 
 export async function signOut() {
   await fetch("/session", { method: "DELETE" });

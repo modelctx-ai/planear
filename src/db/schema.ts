@@ -29,6 +29,8 @@ export interface Database {
     created_at: string;
     /** 停用后不能再指派，凭据已全部撤销。 */
     disabled_at: Defaulted<string | null>;
+    /** 能管理其他人的账号。Agent 总为 0。 */
+    admin: Defaulted<Flag>;
   };
   credential: {
     id: string;
@@ -37,6 +39,26 @@ export interface Database {
     token_hash: string;
     created_at: string;
     revoked_at: string | null;
+    /** 由密码登录产生。 */
+    login: Defaulted<Flag>;
+    /** 令牌不过期，为空。 */
+    expires_at: Defaulted<string | null>;
+  };
+  password: { member_id: string; hash: string; updated_at: string };
+  invite: {
+    id: string;
+    token_hash: string;
+    created_by: string;
+    created_at: string;
+    expires_at: string;
+    revoked_at: Defaulted<string | null>;
+  };
+  invite_team: { invite_id: string; team_id: string };
+  password_reset: {
+    member_id: string;
+    token_hash: string;
+    created_by: string;
+    expires_at: string;
   };
   session: {
     id: string;

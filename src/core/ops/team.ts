@@ -125,6 +125,7 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
         "invalid_input",
         tr("团队已有周期，不能删除", "The team has cycles and cannot be deleted"),
       );
+    await tx.db.deleteFrom("invite_team").where("team_id", "=", team.id).execute();
     await tx.db.deleteFrom("team_member").where("team_id", "=", team.id).execute();
     await tx.db.deleteFrom("team").where("id", "=", team.id).execute();
     await emitSettings(tx, "team", team, "deleted");

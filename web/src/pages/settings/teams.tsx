@@ -1,9 +1,10 @@
-import { Ellipsis, Plus, X } from "lucide-react";
+import { Ellipsis, Plus, UserPlus, X } from "lucide-react";
 import type { Team } from "../../../../src/contract/index.ts";
 import { memberItems } from "../../common/choices.tsx";
 import { useRead, write } from "../../lib/api.ts";
 import { tr } from "../../lib/i18n.ts";
 import { createTeam } from "../../team/create.tsx";
+import { invitePeople } from "../../team/invite.tsx";
 import { Avatar } from "../../ui/bits.tsx";
 import { IconButton, Inline } from "../../ui/controls.tsx";
 import { attempt, openMenu } from "../../ui/overlay.tsx";
@@ -35,6 +36,7 @@ function TeamCard({ team }: { team: Team }) {
     addMembers?: string[];
     removeMembers?: string[];
   }) => write("team.update", { team: team.id, ...change });
+  const { data: me } = useRead("member.me", {});
   const addMember = (anchor: Element) =>
     attempt(async () => {
       const items = await memberItems(undefined, (id) => {
@@ -44,7 +46,19 @@ function TeamCard({ team }: { team: Team }) {
       openMenu({
         anchor,
         placeholder: tr("添加成员", "Add member"),
-        items: items.filter(({ key }) => key && !joined.has(key)),
+        items: [
+          ...items.filter(({ key }) => key && !joined.has(key)),
+          ...(me?.admin
+            ? [
+                {
+                  key: "invite",
+                  icon: <UserPlus />,
+                  label: tr("邀请新成员", "Invite someone new"),
+                  run: () => void invitePeople(team.id),
+                },
+              ]
+            : []),
+        ],
       });
     });
   return (

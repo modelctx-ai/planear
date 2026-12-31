@@ -205,6 +205,7 @@ export class World {
           handle,
           name: handle,
           kind: handle === "lead" ? ("human" as const) : ("agent" as const),
+          admin: Number(handle === "lead"),
           created_at: "2026-01-10T00:00:00.000Z",
         })),
       )

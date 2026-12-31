@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { type Definition, define, MemberKey, text } from "./define.ts";
+import { type Definition, define, Handle, MemberKey, text } from "./define.ts";
 import { tr } from "./locale.ts";
-import { Member, MemberKind, Timestamp } from "./types.ts";
+import { OneTimePath } from "./results.ts";
+import { Me, Member, MemberKind, Timestamp } from "./types.ts";
 
 export const Credential = z.object({
   id: z.string(),
@@ -9,6 +10,10 @@ export const Credential = z.object({
   name: z.string(),
   createdAt: Timestamp,
   revokedAt: Timestamp.nullable(),
+  login: z
+    .boolean()
+    .describe(tr("由密码登录产生，不是令牌", "Created by a password login rather than as a token")),
+  expiresAt: Timestamp.nullable().describe(tr("令牌不过期", "Tokens do not expire")),
 });
 export type Credential = z.infer<typeof Credential>;
 
@@ -29,17 +34,7 @@ export const memberOperations = {
   "member.create": define(
     tr("新建成员并签发首份凭据", "Create a member and issue their first credential"),
     z.object({
-      handle: text
-        .regex(/^[a-z][a-z0-9_-]*$/, {
-          error: () =>
-            tr(
-              "handle 须以小写字母开头，只含小写字母、数字、- 和 _",
-              "A handle must start with a lowercase letter and contain only lowercase letters, digits, - and _",
-            ),
-        })
-        .refine((handle) => handle !== "me", {
-          error: () => tr("handle 不能是 me", "A handle cannot be me"),
-        }),
+      handle: Handle,
       kind: MemberKind,
       name: text.optional().describe(tr("默认同 handle", "Same as handle by default")),
       scope: z
@@ -60,8 +55,18 @@ export const memberOperations = {
       name: text.optional(),
       scope: z.string().optional(),
       disabled: z.boolean().optional(),
+      admin: z.boolean().optional().describe(tr("只能由管理员设置", "Can only be set by an admin")),
     }),
     z.object({ member: Member }),
+  ),
+
+  "member.reset_password": define(
+    tr(
+      "生成重设密码的链接，24 小时内可用一次。此前的链接作废",
+      "Create a link for resetting a password, valid once within 24 hours. Replaces any earlier link",
+    ),
+    z.object({ member: MemberKey }),
+    z.object({ path: OneTimePath, expiresAt: Timestamp }),
   ),
 
   "credential.create": define(
@@ -78,7 +83,7 @@ export const memberOperations = {
 } as const satisfies Record<string, Definition>;
 
 export const memberQueries = {
-  "member.me": define(tr("当前身份", "Get your own identity"), z.object({}), Member),
+  "member.me": define(tr("当前身份", "Get your own identity"), z.object({}), Me),
 
   "member.list": define(tr("空间成员", "List workspace members"), z.object({}), z.array(Member)),
 

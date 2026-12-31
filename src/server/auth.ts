@@ -26,12 +26,13 @@ const OLD_COOKIE = "planear_token";
 const COOKIE_ATTRIBUTES = "Path=/; HttpOnly; SameSite=Strict";
 const COOKIE_SECONDS = 365 * 24 * 60 * 60;
 
-/** 网页登录。Cookie 存放令牌本身，因此撤销令牌即退出。Agent 的令牌返回空。 */
-export async function login(db: Db, token: string, secure: boolean): Promise<string | null> {
-  const member = await verifyToken(db, token);
-  if (member?.kind !== "human") return null;
-  const flags = secure ? `${COOKIE_ATTRIBUTES}; Secure` : COOKIE_ATTRIBUTES;
-  return `${COOKIE}=${token}; ${flags}; Max-Age=${COOKIE_SECONDS}`;
+/** 网页登录。Cookie 存放凭据本身，因此撤销凭据即退出。由前置的 HTTPS 代理说明外层协议。 */
+export function loginCookie(headers: IncomingHttpHeaders, token: string, expiresAt?: Date) {
+  const secure = headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+  const seconds = expiresAt
+    ? Math.floor((expiresAt.getTime() - Date.now()) / 1000)
+    : COOKIE_SECONDS;
+  return `${COOKIE}=${token}; ${COOKIE_ATTRIBUTES}${secure}; Max-Age=${seconds}`;
 }
 export const LOGOUT_COOKIES = [COOKIE, OLD_COOKIE].map(
   (name) => `${name}=; ${COOKIE_ATTRIBUTES}; Max-Age=0`,
@@ -39,7 +40,7 @@ export const LOGOUT_COOKIES = [COOKIE, OLD_COOKIE].map(
 
 const bearerToken = (headers: IncomingHttpHeaders) =>
   /^Bearer +(\S+)$/i.exec(headers.authorization ?? "")?.[1];
-function cookieToken(headers: IncomingHttpHeaders) {
+export function cookieToken(headers: IncomingHttpHeaders) {
   const pairs = headers.cookie?.split(/; */) ?? [];
   const read = (name: string) =>
     pairs.find((pair) => pair.startsWith(`${name}=`))?.slice(name.length + 1);

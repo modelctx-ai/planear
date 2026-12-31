@@ -1,5 +1,15 @@
 /** 其他各层只从这里引用 core。 */
 export {
+  changePassword,
+  findReset,
+  type Login,
+  logIn,
+  logOut,
+  previewInvite,
+  register,
+  resetPassword,
+} from "./accounts.ts";
+export {
   createCredential,
   createMember,
   type IssuedCredential,

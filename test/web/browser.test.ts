@@ -513,7 +513,7 @@ test("成员：新建并拿到一次性令牌，停用后令牌失效且不能�
   const { app, page, context } = await openApp(t, browser);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(`${app.url}/settings/members`);
-  await page.getByRole("button", { name: "新建成员" }).click();
+  await page.getByRole("button", { name: "新建 Agent" }).click();
   await page.getByRole("dialog").getByLabel("标识").fill("designer");
   await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
   const token = await page.getByLabel("新令牌", { exact: true }).inputValue();
@@ -544,12 +544,108 @@ test("成员：新建并拿到一次性令牌，停用后令牌失效且不能�
   assert.equal(await page.getByRole("option", { name: "designer" }).count(), 0);
 });
 
+test("邀请：管理员生成链接，对方注册后进入团队，退出后能用密码登录，也可由管理员重设密码", async (t) => {
+  const { app, world, page, context } = await openApp(t, browser);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // 注册入口用真实时钟，样例的时钟停在年初，那时生成的链接已过期。
+  world.clock = Date.now();
+  await world.as("lead").do("team.create", { key: "FE", name: "前端", members: [] });
+  page.setDefaultTimeout(8000);
+  const copied = async (label: string) => {
+    const value = await page.getByLabel(label, { exact: true }).inputValue();
+    await page.getByRole("dialog").getByRole("button", { name: "复制" }).click();
+    await page.getByRole("dialog").waitFor({ state: "detached" });
+    return value;
+  };
+  await page.goto(`${app.url}/settings/teams`);
+  await page.getByRole("button", { name: "添加成员" }).click();
+  await page.getByRole("option", { name: "邀请新成员" }).click();
+  assert.ok(await page.getByRole("checkbox", { name: "前端" }).isChecked());
+  await page.getByRole("button", { name: "生成链接" }).click();
+  const link = await copied("邀请链接");
+
+  // 对方在另一个浏览器里打开。
+  const other = await browser.newContext({ locale: "zh-CN" });
+  t.after(() => other.close());
+  const guest = await other.newPage();
+  guest.setDefaultTimeout(8000);
+  await guest.goto(link);
+  await guest.getByRole("heading", { name: "加入前端" }).waitFor();
+  await guest.getByLabel("名称", { exact: true }).fill("安娜");
+  await guest.getByLabel("登录名").fill("lead");
+  await guest.getByLabel("新密码").fill("correct horse battery");
+  await guest.getByRole("button", { name: "注册", exact: true }).click();
+  await guest.getByRole("alert").getByText("登录名 lead 已被使用").waitFor();
+  await guest.getByLabel("登录名").fill("anna");
+  await guest.getByRole("button", { name: "注册", exact: true }).click();
+  await guest.waitForURL(`${app.url}/team/FE`);
+
+  // 普通成员看不到邀请入口，也改不了别人。
+  await guest.goto(`${app.url}/settings/members`);
+  await guest.getByRole("button", { name: "新建 Agent" }).waitFor();
+  assert.equal(await guest.getByRole("button", { name: "邀请成员" }).count(), 0);
+  await guest.getByRole("link", { name: /@lead/ }).click();
+  await guest.getByText("登录名").waitFor();
+  assert.equal(await guest.getByRole("textbox").count(), 0);
+
+  const logIn = async (password: string) => {
+    await guest.goto(app.url);
+    await guest
+      .getByRole("button", { name: /^安娜|^Signal|工作空间/ })
+      .first()
+      .click();
+    await guest.getByRole("option", { name: "退出登录" }).click();
+    await guest.getByLabel("登录名").fill("anna");
+    await guest.getByLabel("密码", { exact: true }).fill(password);
+    await guest.getByRole("button", { name: "登录", exact: true }).click();
+    await guest.getByRole("heading", { name: "等我处理" }).waitFor();
+  };
+  await logIn("correct horse battery");
+
+  await page.goto(`${app.url}/settings/members/anna`);
+  await page.getByRole("button", { name: "重设密码" }).click();
+  await guest.goto(await copied("重设密码的链接"));
+  await guest.getByLabel("新密码").fill("another long password");
+  await guest.getByRole("button", { name: "保存并登录" }).click();
+  await guest.getByRole("heading", { name: "等我处理" }).waitFor();
+  await logIn("another long password");
+
+  // 已有账号的人打开链接，直接加入。
+  await page.goto(link);
+  await page.getByRole("button", { name: "加入", exact: true }).click();
+  await page.waitForURL(`${app.url}/team/FE`);
+  const [team] = await world.as("lead").read("team.list", {});
+  assert.deepEqual(team?.members.map((m) => m.handle).toSorted(), ["anna", "lead"]);
+
+  await page.goto(`${app.url}/settings/members`);
+  await page.getByRole("button", { name: "撤销" }).click();
+  await page.getByRole("heading", { name: "邀请链接" }).waitFor({ state: "detached" });
+  await guest.goto(link);
+  await guest.getByRole("heading", { name: "邀请链接无效或已过期" }).waitFor();
+});
+
+test("用令牌登录的人在自己的账号页设置密码", async (t) => {
+  const { app, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/settings/account`);
+  await page.getByRole("button", { name: "设置密码" }).click();
+  await page.getByLabel("新密码").fill("correct horse battery");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.getByRole("button", { name: "修改密码" }).click();
+  await page.getByLabel("当前密码").fill("wrong");
+  await page.getByLabel("新密码").fill("another long password");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.getByText("当前密码不正确").waitFor();
+  await page.getByLabel("当前密码").fill("correct horse battery");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+});
+
 test("撤销令牌后网页回到登录", async (t) => {
   const { app, world, page } = await openApp(t, browser);
   await revokeCredential(world.db, app.human.id);
-  await page.getByRole("button", { name: "登录" }).waitFor();
+  await page.getByRole("button", { name: "用令牌登录" }).click();
   await page.getByLabel("令牌").fill(app.agent.token);
-  await page.getByRole("button", { name: "登录" }).click();
+  await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.getByRole("alert").getByText("令牌无效，或不属于人").waitFor();
 });
 
@@ -778,6 +874,7 @@ test("界面语言：默认随浏览器，切换后保留，服务端报错同�
   });
   const page = await context.newPage();
   await page.goto(app.url);
+  await page.getByRole("button", { name: "Use a token" }).click();
   await page.getByLabel("Token").fill("wrong");
   await page.getByRole("button", { name: "Log in" }).click();
   await page.getByText("The token is invalid").waitFor();

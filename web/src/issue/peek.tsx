@@ -46,18 +46,12 @@ export function Peek({ id, close }: { id: string; close: () => void }) {
           )}
           {issue.claim && issue.progress && <Markdown text={issue.progress.text} />}
           {issue.description && (
-            <Markdown
-              text={issue.description}
-              checks={{ target: issue.id, field: "description" }}
-            />
+            <Markdown text={issue.description} place={{ target: issue.id, field: "description" }} />
           )}
           {issue.acceptance && (
             <>
               <h3>{tr("验收标准", "Acceptance criteria")}</h3>
-              <Markdown
-                text={issue.acceptance}
-                checks={{ target: issue.id, field: "acceptance" }}
-              />
+              <Markdown text={issue.acceptance} place={{ target: issue.id, field: "acceptance" }} />
             </>
           )}
           {issue.children.length > 0 && <h3>{tr("子任务", "Sub-issues")}</h3>}

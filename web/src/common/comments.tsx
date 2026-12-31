@@ -196,7 +196,7 @@ export function Post({
       </header>
       {draft === null ? (
         <>
-          <Markdown text={post.body} checks={own ? { target: post.id } : undefined} />
+          <Markdown text={post.body} place={own ? { target: post.id } : undefined} />
           <Reactions target={post.id} reactions={post.reactions} />
         </>
       ) : (

@@ -1,5 +1,6 @@
 import { Paperclip } from "lucide-react";
 import type { ClipboardEvent, DragEvent } from "react";
+import { linkSource } from "../../../src/contract/body-links.ts";
 import { locale, tr } from "../lib/i18n.ts";
 import { attempt } from "../ui/overlay.tsx";
 import { pastedLink } from "./pasted.ts";
@@ -74,10 +75,8 @@ export const uploads = {
     const link = pastedLink(event.clipboardData);
     if (!link) return receive(event, event.clipboardData);
     event.preventDefault();
-    const url = /[()]/.test(link.url) ? `<${link.url}>` : link.url;
-    const title = link.title.replaceAll(/[[\]\\]/g, "\\$&");
     // 这样写入可以撤销。
-    document.execCommand("insertText", false, `[${title}](${url})`);
+    document.execCommand("insertText", false, linkSource(link.title, link.url));
   },
   onDrop: (event: DragEvent<HTMLTextAreaElement>) => receive(event, event.dataTransfer),
   onDragOver: (event: DragEvent<HTMLTextAreaElement>) => {

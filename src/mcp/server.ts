@@ -37,7 +37,7 @@ export const INSTRUCTIONS = tr(
 3. 完成后用 delivery_submit 提交说明和证据，dependents.awaits 列出的字段填进 result。不能继续时用 claim_release 写明交接说明。
 写操作响应中的 notices.unseen 是人的新输入，先处理，再把响应的 position 作为下次的 readUpTo。查询没有 notices，有未读输入时 position 会停在它之前。每个响应的 unread 是收件箱未读数，大于 0 时用 inbox_list 查看指派、提及、回复和提问，处理后用 inbox_mark_read 标已读。
 出错时返回 code、message、facts。claim_lost 表示领取已结束，停止工作。already_claimed、assigned_to_other、blocked 表示换一条，不要自动接管。human_required 表示停下等人，不要绕过。
-正文里引用外部的 Issue、PR、文档时写成 [标题](网址)，标题用你在那个平台读到的，私有内容 Signal 自己查不到；读不到就只写网址。
+正文里引用外部的 Issue、PR、文档时写成 [标题](网址)，标题用你在那个平台读到的，Issue 和 PR 前面带上编号；私有内容 Signal 自己查不到；读不到就只写网址。
 新建前先用 search 搜索，避免重复。做事时发现的新工作用 issue_create 记录，并填 discoveredFrom。
 工具按用途分域，说明以域名开头，按需搜索：执行（领取、汇报、提问、交付）、规划（项目、Issue、依赖）、把关（验收）、归类（标签、状态、视图）、交流（评论、讨论、收件箱）、观察（总览、历史、事件）。
 完整做法见 Skills：work 领取到交付、plan 拆分任务、review 验收，也可读取资源 skill://work/SKILL.md 等。issue://WEB-42、project://WEB、view://<ID>、document://<ID> 可直接读取。`,
@@ -47,7 +47,7 @@ export const INSTRUCTIONS = tr(
 3. When done, submit a note and evidence with delivery_submit, and fill in result with the fields listed in dependents.awaits. If you cannot continue, use claim_release and leave a handoff note.
 notices.unseen in write responses is new input from humans. Handle it first, then pass the response's position as the next readUpTo. Queries have no notices. When there is unread input, position stops before it. unread in every response is the number of unread inbox items. When it is above 0, use inbox_list to see assignments, mentions, replies and questions, and mark them with inbox_mark_read once handled.
 Errors return code, message and facts. claim_lost means the claim has ended: stop working. already_claimed, assigned_to_other and blocked mean pick another issue: do not take over on your own. human_required means stop and wait for a human: do not work around it.
-When text refers to an external issue, pull request or document, write [title](URL) with the title you read on that platform, since Signal cannot look up private content. If you cannot read it, write the bare URL.
+When text refers to an external issue, pull request or document, write [title](URL) with the title you read on that platform, starting with the number for issues and pull requests, since Signal cannot look up private content. If you cannot read it, write the bare URL.
 Search with search before creating anything, to avoid duplicates. Record new work you discover along the way with issue_create, and fill in discoveredFrom.
 Tools are grouped by domain, and each description starts with its domain, so search as needed: Work (claim, report, ask, deliver), Plan (projects, issues, dependencies), Review (accept, reject), Organize (labels, statuses, views), Exchange (comments, discussions, inbox), Observe (overview, history, events).
 See the Skills for the full procedures: work from claim to delivery, plan to break work down, review to check deliveries. They can also be read as resources such as skill://work/SKILL.md. issue://WEB-42, project://WEB, view://<ID> and document://<ID> can be read directly.`,

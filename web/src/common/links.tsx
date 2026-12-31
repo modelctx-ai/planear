@@ -1,5 +1,5 @@
 import { Box, FileText, Layers, MessageSquare, Paperclip, UsersRound } from "lucide-react";
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { Link } from "wouter";
 import type { LinkItem } from "../../../src/contract/index.ts";
 import { type LinkTarget, readLink } from "../../../src/contract/link-target.ts";
@@ -15,6 +15,9 @@ interface Props {
   /** 认不出平台的外部链接用的图标。 */
   icon?: ReactNode;
 }
+
+/** 工具条里已有网址，不再用系统的提示显示一遍。 */
+export const ShowsUrl = createContext(false);
 
 /** 用户写的链接。站内的不整页刷新，外部的总在新标签页打开。 */
 export function TextLink({
@@ -32,7 +35,8 @@ export function TextLink({
       </Link>
     );
   // 文字换成了标题，网址留在提示里。
-  const hint = title ?? (path === null && readLink(href) ? href : undefined);
+  const known = title ?? (path === null && readLink(href) ? href : undefined);
+  const hint = useContext(ShowsUrl) ? undefined : known;
   return (
     <a
       className={className}
@@ -46,27 +50,20 @@ export function TextLink({
   );
 }
 
-/** 图标与文字。只写了网址的显示所指内容的名称，另写了文字的用原文作标题。 */
+/** 图标与文字。只写了网址的显示所指内容的名称，另写了文字的原样显示，只加图标。 */
 export function LinkContent({ href, children, bare = false, icon }: Props) {
   const path = innerPath(href);
   if (path !== null) return bare ? <Target path={path} /> : children;
   const target = readLink(href);
   if (target && bare) return <External href={href} target={target} />;
-  if (target)
-    return (
-      <Labelled icon={<PlatformIcon {...target} />}>
-        {typeof children === "string" ? titled(target, children) : children}
-      </Labelled>
-    );
-  const shown = href.startsWith("/files/") ? <Paperclip /> : icon;
+  const shown = target ? (
+    <PlatformIcon {...target} />
+  ) : href.startsWith("/files/") ? (
+    <Paperclip />
+  ) : (
+    icon
+  );
   return shown ? <Labelled icon={shown}>{children}</Labelled> : children;
-}
-
-/** 另写了文字的补上类型和编号，文字里已有的不重复，如「PR #41」。仓库名不必说明是仓库。 */
-function titled({ platform, kind, ref }: LinkTarget, text: string): string {
-  const type = kindName(platform, kind);
-  if (kind === "repository" || text.toLowerCase().includes(type.toLowerCase())) return text;
-  return `${type}: ${ref && !text.includes(ref) ? `${ref} ` : ""}${text}`;
 }
 
 /** 类型、编号与标题，如「issue: #23 标题」。没有标题时编号前写明仓库。 */
@@ -96,22 +93,25 @@ function Labelled({ icon, children }: { icon: ReactNode; children: ReactNode }) 
   );
 }
 
-/** 附在任务、项目和交付上的链接。标题只是网址或域名时，等于没有另写。 */
+/** 标题只是网址或域名时，等于没有另写。 */
+export const isUntitled = ({ title, url }: LinkItem) =>
+  sameUrl(title, url) || title === new URL(url).host;
+/** 不填标题时以网址为题，显示时换成那边的标题；认不出平台的用域名。 */
+export const titleOr = (title: string, url: string) =>
+  title || (readLink(url) ? url : new URL(url).host);
+
+/** 附在任务、项目和交付上的链接。 */
 export function ItemLink({
-  link: { title, url },
+  link,
   ...rest
 }: {
   link: LinkItem;
   className?: string;
   icon?: ReactNode;
 }) {
+  const { title, url } = link;
   return (
-    <TextLink
-      {...rest}
-      href={url}
-      title={url}
-      bare={sameUrl(title, url) || title === new URL(url).host}
-    >
+    <TextLink {...rest} href={url} title={url} bare={isUntitled(link)}>
       {title}
     </TextLink>
   );

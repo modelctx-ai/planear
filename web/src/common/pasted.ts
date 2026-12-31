@@ -2,11 +2,11 @@ import type { ClipboardEvent } from "react";
 import { readLink } from "../../../src/contract/link-target.ts";
 import { innerPath, sameUrl } from "../lib/links.ts";
 
-/** 网页标题末尾由平台加上的部分，编号和类型另外显示。 */
+/** 网页标题末尾由平台加上的部分，图标已经说明是哪个平台。 */
 const SITE =
   /( by \S+)? · Pull Request #\d+ · .*$| · Issue #\d+ · .*$| · [^·]+ · Discussion #\d+.*$| \([#!]\d+\) · .* · GitLab$| · GitHub$| \| Notion$| - Google [^-]+$| - (飞书云文档|Feishu Docs|Lark Docs)$| – Figma$| - Jira$/;
 
-/** 剪贴板里恰好是一个带标题的外部链接时，返回网址和标题。 */
+/** 剪贴板里恰好是一个带标题的外部链接时，返回网址和标题，标题前补上编号。 */
 export function pastedLink(data: DataTransfer): { url: string; title: string } | null {
   const html = data.getData("text/html");
   if (!html) return null;
@@ -20,7 +20,9 @@ export function pastedLink(data: DataTransfer): { url: string; title: string } |
   // 只复制了链接文字时，认得出平台才补上网址，其余仍按文字粘贴。
   if (!sameUrl(plain, url) && !(plain === text && readLink(url))) return null;
   const title = text.replaceAll(/\s+/g, " ").replace(SITE, "").trim();
-  return title && !sameUrl(title, url) ? { url, title } : null;
+  if (!title || sameUrl(title, url)) return null;
+  const ref = readLink(url)?.ref;
+  return { url, title: ref && !title.includes(ref) ? `${ref} ${title}` : title };
 }
 
 /** 用于填网址的输入框：粘贴时把标题一并填进前后的标题框，已经填了的不动。 */

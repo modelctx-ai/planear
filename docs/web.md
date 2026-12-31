@@ -70,11 +70,14 @@ Windows 和 Linux 上 `⌘` 为 Ctrl，`⌥` 为 Alt。快捷键参照 Linear，
 | 解析与渲染 | react-markdown、remark-gfm、remark-breaks（单个换行生效） |
 | 代码高亮 | rehype-highlight，配色用 `styles/tokens.css` 的变量 |
 | `@` 候选 | @github/combobox-nav 处理键盘与无障碍属性，dom-input-range 找到 `@` 的位置 |
+| 链接工具条 | @floating-ui/react 处理悬停、焦点和定位 |
 | 图表 | mermaid，正文里有图时才加载，画成图片显示，语法有误时显示原文 |
 
 任务编号和 `@成员` 自动变成链接，识别规则与服务端的 `src/core/ops/shared/scan.ts` 一致。指向本站页面的地址不整页刷新，直接粘贴的网址显示所指对象的名称。点站内链接在当前页还是新标签页打开，在设置的工作空间页选择，只影响本浏览器；外部链接总是新标签页。
 
-直接粘贴的 GitHub、GitLab、Linear、Notion 等网址显示为图标、类型、编号和标题，如 `issue: #23 标题`；另写了链接文字的用原文作标题。剪贴板里带着标题的链接，粘贴时写成 `[标题](网址)`，见 `common/pasted.ts`。各处的外部链接都用 `common/links.tsx`，识别范围和标题来源见[仓库与链接契约](design/links.md)。网址后紧跟的中文标点不算在网址内。
+直接粘贴的 GitHub、GitLab、Linear、Notion 等网址显示为图标、类型、编号和标题，如 `issue: #23 标题`；另写了链接文字的原样显示，只加图标。剪贴板里带着标题的链接，粘贴时写成 `[标题](网址)`，见 `common/pasted.ts`。各处的外部链接都用 `common/links.tsx`，识别范围和标题来源见[仓库与链接契约](design/links.md)。网址后紧跟的中文标点不算在网址内。
+
+鼠标停在自己能编辑的正文链接上，或用键盘移到链接时，出现 `common/link-editor.tsx` 的工具条，可改文字和网址，或取消链接，用 `text.edit_link` 只改这一处；附在任务上的链接同样可改。触屏没有悬停，改原文。
 
 写 Markdown 的输入框都用 `common/field.tsx`。输入 `@` 列出成员、项目、任务和文档，还没输入文字时任务和文档给最近更新的：成员写成 `@登录名`，任务写成编号，项目和文档写成 `[名称](/document/<ID>)` 这样的链接。停用的成员不列出。
 

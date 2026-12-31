@@ -32,6 +32,22 @@ export const TextRevision = z.object({
 });
 export type TextRevision = z.infer<typeof TextRevision>;
 
+const target = text.describe(
+  tr(
+    "任务编号、项目短码，或文档的 ID；评论、讨论、回复和项目动态只能由本人修改",
+    "Issue identifier, project key or document ID. Comments, discussions, replies and project updates can only be changed by their author",
+  ),
+);
+const field = z
+  .enum(["description", "acceptance", "goal", "progress"])
+  .default("description")
+  .describe(
+    tr(
+      "任务的描述或验收标准，项目的说明、目标或现状。其他对象只有正文，不必给",
+      "An issue's description or acceptance criteria, or a project's description, goal or status. Other objects only have a body, so omit it",
+    ),
+  );
+
 export const textOperations = {
   "text.check": define(
     tr(
@@ -39,21 +55,8 @@ export const textOperations = {
       "Check or uncheck one item of a checklist such as `- [ ] Add tests`. Changes only that item, needs no version, and never overwrites edits made at the same time",
     ),
     z.object({
-      target: text.describe(
-        tr(
-          "任务编号、项目短码，或文档的 ID；评论、讨论、回复和项目动态只能勾选本人写的",
-          "Issue identifier, project key or document ID. Comments, discussions, replies and project updates can only be checked by their author",
-        ),
-      ),
-      field: z
-        .enum(["description", "acceptance", "goal", "progress"])
-        .default("description")
-        .describe(
-          tr(
-            "任务的描述或验收标准，项目的说明、目标或现状。其他对象只有正文，不必给",
-            "An issue's description or acceptance criteria, or a project's description, goal or status. Other objects only have a body, so omit it",
-          ),
-        ),
+      target,
+      field,
       item: text.describe(
         tr("方框之后那一行的原文", "The source text of the line after the checkbox"),
       ),
@@ -70,6 +73,59 @@ export const textOperations = {
     z.object({
       done: z.number().int().describe(tr("该正文已勾选的项数", "Checked items in this text")),
       total: z.number().int(),
+    }),
+  ),
+
+  "text.edit_link": define(
+    tr(
+      "修改正文中一个链接的显示文字或网址，或取消链接。只改这一处，不需要版本，也不会覆盖他人同时做的修改",
+      "Change the text or URL of one link in a text, or remove the link. Changes only that link, needs no version, and never overwrites edits made at the same time",
+    ),
+    z.object({
+      target,
+      field,
+      link: text.describe(
+        tr(
+          "该链接在正文中的原文，如 [标题](网址)，或单独的网址",
+          "The link as written in the text, e.g. [title](URL), or a bare URL",
+        ),
+      ),
+      nth: z
+        .number()
+        .int()
+        .positive()
+        .default(1)
+        .describe(
+          tr("有几处原文相同时，第几处", "Which one, when several links are written the same"),
+        ),
+      text: z
+        .string()
+        .optional()
+        .describe(
+          tr(
+            "新的显示文字，原样显示。不给则不变，留空则显示从平台查到的标题",
+            "New text, shown as written. Omit to keep it, or leave empty to show the title found on the platform",
+          ),
+        ),
+      url: z
+        .string()
+        .regex(
+          /^(https?:\/\/|mailto:|\/(?!\/))\S+$/i,
+          tr("应为 http、https 或站内地址", "Must be an http, https or in-app address"),
+        )
+        .nullish()
+        .describe(
+          tr(
+            "新的网址。不给则不变，为 null 则取消链接，只留文字",
+            "New URL. Omit to keep it, or null to remove the link and keep its text",
+          ),
+        ),
+    }),
+    z.object({
+      link: z
+        .string()
+        .nullable()
+        .describe(tr("修改后的原文，已取消的为空", "The link as now written, null when removed")),
     }),
   ),
 } as const satisfies Record<string, Definition>;

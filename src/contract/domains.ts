@@ -131,6 +131,7 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "issue.references": "exchange",
   "text.revisions": "exchange",
   "text.check": "exchange",
+  "text.edit_link": "exchange",
 
   "project_update.list": "observe",
   "project_update.create": "observe",

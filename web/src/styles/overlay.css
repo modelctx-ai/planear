@@ -341,3 +341,38 @@ kbd {
 .login input {
   height: 36px;
 }
+/* 链接旁的工具条 */
+.link-bar {
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 16px);
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+.link-bar > span:first-child {
+  max-width: 260px;
+  padding: 0 6px;
+  color: var(--muted);
+}
+.link-bar form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 300px) auto;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 8px;
+}
+.link-bar label {
+  display: grid;
+  grid-column: 1 / 3;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.link-bar button.primary {
+  grid-column: 3;
+  grid-row: 2;
+}

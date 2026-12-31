@@ -179,7 +179,7 @@ export function DocumentPage({ id }: { id: string }) {
               value={document.body}
               version={document.version}
               save={save("body")}
-              checks={{ target: id }}
+              place={{ target: id }}
             />
           </>
         )}

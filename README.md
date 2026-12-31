@@ -35,6 +35,7 @@ npm start
 | 网页如何划分，有哪些快捷键？ | [网页](docs/web.md) |
 | 如何启动服务、认证并调用 GraphQL？ | [GraphQL 与服务入口](docs/graphql.md) |
 | 附件存在哪里，怎样改用 S3，备份要带什么？ | [附件存储](docs/file-storage.md) |
+| 推到 main 后怎样自动部署，如何回退？ | [部署](docs/deployment.md) |
 | Agent 如何接入 MCP，工具怎样返回？ | [MCP 工具](docs/mcp-tools.md) |
 | 代码如何划分，怎样新增操作？ | [代码结构](docs/architecture.md) |
 

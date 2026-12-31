@@ -22,7 +22,7 @@ jobs:
   deploy:
     needs: check
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, signal-deploy]
+    runs-on: signal-deploy
     timeout-minutes: 20
     concurrency:
       group: deploy

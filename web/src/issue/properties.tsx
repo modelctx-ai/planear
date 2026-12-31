@@ -1,8 +1,14 @@
 import { FileText, Link2, Plus, X } from "lucide-react";
 import { Link } from "wouter";
-import type { DependencyCondition, IssueDetail, IssueRef } from "../../../src/contract/index.ts";
-import { readLink } from "../../../src/contract/link-target.ts";
-import { ItemLink } from "../common/links.tsx";
+import type {
+  DependencyCondition,
+  IssueDetail,
+  IssueRef,
+  LinkChange,
+  LinkItem,
+} from "../../../src/contract/index.ts";
+import { LinkEditor } from "../common/link-editor.tsx";
+import { ItemLink, isUntitled, titleOr } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { pasteLink } from "../common/pasted.ts";
 import { useRead, write } from "../lib/api.ts";
@@ -172,7 +178,13 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         </h3>
         {issue.links.map((link) => (
           <div key={link.url} className="condition">
-            <ItemLink link={link} className="ref" icon={<Link2 />} />
+            <LinkEditor
+              url={link.url}
+              text={isUntitled(link) ? "" : link.title}
+              save={(change) => editLink(issue, link, change)}
+            >
+              <ItemLink link={link} className="ref" icon={<Link2 />} />
+            </LinkEditor>
             <IconButton
               label={tr("移除链接", "Remove link")}
               onClick={() => void updateIssue(issue, { removeLinks: [link.url] })}
@@ -235,6 +247,17 @@ export function Properties({ issue }: { issue: IssueDetail }) {
   );
 }
 
+const editLink = (issue: IssueDetail, link: LinkItem, change: LinkChange) => {
+  const url = new URL(change.url ?? link.url, location.origin).href;
+  const text = change.text ?? (isUntitled(link) ? "" : link.title);
+  return write("issue.update", {
+    issue: issue.id,
+    version: issue.version,
+    ...(url !== link.url && { removeLinks: [link.url] }),
+    addLinks: [{ title: titleOr(text, url), url }],
+  });
+};
+
 const addLink = (issue: IssueDetail) =>
   openDialog(
     <Dialog
@@ -242,8 +265,7 @@ const addLink = (issue: IssueDetail) =>
       submit={tr("添加", "Add")}
       onSubmit={(form) => {
         const url = textOf(form, "url");
-        // 认得出的平台以网址为题，显示时换成那边的标题。
-        const title = textOf(form, "title") || (readLink(url) ? url : new URL(url).host);
+        const title = titleOr(textOf(form, "title"), url);
         return write("issue.update", {
           issue: issue.id,
           version: issue.version,

@@ -113,7 +113,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
             value={issue.description}
             version={issue.version}
             save={save("description")}
-            checks={{ target: issue.id, field: "description" }}
+            place={{ target: issue.id, field: "description" }}
           />
           <Reactions target={issue.id} reactions={issue.reactions} always />
           <h2>{tr("验收标准", "Acceptance criteria")}</h2>
@@ -122,7 +122,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
             value={issue.acceptance}
             version={issue.version}
             save={save("acceptance")}
-            checks={{ target: issue.id, field: "acceptance" }}
+            place={{ target: issue.id, field: "acceptance" }}
           />
           <h2>
             {tr("子任务", "Sub-issues")}

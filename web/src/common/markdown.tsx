@@ -1,18 +1,26 @@
 import { Copy } from "lucide-react";
-import type { Nodes, Root } from "mdast";
+import type { Root } from "mdast";
 import { findAndReplace } from "mdast-util-find-and-replace";
-import { lazy, type ReactNode, Suspense, useMemo, useRef } from "react";
+import { createContext, lazy, type ReactNode, Suspense, useContext, useMemo, useRef } from "react";
 import type { Components, ExtraProps, Options } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import { useRead } from "../lib/api.ts";
+import {
+  type BodyLink,
+  BREAK,
+  linksIn,
+  nodesIn,
+  parseLinks,
+} from "../../../src/contract/body-links.ts";
+import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { sameUrl } from "../lib/links.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { copy } from "../ui/overlay.tsx";
-import { Checkbox, Checklist, type ChecklistTarget, ListItem, useChecklist } from "./checklist.tsx";
+import { Checkbox, Checklist, ListItem, type TextPlace, useChecklist } from "./checklist.tsx";
+import { LinkEditor } from "./link-editor.tsx";
 import { LinkContent, TextLink } from "./links.tsx";
 
 /** 图表库较大，正文里有图时才加载。 */
@@ -55,39 +63,15 @@ const linkReferences =
       { ignore: ["link", "linkReference"] },
     );
 
-/** 网址后面紧跟的中文标点不属于网址，解析器却会连同后文一并收进链接。 */
-const URL_END = /[，。；：！？、（）「」『』《》【】“”‘’…]/;
-
-function* within(node: Nodes): Generator<Nodes> {
-  yield node;
-  if ("children" in node) for (const child of node.children) yield* within(child);
-}
-
-/** 在标点前加空格断开，重新解析，后文的格式才能照常识别。空格不显示，位置仍按原文。 */
+/** 网址在中文标点前结束，见 parseLinks。 */
 function endLinks(this: { parse: (text: string) => unknown }) {
   return (tree: Root, file: unknown) => {
-    const text = String(file);
-    /** 断开处在原文中的位置，升序。 */
-    let cuts: number[] = [];
-    const original = (offset: number) =>
-      offset - cuts.filter((cut, before) => cut + before < offset).length;
-    let result = tree;
-    for (;;) {
-      const found = [...within(result)].flatMap((node) => {
-        if (node.type !== "link") return [];
-        const start = original(node.position?.start.offset ?? 0);
-        const length = text.startsWith(node.url, start) ? node.url.search(URL_END) : -1;
-        return length > 0 ? [start + length] : [];
-      });
-      if (!found.length) break;
-      cuts = [...cuts, ...found].toSorted((a, b) => a - b);
-      const edges = [0, ...cuts];
-      result = this.parse(edges.map((at, i) => text.slice(at, edges[i + 1])).join(" ")) as Root;
-    }
+    const parse = (text: string) => this.parse(text) as Root;
+    const { tree: result, original } = parseLinks(String(file), parse, tree);
     if (result === tree) return tree;
-    for (const { position } of within(result))
+    for (const { position } of nodesIn(result))
       if (position) position.start.offset = original(position.start.offset ?? 0);
-    findAndReplace(result, [new RegExp(`^ (?=${URL_END.source})`), ""]);
+    findAndReplace(result, [BREAK, ""]);
     return result;
   };
 }
@@ -99,6 +83,26 @@ const textOf = (node: ExtraProps["node"] | undefined): string =>
     )
     .join("") ?? "";
 
+const BodyLinks = createContext<{ place: TextPlace; links: BodyLink[] } | null>(null);
+
+/** 正文里写出来的链接可以直接改。编号和 @成员 不是写出来的，图片没有文字可改。 */
+function BodyLinkEditor({ node, children }: ExtraProps & { children: ReactNode }) {
+  const body = useContext(BodyLinks);
+  const link = body?.links.find(({ start }) => start === node?.position?.start.offset);
+  if (!body || !link || link.text === "") return children;
+  const { source, nth, url, text } = link;
+  return (
+    <LinkEditor
+      url={url}
+      text={text === null || sameUrl(text, url) ? "" : text}
+      save={(change) => write("text.edit_link", { ...body.place, link: source, nth, ...change })}
+      removable
+    >
+      {children}
+    </LinkEditor>
+  );
+}
+
 /** 不安全的地址已被清空；相对路径多半是代码仓库里的文件，在这里打不开。 */
 const opens = (href: string) => href.startsWith("/") || URL.canParse(href);
 
@@ -108,9 +112,11 @@ const components: Components = {
     if (href.startsWith("#")) return <a href={href}>{children}</a>;
     if (!opens(href)) return <span title={href}>{children}</span>;
     return (
-      <TextLink href={href} bare={sameUrl(textOf(node), href)} className={className}>
-        {children}
-      </TextLink>
+      <BodyLinkEditor node={node}>
+        <TextLink href={href} bare={sameUrl(textOf(node), href)} className={className}>
+          {children}
+        </TextLink>
+      </BodyLinkEditor>
     );
   },
   /** 点开看原图。上传完成前没有地址，只显示文字。 */
@@ -187,23 +193,26 @@ function useReferences() {
 
 const REHYPE: Options["rehypePlugins"] = [[rehypeHighlight, { plainText: ["mermaid"] }]];
 
-/** checks 指出正文属于哪里，给出时清单可勾选。 */
-export function Markdown({ text, checks }: { text: string; checks?: ChecklistTarget | undefined }) {
+/** place 指出正文属于哪里，给出时清单可勾选，链接可修改。 */
+export function Markdown({ text, place }: { text: string; place?: TextPlace | undefined }) {
   const references = useReferences();
   const plugins = useMemo(() => [remarkGfm, remarkBreaks, endLinks, references], [references]);
-  const { shown, list } = useChecklist(text, checks);
+  const { shown, list } = useChecklist(text, place);
+  const links = useMemo(() => place && { place, links: linksIn(text) }, [text, place]);
   return (
     <div className="markdown">
-      <Checklist value={list}>
-        <ReactMarkdown
-          remarkPlugins={plugins}
-          rehypePlugins={REHYPE}
-          remarkRehypeOptions={{ footnoteLabel: tr("脚注", "Footnotes") }}
-          components={components}
-        >
-          {shown}
-        </ReactMarkdown>
-      </Checklist>
+      <BodyLinks value={links ?? null}>
+        <Checklist value={list}>
+          <ReactMarkdown
+            remarkPlugins={plugins}
+            rehypePlugins={REHYPE}
+            remarkRehypeOptions={{ footnoteLabel: tr("脚注", "Footnotes") }}
+            components={components}
+          >
+            {shown}
+          </ReactMarkdown>
+        </Checklist>
+      </BodyLinks>
     </div>
   );
 }

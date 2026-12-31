@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { ApiError } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { toast } from "../ui/overlay.tsx";
-import type { ChecklistTarget } from "./checklist.tsx";
+import type { TextPlace } from "./checklist.tsx";
 import { MarkdownField } from "./field.tsx";
 import { Markdown } from "./markdown.tsx";
 
@@ -16,14 +16,14 @@ export function Editable({
   version,
   save,
   title = false,
-  checks,
+  place,
 }: {
   label: string;
   value: string;
   version: number;
   save: (value: string, version: number) => Promise<unknown>;
   title?: boolean;
-  checks?: ChecklistTarget;
+  place?: TextPlace;
 }) {
   const [draft, setDraft] = useState<{ text: string; version: number } | null>(null);
   const saving = useRef(false);
@@ -112,7 +112,7 @@ export function Editable({
         edit();
       }}
     >
-      <Markdown text={value} checks={checks} />
+      <Markdown text={value} place={place} />
     </div>
   );
 }

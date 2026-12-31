@@ -903,7 +903,7 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   assert.equal(await icon.getAttribute("src"), dark);
   assert.equal(
     await body.locator("p").first().innerText(),
-    "见 issue: #23 结账页在 Safari 上白屏，参考PR: #41 上次的修复，还有 issue: ENG-12 fix login；再看 https://example.com/a。",
+    "见 issue: #23 结账页在 Safari 上白屏，参考上次的修复，还有 issue: ENG-12 fix login；再看 https://example.com/a。",
   );
   await body.getByRole("link", { name: "issue: acme/private#7" }).waitFor();
   // 前面断开过网址，后面的清单仍勾到原来那一项。
@@ -939,7 +939,7 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   assert.equal(await reply.inputValue(), "");
   await reply.fill(`看 [支付方案](${doc})`);
   await reply.press("ControlOrMeta+Enter");
-  await page.getByRole("link", { name: "文档: 支付方案" }).waitFor();
+  await page.getByRole("link", { name: "支付方案" }).waitFor();
 
   // 不填标题的链接显示那边的标题。
   const dialog = page.getByRole("dialog");
@@ -958,7 +958,7 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   await paste(dialog.getByLabel("网址"), notion, `<a href="${notion}">上线计划 | Notion</a>`);
   assert.equal(await dialog.getByLabel("标题").inputValue(), "上线计划");
   await dialog.getByRole("button", { name: "添加" }).click();
-  await page.getByRole("link", { name: "页面: 上线计划" }).waitFor();
+  await page.getByRole("link", { name: "上线计划" }).waitFor();
 
   await page.goto(`${app.url}/project/WEB`);
   await page.getByRole("button", { name: "添加仓库" }).click();
@@ -969,4 +969,69 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   assert.equal(await repository.getAttribute("href"), "https://github.com/acme/shop");
   await page.getByRole("button", { name: "移除仓库" }).click();
   await repository.waitFor({ state: "detached" });
+});
+
+test("鼠标停在正文的链接上，可改文字和网址，也可取消链接", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const issue = "https://github.com/acme/shop/issues/23";
+  const { version } = await world.issue("WEB-45");
+  await world.as("lead").do("issue.update", {
+    issue: "WEB-45",
+    version,
+    description: `见 ${issue}，任务 WEB-42。`,
+    addLinks: [{ title: issue, url: issue }],
+  });
+  await page.goto(`${app.url}/issue/WEB-45`);
+  const body = page.getByRole("button", { name: "编辑描述" });
+  const bar = page.getByRole("dialog", { name: "链接" });
+  const text = bar.getByLabel("文字");
+
+  // 留空时显示查到的标题；自己写的原样显示，不加类型和编号。
+  await body.getByRole("link", { name: "issue: #23 结账页在 Safari 上白屏" }).hover();
+  await bar.getByText(issue).waitFor();
+  await bar.getByRole("button", { name: "编辑链接" }).click();
+  assert.equal(await text.inputValue(), "");
+  assert.equal(await text.getAttribute("placeholder"), "结账页在 Safari 上白屏");
+  await page.mouse.move(5, 5);
+  await text.fill("白屏 [v2]");
+  await text.press("Enter");
+  const link = body.getByRole("link", { name: "白屏 [v2]", exact: true });
+  await link.waitFor();
+  await bar.waitFor({ state: "detached" });
+  assert.equal(
+    (await world.issue("WEB-45")).description,
+    `见 [白屏 \\[v2\\]](${issue})，任务 WEB-42。`,
+  );
+
+  // 键盘也能到；没写 https:// 时补上；在工具条里点按不会进入正文编辑。
+  await body.focus();
+  await page.keyboard.press("Tab");
+  await bar.waitFor();
+  await bar.getByRole("button", { name: "编辑链接" }).click();
+  await bar.getByLabel("网址").fill("example.com/a");
+  await bar.getByRole("button", { name: "确认" }).click();
+  await page.waitForFunction(
+    "document.querySelector('.editable a[href=\"https://example.com/a\"]')",
+  );
+  assert.equal(await page.getByRole("textbox", { name: "描述" }).count(), 0);
+
+  // 自动变成链接的任务编号不能改。
+  await page.mouse.move(5, 5);
+  await bar.waitFor({ state: "detached" });
+  await body.getByRole("link", { name: "WEB-42" }).hover();
+  await page.waitForTimeout(500);
+  assert.equal(await bar.count(), 0);
+
+  await link.hover();
+  await bar.getByRole("button", { name: "取消链接" }).click();
+  await link.waitFor({ state: "detached" });
+  assert.equal((await world.issue("WEB-45")).description, "见 白屏 \\[v2\\]，任务 WEB-42。");
+
+  // 附在任务上的链接同样可改。
+  await page.getByRole("link", { name: "issue: #23 结账页在 Safari 上白屏" }).hover();
+  await bar.getByRole("button", { name: "编辑链接" }).click();
+  await text.fill("线上现象");
+  await text.press("Enter");
+  await page.getByRole("link", { name: "线上现象", exact: true }).waitFor();
+  assert.deepEqual((await world.issue("WEB-45")).links, [{ title: "线上现象", url: issue }]);
 });

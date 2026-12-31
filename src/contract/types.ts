@@ -52,8 +52,8 @@ export type LinkItem = z.infer<typeof LinkItem>;
 export const LinkInput = LinkItem.extend({
   title: text.describe(
     tr(
-      "所指内容的真实标题，如文档名、PR 标题。显示时会加上平台图标、类型和编号，不必写进来",
-      "Actual title of the linked content, such as the document name or pull request title. The platform icon, type and number are added on display, so leave them out",
+      "所指内容的真实标题，如文档名；Issue 和 PR 前面写上编号，如 #23 结账页白屏。原样显示，平台图标会自动加上",
+      "Actual title of the linked content, such as the document name. Start issues and pull requests with their number, e.g. #23 Blank checkout page. Shown as written, with the platform icon added",
     ),
   ),
   url: z.url({ protocol: /^https?$/ }),

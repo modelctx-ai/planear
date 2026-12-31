@@ -1,8 +1,10 @@
 import {
   checklistOf,
   invalidInput,
+  linksIn,
   type OperationArgs,
   SignalError,
+  withLink,
   withMark,
 } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
@@ -98,7 +100,7 @@ async function findPlace(tx: Tx, ref: string, field: Field): Promise<Place> {
   };
 }
 
-export const textOps: Handlers<"text.check"> = {
+export const textOps: Handlers<"text.check" | "text.edit_link"> = {
   /** 在事务内按原文找到这一项再改，因此与他人同时做的修改互不覆盖。 */
   async "text.check"(tx, args) {
     const { text, save } = await findPlace(tx, args.target, args.field);
@@ -115,6 +117,25 @@ export const textOps: Handlers<"text.check"> = {
     const data = async () => ({ done: others + Number(args.checked), total: items.length });
     if (item.checked === args.checked) return { data };
     const { issueId } = await save(withMark(text, item, args.checked));
+    return { ...(issueId && { issueId }), data };
+  },
+
+  /** 与勾选相同：按原文找到，在事务内只改这一处。 */
+  async "text.edit_link"(tx, args) {
+    const { text, save } = await findPlace(tx, args.target, args.field);
+    const link = linksIn(text).find((l) => l.source === args.link && l.nth === args.nth);
+    if (!link) {
+      throw new SignalError(
+        "not_found",
+        tr("正文里没有这个链接，可能已被修改", "This link is no longer in the text"),
+        { ref: args.link },
+      );
+    }
+    const next = withLink(text, link, args);
+    const now = linksIn(next).find(({ start }) => start === link.start);
+    const data = async () => ({ link: args.url === null ? null : (now?.source ?? null) });
+    if (next === text) return { data };
+    const { issueId } = await save(next);
     return { ...(issueId && { issueId }), data };
   },
 };

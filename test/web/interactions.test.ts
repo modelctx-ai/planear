@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
-import { launch, openApp } from "./app.ts";
+import { launch, openApp, until } from "./app.ts";
 
 let browser: Browser;
 before(async () => {
@@ -11,14 +11,6 @@ after(() => browser.close());
 
 const row = (page: Page, issue: string) => page.locator(`[data-issue="${issue}"]`);
 const option = (page: Page, name: string) => page.getByRole("option", { name });
-/** 页面的 CSP 不允许 waitForFunction 执行字符串，改为反复求值。 */
-async function until(page: Page, expression: string) {
-  for (let i = 0; i < 100; i++) {
-    if (await page.evaluate(expression)) return;
-    await page.waitForTimeout(50);
-  }
-  assert.fail(`一直不成立：${expression}`);
-}
 const queryOf = (display: object) =>
   `/issues?q=${encodeURIComponent(JSON.stringify({ filter: { all: [] }, display }))}`;
 

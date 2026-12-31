@@ -12,7 +12,7 @@
 - 读、写、删除分成三个工具，客户端才能分别设置哪些要先问用户。要求更严的工具可以夹带要求较宽的操作，如写的时候顺便查，反过来不行。
 - 服务端不执行 Agent 写的代码，理由见[扩展取舍](#扩展取舍)。
 - 以前每个操作各有一个工具。旧名称（如 `label_list`、`issue_claim`）仍可直接调用，参数和返回都不变，只是不再列出。按旧名称写的客户端权限规则管不到现在的工具，需改为针对 `signal_write`、`signal_delete`。
-- 四个工具标记 `anthropic/alwaysLoad`，Claude Code 不必先搜索。
+- 按三层逐步载入：开场只有服务说明，用到 Signal 时客户端载入四个工具，用到某个操作时再用 `signal_find` 查写法。工具不标 `anthropic/alwaysLoad`，否则没用到 Signal 的会话也要带上全部说明；代价是第一次用时多一次工具搜索。不支持按需载入的客户端开场就有四个工具。
 - 服务说明和每个工具的说明都不超过 2048 字符，[Claude Code 会截掉之后的部分](https://claudeissues.com/issue/81268-mcp-truncation-at-2048-chars-is-invisible-tool-description-leaves-no-log-mcp-sho)。
 - 管理成员和凭据、答复提问、收回领取只有人能用，不列给 Agent，也查不到。直接调用仍返回 `human_required`。
 - 会话标识依次取自请求头或环境变量、Codex 随调用发送的 `_meta`、参数 `session`。都没有时拒绝调用并提示补上，不会替客户端编一个，否则同一 Agent 的两次调用会被当成两个会话。
@@ -30,6 +30,7 @@
 - 写操作只给回执：编号或 ID、名称、状态、经办人、截止日期、版本等。批量修改只给编号。领取的响应例外，始终完整，因为其中有人的要求和退回原因。
 - 任务、项目、视图和事件的列表每条只给常用字段，见 `ROWS`。
 - `select` 改选字段，如 `["items.title"]`，`["*"]` 为全部。总数和下一页始终带上。
+- 领取的响应不能只选一部分，`["*"]` 可以写。
 - 列表超过 3 万字符时不返回，提示减少字段或条数。不悄悄截断，否则 Agent 会以为看全了。
 - 用 `select` 读任务或提问时，`position` 停在没带出的新评论之前，不会误当作已读。
 
@@ -117,8 +118,9 @@ stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话�
 
 | 能力 | 结论 | 依据 |
 | --- | --- | --- |
-| 渐进披露 | 固定四个工具，操作名写进说明，写法按需查 | 146 个操作若各列一个工具，入参说明约 14.5 万字符，且随功能增长；现在连服务说明约 1900 个 token。[Claude Code 文档](https://code.claude.com/docs/en/agent-sdk/tool-search)称同时载入 30–50 个以上工具时选择准确率下降，而部分客户端不支持按需载入 |
-| code mode | 不在服务端执行代码，留给客户端 | [Claude Code](https://code.claude.com/docs/en/code-mode.md)（实验开关）和 Codex 已能在使用者的电脑上写代码调用本服务的工具，[MCP 官方建议](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices.md)也由客户端提供沙箱。服务端做要自己守住隔离：常用的 `isolated-vm` 在 2026-08 出过可执行任意代码的[逃逸漏洞](https://github.com/laverdet/isolated-vm/security/advisories/GHSA-864f-rcv7-6rh4)，而本服务对公网开放，数据库和令牌就在同一进程。实测它只省在一次多步和少返回两处，批量加选字段已经做到 |
+| 渐进披露 | 固定四个工具，操作名写进说明，写法按需查 | 146 个操作若各列一个工具，入参说明约 14.5 万字符，且随功能增长；现在连服务说明约 1,900 个 token，Claude Code 开场只带其中约 500 个。[Claude Code 文档](https://code.claude.com/docs/en/agent-sdk/tool-search)称同时载入 30–50 个以上工具时选择准确率下降，而部分客户端不支持按需载入 |
+| code mode | 不在服务端执行代码，留给客户端 | [Claude Code](https://code.claude.com/docs/en/code-mode.md)（实验开关）和 Codex 已能在使用者的电脑上写代码调用本服务的工具，[MCP 官方建议](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices.md)也由客户端提供沙箱。2026-12-31 用同样精简的返回重测，服务端执行代码与现在的设计用量相当，见[验证情况](#验证情况)，不值得多运行一个隔离容器。服务端做要自己守住隔离：常用的 `isolated-vm` 在 2026-08 出过可执行任意代码的[逃逸漏洞](https://github.com/laverdet/isolated-vm/security/advisories/GHSA-864f-rcv7-6rh4)，而本服务对公网开放，数据库和令牌就在同一进程 |
+| 入口 Skill 加按对象分的参考文件 | 不代替 `signal_find` | 做单条任务的用量约为现在的两倍：参考文件按对象整份读，`issue` 一份就有约 2,500 token，而 `signal_find` 只给要用的操作。文件也要逐个读，多出几次往返。支持 Skills 的客户端还少，Claude Code 的云端会话和 `claude -p` 就不支持 |
 | 用 GraphQL 代替 | 不做，仍单独提供 | 返回最少，但查类型花掉的上下文更多，模型写错也多，见[验证情况](#验证情况) |
 | Skills | 保留，同时可作资源读取 | Claude Code、Claude 网页版、VS Code 支持；`claude -p` 不支持，Codex 文档未列出，这些客户端靠服务说明指向 `skill://work/SKILL.md` |
 | 资源 | 保留，不扩充 | 主要给人用 `@` 引用；Agent 多数时候直接调用工具 |
@@ -144,6 +146,18 @@ stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话�
 | 现在的设计 | 15,600 | 17,300 | 2 | 0 |
 
 只领取一条任务、记录一条新发现并交付时，由 7,200 和 6,900 降到 3,000 和 4,100。
+
+同日再测两种替代做法，返回同样精简，操作说明都由操作定义生成。每格为 Sonnet / Haiku，8 项任务的写入全部正确。
+
+| 设计 | 8 项任务 | 单条任务 |
+| --- | --- | --- |
+| 现在的设计 | 15,500 / 17,800 | 3,000 / 3,200 |
+| 入口 Skill 加按对象分的参考文件 | 16,300 / 16,300 | 6,300 / 5,500 |
+| 一个执行代码的工具加 `signal_find` | 13,700 / 19,700 | 2,600 / 3,400 |
+| 仿 Cloudflare 的 `search` 和 `execute` | 16,500 / 16,700 | 5,700 / 6,800 |
+| 现在的设计，工具用到才载入 | 未测 | 2,800 / 3,900 |
+
+最后一种已采用。用 Claude Code 2.1.358 接假模型核对过开场请求：服务说明完整，四个工具只有名称、没有定义。真实模型在 Claude Code 里的工具搜索没有测。
 
 每种只做了一次，个别差异可能是偶然；答错的两处是抄反评论人和手算点数。Agent 经命令行模拟客户端连接真实服务，没有用真实的 Claude Code 或 Codex 复测，也没有测客户端自带的 code mode。
 

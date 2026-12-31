@@ -10,6 +10,7 @@ import {
   type TasksExtension,
 } from "@modelcontextprotocol/server/ext/tasks";
 import { SignalError, type SignalService } from "../contract/index.ts";
+import { fileResult } from "./files.ts";
 import { registerResources } from "./resources.ts";
 import { type Caller, listTools, resolveActor, tools } from "./tools.ts";
 import { isWaitable, toolResult, WAITABLE } from "./waits.ts";
@@ -20,6 +21,8 @@ export interface McpOptions {
   extensions?: readonly ServerExtension[];
   /** createWaits 的返回值。没有时 wait 立即返回当前状态。 */
   waits?: TasksExtension;
+  /** 允许按本机路径上传文件。只有与调用者在同一台机器上的 stdio 进程可以开启。 */
+  localFiles?: boolean;
   /** 意外错误的去向，默认写到标准错误。stdio 的标准输出只能放协议消息。 */
   onerror?: (error: unknown) => void;
 }
@@ -39,7 +42,7 @@ const LIST_TTL_MS = 300_000;
 
 /** 每个 HTTP 请求或 stdio 连接一个实例。工具清单在模块加载时已生成。 */
 export function createMcpServer(options: McpOptions, caller: Caller): McpServer {
-  const { service, waits, onerror = console.error } = options;
+  const { service, waits, localFiles = false, onerror = console.error } = options;
   const extensions = [...(options.extensions ?? []), ...(waits ? [waits] : [])];
   const mcp = new McpServer(
     { name: "signal", title: "Signal", version: "0.1.0" },
@@ -62,14 +65,14 @@ export function createMcpServer(options: McpOptions, caller: Caller): McpServer 
     if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `没有工具 ${name}`);
     try {
       const actor = resolveActor(caller, ctx.mcpReq._meta, args);
-      const result = await tool.call(service, actor, args);
+      const result = await tool.call(service, actor, args, { localFiles });
       if (waits && args.wait === true && isWaitable(tool.name) && declaresTasksExtension(ctx)) {
         const { id, state } = result.data as { id: string; state: string };
         if (state === WAITABLE[tool.name].pending) {
           return waits.create(ctx, { context: { taskId: `${tool.name}:${id}` } });
         }
       }
-      return toolResult(result);
+      return tool.name === "file.get" ? fileResult(result) : toolResult(result);
     } catch (error) {
       if (error instanceof SignalError) {
         return { content: [{ type: "text", text: JSON.stringify(error) }], isError: true };

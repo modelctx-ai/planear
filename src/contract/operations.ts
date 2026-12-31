@@ -17,6 +17,7 @@ import {
 import { documentOperations, documentQueries } from "./documents.ts";
 import { HistoryEntry, LISTED_EVENTS, ViewChange } from "./events.ts";
 import { exchangeOperations, exchangeQueries } from "./exchange.ts";
+import { fileOperations, fileQueries } from "./files.ts";
 import { Filter, Sort } from "./filter.ts";
 import { organizeOperations, organizeQueries } from "./organize.ts";
 import { peopleOperations, peopleQueries } from "./people.ts";
@@ -387,6 +388,7 @@ export const operations = {
   ...peopleOperations,
   ...exchangeOperations,
   ...projectUpdateOperations,
+  ...fileOperations,
 } as const satisfies Record<string, Definition>;
 
 export const queries = {
@@ -490,6 +492,7 @@ export const queries = {
   ...peopleQueries,
   ...exchangeQueries,
   ...projectUpdateQueries,
+  ...fileQueries,
   ...searchQueries,
 } as const satisfies Record<string, Definition>;
 

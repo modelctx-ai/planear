@@ -27,6 +27,7 @@ import { cycleOps } from "./ops/cycle.ts";
 import { deliveryOps } from "./ops/delivery.ts";
 import { documentOps } from "./ops/document.ts";
 import { exchangeOps } from "./ops/exchange.ts";
+import { fileOps, fileReaders } from "./ops/file.ts";
 import { inboxOps } from "./ops/inbox.ts";
 import { issueOps } from "./ops/issue.ts";
 import { issueActionOps } from "./ops/issue-actions.ts";
@@ -96,6 +97,7 @@ const handlers: Handlers<OperationName> = {
   ...commentOps,
   ...inboxOps,
   ...projectUpdateOps,
+  ...fileOps,
   ...documentOps,
   ...teamOps,
   ...cycleOps,
@@ -111,6 +113,7 @@ const readers: Readers<Exclude<QueryName, EventQuery>> = {
   ...organizeReaders,
   ...exchangeReaders,
   ...projectUpdateReaders,
+  ...fileReaders,
   ...searchReaders,
   ...documentReaders,
   ...teamReaders,

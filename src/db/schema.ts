@@ -307,6 +307,15 @@ export interface Database {
     emoji: string;
     created_at: string;
   };
+  file: {
+    id: string;
+    name: string;
+    type: string;
+    size: number;
+    data: Buffer;
+    session_id: string;
+    created_at: string;
+  };
   document: {
     id: string;
     project_id: string | null;

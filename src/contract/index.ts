@@ -4,6 +4,7 @@ export * from "./domains.ts";
 export * from "./errors.ts";
 export * from "./events.ts";
 export * from "./exchange.ts";
+export * from "./files.ts";
 export * from "./filter.ts";
 export * from "./operations.ts";
 export * from "./organize.ts";

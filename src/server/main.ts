@@ -96,6 +96,7 @@ async function serveMcp(db: Db) {
     caller,
     extensions: [createEventsExtension({ service, caller }), await loadSignalSkills()],
     waits: createWaits(service, caller),
+    localFiles: true,
   });
   await closed;
   await handle.close();

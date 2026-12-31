@@ -16,6 +16,7 @@ import {
   SignalError,
   type SignalService,
 } from "../contract/index.ts";
+import { readLocalFile } from "./files.ts";
 import { describeIssues } from "./issues.ts";
 import { isWaitable } from "./waits.ts";
 
@@ -34,7 +35,12 @@ type Args = Record<string, unknown>;
 interface ToolEntry {
   name: OperationName | QueryName;
   descriptor: Tool;
-  call(service: SignalService, actor: Actor, args: Args): Promise<Record<string, unknown>>;
+  call(
+    service: SignalService,
+    actor: Actor,
+    args: Args,
+    options: { localFiles: boolean },
+  ): Promise<Record<string, unknown>>;
 }
 
 /** 列表默认字段，见 docs/mcp-events.md 第 1 节。 */
@@ -143,9 +149,35 @@ const waitOption = {
 
 const unread = z.number().int().describe("收件箱未读数，用 inbox_list 查看");
 
+const commonOptions = { ...writeOptions, ...sessionArgument };
+const fileShape = operations["file.create"].input.shape;
+/** 上传在 stdio 接入时可以只给路径，由本进程读取，内容不必经过模型。 */
+const uploadInput = z.strictObject({
+  path: z
+    .string()
+    .optional()
+    .describe(
+      "本机文件的绝对路径，给出后其余都可省略。只在 stdio 接入时可用，限启动目录和临时目录",
+    ),
+  name: fileShape.name.optional(),
+  type: fileShape.type.optional(),
+  data: fileShape.data.optional(),
+  ...commonOptions,
+});
+
+async function withLocalFile({ path, ...args }: Args, localFiles: boolean): Promise<Args> {
+  if (path === undefined) return args;
+  if (!localFiles) {
+    const message = "HTTP 接入时不能按路径上传，请把文件内容 POST 到 /files?name=文件名";
+    throw new SignalError("invalid_input", message);
+  }
+  return { ...(await readLocalFile(String(path))), ...args };
+}
+
 function operationTool(name: OperationName): ToolEntry {
   const definition: Definition = operations[name];
-  const input = extendInput(definition, { ...writeOptions, ...sessionArgument });
+  const uploads = name === "file.create";
+  const input = uploads ? uploadInput : extendInput(definition, commonOptions);
   const own = (definition.input as z.ZodObject).shape;
   const extra = [...Object.keys(writeOptions), "session"].filter((key) => !(key in own));
   return {
@@ -169,7 +201,8 @@ function operationTool(name: OperationName): ToolEntry {
         openWorldHint: false,
       },
     },
-    async call(service, actor, args) {
+    async call(service, actor, given, { localFiles }) {
+      const args = uploads ? await withLocalFile(given, localFiles) : given;
       const { idempotencyKey, readUpTo } = parse(input, args) as {
         idempotencyKey?: string;
         readUpTo?: number;

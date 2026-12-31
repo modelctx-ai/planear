@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { SignalService } from "../contract/index.ts";
+import { MAX_FILE_BYTES, SignalError, type SignalService } from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
 import { createGraphqlHandler } from "../graphql/handler.ts";
 import {
@@ -10,6 +10,7 @@ import {
   login,
   sameOrigin,
 } from "./auth.ts";
+import { sendFile } from "./files.ts";
 import { sendWeb } from "./static.ts";
 
 const MAX_BODY = 1024 * 1024;
@@ -36,16 +37,26 @@ export function createHttpServer({ db, service, mcp, web }: ServerOptions): Serv
   ]);
   if (mcp) routes.set("/mcp", { accepts: ["bearer"], handle: mcp });
 
+  const files: { accepts: CredentialSource[]; handle: RouteHandler } = {
+    accepts: ["bearer", "cookie"],
+    handle: filesRoute(service),
+  };
+
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const path = (req.url ?? "/").split("?", 1)[0] as string;
     if (path === "/health") return sendJson(res, 200, { status: "ok" });
     if (path === "/session") return session(db, req, res);
-    const route = routes.get(path);
+    const route = path === "/files" || path.startsWith("/files/") ? files : routes.get(path);
     if (!route) {
       if (web && req.method === "GET" && (await sendWeb(web, path, res))) return;
       return sendError(res, 404, "not_found", "没有这个地址");
     }
-    const caller = await authenticate(db, req.headers, route.accepts);
+    const caller = await authenticate(
+      db,
+      req.headers,
+      route.accepts,
+      route === files && req.method === "GET",
+    );
     if (!caller) {
       res.setHeader("www-authenticate", "Bearer");
       return sendError(res, 401, "unauthenticated", "令牌缺失、错误或已撤销");
@@ -99,16 +110,55 @@ function graphqlRoute(service: SignalService): RouteHandler {
   };
 }
 
+/** POST /files?name= 上传，请求体即文件内容；GET /files/<ID> 读取。 */
+function filesRoute(service: SignalService): RouteHandler {
+  return async (req, res, { memberId, session }) => {
+    const { pathname, searchParams } = new URL(req.url ?? "/", "http://localhost");
+    const id = pathname.slice("/files/".length);
+    try {
+      if (req.method === "GET" && id) {
+        // 读取不涉及领取，不必声明会话。
+        return await sendFile(service, { memberId, session: session ?? { key: "file" } }, id, res);
+      }
+      if (req.method !== "POST" || id) {
+        return sendError(res, 405, "invalid_input", "上传用 POST /files，读取用 GET /files/<ID>");
+      }
+      if (!session) {
+        return sendError(res, 400, "invalid_input", "Agent 须用请求头 Signal-Session 声明会话标识");
+      }
+      const body = await readBytes(req, MAX_FILE_BYTES);
+      if (body === null) {
+        res.setHeader("connection", "close");
+        return sendError(res, 413, "invalid_input", "文件超过 20 MB");
+      }
+      const type = req.headers["content-type"]?.split(";", 1)[0]?.trim();
+      const { data } = await service.execute({ memberId, session }, "file.create", {
+        name: searchParams.get("name") ?? "",
+        type: type || "application/octet-stream",
+        data: body.toString("base64"),
+      });
+      sendJson(res, 200, data);
+    } catch (error) {
+      if (!(error instanceof SignalError)) throw error;
+      const status = error.code === "not_found" ? 404 : 400;
+      sendError(res, status, error.code, error.message);
+    }
+  };
+}
+
+const readBody = async (req: IncomingMessage) =>
+  (await readBytes(req, MAX_BODY))?.toString("utf8") ?? null;
+
 /** 超过上限时返回空。 */
-async function readBody(req: IncomingMessage): Promise<string | null> {
+async function readBytes(req: IncomingMessage, limit: number): Promise<Buffer | null> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > MAX_BODY) return null;
+    if (size > limit) return null;
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown) {

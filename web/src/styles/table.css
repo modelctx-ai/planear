@@ -20,7 +20,10 @@ table {
 }
 .table th:first-child,
 .table td:first-child {
-  padding-left: 16px;
+  padding-left: var(--gutter);
+}
+.table :is(th, td):last-child {
+  padding-right: var(--gutter);
 }
 .table.issues :is(th, td):first-child {
   position: relative;

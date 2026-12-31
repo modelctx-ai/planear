@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus, UsersRound } from "lucide-react";
 import { Fragment, useMemo } from "react";
 import type { Filter, Project } from "../../../src/contract/index.ts";
 import { EventFeed } from "../common/activity.tsx";
@@ -18,9 +18,9 @@ import {
 import { ProjectHeader, ProjectTabs, ProjectTitle } from "../project/header.tsx";
 import { Milestones } from "../project/milestones.tsx";
 import { ProjectUpdates, writeUpdate } from "../project/updates.tsx";
-import { Avatar, LabelChip, Progress } from "../ui/bits.tsx";
-import { IconButton } from "../ui/controls.tsx";
-import { HealthIcon, PriorityIcon, StateIcon, TeamIcon } from "../ui/icons.tsx";
+import { Avatar, LabelChip, None, Progress } from "../ui/bits.tsx";
+import { DateInput, IconButton } from "../ui/controls.tsx";
+import { HealthIcon, PriorityIcon, StateIcon } from "../ui/icons.tsx";
 import { Failed } from "../ui/page.tsx";
 
 const BOARD: Query = {
@@ -135,31 +135,25 @@ export function ProjectOverview({ project: key }: { project: string }) {
                 {project.labels.map((label) => (
                   <LabelChip key={label.id} label={label} />
                 ))}
-                {project.labels.length === 0 && <Plus />}
+                {project.labels.length === 0 && <None />}
               </button>
             </dd>
             <dt>{tr("开始日期", "Start date")}</dt>
             <dd>
-              <input
-                type="date"
-                aria-label={tr("开始日期", "Start date")}
-                className={project.startDate ? undefined : "unset"}
+              <DateInput
+                label={tr("开始日期", "Start date")}
+                empty={tr("无", "None")}
                 value={project.startDate ?? ""}
-                onChange={(event) =>
-                  void updateProject(project, { startDate: event.target.value || null })
-                }
+                onChange={(date) => void updateProject(project, { startDate: date || null })}
               />
             </dd>
             <dt>{tr("目标日期", "Target date")}</dt>
             <dd>
-              <input
-                type="date"
-                aria-label={tr("目标日期", "Target date")}
-                className={project.targetDate ? undefined : "unset"}
+              <DateInput
+                label={tr("目标日期", "Target date")}
+                empty={tr("无", "None")}
                 value={project.targetDate ?? ""}
-                onChange={(event) =>
-                  void updateProject(project, { targetDate: event.target.value || null })
-                }
+                onChange={(date) => void updateProject(project, { targetDate: date || null })}
               />
             </dd>
           </dl>
@@ -181,7 +175,8 @@ function FieldValue({ project, field }: { project: Project; field: ProjectField 
     case "health":
       return (
         <>
-          <HealthIcon health={project.health} /> {project.health && HEALTH[project.health]}
+          <HealthIcon health={project.health} />{" "}
+          {project.health ? HEALTH[project.health] : <None />}
         </>
       );
     case "priority":
@@ -193,13 +188,13 @@ function FieldValue({ project, field }: { project: Project; field: ProjectField 
     case "lead":
       return (
         <>
-          <Avatar member={project.lead} /> {project.lead?.name ?? tr("无", "None")}
+          <Avatar member={project.lead} /> {project.lead?.name ?? <None />}
         </>
       );
     case "team":
       return (
         <>
-          <TeamIcon team={project.team} /> {project.team?.name ?? tr("无", "None")}
+          <UsersRound className="muted" /> {project.team?.name ?? <None />}
         </>
       );
   }

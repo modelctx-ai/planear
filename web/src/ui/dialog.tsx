@@ -25,7 +25,8 @@ export function Dialog({
   const titleId = useId();
   useLayoutEffect(() => {
     box.current?.showModal();
-    box.current?.querySelector<HTMLElement>("[data-focus]")?.focus();
+    // 没有要填的内容时焦点落在对话框本身，不落在关闭按钮上。
+    (box.current?.querySelector<HTMLElement>("[data-focus]") ?? box.current)?.focus();
   }, []);
   const dismiss = () => {
     const form = box.current?.querySelector("form");
@@ -41,7 +42,7 @@ export function Dialog({
     else setBusy(false);
   };
   return (
-    <dialog ref={box} className="dialog" aria-labelledby={titleId} onClose={dismiss}>
+    <dialog ref={box} className="dialog" tabIndex={-1} aria-labelledby={titleId} onClose={dismiss}>
       <form
         onSubmit={send}
         onKeyDown={(event) => {

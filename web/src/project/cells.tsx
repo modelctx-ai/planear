@@ -93,7 +93,9 @@ export function Cell({ project, name }: { project: Project; name: ProjectPropert
       return (
         <span className="cell">
           <FieldButton project={project} field="state" />
-          <span className="ratio">{Math.floor(ratio(project) * 100)}%</span>
+          {project.completion.total > 0 && (
+            <span className="ratio">{Math.floor(ratio(project) * 100)}%</span>
+          )}
         </span>
       );
     case "issues":

@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { MessagesSquare, Plus } from "lucide-react";
 import { Link } from "wouter";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
@@ -43,7 +43,18 @@ export function Discussions({
             </Link>
           ))}
         </div>
-        {selected && <Thread id={selected} />}
+        {selected ? (
+          <div className="split-detail">
+            <Thread id={selected} />
+          </div>
+        ) : (
+          data &&
+          data.items.length > 0 && (
+            <div className="split-blank">
+              <MessagesSquare />
+            </div>
+          )
+        )}
       </div>
     </>
   );

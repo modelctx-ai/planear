@@ -13,6 +13,7 @@ import { read, saveDraft, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES } from "../lib/names.ts";
 import { createProject } from "../project/create.tsx";
+import { DateInput } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { attempt, openDialog, toast } from "../ui/overlay.tsx";
 import { isOpen } from "./change.ts";
@@ -263,11 +264,10 @@ function CreateIssue({
             ))}
           </select>
         )}
-        <input
-          type="date"
+        <DateInput
           name="dueDate"
-          aria-label={tr("截止日期", "Due date")}
-          title={tr("截止日期", "Due date")}
+          label={tr("截止日期", "Due date")}
+          empty={tr("截止日期", "Due date")}
           defaultValue={fields.dueDate ?? ""}
         />
       </div>

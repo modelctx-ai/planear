@@ -10,8 +10,8 @@ import { type Group, ratio } from "./query.ts";
 
 const DAY = 86_400_000;
 const DAY_WIDTH = 5;
-/** 与 .timeline-name 的宽度一致。 */
-const NAME_WIDTH = 220;
+/** 与 .timeline-name 的宽度一致。手机上让出位置给时间轴。 */
+const NAME_WIDTH = innerWidth <= 480 ? 132 : 220;
 
 /** 从开始日期（没有则为创建日期）到目标日期。没有目标日期的画到结束或今天，仍在进行的右侧不封口。 */
 export function Timeline({ groups, groupBy }: { groups: Group[]; groupBy: ProjectField | null }) {

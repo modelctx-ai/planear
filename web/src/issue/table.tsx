@@ -48,13 +48,11 @@ export function TableView({
       <table>
         <thead>
           <tr>
-            {[
-              tr("编号", "ID"),
-              tr("标题", "Title"),
-              ...columns.map((name) => PROPERTIES[name]),
-            ].map((name) => (
-              <th key={name} scope="col">
-                {name}
+            <th scope="col">{tr("编号", "ID")}</th>
+            <th scope="col">{tr("标题", "Title")}</th>
+            {columns.map((name) => (
+              <th key={name} scope="col" data-column={name}>
+                {PROPERTIES[name]}
               </th>
             ))}
           </tr>
@@ -86,7 +84,7 @@ export function TableView({
                       </span>
                     </td>
                     {columns.map((name) => (
-                      <td key={name}>
+                      <td key={name} data-column={name}>
                         <Property name={name} issue={issue} named />
                       </td>
                     ))}

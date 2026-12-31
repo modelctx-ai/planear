@@ -11,23 +11,54 @@ main {
     flex-direction: column;
     padding-bottom: 40px;
   }
-  .detail > .content {
+  /* 标题、待处理的提问与交付、属性、正文、依赖与链接、活动 */
+  .detail > :is(.content, .properties) {
     display: contents;
   }
-  .detail > .content > * {
-    order: 2;
+  .detail > :is(.content, .properties) > * {
+    order: 3;
     width: auto;
-    margin-left: 20px;
-    margin-right: 20px;
+    margin-left: var(--gutter);
+    margin-right: var(--gutter);
+  }
+  .detail > .content > :is(h1, textarea.title),
+  .detail:has(.ratio-line) > .content > :nth-child(2) {
+    order: 0;
   }
   .detail > .content > :is(h1, textarea.title) {
-    order: 0;
     margin-top: 20px;
   }
-  .detail > .properties {
+  .detail > .content > :is(.question.open, .delivery.pending),
+  .detail > .properties > :is(dl, .holder, .ratio-line, .ratio-line ~ section) {
     order: 1;
-    padding: 0 20px 16px;
-    border: 0;
+  }
+  .detail > .properties > dl {
+    margin-block: 8px 16px;
+  }
+  .detail > .properties > .ratio-line {
+    margin-block: 12px 4px;
+  }
+  .detail > .content > h2:has(+ .activity),
+  .detail > .content > :is(.activity, .composer) {
+    order: 4;
+  }
+  .detail > .properties > .holder {
+    margin-block: 0 16px;
+  }
+  /* 与正文的分节标题同级 */
+  .detail > .properties > section:not(.holder) h3 {
+    min-height: 26px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+@container (min-width: 560px) and (max-width: 820px) {
+  .detail > .properties > dl {
+    grid-template-columns: 62px minmax(0, 1fr) 62px minmax(0, 1fr);
+  }
+  :lang(en) .detail > .properties > dl {
+    grid-template-columns: 74px minmax(0, 1fr) 74px minmax(0, 1fr);
   }
 }
 
@@ -65,7 +96,7 @@ main {
     position: sticky;
     z-index: 3;
     top: 9px;
-    left: 8px;
+    left: 10px;
     display: block;
     width: 26px;
     height: 0;
@@ -74,7 +105,13 @@ main {
     padding-left: 44px;
   }
   .bar {
+    gap: 8px;
+  }
+  .tabs {
+    flex: 0 1 auto;
+    min-width: 0;
     overflow-x: auto;
+    scrollbar-width: none;
   }
   main {
     margin: 0;
@@ -83,12 +120,12 @@ main {
   }
   .row,
   .row.pickable {
-    gap: 7px;
-    padding: 0 12px;
+    gap: 8px;
+    padding: 0 var(--gutter);
   }
   .row.context,
   .row.pickable[style] {
-    padding-left: calc(12px + var(--depth, 0) * 26px);
+    padding-left: calc(var(--gutter) + var(--depth, 0) * 26px);
   }
   .row .pick {
     display: none;
@@ -96,7 +133,7 @@ main {
   .selection {
     left: 50%;
   }
-  .selection .quiet > span {
+  .selection .quiet > span:not(.priority) {
     display: none;
   }
   .topic-tools {
@@ -107,7 +144,7 @@ main {
     align-items: center;
     gap: 2px;
     min-height: var(--bar);
-    padding: 0 10px 0 44px;
+    padding: 0 11px 0 44px;
     background: var(--page);
   }
   .topic-tools ~ .page-header .bar:first-child {
@@ -124,17 +161,21 @@ main {
   }
   section .question,
   section .delivery {
-    margin-left: 12px;
-    margin-right: 12px;
+    margin-left: var(--gutter);
+    margin-right: var(--gutter);
   }
-  .split.chosen {
+  .split:has(.split-detail, .split-blank) {
     grid-template-columns: minmax(0, 1fr);
   }
-  .split.chosen .split-list {
+  .split:has(.split-detail, .split-blank) .split-list {
+    border: 0;
+  }
+  .split.chosen .split-list,
+  .split-blank {
     display: none;
   }
   .activity.page {
-    padding: 20px 16px;
+    padding: 20px var(--gutter);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -150,8 +191,46 @@ main {
   .topic-actions {
     display: none;
   }
+  .regroup {
+    opacity: 1;
+  }
 }
-/* 手机上只留当前一级，标题不与按钮重叠 */
+/* 手指点按 */
+@media (pointer: coarse) {
+  button.icon {
+    width: 34px;
+    min-height: 34px;
+  }
+  .nav-item,
+  .option {
+    height: auto;
+    min-height: 38px;
+  }
+  .row {
+    min-height: 44px;
+  }
+  .tabs a {
+    padding-block: 6px;
+    border-radius: 18px;
+  }
+  .nav-toggle {
+    top: 5px;
+  }
+  .composer button {
+    right: 2px;
+    bottom: 2px;
+  }
+  /* 行内小图标外观不变，点按范围占满行高 */
+  .row button.bare {
+    position: relative;
+  }
+  .row button.bare::after {
+    content: "";
+    position: absolute;
+    inset: -12px -4px;
+  }
+}
+/* 任务和文档在手机上只留当前一级，标题不与按钮重叠 */
 @media (max-width: 480px) {
   .bar h1 {
     white-space: nowrap;
@@ -159,14 +238,48 @@ main {
   .crumbs > a:has(~ span:last-child) {
     display: none;
   }
-  .crumbs > span:last-child {
-    white-space: nowrap;
-  }
   .crumbs > a + span:last-child::before {
     content: none;
   }
   .search input {
-    width: 64px;
+    width: 88px;
+  }
+  .settings,
+  .content {
+    padding-left: var(--gutter);
+    padding-right: var(--gutter);
+  }
+  .peek {
+    top: auto;
+    bottom: 16px;
+  }
+  .board {
+    scroll-snap-type: x proximity;
+    scroll-padding: 0 var(--gutter);
+  }
+  .column {
+    flex-basis: min(292px, 80vw);
+    scroll-snap-align: start;
+  }
+  /* 表格只留看进度要用的列，其余在详情里看 */
+  .table
+    [data-column]:not(
+      [data-column="status"],
+      [data-column="health"],
+      [data-column="state"],
+      [data-column="targetDate"]
+    ),
+  .table.issues tr:not(.group-row) > :first-child {
+    display: none;
+  }
+  .table td:nth-child(2) {
+    min-width: 0;
+  }
+  .table.issues tr > :nth-child(2) {
+    padding-left: var(--gutter);
+  }
+  .table.projects td:first-child {
+    min-width: 96px;
   }
   .settings .setting .inline {
     width: 150px;

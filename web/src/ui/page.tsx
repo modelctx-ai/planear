@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
 import { tr } from "../lib/i18n.ts";
 
@@ -43,8 +43,14 @@ export function Tabs({
   items: { href: string; name: string; exact?: boolean }[];
 }) {
   const [location] = useLocation();
+  const box = useRef<HTMLElement>(null);
+  // 窄屏放不下时横向滚动，当前页签须看得见。
+  useLayoutEffect(() => {
+    const tab = box.current?.querySelector<HTMLElement>(`[href="${location}"]`);
+    if (box.current && tab) box.current.scrollLeft = tab.offsetLeft - box.current.offsetLeft - 48;
+  }, [location]);
   return (
-    <nav className="tabs" aria-label={label}>
+    <nav ref={box} className="tabs" aria-label={label}>
       {items.map(({ href, name, exact }) => {
         const current = location === href || (!exact && location.startsWith(`${href}/`));
         return (
@@ -63,15 +69,26 @@ export const Failed = ({ error }: { error: Error | null }) =>
 
 export const Page = ({
   title,
+  parent,
   actions,
   children,
 }: {
   title: string;
+  /** 上一级页面。 */
+  parent?: { href: string; name: string };
   actions?: ReactNode;
   children: ReactNode;
 }) => (
   <>
-    <PageHeader title={<h1>{title}</h1>} actions={actions} />
+    <PageHeader
+      title={
+        <Crumbs>
+          {parent && <Link href={parent.href}>{parent.name}</Link>}
+          <h1>{title}</h1>
+        </Crumbs>
+      }
+      actions={actions}
+    />
     <div className="settings">{children}</div>
   </>
 );

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { TasksClientExtension } from "@modelcontextprotocol/client/ext/tasks";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Locator, Page } from "playwright-core";
 import { revokeCredential } from "../../src/core/index.ts";
 import { type App, launch, openApp, startApp } from "./app.ts";
 
@@ -328,7 +328,22 @@ test("项目：改健康度、看板拖动、时间线，选项下次沿用", as
     await page.keyboard.press("Escape");
   };
   await show("看板");
-  await project.dragTo(column(page, "已暂停"));
+  // 只有拖到别的列上才标出那一列。每处移动两次：第一次只触发 dragenter。
+  const marked = page.locator(".column[data-over]");
+  const over = async (target: Locator) => {
+    await target.hover();
+    await target.hover();
+  };
+  await project.hover();
+  await page.mouse.down();
+  await over(column(page, "已完成"));
+  await marked.getByRole("heading", { name: "已完成" }).waitFor();
+  await over(page.locator(".column").filter({ has: project }));
+  await marked.waitFor({ state: "detached" });
+  await over(column(page, "已暂停"));
+  await marked.getByRole("heading", { name: "已暂停" }).waitFor();
+  await page.mouse.up();
+  await marked.waitFor({ state: "detached" });
   await column(page, "已暂停").locator('[data-project="WEB"]').waitFor();
   const saved = await world.as("lead").read("project.get", { project: "WEB" });
   assert.deepEqual([saved.state, saved.health], ["paused", "at_risk"]);
@@ -619,6 +634,7 @@ test("筛选：多个标签、或、嵌套与相对日期，存成视图后服�
 });
 
 test("Agent 建的复杂视图可在网页逐项修改", async (t) => {
+  const year = new Date().getFullYear();
   const { app, world, page } = await openApp(t, browser);
   await world.claim("codex/a", "WEB-45");
   const created = await world.as("lead").do("view.create", {
@@ -636,7 +652,7 @@ test("Agent 建的复杂视图可在网页逐项修改", async (t) => {
         { field: "claimant_session", op: "in", values: ["@codex/a"] },
         { field: "parent", op: "in", values: ["WEB-40"] },
         { field: "comment", op: "matches", value: "抽屉" },
-        { field: "ended", op: "between", from: "2026-01-01" },
+        { field: "ended", op: "between", from: `${year}-01-01` },
         { field: "question_addressee", op: "empty" },
         { field: "archived", op: "is", value: "only" },
       ],
@@ -675,7 +691,7 @@ test("Agent 建的复杂视图可在网页逐项修改", async (t) => {
   await page.getByRole("button", { name: "确定" }).click();
   await chip("结束日期").getByRole("button", { name: "1月1日" }).click();
   await option("指定日期…");
-  await page.getByLabel("日期", { exact: true }).fill("2026-01-05");
+  await page.getByLabel("日期", { exact: true }).fill(`${year}-01-05`);
   await page.getByRole("button", { name: "确定" }).click();
   for (const text of ["会话", "答复对象", "仅归档"]) {
     await chip(text).getByRole("button", { name: "移除条件" }).click();
@@ -703,9 +719,36 @@ test("Agent 建的复杂视图可在网页逐项修改", async (t) => {
         values: [(await world.issue("WEB-40")).id, (await world.issue("API-8")).id],
       },
       { field: "comment", op: "matches", value: "菜单" },
-      { field: "ended", op: "between", from: "2026-01-05" },
+      { field: "ended", op: "between", from: `${year}-01-05` },
     ],
   });
+});
+
+test("截止日期可点选、键入和清空，键入写完才保存", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issue/WEB-45`);
+  const date = page.locator(".properties .date");
+  const input = page.getByLabel("截止日期");
+  const saved = async () => (await world.issue("WEB-45")).dueDate;
+  const year = new Date().getFullYear();
+  await date.getByText("无").waitFor();
+  await input.fill(`${year}-03-05`);
+  await date.getByText("3月5日").waitFor();
+  assert.equal(await saved(), `${year}-03-05`);
+
+  const { version } = await world.issue("WEB-45");
+  await input.press("ArrowUp");
+  await input.press("ArrowUp");
+  assert.equal(await saved(), `${year}-03-05`);
+  await input.press("Enter");
+  await date.getByText("5月5日").waitFor();
+  assert.equal((await world.issue("WEB-45")).version, version + 1);
+
+  await page.reload();
+  await date.getByText("5月5日").waitFor();
+  await input.fill("");
+  await date.getByText("无").waitFor();
+  assert.equal(await saved(), null);
 });
 
 test("列表与首页直接显示被哪条任务、被谁卡住", async (t) => {

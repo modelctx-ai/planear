@@ -16,6 +16,15 @@
 .settings h2 {
   margin-top: 10px;
 }
+.settings > :first-child {
+  margin-top: 0;
+}
+.settings section > h2 {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  margin: 0;
+}
 .settings .sub-group {
   justify-content: space-between;
   padding: 0 12px;
@@ -91,7 +100,7 @@
 .setting select {
   width: auto;
   max-width: 170px;
-  padding: 4px 6px;
+  padding-block: 4px;
 }
 input[role="switch"] {
   flex: none;

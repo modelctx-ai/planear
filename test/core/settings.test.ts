@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { withLocale } from "../../src/contract/locale.ts";
 import { projectViews, withEvents } from "../../src/events/index.ts";
 import { World } from "./world.ts";
 
@@ -134,5 +135,18 @@ test("标签换组后，按标签组筛选的订阅得到进出", async () => {
   assert.deepEqual(
     data.events.map((e) => `${e.type} ${e.payload.identifier}`),
     ["view.left API-8"],
+  );
+});
+
+test("标签组改成已有的名称时，英文报错用词正确", async () => {
+  const world = await World.sample();
+  const lead = world.as("lead");
+  await lead.do("label_group.create", { name: "Area", exclusive: false });
+  const { group } = await lead.do("label_group.create", { name: "Kind", exclusive: false });
+  await withLocale("en", () =>
+    assert.rejects(
+      lead.do("label_group.update", { group: group.id, name: "Area" }),
+      /^\w*Error: Label group “Area” already exists/,
+    ),
   );
 });

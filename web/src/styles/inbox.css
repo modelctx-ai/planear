@@ -1,21 +1,35 @@
 /* 收件箱与讨论 */
+main:has(> .split) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .split {
   display: grid;
+  flex: 1;
   grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
 }
-.split.chosen {
+.split:has(.split-detail, .split-blank) {
   grid-template-columns: 340px minmax(0, 1fr);
 }
-.split.inbox {
-  height: 100%;
-}
-.split.chosen .split-list {
+.split:has(.split-detail, .split-blank) .split-list {
   border-right: 1px solid var(--line);
 }
-.inbox .split-list,
+.split-list,
 .split-detail {
   min-width: 0;
   overflow-y: auto;
+}
+.split-blank {
+  display: grid;
+  place-items: center;
+}
+.split-blank svg {
+  width: 56px;
+  height: 56px;
+  color: var(--line);
+  stroke-width: 1;
 }
 .topic {
   display: flex;
@@ -23,7 +37,7 @@
   gap: 10px;
   width: 100%;
   min-height: 44px;
-  padding: 7px 16px;
+  padding: 7px var(--gutter);
   border: 0;
   border-radius: 0;
   background: none;
@@ -43,8 +57,13 @@
 }
 @media (hover: hover) {
   /* 让出右侧给操作按钮 */
-  .topic-line:is(:hover, :has(.topic-actions :focus-visible)) :is(time, .phase, .health) {
-    visibility: hidden;
+  .topic-line:is(:hover, :has(.topic-actions :focus-visible)) {
+    .topic {
+      padding-right: 96px;
+    }
+    :is(time, .phase, .health) {
+      display: none;
+    }
   }
 }
 .topic-line:hover .topic-actions,
@@ -65,9 +84,11 @@
 .topic.unread .topic-title:first-child {
   font-weight: 600;
 }
-.topic.unread .topic-title:first-child::before {
+/* 未读点在左边距里，标题不因已读未读左右移动 */
+.topic.unread::before {
   content: "";
-  flex: none;
+  position: absolute;
+  left: 5px;
   width: 6px;
   height: 6px;
   border-radius: 50%;

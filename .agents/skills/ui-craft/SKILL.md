@@ -100,8 +100,8 @@ description: 做或改网页界面时使用：新建页面或组件，调整布�
 ## 在 Signal 中
 
 - 文件分工见 [docs/web.md](../../../docs/web.md)。颜色、圆角、次要字号等变量在 `web/src/styles/tokens.css`，颜色用 `light-dark()` 同时给出深浅两套，改颜色要两套都看。
-- 先找现成组件：`web/src/ui/` 中 `page.tsx` 有页头、标签页、位置导航和空状态，`controls.tsx` 有图标按钮、开关、分段选择、原处编辑和显示面板，`overlay.tsx` 有菜单与提示，`dialog.tsx` 有对话框，`icons.tsx` 有状态图标，`bits.tsx` 有头像、标签、时间和进度。任务行在 `issue/row.tsx`，筛选在 `issue/filter/`。图标用 `lucide-react`，名称用 `lib/names.ts`。
-- 正文 13px，次要文字 12px。间距以 6、8、10 为主，页头和列表左右边距 16px，手机上列表为 12px。
+- 先找现成组件：`web/src/ui/` 中 `page.tsx` 有页头、标签页、位置导航和空状态，`controls.tsx` 有图标按钮、开关、分段选择、日期、原处编辑和显示面板，`overlay.tsx` 有菜单与提示，`dialog.tsx` 有对话框，`icons.tsx` 有状态图标，`bits.tsx` 有头像、标签、时间、进度和表示未设置的 `None`。任务行在 `issue/row.tsx`，筛选在 `issue/filter/`。图标用 `lucide-react`，名称用 `lib/names.ts`。
+- 正文 13px，次要文字 12px。间距以 6、8、10 为主，页头、列表和手机正文的左右边距都用 `--gutter`（16px）。
 - 圆角用 `--radius-*`：对话框 10px，主画布、菜单和大卡片 8px，看板卡片 7px，按钮和输入框 6px，菜单选项 5px。
 
 截图脚本自带一份固定数据，改动前后可直接对比。横向溢出和页面报错会列出，并以非零状态退出：

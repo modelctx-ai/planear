@@ -80,6 +80,7 @@ export function Documents({ project }: { project?: string }) {
         <input
           type="search"
           aria-label={tr("查找文档", "Find documents")}
+          placeholder={tr("查找", "Find")}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />

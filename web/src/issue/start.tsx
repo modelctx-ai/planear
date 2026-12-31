@@ -36,7 +36,7 @@ If you need a decision from me, ask a question on the issue. When you are done, 
         );
   const use = (form: Form, text: string) => () => {
     localStorage.setItem(FORM, form);
-    void copy(text).then((copied) => copied && done?.());
+    void copy(text, done ? null : undefined).then((copied) => copied && done?.());
   };
   return {
     placeholder: tr("复制开工指令", "Copy prompt"),

@@ -52,6 +52,7 @@ export interface Database {
     name: string;
     goal: string;
     description: string;
+    repositories: Defaulted<string>;
     links: string;
     state: ProjectState;
     priority: Defaulted<Priority>;
@@ -410,6 +411,8 @@ export interface Database {
     response: string;
     created_at: string;
   };
+  /** 从外部平台查到的标题，只作缓存。source 为查询地址。 */
+  link_title: { source: string; title: string; fetched_at: string };
   dependency_fact: {
     issue_id: string;
     upstream_id: string;

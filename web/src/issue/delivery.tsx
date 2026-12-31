@@ -8,7 +8,7 @@ import type {
   OperationInput,
 } from "../../../src/contract/index.ts";
 import { MarkdownField } from "../common/field.tsx";
-import { TextLink } from "../common/links.tsx";
+import { ItemLink } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { read, readWithPosition, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
@@ -215,7 +215,7 @@ export function DeliveryCard({ issue, delivery }: { issue: Issue; delivery: Deli
         <ul className="links">
           {delivery.evidence.map((link) => (
             <li key={`${link.title} ${link.url}`}>
-              <TextLink href={link.url}>{link.title}</TextLink>
+              <ItemLink link={link} />
             </li>
           ))}
         </ul>

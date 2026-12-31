@@ -5,6 +5,7 @@ import {
   type ReviewMode,
   SignalError,
 } from "../../contract/index.ts";
+import { repositoryUrl } from "../../contract/link-target.ts";
 import { tr } from "../../contract/locale.ts";
 import { loadProjects } from "../read/project.ts";
 import { findActiveMember, findProject, findTeam } from "../refs.ts";
@@ -23,6 +24,18 @@ const defaultStatuses = (): [name: string, phase: Phase][] => [
   [tr("已完成", "Done"), "done"],
   [tr("已取消", "Canceled"), "canceled"],
 ];
+
+function repositoriesOf(input: string[]): string {
+  const urls = input.map((text) => {
+    const url = repositoryUrl(text);
+    if (url) return url;
+    throw new SignalError(
+      "invalid_input",
+      tr(`不是仓库地址：${text}`, `Not a repository URL: ${text}`),
+    );
+  });
+  return JSON.stringify([...new Set(urls)]);
+}
 
 const isClosed = (state: ProjectState) => state === "completed" || state === "canceled";
 
@@ -87,6 +100,7 @@ export const projectOps: Handlers<"project.create" | "project.update"> = {
         name: args.name,
         goal: args.goal,
         description: args.description,
+        repositories: repositoriesOf(args.repositories),
         links: JSON.stringify(args.links),
         state: args.state,
         priority: args.priority,
@@ -152,6 +166,7 @@ export const projectOps: Handlers<"project.create" | "project.update"> = {
       name: args.name,
       goal: args.goal,
       description: args.description,
+      repositories: args.repositories && repositoriesOf(args.repositories),
       links: args.links && JSON.stringify(args.links),
       state: args.state,
       priority: args.priority,
@@ -168,6 +183,7 @@ export const projectOps: Handlers<"project.create" | "project.update"> = {
       name: "name",
       goal: "goal",
       description: "description",
+      repositories: "repositories",
       links: "links",
       state: "state",
       priority: "priority",

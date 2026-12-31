@@ -13,6 +13,15 @@ import { tr } from "./locale.ts";
 import { ProjectFilter } from "./project-view.ts";
 import { LinkInput, Priority, Project, ProjectHealth, ProjectState, ReviewMode } from "./types.ts";
 
+const Repositories = z
+  .array(text)
+  .describe(
+    tr(
+      "代码仓库，填主页或克隆地址，可以有多个",
+      "Code repositories, as page or clone URLs. There can be several",
+    ),
+  );
+
 export const projectOperations = {
   "project.create": define(
     tr("新建项目，附带默认状态", "Create a project with default statuses"),
@@ -21,6 +30,7 @@ export const projectOperations = {
       name: text,
       goal: z.string().default(""),
       description: z.string().default(""),
+      repositories: Repositories.default([]),
       links: z.array(LinkInput).default([]),
       state: ProjectState.default("active"),
       priority: Priority.default("none"),
@@ -46,6 +56,7 @@ export const projectOperations = {
       name: text.optional(),
       goal: z.string().optional(),
       description: z.string().optional(),
+      repositories: Repositories.optional(),
       links: z.array(LinkInput).optional(),
       state: ProjectState.optional(),
       priority: Priority.optional(),

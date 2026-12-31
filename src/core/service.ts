@@ -163,7 +163,8 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
     },
 
     async query(actor, name, input) {
-      if (!Object.hasOwn(readers, name)) throw new Error(`${name} 须经 withEvents 调用`);
+      if (!Object.hasOwn(readers, name))
+        throw new Error(`${name} 须经 withEvents 或 withLinks 调用`);
       const args = parse(queries[name].input, input);
       return readOnly(db, async (connection) => {
         const me = await requireMember(connection, actor.memberId);

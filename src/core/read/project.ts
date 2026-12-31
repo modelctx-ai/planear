@@ -9,12 +9,12 @@ import { loadMilestones } from "./milestone.ts";
 import { filterOf, matchesProject, readProjectView, resolveProjectFilter } from "./project-view.ts";
 
 export async function loadProjectBrief(db: Db, id: string): Promise<ProjectBrief> {
-  const { links, ...brief } = await db
+  const { links, repositories, ...brief } = await db
     .selectFrom("project")
-    .select(["key", "name", "goal", "description", "links"])
+    .select(["key", "name", "goal", "description", "repositories", "links"])
     .where("id", "=", id)
     .executeTakeFirstOrThrow();
-  return { ...brief, links: JSON.parse(links) };
+  return { ...brief, repositories: JSON.parse(repositories), links: JSON.parse(links) };
 }
 
 export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
@@ -65,6 +65,7 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
       name: p.name,
       goal: p.goal,
       description: p.description,
+      repositories: JSON.parse(p.repositories),
       links: JSON.parse(p.links),
       state: p.state,
       priority: p.priority,

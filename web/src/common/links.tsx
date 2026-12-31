@@ -1,42 +1,112 @@
 import { Box, FileText, Layers, MessageSquare, Paperclip, UsersRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
-import { useRead } from "../lib/api.ts";
-import { innerPath, linkTarget } from "../lib/links.ts";
+import type { LinkItem } from "../../../src/contract/index.ts";
+import { type LinkTarget, readLink } from "../../../src/contract/link-target.ts";
+import { useLinkTitle, useRead } from "../lib/api.ts";
+import { innerPath, linkTarget, sameUrl } from "../lib/links.ts";
+import { kindName, PlatformIcon } from "../ui/platforms.tsx";
 
-/** 用户写的链接。站内的不整页刷新，直接粘贴的站内网址显示所指对象的名称。 */
-export function TextLink({
-  href,
-  children,
-  bare = false,
-  ...rest
-}: {
+interface Props {
   href: string;
   children: ReactNode;
-  /** 正文里只写了网址，没有另写文字。 */
+  /** 只写了网址，没有另写文字。 */
   bare?: boolean;
-  className?: string | undefined;
-  title?: string;
-}) {
+  /** 认不出平台的外部链接用的图标。 */
+  icon?: ReactNode;
+}
+
+/** 用户写的链接。站内的不整页刷新，外部的总在新标签页打开。 */
+export function TextLink({
+  className,
+  title,
+  ...content
+}: Props & { className?: string | undefined; title?: string }) {
+  const { href } = content;
   const path = innerPath(href);
-  if (path === null) {
-    const file = href.startsWith("/files/");
+  const children = <LinkContent {...content} />;
+  if (path !== null && linkTarget() === "here")
     return (
-      <a {...rest} href={href} target="_blank" rel="noreferrer">
-        {file && <Paperclip />}
+      <Link className={className} title={title} href={path}>
         {children}
-      </a>
+      </Link>
     );
-  }
-  const content = bare ? <Target path={path} /> : children;
-  return linkTarget() === "tab" ? (
-    <a {...rest} href={path} target="_blank" rel="noopener">
-      {content}
+  // 文字换成了标题，网址留在提示里。
+  const hint = title ?? (path === null && readLink(href) ? href : undefined);
+  return (
+    <a
+      className={className}
+      title={hint}
+      href={path ?? href}
+      target="_blank"
+      rel={path === null ? "noreferrer" : "noopener"}
+    >
+      {children}
     </a>
+  );
+}
+
+/** 图标与文字。只写了网址的显示所指内容的名称，另写了文字的保留原文。 */
+export function LinkContent({ href, children, bare = false, icon }: Props) {
+  const path = innerPath(href);
+  if (path !== null) return bare ? <Target path={path} /> : children;
+  const target = readLink(href);
+  if (target && bare) return <External href={href} target={target} />;
+  const shown = target ? (
+    <PlatformIcon {...target} />
+  ) : href.startsWith("/files/") ? (
+    <Paperclip />
   ) : (
-    <Link {...rest} href={path}>
-      {content}
-    </Link>
+    icon
+  );
+  return shown ? <Labelled icon={shown}>{children}</Labelled> : children;
+}
+
+/** 类型、编号与标题，如「issue: #23 标题」。没有标题时编号前写明仓库。 */
+function External({ href, target }: { href: string; target: LinkTarget }) {
+  const { platform, kind, ref, scope } = target;
+  const title = useLinkTitle(href) ?? target.title;
+  const code = platform === "github" || platform === "gitlab";
+  const place = title || !code ? "" : scope.replace(/^(orgs|users|groups)\//, "");
+  const name = [`${place}${ref ?? ""}`, title].filter(Boolean).join(" ");
+  const type = kindName(platform, kind);
+  return (
+    <Labelled icon={<PlatformIcon {...target} />}>{name ? `${type}: ${name}` : type}</Labelled>
+  );
+}
+
+/** 图标与第一个字连在一起，换行时不分开。 */
+function Labelled({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  const [first = "", ...rest] = typeof children === "string" ? children : "";
+  return (
+    <>
+      <span className="lead">
+        {icon}
+        {first}
+      </span>
+      {first ? rest.join("") : children}
+    </>
+  );
+}
+
+/** 附在任务、项目和交付上的链接。标题只是网址或域名时，等于没有另写。 */
+export function ItemLink({
+  link: { title, url },
+  ...rest
+}: {
+  link: LinkItem;
+  className?: string;
+  icon?: ReactNode;
+}) {
+  return (
+    <TextLink
+      {...rest}
+      href={url}
+      title={url}
+      bare={sameUrl(title, url) || title === new URL(url).host}
+    >
+      {title}
+    </TextLink>
   );
 }
 

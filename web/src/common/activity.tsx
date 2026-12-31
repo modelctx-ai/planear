@@ -127,6 +127,7 @@ function changesText(changes: Changes, memberName: (id: unknown) => string): str
     dependencies: tr("依赖", "dependencies"),
     name: tr("名称", "name"),
     goal: tr("目标", "goal"),
+    repositories: tr("仓库", "repositories"),
     links: tr("链接", "links"),
     state: tr("项目状态", "project status"),
     health: tr("健康度", "health"),

@@ -7,7 +7,7 @@ description: 把一个目标拆成 Signal 中的项目、Issue 和依赖。用�
 # 拆分任务
 
 1. 先查后建。用 `project_list` 找项目，用 `search` 搜索已有的任务、文档和讨论。目标相同就补充原记录。
-2. 没有合适的项目才用 `project_create`，`goal` 写可判断是否达成的结果。
+2. 没有合适的项目才用 `project_create`，`goal` 写可判断是否达成的结果。涉及代码时填 `repositories`，领取任务的 Agent 才知道去哪里改。
 3. 只为能独立验收的事建 Issue。一次会话做不完的继续拆，几分钟的步骤写进描述。
 4. 每条 Issue 写清三样：
    - 标题：做什么，不写怎么做。

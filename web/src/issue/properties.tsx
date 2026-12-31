@@ -1,7 +1,8 @@
 import { FileText, Link2, Plus, X } from "lucide-react";
 import { Link } from "wouter";
 import type { DependencyCondition, IssueDetail, IssueRef } from "../../../src/contract/index.ts";
-import { TextLink } from "../common/links.tsx";
+import { readLink } from "../../../src/contract/link-target.ts";
+import { ItemLink } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
@@ -170,10 +171,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         </h3>
         {issue.links.map((link) => (
           <div key={link.url} className="condition">
-            <TextLink href={link.url} className="ref" title={link.url}>
-              <Link2 className="muted" />
-              <span className="truncate">{link.title}</span>
-            </TextLink>
+            <ItemLink link={link} className="ref" icon={<Link2 />} />
             <IconButton
               label={tr("移除链接", "Remove link")}
               onClick={() => void updateIssue(issue, { removeLinks: [link.url] })}
@@ -243,7 +241,8 @@ const addLink = (issue: IssueDetail) =>
       submit={tr("添加", "Add")}
       onSubmit={(form) => {
         const url = textOf(form, "url");
-        const title = textOf(form, "title") || new URL(url).host;
+        // 认得出的平台以网址为题，显示时换成那边的标题。
+        const title = textOf(form, "title") || (readLink(url) ? url : new URL(url).host);
         return write("issue.update", {
           issue: issue.id,
           version: issue.version,

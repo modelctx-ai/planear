@@ -29,6 +29,7 @@ const LOWER: Record<string, string[]> = {
   "src/db": ["src/contract"],
   "src/core": ["src/db", "src/contract"],
   "src/events": ["src/core", "src/db", "src/contract"],
+  "src/links": ["src/core", "src/db", "src/contract"],
   "src/files": ["src/core", "src/db", "src/contract"],
   "src/graphql": ["src/core", "src/contract"],
   "src/mcp": ["src/events", "src/core", "src/contract"],

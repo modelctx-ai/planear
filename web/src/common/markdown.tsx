@@ -1,5 +1,5 @@
 import { Copy } from "lucide-react";
-import type { Root } from "mdast";
+import type { Nodes, Root } from "mdast";
 import { findAndReplace } from "mdast-util-find-and-replace";
 import { lazy, type ReactNode, Suspense, useMemo, useRef } from "react";
 import type { Components, ExtraProps, Options } from "react-markdown";
@@ -9,10 +9,11 @@ import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { sameUrl } from "../lib/links.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { copy } from "../ui/overlay.tsx";
 import { Checkbox, Checklist, type ChecklistTarget, ListItem, useChecklist } from "./checklist.tsx";
-import { TextLink } from "./links.tsx";
+import { LinkContent, TextLink } from "./links.tsx";
 
 /** 图表库较大，正文里有图时才加载。 */
 const Diagram = lazy(() => import("./diagram.tsx"));
@@ -54,6 +55,43 @@ const linkReferences =
       { ignore: ["link", "linkReference"] },
     );
 
+/** 网址后面紧跟的中文标点不属于网址，解析器却会连同后文一并收进链接。 */
+const URL_END = /[，。；：！？、（）「」『』《》【】“”‘’…]/;
+
+function* within(node: Nodes): Generator<Nodes> {
+  yield node;
+  if ("children" in node) for (const child of node.children) yield* within(child);
+}
+
+/** 在标点前加空格断开，重新解析，后文的格式才能照常识别。空格不显示，位置仍按原文。 */
+function endLinks(this: { parse: (text: string) => unknown }) {
+  return (tree: Root, file: unknown) => {
+    const text = String(file);
+    /** 断开处在原文中的位置，升序。 */
+    let cuts: number[] = [];
+    const original = (offset: number) =>
+      offset - cuts.filter((cut, before) => cut + before < offset).length;
+    let result = tree;
+    for (;;) {
+      const found = [...within(result)].flatMap((node) => {
+        if (node.type !== "link") return [];
+        const start = original(node.position?.start.offset ?? 0);
+        const length = text.startsWith(node.url, start) ? node.url.search(URL_END) : -1;
+        return length > 0 ? [start + length] : [];
+      });
+      if (!found.length) break;
+      cuts = [...cuts, ...found].toSorted((a, b) => a - b);
+      const edges = [0, ...cuts];
+      result = this.parse(edges.map((at, i) => text.slice(at, edges[i + 1])).join(" ")) as Root;
+    }
+    if (result === tree) return tree;
+    for (const { position } of within(result))
+      if (position) position.start.offset = original(position.start.offset ?? 0);
+    findAndReplace(result, [new RegExp(`^ (?=${URL_END.source})`), ""]);
+    return result;
+  };
+}
+
 const textOf = (node: ExtraProps["node"] | undefined): string =>
   node?.children
     .map((child) =>
@@ -61,14 +99,16 @@ const textOf = (node: ExtraProps["node"] | undefined): string =>
     )
     .join("") ?? "";
 
+/** 不安全的地址已被清空；相对路径多半是代码仓库里的文件，在这里打不开。 */
+const opens = (href: string) => href.startsWith("/") || URL.canParse(href);
+
 const components: Components = {
   a: ({ node, href = "", children, className }) => {
     // 脚注在本页内跳转。
     if (href.startsWith("#")) return <a href={href}>{children}</a>;
-    // 不安全的地址已被清空；相对路径多半是代码仓库里的文件，在这里打不开。
-    if (!href.startsWith("/") && !URL.canParse(href)) return <span title={href}>{children}</span>;
+    if (!opens(href)) return <span title={href}>{children}</span>;
     return (
-      <TextLink href={href} bare={textOf(node) === href} className={className}>
+      <TextLink href={href} bare={sameUrl(textOf(node), href)} className={className}>
         {children}
       </TextLink>
     );
@@ -100,6 +140,18 @@ const components: Components = {
       </Suspense>
     );
   },
+};
+
+/** 放在按钮里时，链接只显示内容，不能点。 */
+const PLAIN: Components = {
+  a: ({ node, href = "", children }) =>
+    opens(href) ? (
+      <LinkContent href={href} bare={sameUrl(textOf(node), href)}>
+        {children}
+      </LinkContent>
+    ) : (
+      children
+    ),
 };
 
 function CodeBlock({ children }: { children: ReactNode }) {
@@ -138,7 +190,7 @@ const REHYPE: Options["rehypePlugins"] = [[rehypeHighlight, { plainText: ["merma
 /** checks 指出正文属于哪里，给出时清单可勾选。 */
 export function Markdown({ text, checks }: { text: string; checks?: ChecklistTarget | undefined }) {
   const references = useReferences();
-  const plugins = useMemo(() => [remarkGfm, remarkBreaks, references], [references]);
+  const plugins = useMemo(() => [remarkGfm, remarkBreaks, endLinks, references], [references]);
   const { shown, list } = useChecklist(text, checks);
   return (
     <div className="markdown">
@@ -156,18 +208,18 @@ export function Markdown({ text, checks }: { text: string; checks?: ChecklistTar
   );
 }
 
-const INLINE = ["strong", "em", "del", "code"];
+const INLINE = ["strong", "em", "del", "code", "a"];
 
 /** 列表、按钮和记录中的一行，只留加粗、代码等行内格式。放在按钮里时不要链接。 */
 export function MarkdownLine({ text, links = false }: { text: string; links?: boolean }) {
   const references = useReferences();
-  const plugins = useMemo(() => [remarkGfm, references], [references]);
+  const plugins = useMemo(() => [remarkGfm, endLinks, references], [references]);
   return (
     <span className="markdown-line">
       <ReactMarkdown
         remarkPlugins={plugins}
-        components={components}
-        allowedElements={links ? [...INLINE, "a"] : INLINE}
+        components={links ? components : PLAIN}
+        allowedElements={INLINE}
         unwrapDisallowed
       >
         {text}

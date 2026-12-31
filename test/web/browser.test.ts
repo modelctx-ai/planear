@@ -871,3 +871,56 @@ test("正文按 Markdown 显示，站内链接原地跳转，可在设置中改�
   await opened.waitForURL(`${app.url}/issue/WEB-42`);
   assert.equal(page.url(), issue);
 });
+
+test("外部链接显示平台、类型、编号和标题，项目可关联仓库", async (t) => {
+  const { app, world, page, context } = await openApp(t, browser);
+  const issue = "https://github.com/acme/shop/issues/23";
+  const { comment } = await world.as("lead").do("comment.create", {
+    issue: "WEB-45",
+    body: `见 ${issue}，参考[上次的修复](https://github.com/acme/shop/pull/41)，还有 https://linear.app/acme/issue/ENG-12/fix-login；再看 https://example.com/a。\n\n- [ ] 合并 ${issue}\n- [ ] 通知客服\n\n没有权限：https://github.com/acme/private/issues/7`,
+  });
+  await page.goto(`${app.url}/issue/WEB-45`);
+  const body = page.locator(`[id="${comment.id}"] .markdown`);
+  const link = body.getByRole("link", { name: "issue: #23 结账页在 Safari 上白屏" }).first();
+  await link.waitFor();
+  assert.equal(await link.getAttribute("href"), issue);
+  // 点一下就在新标签页打开原网址，不进入编辑。
+  await context.route("https://github.com/**", (route) => route.fulfill({ body: "ok" }));
+  const [opened] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+  await opened.waitForURL(issue);
+  await opened.close();
+  assert.equal(await link.locator("svg").count(), 1);
+  assert.equal(
+    await body.locator("p").first().innerText(),
+    "见 issue: #23 结账页在 Safari 上白屏，参考上次的修复，还有 issue: ENG-12 fix login；再看 https://example.com/a。",
+  );
+  await body.getByRole("link", { name: "issue: acme/private#7" }).waitFor();
+  // 前面断开过网址，后面的清单仍勾到原来那一项。
+  await body.getByRole("checkbox", { name: "通知客服" }).click();
+  await page.waitForFunction(
+    `document.querySelector('[id="${comment.id}"] input[type=checkbox]:checked')`,
+  );
+  const [saved] = (
+    await world.service.query({ memberId: "lead", session: { key: "web" } }, "comment.list", {
+      issue: "WEB-45",
+    })
+  ).data;
+  assert.match(saved?.body ?? "", /- \[ \] 合并 .*\n- \[x\] 通知客服\n/);
+
+  // 不填标题的链接显示那边的标题。
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "添加链接" }).click();
+  await dialog.getByLabel("网址").fill("https://gitlab.com/acme/api/core/-/merge_requests/12");
+  await dialog.getByRole("button", { name: "添加" }).click();
+  await page.getByRole("link", { name: "MR: !12 订单接口加上幂等键" }).waitFor();
+
+  await page.goto(`${app.url}/project/WEB`);
+  await page.getByRole("button", { name: "添加仓库" }).click();
+  await dialog.getByLabel("仓库地址").fill("git@github.com:acme/shop.git");
+  await dialog.getByRole("button", { name: "添加" }).click();
+  const repository = page.getByRole("link", { name: "acme/shop" });
+  await repository.waitFor();
+  assert.equal(await repository.getAttribute("href"), "https://github.com/acme/shop");
+  await page.getByRole("button", { name: "移除仓库" }).click();
+  await repository.waitFor({ state: "detached" });
+});

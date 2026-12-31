@@ -11,6 +11,7 @@ import type {
   Failure,
   Filter,
   Issue,
+  LinkPreview,
   OperationInput,
   OperationName,
   OperationOutput,
@@ -76,7 +77,10 @@ export async function write<N extends OperationName>(name: N, input: OperationIn
 }
 
 export const SIGNED_IN = ["signed-in"];
-const isData = ({ queryKey }: { queryKey: readonly unknown[] }) => queryKey[0] !== SIGNED_IN[0];
+const PREVIEW = "link.preview";
+/** 链接标题来自外部平台，本站的改动不影响它。 */
+const isData = ({ queryKey }: { queryKey: readonly unknown[] }) =>
+  queryKey[0] !== SIGNED_IN[0] && queryKey[0] !== PREVIEW;
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -94,6 +98,32 @@ export const useRead = <N extends QueryName>(
   enabled = true,
 ): UseQueryResult<QueryOutput<N>> =>
   useQuery({ queryKey: [name, input], queryFn: () => read(name, input), enabled });
+
+const PREVIEW_BATCH = 50;
+let batch: { urls: Set<string>; previews: Promise<LinkPreview[]> } | null = null;
+
+/** 同时出现的链接合成一次查询。 */
+async function previewLink(url: string): Promise<LinkPreview | null> {
+  if (!batch || batch.urls.size === PREVIEW_BATCH) {
+    const urls = new Set<string>();
+    const previews = new Promise((resolve) => setTimeout(resolve)).then(() => {
+      if (batch?.urls === urls) batch = null;
+      return read(PREVIEW, { urls: [...urls] });
+    });
+    batch = { urls, previews };
+  }
+  batch.urls.add(url);
+  return (await batch.previews).find((preview) => preview.url === url) ?? null;
+}
+
+/** 外部链接在其平台上的标题，查到之前为空。 */
+export const useLinkTitle = (url: string): string | null =>
+  useQuery({
+    queryKey: [PREVIEW, url],
+    queryFn: () => previewLink(url),
+    staleTime: 10 * 60 * 1000,
+    retry: false,
+  }).data?.title ?? null;
 
 /** 逐页读完，已到的先显示。 */
 export function useIssues(filter: Filter, sort: Sort[] = [], enabled = true) {

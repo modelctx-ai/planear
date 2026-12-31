@@ -7,7 +7,7 @@ description: Break a goal down into projects, issues and dependencies in Signal.
 # Break work down
 
 1. Search before creating. Find projects with `project_list`, and search existing issues, documents and discussions with `search`. If the goal is the same, add to the existing record.
-2. Use `project_create` only when no project fits. In `goal`, write an outcome that can be judged as met or not.
+2. Use `project_create` only when no project fits. In `goal`, write an outcome that can be judged as met or not. When the work involves code, set `repositories` so that whoever claims an issue knows where to work.
 3. Create issues only for work that can be reviewed on its own. Break it down further if one session cannot finish it. Put steps that take a few minutes in the description.
 4. Every issue needs three things:
    - Title: what to do, not how.

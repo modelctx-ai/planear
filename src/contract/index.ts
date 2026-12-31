@@ -19,6 +19,7 @@ export * from "./inbox.ts";
 export * from "./issue.ts";
 export * from "./issue-group.ts";
 export * from "./label.ts";
+export * from "./link.ts";
 export * from "./member.ts";
 export * from "./milestone.ts";
 export * from "./operations.ts";

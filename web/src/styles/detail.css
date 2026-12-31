@@ -144,6 +144,23 @@ textarea.title {
   min-height: 30px;
   min-width: 0;
 }
+.ref:has(> .lead) {
+  display: block;
+  overflow: hidden;
+  line-height: 30px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref > .lead > svg {
+  width: 15px;
+  height: 15px;
+  margin-right: 7px;
+  color: var(--muted);
+  vertical-align: -3px;
+}
+.ref:has(> .lead):hover {
+  text-decoration: underline;
+}
 .ref:hover .truncate {
   text-decoration: underline;
 }
@@ -214,6 +231,9 @@ section .delivery {
 }
 .answer .markdown {
   margin: 0;
+}
+.links {
+  margin-top: 8px;
 }
 .links a,
 .markdown a {

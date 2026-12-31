@@ -33,7 +33,7 @@ async function startServer(port: string) {
     stdio: ["ignore", "pipe", "inherit"],
   });
   const [line] = await once(server.stdout as NodeJS.ReadableStream, "data");
-  base = /http:\/\/[^/]+/.exec(String(line))?.[0] ?? "";
+  base = /http:\/\/[^/\s]+/.exec(String(line))?.[0] ?? "";
 }
 
 async function stopServer() {

@@ -313,9 +313,16 @@ export interface Database {
     name: string;
     type: string;
     size: number;
+    /** store 为空时是文件内容，否则为空字节。 */
     data: Buffer;
     session_id: string;
     created_at: string;
+    /** 内容所在的存储，由 src/files 维护。 */
+    store: Defaulted<"local" | "s3" | null>;
+    /** 搬运次数，对象名的一部分。 */
+    placement: Defaulted<number>;
+    /** 已删除，等待清除存储中的内容。 */
+    deleted_at: Defaulted<string | null>;
   };
   document: {
     id: string;

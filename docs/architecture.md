@@ -12,15 +12,16 @@ src/core/       业务规则，index.ts 是唯一入口
   read/         读取
   ops/          操作；多个对象共用的步骤在 ops/shared/
   filter/       筛选条件编译、排序与分页，见 design/filter.md
+src/files/      附件内容的存储：本地目录与 S3，见 design/files.md
 src/graphql/    GraphQL 接口
 src/mcp/        MCP 工具、等待、Skills 与资源，约定见 mcp-tools.md
 src/events/     视图进出、增量读取与订阅，见 design/events.md
 src/links/      查询外部链接的标题，见 design/links.md
-src/server/     进程入口、HTTP、凭据认证、附件与网页文件
+src/server/     进程入口、HTTP、凭据认证、附件下载与网页文件
 web/            网页，见 web.md
 ```
 
-依赖方向：`graphql`、`mcp`、`events`、`links`、`server` → `core` → `db` → `contract`。反向引用、绕过 `core/index.ts` 和循环引用会使 `test/architecture.test.ts` 失败。
+依赖方向：`graphql`、`mcp`、`events`、`files`、`links`、`server` → `core` → `db` → `contract`。反向引用、绕过 `core/index.ts` 和循环引用会使 `test/architecture.test.ts` 失败。
 
 一个对象的代码按同名文件分在三处，如里程碑：
 

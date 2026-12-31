@@ -41,25 +41,25 @@ export function s3Store({ bucket, endpoint, region, credentials }: S3Options): F
       return await task({ abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     } catch (error) {
       const { name, message } = error instanceof Error ? error : new Error(String(error));
-      throw new Error(`S3 ${action}失败：${name} ${message}`);
+      throw new Error(`S3 ${action} 失败：${name} ${message}`);
     }
   }
 
   return {
     name: "s3",
-    location: `s3://${bucket}${endpoint ? `（${new URL(endpoint).host}）` : ""}`,
+    location: `s3://${bucket}${endpoint ? ` (${new URL(endpoint).host})` : ""}`,
     put: (Key, Body, signal) =>
-      run("写入", signal, async (options) => {
+      run("PutObject", signal, async (options) => {
         await client.send(new PutObjectCommand({ Bucket: bucket, Key, Body }), options);
       }),
     get: (Key, signal) =>
-      run("读取", signal, async (options) => {
+      run("GetObject", signal, async (options) => {
         const { Body } = await client.send(new GetObjectCommand({ Bucket: bucket, Key }), options);
         if (!Body) throw new Error("没有内容");
         return Buffer.from(await Body.transformToByteArray());
       }),
     remove: (Key, signal) =>
-      run("删除", signal, async (options) => {
+      run("DeleteObject", signal, async (options) => {
         await client.send(new DeleteObjectCommand({ Bucket: bucket, Key }), options);
       }),
   };

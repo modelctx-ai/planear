@@ -172,7 +172,7 @@ test("S3 不可用时上传仍成功，恢复后补上；错误中没有密钥",
   assert.deepEqual(await load(service, id), content);
   const { failed, error } = await files.sweep();
   assert.equal(failed, 1);
-  assert.match(error ?? "", /^S3 写入失败/);
+  assert.match(error ?? "", /^S3 PutObject 失败/);
   assert.doesNotMatch(error ?? "", /top-secret-value/);
 
   assert.deepEqual(await createFiles(db, s3).sweep(), { done: 1, failed: 0 });

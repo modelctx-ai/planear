@@ -874,6 +874,7 @@ test("界面语言：默认随浏览器，切换后保留，服务端报错同�
   });
   const page = await context.newPage();
   await page.goto(app.url);
+  await page.getByRole("button", { name: "Use a token" }).click();
   await page.getByLabel("Token").fill("wrong");
   await page.getByRole("button", { name: "Log in" }).click();
   await page.getByText("The token is invalid").waitFor();

@@ -1,5 +1,12 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { type Caller, MAX_FILE_BYTES, SignalError, type SignalService } from "../contract/index.ts";
+import {
+  type Caller,
+  MAX_FILE_BYTES,
+  type RecordCall,
+  SignalError,
+  type SignalService,
+  type StepRecord,
+} from "../contract/index.ts";
 import { localeOf, tr, withLocale } from "../contract/locale.ts";
 import type { Db } from "../db/open.ts";
 import { createGraphqlHandler } from "../graphql/handler.ts";
@@ -17,19 +24,21 @@ interface ServerOptions {
   service: SignalService;
   /** 挂在 /mcp，接收全部 HTTP 方法。 */
   mcp?: RouteHandler;
+  /** 记下 Agent 的每次调用，供复盘。没有时不记。 */
+  record?: RecordCall;
   /** 网页构建结果所在目录。 */
   web?: string;
 }
 
-export function createHttpServer({ db, service, mcp, web }: ServerOptions): Server {
+export function createHttpServer({ db, service, mcp, record, web }: ServerOptions): Server {
   const routes = new Map<string, { accepts: CredentialSource[]; handle: RouteHandler }>([
-    ["/graphql", { accepts: ["bearer", "cookie"], handle: graphqlRoute(service) }],
+    ["/graphql", { accepts: ["bearer", "cookie"], handle: graphqlRoute(service, record) }],
   ]);
   if (mcp) routes.set("/mcp", { accepts: ["bearer"], handle: mcp });
 
   const files: { accepts: CredentialSource[]; handle: RouteHandler } = {
     accepts: ["bearer", "cookie"],
-    handle: filesRoute(service),
+    handle: filesRoute(service, record),
   };
 
   const accounts = createAccountRoutes(db);
@@ -81,9 +90,10 @@ const sessionRequired = (res: ServerResponse) =>
     ),
   );
 
-function graphqlRoute(service: SignalService): RouteHandler {
-  const handler = createGraphqlHandler(service);
-  return async (req, res, { memberId, session }) => {
+function graphqlRoute(service: SignalService, record?: RecordCall): RouteHandler {
+  const handler = createGraphqlHandler(service, record);
+  return async (req, res, caller) => {
+    const { session } = caller;
     if (!session) {
       return sessionRequired(res);
     }
@@ -97,21 +107,18 @@ function graphqlRoute(service: SignalService): RouteHandler {
         tr("请求体超过 1 MB", "The request body exceeds 1 MB"),
       );
     }
-    const [text, init] = await handler({
-      method: req.method ?? "GET",
-      url: req.url ?? "/",
-      headers: req.headers,
-      body,
-      raw: req,
-      context: { memberId, session },
-    });
+    const [text, init] = await handler(
+      { method: req.method ?? "GET", url: req.url ?? "/", headers: req.headers, body },
+      { ...caller, session },
+    );
     res.writeHead(init.status, init.statusText, init.headers).end(text);
   };
 }
 
 /** POST /files?name= 上传，请求体即文件内容；GET /files/<ID> 读取。 */
-function filesRoute(service: SignalService): RouteHandler {
-  return async (req, res, { memberId, session }) => {
+function filesRoute(service: SignalService, record?: RecordCall): RouteHandler {
+  return async (req, res, caller) => {
+    const { memberId, session } = caller;
     const { pathname, searchParams } = new URL(req.url ?? "/", "http://localhost");
     const id = pathname.slice("/files/".length);
     try {
@@ -144,12 +151,26 @@ function filesRoute(service: SignalService): RouteHandler {
         );
       }
       const type = req.headers["content-type"]?.split(";", 1)[0]?.trim();
-      const { data } = await service.execute({ memberId, session }, "file.create", {
+      const at = new Date();
+      const input = {
         name: searchParams.get("name") ?? "",
         type: type || "application/octet-stream",
         data: body.toString("base64"),
-      });
-      sendJson(res, 200, data);
+      };
+      const step: StepRecord = { operation: "file.create", input };
+      try {
+        const { data } = await service.execute({ memberId, session }, "file.create", input);
+        step.chars = JSON.stringify(data).length;
+        sendJson(res, 200, data);
+      } catch (error) {
+        if (error instanceof SignalError) step.error = { code: error.code, message: error.message };
+        throw error;
+      } finally {
+        const ms = Date.now() - at.getTime();
+        const client = req.headers["user-agent"];
+        const sent = { ...step, ms };
+        record?.({ caller, client, tool: "files", at, ms, chars: step.chars ?? 0, steps: [sent] });
+      }
     } catch (error) {
       if (!(error instanceof SignalError)) throw error;
       const status = error.code === "not_found" ? 404 : 400;

@@ -235,6 +235,9 @@ function byName(visible: Entry[], query: string, localFiles: boolean): string | 
     .join("\n\n");
 }
 
+/** 没有查到时正文以此开头。 */
+export const NOTHING = tr("没有匹配的操作", "Nothing matches");
+
 /** signal_find 的正文。给出操作名时返回其写法，否则按用途搜索。 */
 export function find(caller: Caller, args: Record<string, unknown>, localFiles = false): string {
   const { query = "" } = parse(findInput, args) as { query?: string };
@@ -246,8 +249,8 @@ export function find(caller: Caller, args: Record<string, unknown>, localFiles =
 
   const found = search(index, query).filter((entry) => visible.includes(entry));
   if (!found.length) {
-    const none = tr("没有匹配的操作，以下是全部：", "Nothing matches. Here is every operation:");
-    return `${none}\n\n${everything(visible)}`;
+    const rest = tr("，以下是全部：", ". Here is every operation:");
+    return `${NOTHING}${rest}\n\n${everything(visible)}`;
   }
   const others = found.slice(FULL, FULL + BRIEF);
   const more = tr(

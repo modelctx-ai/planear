@@ -1,22 +1,25 @@
 import {
+  type CallToolRequest,
   type CallToolResult,
   McpServer,
   ProtocolError,
   ProtocolErrorCode,
+  type ServerContext,
   type ServerExtension,
 } from "@modelcontextprotocol/server";
 import {
   declaresTasksExtension,
   type TasksExtension,
 } from "@modelcontextprotocol/server/ext/tasks";
-import type { Caller } from "../contract/index.ts";
+import type { Caller, RecordCall, StepRecord } from "../contract/index.ts";
 import { SignalError, type SignalService } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
 import { prepare, refusal, runBatch } from "./batch.ts";
 import { entries, resolveActor } from "./entries.ts";
 import { fileResult } from "./files.ts";
 import { registerResources } from "./resources.ts";
-import { FIND, find, isGate, listTools, stepsOf } from "./tools.ts";
+import { FIND, find, isGate, listTools, NOTHING, stepsOf } from "./tools.ts";
+import { blame, failure, recording, withoutSession } from "./trace.ts";
 import { isWaitable, toolResult, WAITABLE, waitId } from "./waits.ts";
 
 export interface McpOptions {
@@ -29,6 +32,8 @@ export interface McpOptions {
   localFiles?: boolean;
   /** 意外错误的去向，默认写到标准错误。stdio 的标准输出只能放协议消息。 */
   onerror?: (error: unknown) => void;
+  /** 记下每次调用，供复盘。没有时不记。 */
+  record?: RecordCall | undefined;
 }
 
 /**
@@ -58,11 +63,28 @@ Use search before creating anything. Record new work you discover with issue.cre
 Skills give the full procedures: work, plan, review. They are also resources such as skill://work/SKILL.md. issue://WEB-42, project://WEB, view://<ID> and document://<ID> can be read directly.`,
 );
 
+/** 较早的协议经 HTTP 时不带客户端名称，改看请求头，如 codex_cli_rs/0.180.0 (…)。 */
+function clientOf(mcp: McpServer, ctx: ServerContext): string | undefined {
+  const info = mcp.server.getClientVersion();
+  if (info) return `${info.name} ${info.version}`;
+  const agent = ctx.http?.req?.headers.get("user-agent");
+  return agent?.split(" ", 1)[0]?.replace("/", " ");
+}
+
+/** 没有说明会话的调用已被拒绝，仍记下来。 */
+function sessionOf(caller: Caller, ctx: ServerContext, given = {}): Caller {
+  try {
+    return resolveActor(caller, ctx.mcpReq._meta, given) as Caller;
+  } catch {
+    return caller;
+  }
+}
+
 const LIST_TTL_MS = 300_000;
 
 /** 每个 HTTP 请求或 stdio 连接一个实例。工具清单在模块加载时已生成。 */
 export function createMcpServer(options: McpOptions, caller: Caller): McpServer {
-  const { service, waits, localFiles = false, onerror = console.error } = options;
+  const { service, waits, localFiles = false, onerror = console.error, record } = options;
   const extensions = [...(options.extensions ?? []), ...(waits ? [waits] : [])];
   const mcp = new McpServer(
     { name: "signal", title: "Signal", version: "0.1.0" },
@@ -79,16 +101,30 @@ export function createMcpServer(options: McpOptions, caller: Caller): McpServer 
   );
 
   mcp.server.setRequestHandler("tools/list", () => ({ tools: listTools(caller) }));
-  mcp.server.setRequestHandler("tools/call", async (request, ctx): Promise<CallToolResult> => {
-    const { name, arguments: given = {} } = request.params;
+  /** log 收集各步的情况，供记录轨迹。 */
+  async function callTool(
+    { name, arguments: given = {} }: CallToolRequest["params"],
+    ctx: ServerContext,
+    log: StepRecord[],
+  ): Promise<CallToolResult> {
     const batch = isGate(name);
     try {
-      if (name === FIND)
-        return { content: [{ type: "text", text: find(caller, given, localFiles) }] };
-      const steps = batch ? prepare(caller, name, stepsOf(given)) : [];
+      if (name === FIND) {
+        const step: StepRecord = { operation: FIND, input: withoutSession(given) };
+        log.push(step);
+        const text = find(caller, given, localFiles);
+        if (text.startsWith(NOTHING)) {
+          step.error = { code: "no_match", message: String(given.query) };
+        }
+        return { content: [{ type: "text", text }] };
+      }
+      const written = batch ? stepsOf(given) : [];
+      log.push(...written.map(({ operation, input, select }) => ({ operation, input, select })));
+      const steps = batch ? prepare(caller, name, written) : [];
       // 以前各操作单独成为工具时的名称仍可调用，返回也和当时一样。
       const entry = batch ? steps[0]?.entry : entries.get(name);
       const args = batch ? (steps[0]?.input ?? {}) : given;
+      if (!batch) log.push({ operation: entry?.name ?? name, input: withoutSession(given) });
       if (!entry) {
         const message = tr(`没有工具 ${name}`, `No tool named ${name}`);
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, message);
@@ -96,24 +132,44 @@ export function createMcpServer(options: McpOptions, caller: Caller): McpServer 
       const actor = resolveActor(caller, ctx.mcpReq._meta, given);
       if (waits && args.wait === true && isWaitable(entry.name) && declaresTasksExtension(ctx)) {
         const { data } = await entry.call(service, actor, args, { localFiles });
+        if (log[0]) log[0].result = data;
         const { id, state } = data as { id: string; state: string };
         if (state === WAITABLE[entry.name].pending) {
           return waits.create(ctx, { context: { taskId: waitId(entry.name, id, batch) } });
         }
       }
-      if (batch) return await runBatch(service, actor, steps, { localFiles, onerror });
+      if (batch) return await runBatch(service, actor, steps, { localFiles, onerror, log });
       const result = await entry.call(service, actor, args, { localFiles });
+      if (log[0]) log[0].result = result.data;
       return entry.name === "file.get" ? fileResult(result) : toolResult(result);
     } catch (error) {
-      if (error instanceof SignalError) return refusal(error, localFiles);
-      if (error instanceof ProtocolError) throw error;
+      if (error instanceof SignalError) {
+        blame(log, name, given, error);
+        return refusal(error, localFiles);
+      }
+      if (error instanceof ProtocolError) {
+        blame(log, name, given, { code: "invalid_input", message: error.message });
+        throw error;
+      }
+      blame(log, name, given, failure(error));
       onerror(error);
       throw new ProtocolError(
         ProtocolErrorCode.InternalError,
         tr("服务内部错误", "Internal server error"),
       );
     }
-  });
-  registerResources(mcp, service, caller);
+  }
+  mcp.server.setRequestHandler("tools/call", ({ params }, ctx) =>
+    recording(
+      record,
+      {
+        tool: params.name,
+        client: clientOf(mcp, ctx),
+        caller: () => sessionOf(caller, ctx, params.arguments),
+      },
+      (log) => callTool(params, ctx, log),
+    ),
+  );
+  registerResources(mcp, service, caller, record);
   return mcp;
 }

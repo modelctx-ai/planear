@@ -4,7 +4,7 @@ import {
   ProtocolErrorCode,
   ResourceTemplate,
 } from "@modelcontextprotocol/server";
-import type { Caller } from "../contract/index.ts";
+import type { Caller, RecordCall, StepRecord } from "../contract/index.ts";
 import {
   type Actor,
   type DocumentRef,
@@ -18,6 +18,7 @@ import {
   type View,
 } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
+import { failure, recording } from "./trace.ts";
 
 const MARKDOWN = "text/markdown";
 const LISTED = 50;
@@ -30,7 +31,12 @@ const UNFINISHED: Filter = {
 const MINE: Filter = { all: [UNFINISHED, { field: "assignee", op: "in", values: ["me"] }] };
 
 /** 可用 @ 引用的只读内容：issue://WEB-42、project://WEB、view://<ID>、document://<ID>。 */
-export function registerResources(mcp: McpServer, service: SignalService, caller: Caller) {
+export function registerResources(
+  mcp: McpServer,
+  service: SignalService,
+  caller: Caller,
+  record?: RecordCall,
+) {
   // 读取不区分会话。
   const actor: Actor = { ...caller, session: caller.session ?? { key: "" } };
 
@@ -56,16 +62,24 @@ export function registerResources(mcp: McpServer, service: SignalService, caller
         complete: { key: source.complete },
       }),
       { title, mimeType: MARKDOWN },
-      async (uri, { key }) => {
-        try {
-          const text = await source.read(decodeURIComponent(String(key)));
-          return { contents: [{ uri: uri.href, mimeType: MARKDOWN, text }] };
-        } catch (error) {
-          if (!(error instanceof SignalError)) throw error;
-          throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message, {
-            ...error.toJSON(),
-          });
-        }
+      (uri, { key }) => {
+        const name = decodeURIComponent(String(key));
+        const about = { caller: () => caller, client: undefined, tool: "resources/read" };
+        return recording(record, about, async (log) => {
+          const step: StepRecord = { operation: `${scheme}://`, input: { [scheme]: name } };
+          log.push(step);
+          try {
+            const text = await source.read(name);
+            step.chars = text.length;
+            return { contents: [{ uri: uri.href, mimeType: MARKDOWN, text }] };
+          } catch (error) {
+            step.error = failure(error);
+            if (!(error instanceof SignalError)) throw error;
+            throw new ProtocolError(ProtocolErrorCode.InvalidParams, error.message, {
+              ...error.toJSON(),
+            });
+          }
+        });
       },
     );
 

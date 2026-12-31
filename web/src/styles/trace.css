@@ -1,0 +1,154 @@
+/* 轨迹 */
+.toolbar .segments {
+  margin: 0;
+}
+.table.traces :is(th, td):not(:first-child, [data-column="issues"], [data-column="message"]) {
+  width: 1%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.table.traces th button {
+  justify-content: flex-end;
+  width: 100%;
+}
+.table.traces tbody tr:hover {
+  background: var(--hover);
+}
+.table.traces td:first-child a {
+  color: var(--strong);
+  font-weight: 500;
+}
+.table.traces td[data-column="message"] {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.trace-name {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.trace-issues {
+  display: inline-flex;
+  gap: 10px;
+}
+.failed {
+  color: var(--danger);
+}
+.trace {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px var(--gutter) 60px;
+}
+.trace-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+.trace-calls,
+.trace-calls ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trace-call {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) 52px 56px;
+  gap: 0 10px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 28px;
+  font-variant-numeric: tabular-nums;
+}
+.trace-call > time {
+  color: var(--faint);
+  font-size: var(--text-small);
+}
+.trace-size,
+.trace-time {
+  color: var(--faint);
+  font-size: var(--text-small);
+  text-align: right;
+  white-space: nowrap;
+}
+.trace-call li > .bare {
+  width: 100%;
+  gap: 6px;
+  min-height: 28px;
+}
+.trace-call b {
+  flex: none;
+  color: var(--strong);
+  font-weight: 500;
+}
+.trace-call .skipped > .bare > b {
+  color: var(--muted);
+}
+.trace-call p.failed {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 6px 18px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.trace-call p.failed svg {
+  flex: none;
+  width: 14px;
+  height: 20px;
+}
+.trace-call pre {
+  margin: 2px 0 8px 18px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--code);
+  font: 12px / 1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.trace-call pre + .chip {
+  margin: 0 0 8px 18px;
+}
+.trace-gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0 6px 70px;
+  color: var(--faint);
+  font-size: var(--text-small);
+}
+.trace-gap::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+}
+.trace-session {
+  min-height: 36px;
+  padding-top: 14px;
+  font-weight: 500;
+}
+@media (max-width: 640px) {
+  main
+    .table.traces
+    :is(
+      [data-column="message"],
+      [data-column="count"],
+      [data-column="failures"],
+      [data-column="chars"]
+    ) {
+    display: table-cell;
+  }
+  .table.traces.failures :is(th, td):nth-child(4) {
+    display: none;
+  }
+  .trace-call {
+    grid-template-columns: 56px minmax(0, 1fr) 40px;
+  }
+  .trace-time {
+    display: none;
+  }
+}

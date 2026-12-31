@@ -3,7 +3,8 @@ import type { AddressInfo } from "node:net";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright-core";
-import { createCredential } from "../../src/core/index.ts";
+import type { StepRecord } from "../../src/contract/index.ts";
+import { createCredential, createTraces, type Traces, withTraces } from "../../src/core/index.ts";
 import { createEventsExtension, projectViews, withEvents } from "../../src/events/index.ts";
 import { withLinks } from "../../src/links/index.ts";
 import { createMcpHandler, createWaits, loadSignalSkills } from "../../src/mcp/index.ts";
@@ -24,15 +25,22 @@ const platforms: typeof fetch = async (url) =>
 
 /** 标准样例加上真实的 HTTP 服务与构建好的网页。先运行 npm run build。 */
 export async function startApp() {
-  World.transport = (service, db) =>
-    withCredentials(db, withLinks(db, withEvents(db, service), { fetch: platforms }));
+  let traces: Traces | undefined;
+  World.transport = (service, db) => {
+    traces = createTraces(db);
+    const events = withEvents(db, withTraces(service, traces));
+    return withCredentials(db, withLinks(db, events, { fetch: platforms }));
+  };
   const world = await World.sample(projectViews);
   const { db, service } = world;
+  const record = traces?.record;
   const server = createHttpServer({
     db,
     service,
+    ...(record && { record }),
     mcp: createMcpHandler({
       service,
+      record,
       extensions: [createEventsExtension({ service }), await loadSignalSkills()],
       waits: createWaits(service),
     }),
@@ -44,6 +52,7 @@ export async function startApp() {
   const agent = await createCredential(db, "frontend", "mcp");
   return {
     world,
+    traces: traces as Traces,
     url,
     human,
     agent,
@@ -54,6 +63,53 @@ export async function startApp() {
     },
   };
 }
+/** 两个会话的轨迹：一个领取到交付，中间写错过参数；另一个反复查同一份清单。 */
+export async function sampleTraces({ traces, world }: { traces: Traces; world: World }) {
+  const start = world.clock - 40 * 60_000;
+  const record = (session: string, minute: number, steps: StepRecord[], tool = "signal_read") =>
+    traces.record({
+      caller: { memberId: "frontend", kind: "agent", session: { key: session } },
+      client: "claude-code 2.1.358",
+      tool,
+      at: new Date(start + minute * 60_000),
+      ms: 24,
+      chars: steps.reduce((sum, step) => sum + (step.chars ?? 0), 0),
+      steps: steps.map((step) => ({ ms: 12, ...step })),
+    });
+  const issue = "WEB-43";
+  record("8f2c1d90-aaaa", 0, [{ operation: "claim.mine", input: {}, chars: 2 }]);
+  record("8f2c1d90-aaaa", 0.1, [{ operation: "issue.claim", input: { issue }, chars: 6120 }]);
+  record("8f2c1d90-aaaa", 0.2, [
+    { operation: "signal_find", input: { query: "progress.report" }, chars: 840 },
+  ]);
+  record("8f2c1d90-aaaa", 14, [
+    { operation: "progress.report", input: { issue, text: "已改好筛选条的布局" }, skipped: true },
+    {
+      operation: "comment.create",
+      input: { issue, text: "窄屏下按钮会换行" },
+      chars: 210,
+      error: { code: "invalid_input", message: "可用参数：issue、body、replyTo" },
+    },
+  ]);
+  record("8f2c1d90-aaaa", 14.1, [
+    { operation: "progress.report", input: { issue, text: "已改好筛选条的布局" }, chars: 95 },
+    { operation: "comment.create", input: { issue, body: "窄屏下按钮会换行" }, chars: 60 },
+  ]);
+  record("8f2c1d90-aaaa", 32, [
+    {
+      operation: "delivery.submit",
+      input: { issue, note: "筛选条在三种宽度下都已核对", evidence: [], readUpTo: 88 },
+      chars: 120,
+    },
+  ]);
+  for (const minute of [33, 34, 35]) {
+    record("b71e04aa-bbbb", minute, [
+      { operation: "issue.list", input: { filter: { all: [] }, limit: 200 }, chars: 18_400 },
+    ]);
+  }
+  await traces.flush();
+}
+
 export type App = Awaited<ReturnType<typeof startApp>>;
 
 /** 未指定路径时使用系统安装的 Chrome。 */

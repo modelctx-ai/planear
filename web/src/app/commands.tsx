@@ -4,6 +4,7 @@ import {
   CircleCheck,
   CircleUser,
   FileText,
+  Footprints,
   Inbox,
   Layers,
   LayoutTemplate,
@@ -96,6 +97,7 @@ export const PLACES: Command[] = [
   { name: tr("归档", "Archive"), icon: <Archive />, keys: ["g x"], run: go("/archive") },
   { name: tr("草稿", "Drafts"), icon: <PencilLine />, run: go("/drafts") },
   { name: tr("成员", "Members"), icon: <Users />, run: go("/members") },
+  { name: tr("轨迹", "Traces"), icon: <Footprints />, run: go("/traces") },
   { name: tr("团队", "Teams"), icon: <UsersRound />, run: go("/teams") },
 ];
 

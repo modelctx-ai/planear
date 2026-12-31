@@ -18,12 +18,13 @@ import {
   queries,
   SignalError,
   type SignalService,
+  type StepRecord,
   type WriteOptions,
 } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
-import { TypeBuilder } from "./types.ts";
+import { type GraphqlActor, TypeBuilder } from "./types.ts";
 
-type Field = GraphQLFieldConfig<unknown, Actor>;
+type Field = GraphQLFieldConfig<unknown, GraphqlActor>;
 type InputArgs = { input?: Record<string, unknown> };
 
 /** 每个操作生成一个 mutation，每个查询生成一个 query，不含业务规则。 */
@@ -45,7 +46,7 @@ export function createGraphqlSchema(service: SignalService): GraphQLSchema {
       description: definition.summary,
       args: inputArgument(types, typeName, definition.input),
       type: new GraphQLNonNull(
-        new GraphQLObjectType<unknown, Actor>({
+        new GraphQLObjectType<unknown, GraphqlActor>({
           name: `${typeName}Payload`,
           fields: {
             data: types.outputField(definition.output, `${typeName}Data`),
@@ -55,7 +56,9 @@ export function createGraphqlSchema(service: SignalService): GraphQLSchema {
         }),
       ),
       resolve: (_source, args: InputArgs, actor) =>
-        call(() => service.query(actorOf(actor), name as QueryName, (args.input ?? {}) as never)),
+        call(actor, name, args.input, () =>
+          service.query(actorOf(actor), name as QueryName, (args.input ?? {}) as never),
+        ),
     };
   }
 
@@ -82,7 +85,7 @@ export function createGraphqlSchema(service: SignalService): GraphQLSchema {
         },
       },
       type: new GraphQLNonNull(
-        new GraphQLObjectType<unknown, Actor>({
+        new GraphQLObjectType<unknown, GraphqlActor>({
           name: `${typeName}Payload`,
           fields: {
             data: types.outputField(definition.output, `${typeName}Data`),
@@ -103,7 +106,7 @@ export function createGraphqlSchema(service: SignalService): GraphQLSchema {
         }),
       ),
       resolve: (_source, args: InputArgs & WriteOptions, actor) =>
-        call(() =>
+        call(actor, name, args.input, () =>
           service.execute(actorOf(actor), name as OperationName, (args.input ?? {}) as never, {
             idempotencyKey: args.idempotencyKey ?? undefined,
             readUpTo: args.readUpTo ?? undefined,
@@ -113,8 +116,11 @@ export function createGraphqlSchema(service: SignalService): GraphQLSchema {
   }
 
   return new GraphQLSchema({
-    query: new GraphQLObjectType<unknown, Actor>({ name: "Query", fields: queryFields }),
-    mutation: new GraphQLObjectType<unknown, Actor>({ name: "Mutation", fields: mutationFields }),
+    query: new GraphQLObjectType<unknown, GraphqlActor>({ name: "Query", fields: queryFields }),
+    mutation: new GraphQLObjectType<unknown, GraphqlActor>({
+      name: "Mutation",
+      fields: mutationFields,
+    }),
   });
 }
 
@@ -130,19 +136,33 @@ function inputArgument(
 const actorOf = ({ memberId, session }: Actor): Actor => ({ memberId, session });
 
 /** 业务拒绝原样返回，其他异常只记日志。 */
-async function call<T>(run: () => Promise<T>): Promise<T> {
+async function call<T extends { data: unknown }>(
+  { steps }: GraphqlActor,
+  operation: string,
+  input: Record<string, unknown> | undefined,
+  run: () => Promise<T>,
+): Promise<T> {
+  const step: StepRecord = { operation, input };
+  steps.push(step);
+  const started = performance.now();
   try {
-    return await run();
+    const result = await run();
+    step.result = result.data;
+    return result;
   } catch (error) {
     if (error instanceof SignalError) {
+      step.error = { code: error.code, message: error.message };
       throw new GraphQLError(error.message, {
         extensions: { code: error.code, facts: error.facts },
       });
     }
     console.error(error);
+    step.error = { code: "internal_error", message: String(error) };
     throw new GraphQLError(tr("服务内部错误", "Internal server error"), {
       extensions: { code: "internal_error", facts: {} },
     });
+  } finally {
+    step.ms = performance.now() - started;
   }
 }
 

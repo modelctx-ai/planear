@@ -16,7 +16,7 @@ import {
   GraphQLString,
 } from "graphql";
 import { z } from "zod";
-import type { Actor } from "../contract/index.ts";
+import type { Actor, StepRecord } from "../contract/index.ts";
 import * as contract from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
 
@@ -57,17 +57,20 @@ function unwrap(outer: z.ZodType): Unwrapped {
   return { schema, nullable, optional, defaultValue, description };
 }
 
+/** 一次请求的操作者。steps 收集执行过的操作，供记录轨迹。 */
+export type GraphqlActor = Actor & { steps: StepRecord[] };
+
 /**
  * 把契约中的 zod 类型转成 GraphQL 类型。契约导出的类型沿用原名，内联的按所在位置命名。
  * GraphQL 无法表达的联合与键值表成为标量，由业务层校验。遇到不认识的类型时启动失败。
  */
 export class TypeBuilder {
-  readonly #outputs = new Map<string, GraphQLObjectType<unknown, Actor>>();
+  readonly #outputs = new Map<string, GraphQLObjectType<unknown, GraphqlActor>>();
   readonly #inputs = new Map<string, GraphQLInputObjectType>();
   readonly #enums = new Map<string, GraphQLEnumType>();
   readonly #scalars = new Map<string, GraphQLScalarType>();
 
-  outputField(outer: z.ZodType, path: string): GraphQLFieldConfig<unknown, Actor> {
+  outputField(outer: z.ZodType, path: string): GraphQLFieldConfig<unknown, GraphqlActor> {
     const { schema, nullable, optional, description } = unwrap(outer);
     const type = this.#output(schema, path);
     return { type: nullable || optional ? type : new GraphQLNonNull(type), description };

@@ -1,18 +1,55 @@
+import type { IncomingHttpHeaders } from "node:http";
 import { GraphQLError } from "graphql";
 import { createHandler } from "graphql-http";
-import type { Actor, SignalService } from "../contract/index.ts";
+import type { Caller, RecordCall, SignalService, StepRecord } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
 import { createGraphqlSchema } from "./schema.ts";
+import type { GraphqlActor } from "./types.ts";
 
-type GraphqlContext = Actor & Record<PropertyKey, unknown>;
+type GraphqlContext = GraphqlActor & Record<PropertyKey, unknown>;
+type Request = { method: string; url: string; headers: IncomingHttpHeaders; body: string };
+type Session = Caller & Pick<GraphqlActor, "session">;
 
-/** 与 HTTP 框架无关的处理函数，操作者由调用方放入 context。 */
-export function createGraphqlHandler(service: SignalService) {
-  return createHandler<unknown, Actor, GraphqlContext>({
+/** 处理一次请求，操作者由调用方认证。record 记下每次请求，供复盘。 */
+export function createGraphqlHandler(service: SignalService, record?: RecordCall) {
+  const handler = createHandler<unknown, GraphqlActor, GraphqlContext>({
     schema: createGraphqlSchema(service),
     context: (req) => ({ ...req.context }),
     formatError,
   });
+  return async (request: Request, caller: Session) => {
+    const steps: StepRecord[] = [];
+    const { memberId, session } = caller;
+    const at = new Date();
+    const started = performance.now();
+    const response = await handler({
+      ...request,
+      raw: null,
+      context: { memberId, session, steps },
+    });
+    if (record) {
+      const ms = performance.now() - started;
+      const chars = response[0]?.length ?? 0;
+      if (!steps.length) steps.push(unresolved(request.body, response[0]));
+      const [only] = steps;
+      if (only && steps.length === 1) only.chars = chars;
+      const client = request.headers["user-agent"];
+      record({ caller, client, tool: "graphql", at, ms, chars, steps });
+    }
+    return response;
+  };
+}
+
+/** 没有执行到任何操作：语法或字段写错，或只是读取结构。 */
+function unresolved(body: string, response: string | null): StepRecord {
+  const { errors: [error] = [] } = JSON.parse(response || "{}") as {
+    errors?: { message: string }[];
+  };
+  return {
+    operation: "graphql",
+    input: { body },
+    ...(error && { error: { code: "invalid_input", message: error.message } }),
+  };
 }
 
 /** 解析函数抛出的错误都已带错误码。其余带路径的是返回值不符合契约，不带路径的是请求写错。 */

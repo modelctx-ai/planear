@@ -497,6 +497,41 @@ export interface Database {
     response: string;
     created_at: string;
   };
+  /** Agent 的会话轨迹，见 docs/design/traces.md。session_key 为空表示没有说明会话。 */
+  trace: {
+    id: string;
+    member_id: string;
+    session_key: string;
+    name: string | null;
+    client: string | null;
+    started_at: string;
+    last_at: string;
+    calls: number;
+    failures: number;
+    chars: number;
+  };
+  trace_call: {
+    seq: number;
+    trace_id: string;
+    tool: string;
+    at: string;
+    ms: number;
+    chars: number;
+  };
+  /** input、selected 为 JSON。 */
+  trace_step: {
+    call_seq: number;
+    position: number;
+    operation: string;
+    input: string;
+    selected: string | null;
+    error_code: string | null;
+    error_message: string | null;
+    skipped: Flag;
+    ms: number | null;
+    chars: number | null;
+    issue_id: string | null;
+  };
   /** 从外部平台查到的标题，只作缓存。source 为查询地址。 */
   link_title: { source: string; title: string; fetched_at: string };
   dependency_fact: {

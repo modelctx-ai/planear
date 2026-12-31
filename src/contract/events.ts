@@ -4,6 +4,7 @@ import { tr } from "./locale.ts";
 import {
   ClaimEndReason,
   Phase,
+  ProjectHealth,
   ResultFields,
   SessionRef,
   Timestamp,
@@ -101,6 +102,21 @@ const payloads = {
   "delivery.rejected": z.object({ deliveryId: z.string(), reason: z.string(), ...changed }),
   "comment.created": z.object({ commentId: z.string(), parentId: z.string().nullable() }),
   "comment.updated": z.object({ commentId: z.string() }),
+  "comment.resolved": z.object({
+    commentId: z.string(),
+    discussionId: z.string().nullable(),
+    resolved: z.boolean(),
+    replyId: z.string().nullable(),
+  }),
+  "comment.deleted": z.object({
+    commentId: z.string(),
+    discussionId: z.string().nullable(),
+    commentSeq: z
+      .number()
+      .int()
+      .describe(tr("该评论发表时的位置", "Position when the comment was posted")),
+  }),
+  "reaction.updated": z.object({ source: TextSource, emoji: z.string(), on: z.boolean() }),
   "mention.created": z.object({ memberId: z.string(), source: TextSource }),
   "reply.created": z.object({
     memberId: z.string(),
@@ -117,6 +133,11 @@ const payloads = {
     documentId: z.string(),
     title: z.string(),
     action: z.enum(["created", "edited", "archived", "restored"]),
+  }),
+  "project_update.updated": z.object({
+    updateId: z.string(),
+    health: ProjectHealth,
+    action: z.enum(["created", "edited", "deleted"]),
   }),
   "milestone.updated": z.object({
     milestoneId: z.string(),

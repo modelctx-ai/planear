@@ -19,18 +19,23 @@ import { tr } from "../contract/locale.ts";
 import { type Db, readOnly } from "../db/open.ts";
 import { documentReaders } from "./documents/readers.ts";
 import { countUnread, readIssueInbox } from "./exchange/inbox.ts";
+import { projectUpdateReaders } from "./exchange/project-updates.ts";
 import { exchangeReaders } from "./exchange/readers.ts";
 import { pageIssues } from "./filter/index.ts";
 import { claimOps } from "./ops/claim.ts";
+import { commentOps } from "./ops/comment.ts";
 import { cycleOps } from "./ops/cycle.ts";
 import { deliveryOps } from "./ops/delivery.ts";
 import { documentOps } from "./ops/document.ts";
 import { exchangeOps } from "./ops/exchange.ts";
+import { fileOps, fileReaders } from "./ops/file.ts";
+import { inboxOps } from "./ops/inbox.ts";
 import { issueOps } from "./ops/issue.ts";
 import { issueActionOps } from "./ops/issue-actions.ts";
 import { milestoneOps } from "./ops/milestone.ts";
 import { peopleOps } from "./ops/people.ts";
 import { projectOps } from "./ops/project.ts";
+import { projectUpdateOps } from "./ops/project-update.ts";
 import { projectViewOps } from "./ops/project-view.ts";
 import { questionOps } from "./ops/question.ts";
 import type { Handlers, Outcome } from "./ops/shared.ts";
@@ -57,6 +62,7 @@ import {
 } from "./read.ts";
 import type { QueryContext, Readers } from "./readers.ts";
 import { findIssue, findProject } from "./refs.ts";
+import { searchReaders } from "./search.ts";
 import {
   filterOf,
   matchesProject,
@@ -89,6 +95,10 @@ const handlers: Handlers<OperationName> = {
   ...vocabularyOps,
   ...viewOps,
   ...exchangeOps,
+  ...commentOps,
+  ...inboxOps,
+  ...projectUpdateOps,
+  ...fileOps,
   ...documentOps,
   ...teamOps,
   ...cycleOps,
@@ -103,6 +113,9 @@ type EventQuery = "event.list" | "view.snapshot" | "view.changes";
 const readers: Readers<Exclude<QueryName, EventQuery>> = {
   ...organizeReaders,
   ...exchangeReaders,
+  ...projectUpdateReaders,
+  ...fileReaders,
+  ...searchReaders,
   ...documentReaders,
   ...teamReaders,
   ...peopleReaders,
@@ -215,7 +228,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
         if (previous.request_hash === requestHash) {
           return {
             ...JSON.parse(previous.response),
-            unread: await countUnread(trx, tx.member.id),
+            unread: await countUnread(trx, tx.member.id, tx.at),
           };
         }
         throw new SignalError(
@@ -278,7 +291,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
         { issueId: claim?.issue_id },
       ),
       notices: claim ? await loadNotices(trx, claim) : null,
-      unread: await countUnread(trx, tx.member.id),
+      unread: await countUnread(trx, tx.member.id, tx.at),
     };
     if (idempotencyKey) {
       await trx
@@ -330,7 +343,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
               questionId: name === "question.get" ? id : undefined,
             },
           ),
-          unread: await countUnread(connection, me.id),
+          unread: await countUnread(connection, me.id, context.now.toISOString()),
         };
         return result as ReadResult<QueryOutput<typeof name>>;
       });

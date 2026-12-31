@@ -5,24 +5,12 @@ import { findDiscussion, loadDiscussion, loadDiscussionComments } from "../excha
 import { loadComments } from "../read.ts";
 import { findIssue, findProject } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
-import { type Handlers, keepRevision, spendDraft, target, touch } from "./shared.ts";
+import { findComment, reopenThread } from "./comment.ts";
+import { type Handlers, keepRevision, requireAuthor, spendDraft, target, touch } from "./shared.ts";
 
 const discussionOutcome = (tx: Tx, id: string) => ({
   data: async () => ({ discussion: await loadDiscussion(tx.db, id) }),
 });
-
-async function requireAuthor(tx: Tx, sessionId: string) {
-  const author = await tx.db
-    .selectFrom("session")
-    .select("member_id")
-    .where("id", "=", sessionId)
-    .executeTakeFirstOrThrow();
-  if (author.member_id !== tx.member.id) {
-    throw new SignalError("not_allowed", tr("只有作者能编辑", "Only the author can edit this"), {
-      ownerId: author.member_id,
-    });
-  }
-}
 
 async function touchDiscussion(tx: Tx, id: string) {
   await tx.db.updateTable("discussion").set({ updated_at: tx.at }).where("id", "=", id).execute();
@@ -88,12 +76,7 @@ async function editReply(tx: Tx, comment: Row<"discussion_comment">, body: strin
 }
 
 export const exchangeOps: Handlers<
-  | "discussion.create"
-  | "discussion.update"
-  | "discussion.reply"
-  | "comment.update"
-  | "follow.set"
-  | "inbox.mark_read"
+  "discussion.create" | "discussion.update" | "discussion.reply" | "comment.update" | "follow.set"
 > = {
   async "discussion.create"(tx, args) {
     const project = await findProject(tx.db, args.project);
@@ -176,6 +159,7 @@ export const exchangeOps: Handlers<
         .selectFrom("discussion_comment")
         .innerJoin("session", "session.id", "discussion_comment.session_id")
         .select(["discussion_comment.id", "discussion_comment.discussion_id", "session.member_id"])
+        .select("discussion_comment.deleted_at")
         .where("discussion_comment.id", "=", args.parent)
         .executeTakeFirst();
       if (parent?.discussion_id !== discussion.id) {
@@ -185,7 +169,7 @@ export const exchangeOps: Handlers<
           { ref: args.parent },
         );
       }
-      replyTo = { commentId: parent.id, memberId: parent.member_id };
+      if (!parent.deleted_at) replyTo = { commentId: parent.id, memberId: parent.member_id };
     }
     const id = newId("dsr");
     const seq = await tx.emit(
@@ -206,6 +190,7 @@ export const exchangeOps: Handlers<
         edited_at: null,
       })
       .execute();
+    if (args.parent) await reopenThread(tx, "discussion_comment", args.parent);
     await touchDiscussion(tx, discussion.id);
     await publish(tx, {
       source: { kind: "discussion_comment", id, discussion },
@@ -224,21 +209,10 @@ export const exchangeOps: Handlers<
   },
 
   async "comment.update"(tx, args) {
-    const comment = await tx.db
-      .selectFrom("comment")
-      .selectAll()
-      .where("id", "=", args.comment)
-      .executeTakeFirst();
-    if (comment) return editIssueComment(tx, comment, args.body);
-    const reply = await tx.db
-      .selectFrom("discussion_comment")
-      .selectAll()
-      .where("id", "=", args.comment)
-      .executeTakeFirst();
-    if (reply) return editReply(tx, reply, args.body);
-    throw new SignalError("not_found", tr("评论不存在", "Comment not found"), {
-      ref: args.comment,
-    });
+    const found = await findComment(tx, args.comment);
+    return found.table === "comment"
+      ? editIssueComment(tx, found.row, args.body)
+      : editReply(tx, found.row, args.body);
   },
 
   async "follow.set"(tx, args) {
@@ -260,18 +234,5 @@ export const exchangeOps: Handlers<
       .values({ ...topic, member_id: tx.member.id, following: args.follow ? 1 : 0 })
       .execute();
     return { data: async () => ({ follow: args.follow }) };
-  },
-
-  async "inbox.mark_read"(tx, args) {
-    const marked = await tx.db
-      .updateTable("inbox_item")
-      .set({ read_at: tx.at })
-      .where("member_id", "=", tx.member.id)
-      .where("read_at", "is", null)
-      .$if(args.items !== undefined, (q) => q.where("id", "in", [...(args.items ?? []), ""]))
-      .$if(args.upTo !== undefined, (q) => q.where("seq", "<=", args.upTo ?? 0))
-      .returning("id")
-      .execute();
-    return { data: async () => ({ marked: marked.length }) };
   },
 };

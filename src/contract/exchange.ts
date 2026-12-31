@@ -10,17 +10,34 @@ import {
   text,
 } from "./define.ts";
 import { tr } from "./locale.ts";
-import { Comment, IssueRef, SessionRef, Timestamp } from "./types.ts";
+import {
+  Comment,
+  CommentState,
+  IssueRef,
+  ProjectHealth,
+  Reaction,
+  SessionRef,
+  Timestamp,
+} from "./types.ts";
 
 /** 项目讨论、编辑、引用、关注与收件箱。规则见 docs/design/exchange.md。 */
 
 /** 正文出现在哪里。issue 指描述与验收标准。 */
 export const TextSource = z.object({
-  kind: z.enum(["issue", "comment", "question", "discussion", "discussion_comment", "document"]),
+  kind: z.enum([
+    "issue",
+    "comment",
+    "question",
+    "discussion",
+    "discussion_comment",
+    "document",
+    "project_update",
+  ]),
   id: z.string(),
   issueId: z.string().nullable(),
   discussionId: z.string().nullable(),
   documentId: z.string().nullable(),
+  projectUpdateId: z.string().nullable(),
 });
 export type TextSource = z.infer<typeof TextSource>;
 
@@ -44,6 +61,7 @@ export type DocumentRef = z.infer<typeof DocumentRef>;
 export const Discussion = DiscussionRef.extend({
   body: z.string(),
   by: SessionRef,
+  reactions: z.array(Reaction),
   replyCount: z.number().int(),
   version: z.number().int(),
   createdAt: Timestamp,
@@ -52,7 +70,7 @@ export const Discussion = DiscussionRef.extend({
 });
 export type Discussion = z.infer<typeof Discussion>;
 
-export const DiscussionComment = z.object({
+export const DiscussionComment = CommentState.extend({
   id: z.string(),
   discussionId: z.string(),
   parentId: z.string().nullable(),
@@ -71,7 +89,21 @@ export const TextRevision = z.object({
 });
 export type TextRevision = z.infer<typeof TextRevision>;
 
-export const InboxReason = z.enum(["mention", "reply", "question", "follow", "assignment"]);
+export const ProjectUpdateRef = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  health: ProjectHealth,
+});
+export type ProjectUpdateRef = z.infer<typeof ProjectUpdateRef>;
+
+export const InboxReason = z.enum([
+  "mention",
+  "reply",
+  "question",
+  "follow",
+  "assignment",
+  "update",
+]);
 export type InboxReason = z.infer<typeof InboxReason>;
 
 export const InboxItem = z.object({
@@ -81,16 +113,18 @@ export const InboxItem = z.object({
   source: TextSource,
   excerpt: z.string().describe(tr("原文开头", "Start of the original text")),
   read: z.boolean(),
+  snoozedUntil: Timestamp.nullable(),
   seq: z.number().int(),
   at: Timestamp,
 });
 export type InboxItem = z.infer<typeof InboxItem>;
 
-/** 同一 Issue、讨论或文档的消息聚合为一个话题。 */
+/** 同一 Issue、讨论、文档或项目动态的消息聚合为一个话题。 */
 export const InboxTopic = z.object({
   issue: IssueRef.nullable(),
   discussion: DiscussionRef.nullable(),
   document: DocumentRef.nullable(),
+  projectUpdate: ProjectUpdateRef.nullable(),
   unread: z.number().int(),
   items: z.array(InboxItem).describe(tr("最近的在前", "Most recent first")),
 });
@@ -104,6 +138,13 @@ const topicMessage = {
   error: () =>
     tr("issue 与 discussion 须且只能给出一个", "Give exactly one of issue and discussion"),
 };
+
+const CommentResult = z.object({
+  comment: Comment.nullable(),
+  reply: DiscussionComment.nullable(),
+});
+const EMOJI = /^\p{RGI_Emoji}$/v;
+const InboxItems = z.array(text).min(1).describe(tr("消息 ID", "Inbox item IDs"));
 
 export const exchangeOperations = {
   "discussion.create": define(
@@ -137,7 +178,48 @@ export const exchangeOperations = {
       "Edit your comment or discussion reply, keeping the old text",
     ),
     z.object({ comment: text, body: Body }),
-    z.object({ comment: Comment.nullable(), reply: DiscussionComment.nullable() }),
+    CommentResult,
+  ),
+  "comment.resolve": define(
+    tr(
+      "把话题标为已解决或恢复。有人再回复时自动恢复",
+      "Resolve or reopen a thread. A new reply reopens it",
+    ),
+    z.object({
+      comment: text.describe(
+        tr("顶层评论或讨论回复的 ID", "ID of a top-level comment or discussion reply"),
+      ),
+      resolved: z.boolean().default(true),
+      reply: text.optional().describe(tr("解决它的那条回复", "The reply that resolved it")),
+    }),
+    CommentResult,
+  ),
+  "comment.delete": define(
+    tr(
+      "删除本人的评论或讨论回复。仍有回复时保留空位",
+      "Delete your comment or discussion reply. A placeholder stays while it has replies",
+    ),
+    z.object({ comment: text }),
+    z.object({ id: z.string() }),
+  ),
+  "reaction.set": define(
+    tr(
+      "对任务描述、评论、讨论、回复或项目动态加上或去掉表情。不算新的输入，也不通知对方",
+      "Add or remove a reaction on an issue description, comment, discussion, reply or project update. It does not count as new input and notifies no one",
+    ),
+    z.object({
+      target: text.describe(
+        tr(
+          "任务编号，或评论、讨论、回复、项目动态的 ID",
+          "Issue identifier, or the ID of a comment, discussion, reply or project update",
+        ),
+      ),
+      emoji: z.string().refine((value) => EMOJI.test(value), {
+        error: () => tr("须为一个表情字符", "Must be a single emoji"),
+      }),
+      on: z.boolean().default(true),
+    }),
+    z.object({ reactions: z.array(Reaction) }),
   ),
   "follow.set": define(
     tr("关注或取消关注 Issue、讨论", "Follow or unfollow an issue or discussion"),
@@ -158,6 +240,40 @@ export const exchangeOperations = {
         .describe(tr("只标记不晚于此位置的消息", "Only mark items up to this position")),
     }),
     z.object({ marked: z.number().int() }),
+  ),
+  "inbox.mark_unread": define(
+    tr("标回未读", "Mark inbox items as unread"),
+    z.object({ items: InboxItems }),
+    z.object({ marked: z.number().int() }),
+  ),
+  "inbox.remove": define(
+    tr(
+      "从本人的收件箱移除，不影响他人",
+      "Remove items from your own inbox. Others are not affected",
+    ),
+    z
+      .object({
+        items: InboxItems.optional(),
+        allRead: z.literal(true).optional().describe(tr("移除全部已读", "Remove all read items")),
+      })
+      .refine((r) => (r.items === undefined) !== (r.allRead === undefined), {
+        error: () => tr("items 与 allRead 须给出一个", "Give exactly one of items and allRead"),
+      }),
+    z.object({ removed: z.number().int() }),
+  ),
+  "inbox.snooze": define(
+    tr(
+      "稍后提醒。到时间前不列出、不计未读，同一话题有新消息时提前出现",
+      "Snooze inbox items. Until then they are hidden and not counted as unread. New activity on the same topic brings them back early",
+    ),
+    z.object({
+      items: InboxItems,
+      until: z.iso
+        .datetime({ offset: true })
+        .nullable()
+        .describe(tr("为空时取消", "null to cancel")),
+    }),
+    z.object({ snoozed: z.number().int() }),
   ),
 } as const satisfies Record<string, Definition>;
 
@@ -199,6 +315,7 @@ export const exchangeQueries = {
         issue: IssueRef.nullable(),
         discussion: DiscussionRef.nullable(),
         document: DocumentRef.nullable(),
+        projectUpdate: ProjectUpdateRef.nullable(),
       }),
     ),
   ),
@@ -209,7 +326,11 @@ export const exchangeQueries = {
   ),
   "inbox.list": define(
     tr("收件箱，按话题聚合", "List your inbox, grouped by topic"),
-    z.object({ unreadOnly: z.boolean().default(true), ...page }),
+    z.object({
+      unreadOnly: z.boolean().default(true),
+      snoozed: z.boolean().default(false).describe(tr("只列稍后提醒的", "Only list snoozed items")),
+      ...page,
+    }),
     z.object({
       topics: z.array(InboxTopic),
       unread: z.number().int(),

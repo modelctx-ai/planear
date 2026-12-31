@@ -8,12 +8,13 @@ import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import { decodeCursor, encodeCursor } from "../cursor.ts";
-import { loadIssueRefs, sessionsById } from "../read.ts";
+import { commentState, loadIssueRefs, sessionsById } from "../read.ts";
 import type { Readers } from "../readers.ts";
 import { findIssue, findProject } from "../refs.ts";
 import type { Row } from "../tx.ts";
-import { countUnread } from "./inbox.ts";
+import { countUnread, isAwake, TOPICS } from "./inbox.ts";
 import { toTextSource } from "./publish.ts";
+import { loadReactions } from "./reactions.ts";
 
 /** 收件箱每个话题最多带出的消息数。 */
 const ITEMS_PER_TOPIC = 20;
@@ -47,13 +48,19 @@ async function toDiscussions(db: Db, rows: Row<"discussion">[]): Promise<Discuss
       "in",
       rows.map((d) => d.id),
     )
+    .where("deleted_at", "is", null)
     .groupBy("discussion_id")
     .execute();
+  const reactions = await loadReactions(
+    db,
+    rows.map((d) => d.id),
+  );
   const replies = new Map(counts.map((c) => [c.discussion_id, Number(c.count)]));
   return rows.map((d) => ({
     ...toRef(d),
     body: d.body,
     by: required(sessions, d.session_id),
+    reactions: reactions.get(d.id) ?? [],
     replyCount: replies.get(d.id) ?? 0,
     version: d.version,
     createdAt: d.created_at,
@@ -79,9 +86,14 @@ export async function loadDiscussionComments(
   ).execute();
   const sessions = await sessionsById(
     db,
-    rows.map((c) => c.session_id),
+    rows.flatMap((c) => [c.session_id, c.resolved_by]),
+  );
+  const reactions = await loadReactions(
+    db,
+    rows.map((c) => c.id),
   );
   return rows.map((c) => ({
+    ...commentState(c, sessions, reactions),
     id: c.id,
     discussionId: c.discussion_id,
     parentId: c.parent_id,
@@ -103,6 +115,7 @@ interface Topic {
   issueId?: string | null;
   discussionId?: string | null;
   documentId?: string | null;
+  projectUpdateId?: string | null;
 }
 
 /** 按 ID 取出话题的引用，返回逐个话题的查找函数。 */
@@ -124,6 +137,14 @@ async function topicRefs(db: Db, topics: Topic[]) {
         .where("id", "in", documentIds)
         .execute()
     : [];
+  const updateIds = present(topics.map((t) => t.projectUpdateId));
+  const updates = updateIds.length
+    ? await db
+        .selectFrom("project_update")
+        .select(["id", "project_id as projectId", "health"])
+        .where("id", "in", updateIds)
+        .execute()
+    : [];
   const issues = await loadIssueRefs(db, [...new Set(issueIds)]);
   return (topic: Topic) => ({
     issue: issues.find((i) => i.id === topic.issueId) ?? null,
@@ -132,6 +153,7 @@ async function topicRefs(db: Db, topics: Topic[]) {
       documents
         .map((d) => ({ id: d.id, projectId: d.project_id, title: d.title }))
         .find((d) => d.id === topic.documentId) ?? null,
+    projectUpdate: updates.find((u) => u.id === topic.projectUpdateId) ?? null,
   });
 }
 
@@ -202,6 +224,7 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
         issue_id: r.source_kind === "issue" ? r.source_id : (r.c_issue ?? r.q_issue),
         discussion_id: r.source_kind === "discussion" ? r.source_id : r.dc_topic,
         document_id: r.source_kind === "document" ? r.source_id : null,
+        project_update_id: r.source_kind === "project_update" ? r.source_id : null,
       }),
     );
     const refs = await topicRefs(db, sources);
@@ -222,15 +245,18 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
     };
   },
 
-  "inbox.list": async ({ db, me }, args) => {
+  "inbox.list": async ({ db, me, now }, args) => {
+    const at = now.toISOString();
     const mine = db
       .selectFrom("inbox_item")
       .where("inbox_item.member_id", "=", me.id)
+      .where("inbox_item.removed_at", "is", null)
+      .where((eb) => (args.snoozed ? eb.not(isAwake(at)(eb)) : isAwake(at)(eb)))
       .$if(args.unreadOnly, (q) => q.where("inbox_item.read_at", "is", null));
     let topicsQuery = mine
-      .select(["issue_id", "discussion_id", "document_id"])
+      .select(TOPICS)
       .select((eb) => eb.fn.max<number>("seq").as("latest"))
-      .groupBy(["issue_id", "discussion_id", "document_id"])
+      .groupBy(TOPICS)
       .orderBy("latest", "desc")
       .limit(args.limit + 1);
     if (args.cursor) {
@@ -243,6 +269,7 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
       issueId: t.issue_id,
       discussionId: t.discussion_id,
       documentId: t.document_id,
+      projectUpdateId: t.project_update_id,
     });
     const refs = await topicRefs(db, page.map(topicOf));
     const topics = [];
@@ -250,7 +277,12 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
       const inTopic = mine
         .where("inbox_item.issue_id", topic.issue_id ? "=" : "is", topic.issue_id)
         .where("inbox_item.discussion_id", topic.discussion_id ? "=" : "is", topic.discussion_id)
-        .where("inbox_item.document_id", topic.document_id ? "=" : "is", topic.document_id);
+        .where("inbox_item.document_id", topic.document_id ? "=" : "is", topic.document_id)
+        .where(
+          "inbox_item.project_update_id",
+          topic.project_update_id ? "=" : "is",
+          topic.project_update_id,
+        );
       const rows = await inTopic
         .innerJoin("event", "event.id", "inbox_item.event_id")
         .selectAll("inbox_item")
@@ -276,6 +308,7 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
           source: toTextSource(r.source_kind, r.source_id, r),
           excerpt: r.excerpt,
           read: r.read_at !== null,
+          snoozedUntil: r.snoozed_until,
           seq: r.seq,
           at: r.created_at,
         })),
@@ -284,7 +317,7 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
     const last = found.length > args.limit ? page.at(-1) : undefined;
     return {
       topics,
-      unread: await countUnread(db, me.id),
+      unread: await countUnread(db, me.id, at),
       nextCursor: last ? encodeCursor([Number(last.latest)]) : null,
     };
   },

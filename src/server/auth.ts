@@ -89,9 +89,12 @@ export async function authenticate(
   db: Db,
   headers: IncomingHttpHeaders,
   accepts: readonly CredentialSource[] = ["bearer"],
+  /** 浏览器加载图片时不带 Origin。只读请求改由 SameSite Cookie 防跨站。 */
+  readOnly = false,
 ): Promise<Caller | null> {
   let token = bearerToken(headers);
-  if (!token && accepts.includes("cookie") && sameOrigin(headers)) token = cookieToken(headers);
+  if (!token && accepts.includes("cookie") && (readOnly || sameOrigin(headers)))
+    token = cookieToken(headers);
   const member = token ? await verifyToken(db, token) : null;
   if (!member) return null;
   return { ...member, session: member.kind === "human" ? { key: "web" } : sessionFrom(headers) };

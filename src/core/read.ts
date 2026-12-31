@@ -3,6 +3,7 @@ import type {
   Blocker,
   Claim,
   Comment,
+  CommentState,
   Completion,
   Delivery,
   DependencyCondition,
@@ -20,6 +21,7 @@ import type {
   Project,
   ProjectBrief,
   Question,
+  Reaction,
   ResultValue,
   ReviewMode,
   SessionRef,
@@ -28,6 +30,7 @@ import type {
 } from "../contract/index.ts";
 import type { Db } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
+import { loadReactions } from "./exchange/reactions.ts";
 import type { IssueRow } from "./refs.ts";
 import { findIssue } from "./refs.ts";
 import type { Row } from "./tx.ts";
@@ -549,6 +552,22 @@ export async function loadDeliveries(
   });
 }
 
+/** 任务评论与讨论回复共有的部分。 */
+export function commentState(
+  c: Row<"comment"> | Row<"discussion_comment">,
+  sessions: Map<string, SessionRef>,
+  reactions: Map<string, Reaction[]>,
+): CommentState {
+  return {
+    reactions: reactions.get(c.id) ?? [],
+    resolved:
+      c.resolved_at && c.resolved_by
+        ? { by: get(sessions, c.resolved_by), at: c.resolved_at, replyId: c.resolution_id }
+        : null,
+    deleted: c.deleted_at !== null,
+  };
+}
+
 export async function loadComments(
   db: Db,
   by: { issueId: string; humanOnly?: boolean; after?: number } | { commentIds: string[] },
@@ -564,9 +583,14 @@ export async function loadComments(
   const rows = await query.execute();
   const sessions = await sessionsById(
     db,
-    rows.map((c) => c.session_id),
+    rows.flatMap((c) => [c.session_id, c.resolved_by]),
+  );
+  const reactions = await loadReactions(
+    db,
+    rows.map((c) => c.id),
   );
   const comments = rows.map((c) => ({
+    ...commentState(c, sessions, reactions),
     id: c.id,
     issueId: c.issue_id,
     parentId: c.parent_id,
@@ -577,7 +601,7 @@ export async function loadComments(
     editedAt: c.edited_at,
   }));
   return "humanOnly" in by && by.humanOnly
-    ? comments.filter((c) => c.by.member.kind === "human")
+    ? comments.filter((c) => c.by.member.kind === "human" && !c.deleted)
     : comments;
 }
 
@@ -691,6 +715,7 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
         .filter((d) => d.issue_id === ref.id && d.field)
         .map((d) => ({ field: d.field, equals: JSON.parse(d.expected ?? "null") })),
     })),
+    reactions: (await loadReactions(db, [id])).get(id) ?? [],
     progress: progress
       ? { text: progress.text, by: get(sessions, progress.session_id), at: progress.created_at }
       : null,
@@ -817,6 +842,11 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
     .execute();
   const labels = await loadLabels(db, unique(labelled.map((l) => l.label_id)));
   const milestones = await loadMilestones(db, id);
+  const updates = await db
+    .selectFrom("project_update")
+    .select((eb) => ["project_id", eb.fn.max("created_at").as("at")])
+    .groupBy("project_id")
+    .execute();
   return rows.map((p) => {
     const team = p.team_id ? get(teams, p.team_id) : null;
     const mine = counts.filter((c) => c.project_id === p.id);
@@ -848,6 +878,7 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
       ),
       milestones: milestones.get(p.id) ?? [],
       completion: { done: sum(mine.filter((c) => c.phase === "done")), total: sum(mine) },
+      lastUpdateAt: updates.find((u) => u.project_id === p.id)?.at ?? null,
       version: p.version,
       createdAt: p.created_at,
       updatedAt: p.updated_at,
@@ -875,6 +906,7 @@ export async function loadUnseen(
     .where("event.type", "in", [
       "comment.created",
       "comment.updated",
+      "comment.deleted",
       "question.answered",
       "issue.updated",
     ])
@@ -888,7 +920,7 @@ export async function loadUnseen(
     (
       await loadComments(db, {
         commentIds: events
-          .filter((e) => e.type.startsWith("comment."))
+          .filter((e) => e.type === "comment.created" || e.type === "comment.updated")
           .map((e) => JSON.parse(e.payload).commentId),
       })
     ).map((c) => [c.id, c]),
@@ -904,8 +936,14 @@ export async function loadUnseen(
     if (event.type === "comment.created" || event.type === "comment.updated") {
       if (event.kind !== "human") continue;
       const { commentId } = payload as EventPayloads["comment.created"];
-      const body = comments.get(commentId)?.body;
-      unseen.push({ ...base, type: "comment", content: { commentId, body } });
+      const comment = comments.get(commentId);
+      if (!comment || comment.deleted) continue;
+      unseen.push({ ...base, type: "comment", content: { commentId, body: comment.body } });
+    } else if (event.type === "comment.deleted") {
+      // 读过之后才删除的等于撤回要求；没读过的不必再提。
+      const { commentId, commentSeq } = payload as EventPayloads["comment.deleted"];
+      if (event.kind !== "human" || commentSeq > after) continue;
+      unseen.push({ ...base, type: "comment", content: { commentId, deleted: true } });
     } else if (event.type === "question.answered") {
       const { questionId, version, option, text } = payload as EventPayloads["question.answered"];
       unseen.push({ ...base, type: "answer", content: { questionId, version, option, text } });

@@ -17,10 +17,13 @@ import {
 import { documentOperations, documentQueries } from "./documents.ts";
 import { HistoryEntry, LISTED_EVENTS, ViewChange } from "./events.ts";
 import { exchangeOperations, exchangeQueries } from "./exchange.ts";
+import { fileOperations, fileQueries } from "./files.ts";
 import { Filter, Sort } from "./filter.ts";
 import { tr } from "./locale.ts";
 import { organizeOperations, organizeQueries } from "./organize.ts";
 import { peopleOperations, peopleQueries } from "./people.ts";
+import { projectUpdateOperations, projectUpdateQueries } from "./project-updates.ts";
+import { searchQueries } from "./search.ts";
 import { ProjectFilter, teamOperations, teamQueries } from "./teams.ts";
 import { TemplateKey, templateOperations, templateQueries } from "./templates.ts";
 import {
@@ -560,6 +563,8 @@ export const operations = {
   ...teamOperations,
   ...peopleOperations,
   ...exchangeOperations,
+  ...projectUpdateOperations,
+  ...fileOperations,
 } as const satisfies Record<string, Definition>;
 
 export const queries = {
@@ -718,6 +723,9 @@ export const queries = {
   ...teamQueries,
   ...peopleQueries,
   ...exchangeQueries,
+  ...projectUpdateQueries,
+  ...fileQueries,
+  ...searchQueries,
 } as const satisfies Record<string, Definition>;
 
 export type Operations = typeof operations;

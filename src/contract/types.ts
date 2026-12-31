@@ -148,6 +148,9 @@ export const Project = z.object({
   labels: z.array(LabelRef),
   milestones: z.array(Milestone),
   completion: Completion,
+  lastUpdateAt: Timestamp.nullable().describe(
+    tr("最近一条项目动态的时间", "Time of the latest project update"),
+  ),
   version: z.number().int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -339,7 +342,34 @@ export type Delivery = z.infer<typeof Delivery>;
 export const Progress = z.object({ text: z.string(), by: SessionRef, at: Timestamp });
 export type Progress = z.infer<typeof Progress>;
 
-export const Comment = z.object({
+export const Reaction = z.object({ emoji: z.string(), members: z.array(MemberRef) });
+export type Reaction = z.infer<typeof Reaction>;
+
+/** 评论与讨论回复共有的部分。 */
+export const CommentState = z.object({
+  reactions: z.array(Reaction),
+  resolved: z
+    .object({
+      by: SessionRef,
+      at: Timestamp,
+      replyId: z.string().nullable().describe(tr("由哪条回复解决", "The reply that resolved it")),
+    })
+    .nullable()
+    .describe(
+      tr("话题已解决。只有顶层评论会有", "The thread is resolved. Only on top-level comments"),
+    ),
+  deleted: z
+    .boolean()
+    .describe(
+      tr(
+        "作者已删除，因仍有回复而保留空位",
+        "Deleted by its author. The placeholder stays because it has replies",
+      ),
+    ),
+});
+export type CommentState = z.infer<typeof CommentState>;
+
+export const Comment = CommentState.extend({
   id: z.string(),
   issueId: z.string(),
   parentId: z.string().nullable(),
@@ -383,6 +413,7 @@ export const IssueDetail = Issue.extend({
       }),
     )
     .describe(tr("等待本任务的下游", "Downstream issues waiting for this one")),
+  reactions: z.array(Reaction).describe(tr("对描述的表情", "Reactions to the description")),
   progress: Progress.nullable(),
   questions: z.array(Question),
   deliveries: z.array(Delivery),

@@ -24,6 +24,8 @@
 | 动作 | 输入 | 拒绝 |
 | --- | --- | --- |
 | `POST /graphql` | `Authorization: Bearer <令牌>`；Agent 另带 `Signal-Session`，可带 `Signal-Session-Name` | 401 令牌缺失、错误或已撤销；400 缺少会话；413 请求体超过 1 MB |
+| `POST /files?name=<文件名>` | 请求体为文件内容，`Content-Type` 为其类型；认证同上，网页用登录 Cookie | 400 空文件或缺少会话；401；413 超过 20 MB |
+| `GET /files/<ID>` | 令牌或登录 Cookie | 401；404 |
 | `/mcp` | 同上。会话可由 MCP 层补充 | 401 |
 | `POST /session` | 请求体为人的令牌，返回 Cookie | 401 令牌无效或属于 Agent；403 跨站 |
 | `DELETE /session` | 清除 Cookie | 403 跨站 |

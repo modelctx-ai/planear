@@ -12,9 +12,9 @@ The argument is an issue identifier. Without one, claim the next available issue
 2. Use `issue_claim` with an identifier, or `issue_claim_next` without one. If refused:
    - `already_claimed`, `assigned_to_other`: tell the user, then pick another issue or stop. Use `claim_takeover` only when the user explicitly asks for it.
    - `blocked`: list the unmet conditions, then pick another issue or stop.
-3. The claim response already includes the description, acceptance criteria, dependencies, past deliveries, comments by humans and the last handoff note. `project` is the project description and usually says where the code is. Read all of it before you start. `documents` lists the documents that mention this issue. Read the ones relevant to your work with `document_get`. If the last delivery was rejected, deal with the reason first.
-4. When there is real progress, write one line about it with `progress_report`.
-5. After every write, check `notices.unseen`. It is new input from humans and comes first. When `unread` is above 0, check `inbox_list`, and mark items with `inbox_mark_read` once you have handled or replied to them. Items unrelated to the current issue do not need action right away, and should not interrupt it.
+3. The claim response already includes the description, acceptance criteria, dependencies, past deliveries, comments by humans and the last handoff note. `project` is the project description and usually says where the code is. Read all of it before you start. `documents` lists the documents that mention this issue. Read the ones relevant to your work with `document_get`. `/files/<ID>` in a text is an image or attachment. View it with `file_get`. If the last delivery was rejected, deal with the reason first.
+4. When there is real progress, write one line about it with `progress_report`. After making a change that a comment asked for, reply to the comment and mark it resolved with `comment_resolve`.
+5. After every write, check `notices.unseen`. It is new input from humans and comes first. `deleted` in it means the comment was withdrawn. When `unread` is above 0, check `inbox_list`, and mark items with `inbox_mark_read` once you have handled or replied to them. Items unrelated to the current issue do not need action right away, and should not interrupt it.
 6. When you discover work outside the scope, record it with `issue_create` and fill in `discoveredFrom`. Do not do it on the side.
 
 ## When a human has to decide
@@ -30,7 +30,7 @@ Do not answer for them, and do not treat a spoken answer in the conversation as 
 ## Deliver
 
 1. Check your work against each acceptance criterion.
-2. Call `delivery_submit`. Set `readUpTo` to the `position` of the latest response. In `note`, write what you did and how you verified it. Put links to pull requests and reports in `evidence`, and branches and commits without a URL in `note`. `awaits` in `dependents` lists the fields and values that downstream issues wait for. Fill them into `result` according to the actual outcome. Without them, downstream issues stay blocked.
+2. Call `delivery_submit`. Set `readUpTo` to the `position` of the latest response. In `note`, write what you did and how you verified it. Put links to pull requests and reports in `evidence`, and branches and commits without a URL in `note`. For interface changes, upload a screenshot with `file_create` and put it in `note` as `![description](/files/<ID>)`. `awaits` in `dependents` lists the fields and values that downstream issues wait for. Fill them into `result` according to the actual outcome. Without them, downstream issues stay blocked.
 3. If you get `unseen_changes`, handle what it contains, then deliver again.
 4. If you need the review result to continue, call `delivery_get` with `wait: true`. If the delivery is rejected, claim the issue again and deal with the reason.
 

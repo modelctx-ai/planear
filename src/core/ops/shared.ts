@@ -444,6 +444,29 @@ export async function keepRevision(tx: Tx, targetId: string, title: string | nul
     .execute();
 }
 
+export async function requireAuthor(tx: Tx, sessionId: string) {
+  const author = await tx.db
+    .selectFrom("session")
+    .select("member_id")
+    .where("id", "=", sessionId)
+    .executeTakeFirstOrThrow();
+  if (author.member_id !== tx.member.id) {
+    throw new SignalError(
+      "not_allowed",
+      tr("只有作者能编辑或删除", "Only the author can edit or delete this"),
+      { ownerId: author.member_id },
+    );
+  }
+}
+
+/** 删除一处正文时，一并删去它的旧文、表情、引用和送达他人的消息。 */
+export async function eraseText(tx: Tx, id: string) {
+  await tx.db.deleteFrom("text_revision").where("target_id", "=", id).execute();
+  await tx.db.deleteFrom("reaction").where("target_id", "=", id).execute();
+  await tx.db.deleteFrom("issue_reference").where("source_id", "=", id).execute();
+  await tx.db.deleteFrom("inbox_item").where("source_id", "=", id).execute();
+}
+
 /** 内容发出后删除它的草稿。草稿可能已在别处删掉，不算错误。 */
 export async function spendDraft(tx: Tx, id: string | undefined) {
   if (!id) return;

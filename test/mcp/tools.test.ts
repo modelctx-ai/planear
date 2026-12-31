@@ -9,15 +9,10 @@ import {
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
 import type { Caller } from "../../src/contract/index.ts";
-import {
-  type Actor,
-  operations,
-  queries,
-  SignalError,
-  type SignalService,
-} from "../../src/contract/index.ts";
+import { type Actor, SignalError, type SignalService } from "../../src/contract/index.ts";
 import { createMcpHandler } from "../../src/mcp/index.ts";
 import { INSTRUCTIONS } from "../../src/mcp/server.ts";
+import { listTools } from "../../src/mcp/tools.ts";
 
 type Call = { actor: Actor; name: string; input: unknown; options?: unknown };
 
@@ -79,26 +74,63 @@ const HOLDER = {
   mine: false,
 } as const;
 
-test("新旧协议的客户端都得到全部操作和查询", async (t) => {
-  const expected = [...Object.keys(operations), ...Object.keys(queries)]
-    .map((name) => name.replaceAll(".", "_"))
-    .sort();
+test("新旧协议的客户端得到同一份清单", async (t) => {
+  const expected = listTools(agent).map((tool) => tool.name);
   for (const mode of ["auto", "legacy"] as const) {
     const { client } = await connect(t, stub().service, agent, { versionNegotiation: { mode } });
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((tool) => tool.name).sort(), expected);
+    assert.deepEqual(
+      tools.map((tool) => tool.name),
+      expected,
+    );
     for (const tool of tools) assert.match(tool.name, /^[a-zA-Z0-9_-]{1,64}$/);
     assert.equal(client.getInstructions(), INSTRUCTIONS);
   }
 });
 
-test("说明中提到的工具都存在", () => {
-  const names = new Set(
-    [...Object.keys(operations), ...Object.keys(queries)].map((name) => name.replaceAll(".", "_")),
+test("没有直接列出的操作经通用入口调用，结果与直接调用相同", async (t) => {
+  const { service, calls } = stub((name) => ({ name }));
+  const { client, call } = await connect(t, service);
+  const direct = await call("issue_history", { issue: "API-8" });
+  const through = await call("signal_read", {
+    operation: "issue.history",
+    input: { issue: "API-8" },
+  });
+  assert.deepEqual(through, direct);
+  // 有些模型把 input 写成字符串，或沿用下划线写法。
+  await call("signal_read", { operation: "issue_history", input: '{"issue":"API-8"}' });
+  await call("signal_write", {
+    operation: "issue.archive",
+    input: { issue: "API-8", idempotencyKey: "k" },
+  });
+  await call("signal_delete", { operation: "issue.delete", input: { issues: ["API-8"] } });
+  assert.deepEqual(
+    calls.map(({ name, input, options }) => ({ name, input, options })),
+    [
+      ...Array(3).fill({ name: "issue.history", input: { issue: "API-8" }, options: undefined }),
+      { name: "issue.archive", input: { issue: "API-8" }, options: { idempotencyKey: "k" } },
+      { name: "issue.delete", input: { issues: ["API-8"] }, options: {} },
+    ],
   );
-  const mentioned = INSTRUCTIONS.match(/\b(claim|issue|progress|question|delivery)_[a-z_]+/g) ?? [];
-  const errors = ["claim_lost"];
-  for (const name of mentioned) assert.ok(names.has(name) || errors.includes(name), name);
+  const found = await call("signal_find", { query: "归档项目" });
+  assert.match(
+    (found.content[0] as { text: string }).text,
+    /^project\.archive：.*\n.*signal_write/,
+  );
+  await assert.rejects(client.callTool({ name: "nope", arguments: {} }), /没有工具 nope/);
+});
+
+test("通用入口调用有误时，说明怎样改正，且不调用业务层", async (t) => {
+  const { service, calls } = stub();
+  const { call } = await connect(t, service);
+  const read = (operation: string, input = {}) => call("signal_read", { operation, input });
+  assert.match(failure(await read("issue.delete")).message, /signal_delete/);
+  assert.match(failure(await read("label.lst")).message, /label\.list/);
+  assert.match(failure(await call("signal_read", {})).message, /operation/);
+  const wrong = await call("signal_write", { operation: "issue.move", input: { id: "API-8" } });
+  assert.equal(failure(wrong).code, "invalid_input");
+  assert.match((wrong.content[1] as { text: string }).text, /issue\.move：[\s\S]*issue: string/);
+  assert.deepEqual(calls, []);
 });
 
 test("写操作的重试键和已读位置与业务参数分开传递", async (t) => {

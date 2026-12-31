@@ -106,6 +106,6 @@ Agent 与人使用同一套项目、Issue、标签、视图和评论。MCP 是�
 
 截至 2026-12-30，扩展要求 MCP `2026-07-28` 版本。Claude Code 支持轮询和推送，需 2.1.345 以上并开启实验开关；ChatGPT 只支持回调。其他客户端见[支持情况](https://modelcontextprotocol.io/extensions/client-matrix)。
 
-可订阅的类型为 `view.entered`、`view.left`、`view.changed`、`issue.activity`、`inbox.received` 和 `discussion.updated`。只用普通工具时，对应 `view_snapshot`、`view_changes` 和 `event_list`。实现上的取舍见[事件契约](design/events.md)。
+可订阅的类型为 `view.entered`、`view.left`、`view.changed`、`issue.activity`、`inbox.received` 和 `discussion.updated`。只用普通工具时，对应经 `signal_read` 调用的 `view.snapshot`、`view.changes` 和 `event.list`。实现上的取舍见[事件契约](design/events.md)。
 
 协议中的空游标表示从现在开始，并不会返回所有已有 Issue。初始成员由 Signal 的快照读取能力提供，并返回可接续的消费位置。增量读取遇到历史截断时按上文重新同步。Agent 客户端是否持续轮询、何时响应变化由外部应用决定。

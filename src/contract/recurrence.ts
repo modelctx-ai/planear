@@ -45,8 +45,8 @@ const RecurrenceResult = z.object({ recurrence: Recurrence });
 export const recurrenceOperations = {
   "recurrence.create": define(
     tr(
-      "让一条 Issue 定时重复。它是第一条，以后按它现在的内容新建",
-      "Make an issue recur. It becomes the first one, and later ones copy its current content",
+      "让一条 Issue 定时重复。它是第一条，以后每到上一条截止日的次日，按它现在的内容新建下一条",
+      "Make an issue recur. It becomes the first one. The day after each one is due, the next is created with its current content",
     ),
     z.object({
       issue: IssueKey,

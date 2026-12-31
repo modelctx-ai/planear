@@ -12,9 +12,10 @@ import {
 import type { Caller } from "../contract/index.ts";
 import { SignalError, type SignalService } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
+import { type Entry, resolveActor } from "./entries.ts";
 import { fileResult } from "./files.ts";
 import { registerResources } from "./resources.ts";
-import { listTools, resolveActor, tools } from "./tools.ts";
+import { FIND, find, listTools, resolveCall, usage } from "./tools.ts";
 import { isWaitable, toolResult, WAITABLE } from "./waits.ts";
 
 export interface McpOptions {
@@ -39,7 +40,7 @@ export const INSTRUCTIONS = tr(
 出错时返回 code、message、facts。claim_lost 表示领取已结束，停止工作。already_claimed、assigned_to_other、blocked 表示换一条，不要自动接管。human_required 表示停下等人，不要绕过。
 正文里引用外部的 Issue、PR、文档时写成 [标题](网址)，标题用你在那个平台读到的，Issue 和 PR 前面带上编号；私有内容 Signal 自己查不到；读不到就只写网址。
 新建前先用 search 搜索，避免重复。做事时发现的新工作用 issue_create 记录，并填 discoveredFrom。
-工具按用途分域，说明以域名开头，按需搜索：执行（领取、汇报、提问、交付）、规划（项目、Issue、依赖）、把关（验收）、归类（标签、状态、视图）、交流（评论、讨论、收件箱）、观察（总览、历史、事件）。
+工具清单只含常用操作。其他功能都用 signal_find 查到写法，再用 signal_read、signal_write 或 signal_delete 调用，如重复任务、模板、周期、标签、视图、文档、附件、提醒、归档和删除。带点的名称（如 label.list）是经这几个工具调用的操作。
 完整做法见 Skills：work 领取到交付、plan 拆分任务、review 验收，也可读取资源 skill://work/SKILL.md 等。issue://WEB-42、project://WEB、view://<ID>、document://<ID> 可直接读取。`,
   `Signal manages projects and issues: claiming work, reporting, asking questions, delivering and reviewing, as well as creating projects and breaking work down. How to work on an issue:
 1. Call claim_mine to see what this session has already claimed. If nothing, claim a given issue with issue_claim, or the next one with issue_claim_next. Start only after the claim succeeds. The response already includes the issue and its project description.
@@ -49,7 +50,7 @@ notices.unseen in write responses is new input from humans. Handle it first, the
 Errors return code, message and facts. claim_lost means the claim has ended: stop working. already_claimed, assigned_to_other and blocked mean pick another issue: do not take over on your own. human_required means stop and wait for a human: do not work around it.
 When text refers to an external issue, pull request or document, write [title](URL) with the title you read on that platform, starting with the number for issues and pull requests, since Signal cannot look up private content. If you cannot read it, write the bare URL.
 Search with search before creating anything, to avoid duplicates. Record new work you discover along the way with issue_create, and fill in discoveredFrom.
-Tools are grouped by domain, and each description starts with its domain, so search as needed: Work (claim, report, ask, deliver), Plan (projects, issues, dependencies), Review (accept, reject), Organize (labels, statuses, views), Exchange (comments, discussions, inbox), Observe (overview, history, events).
+The tool list holds only common operations. For everything else, such as recurring issues, templates, cycles, labels, views, documents, attachments, reminders, archiving and deleting, look up the input with signal_find, then run it with signal_read, signal_write or signal_delete. Names with a dot, such as label.list, are operations run through these tools.
 See the Skills for the full procedures: work from claim to delivery, plan to break work down, review to check deliveries. They can also be read as resources such as skill://work/SKILL.md. issue://WEB-42, project://WEB, view://<ID> and document://<ID> can be read directly.`,
 );
 
@@ -75,27 +76,39 @@ export function createMcpServer(options: McpOptions, caller: Caller): McpServer 
 
   mcp.server.setRequestHandler("tools/list", () => ({ tools: listTools(caller) }));
   mcp.server.setRequestHandler("tools/call", async (request, ctx): Promise<CallToolResult> => {
-    const { name, arguments: args = {} } = request.params;
-    const tool = tools.get(name);
-    if (!tool)
-      throw new ProtocolError(
-        ProtocolErrorCode.InvalidParams,
-        tr(`没有工具 ${name}`, `No tool named ${name}`),
-      );
+    const { name, arguments: given = {} } = request.params;
+    let unlisted: Entry | undefined;
     try {
+      if (name === FIND)
+        return { content: [{ type: "text", text: find(caller, given, localFiles) }] };
+      const call = resolveCall(caller, name, given);
+      if (!call) {
+        throw new ProtocolError(
+          ProtocolErrorCode.InvalidParams,
+          tr(`没有工具 ${name}`, `No tool named ${name}`),
+        );
+      }
+      const { entry, args } = call;
+      if (!call.listed) unlisted = entry;
       const actor = resolveActor(caller, ctx.mcpReq._meta, args);
-      const result = await tool.call(service, actor, args, { localFiles });
-      if (waits && args.wait === true && isWaitable(tool.name) && declaresTasksExtension(ctx)) {
+      const result = await entry.call(service, actor, args, { localFiles });
+      if (waits && args.wait === true && isWaitable(entry.name) && declaresTasksExtension(ctx)) {
         const { id, state } = result.data as { id: string; state: string };
-        if (state === WAITABLE[tool.name].pending) {
-          return waits.create(ctx, { context: { taskId: `${tool.name}:${id}` } });
+        if (state === WAITABLE[entry.name].pending) {
+          return waits.create(ctx, { context: { taskId: `${entry.name}:${id}` } });
         }
       }
-      return tool.name === "file.get" ? fileResult(result) : toolResult(result);
+      return entry.name === "file.get" ? fileResult(result) : toolResult(result);
     } catch (error) {
       if (error instanceof SignalError) {
-        return { content: [{ type: "text", text: JSON.stringify(error) }], isError: true };
+        const content = [{ type: "text" as const, text: JSON.stringify(error) }];
+        // 模型没见过这个操作的定义，附上写法即可改正，不必再查一次。
+        if (unlisted && error.code === "invalid_input") {
+          content.push({ type: "text", text: usage([unlisted], localFiles) });
+        }
+        return { content, isError: true };
       }
+      if (error instanceof ProtocolError) throw error;
       onerror(error);
       throw new ProtocolError(
         ProtocolErrorCode.InternalError,

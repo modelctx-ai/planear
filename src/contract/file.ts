@@ -30,8 +30,8 @@ const FileKey = text.describe(
 export const fileOperations = {
   "file.create": define(
     tr(
-      "上传图片或附件，返回可写进正文的地址",
-      "Upload an image or attachment and get a URL to use in any text",
+      "上传图片或附件。返回的 url 写进正文即可显示，如 ![说明](/files/ID)",
+      "Upload an image or attachment. Put the returned url in any text to show it, e.g. ![caption](/files/ID)",
     ),
     z.object({
       name: text.max(200).describe(tr("带扩展名的文件名", "File name with its extension")),

@@ -33,7 +33,7 @@ web/            网页，见 web.md
 
 ## 约定
 
-- 接口层只调用 `SignalService` 的 `execute` 和 `query`，遍历 `operations`、`queries` 生成接口，不写业务规则，不直接改表。
+- 接口层只调用 `SignalService` 的 `execute` 和 `query`，遍历 `operations`、`queries` 生成接口，不写业务规则，不直接改表。MCP 的工具清单固定，新操作经 `signal_find` 查到，不要为它另加工具，见 [MCP 工具](mcp-tools.md#新增功能时)。
 - 注册、登录与密码在 `core/accounts.ts`，不经 `execute`：那时还没有操作者，密码也不能写进幂等记录。
 - `Actor` 由认证层给出。成员身份来自凭据，不能来自参数。人的会话标识固定为 `web`。
 - `contract/index.ts` 导出的 zod 结构会以导出名成为 GraphQL 类型名，改名就是改接口。只在契约内部共用的放在 `contract/results.ts`，不从 `index.ts` 导出。

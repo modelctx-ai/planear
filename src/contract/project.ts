@@ -90,8 +90,8 @@ export const projectOperations = {
 
   "project.update_many": define(
     tr(
-      "对多个项目做相同的修改，全部成功或全部不改",
-      "Make the same change to several projects. All succeed or none change",
+      "批量修改多个项目，做相同的改动，全部成功或全部不改",
+      "Make the same change to several projects in bulk. All succeed or none change",
     ),
     z
       .object({

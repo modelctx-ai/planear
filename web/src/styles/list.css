@@ -5,9 +5,33 @@
   gap: 8px;
   min-height: 36px;
   padding: 0 var(--gutter);
-  background: color-mix(in srgb, var(--tint, var(--muted)) 7%, var(--page));
+  position: relative;
+  isolation: isolate;
+  background: var(--page);
+  color: var(--strong);
   font-size: 13px;
   font-weight: 500;
+}
+.list,
+main > section:has(> .group):first-of-type {
+  padding-top: 8px;
+}
+/* 组头和行的底色左右各让 8px，圆角，内容仍与页头对齐 */
+.group::before,
+.row::before,
+.topic::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 8px;
+  border-radius: var(--radius-control);
+  background: var(--fill, transparent);
+}
+.group::before {
+  background: var(--fill, color-mix(in srgb, var(--tint, var(--muted)) 7%, var(--page)));
+}
+:is(.column, .hidden-columns, .timeline, .table) .group::before {
+  content: none;
 }
 [data-phase="in_progress"] {
   --tint: var(--working);
@@ -48,13 +72,16 @@ main:has(> .page-header > .bar + .bar) {
 }
 .chevron {
   width: 12px;
-  color: var(--muted);
-  transition: rotate 0.1s;
+  color: var(--weak);
+  stroke-width: 2.5;
+  transition: rotate 0.15s;
 }
 [aria-expanded="true"] > .chevron {
   rotate: 90deg;
 }
 .row {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -76,9 +103,6 @@ main:has(> .page-header > .bar + .bar) {
   opacity: 0.5;
 }
 /* 从父任务图标下方拉到子任务的折线 */
-.row:has(> .branch) {
-  position: relative;
-}
 .branch {
   position: absolute;
   top: 0;
@@ -107,7 +131,6 @@ main:has(> .page-header > .bar + .bar) {
   left: 9px;
 }
 .row.pickable {
-  position: relative;
   padding-left: 36px;
 }
 .row.pickable[style] {
@@ -123,6 +146,7 @@ main:has(> .page-header > .bar + .bar) {
   padding: 0;
   border: 0;
   background: none;
+  box-shadow: none;
   opacity: 0;
 }
 .pick:hover {
@@ -132,7 +156,7 @@ main:has(> .page-header > .bar + .bar) {
   width: 14px;
   height: 14px;
   padding: 1px;
-  border: 1px solid var(--muted);
+  border: 1px solid var(--icon);
   border-radius: 4px;
   color: transparent;
   stroke-width: 3;
@@ -144,19 +168,26 @@ main:has(> .page-header > .bar + .bar) {
 }
 .picked .pick svg {
   border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--primary);
+  color: var(--on-primary);
 }
-.row.pickable.picked,
+.row.pickable.picked.picked {
+  --fill: var(--picked);
+}
 .table tr.picked {
-  background: color-mix(in srgb, var(--accent) 16%, var(--page));
+  background: var(--picked);
 }
-.row.pickable.picked:is(.active, :hover),
-.table tr.picked:is(.active, :hover) {
-  background: color-mix(in srgb, var(--accent) 22%, var(--page));
+/* 相邻的选中行连成一块 */
+.row.picked:has(+ .row.picked)::before {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.row.picked + .row.picked::before {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 [data-over] > .group {
-  background: color-mix(in srgb, var(--accent) 15%, var(--page));
+  --fill: color-mix(in srgb, var(--accent) 15%, var(--page));
 }
 .row[data-drop="above"] {
   box-shadow: inset 0 2px var(--accent);
@@ -179,8 +210,8 @@ main:has(> .page-header > .bar + .bar) {
   align-items: center;
   gap: 2px;
   padding: 5px 6px 5px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-dialog);
+  border: 1px solid var(--rim);
+  border-radius: var(--radius-pill);
   background: var(--over);
   box-shadow: var(--shadow);
   translate: -50%;
@@ -205,7 +236,7 @@ main:has(> .page-header > .bar + .bar) {
   width: min(460px, calc(100vw - 32px));
   padding: 12px 20px 24px;
   overflow-y: auto;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rim);
   border-radius: var(--radius-dialog);
   background: var(--over);
   box-shadow: var(--shadow);
@@ -265,6 +296,10 @@ main:has(> .page-header > .bar + .bar) {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+/* 标题是一行里最重的，标签与项目退后 */
+:is(.row, .card, .table) .chip {
+  color: var(--muted);
+}
 .hidden-count {
   display: flex;
   align-items: center;
@@ -276,7 +311,7 @@ main:has(> .page-header > .bar + .bar) {
 .row:not(.project-row).active,
 .topic:hover,
 .row:hover {
-  background: var(--hover);
+  --fill: var(--hover);
 }
 .row .identifier {
   min-width: 54px;
@@ -286,6 +321,7 @@ main:has(> .page-header > .bar + .bar) {
   min-width: 28px;
 }
 .row-title {
+  color: var(--strong);
   min-width: 60px;
   padding: 9px 0;
   font-weight: 500;
@@ -400,6 +436,7 @@ main:has(> .page-header > .bar + .bar) {
   padding: 2px 4px;
   border: 0;
   background: none;
+  box-shadow: none;
   color: var(--muted);
   font-size: var(--text-small);
 }
@@ -413,6 +450,7 @@ main:has(> .page-header > .bar + .bar) {
   border-right: 1px solid var(--line);
   border-radius: 0;
   background: none;
+  box-shadow: none;
   font-size: var(--text-small);
 }
 .filters button.part:hover {
@@ -489,7 +527,7 @@ mark {
   top: -100px;
   padding: 6px 12px;
   border-radius: var(--radius-control);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--primary);
+  color: var(--on-primary);
   font-weight: 500;
 }

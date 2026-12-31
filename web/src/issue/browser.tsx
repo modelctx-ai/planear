@@ -118,6 +118,9 @@ export function Browser({
   const { items, total, error } = useIssues(visible, display.sort);
   const { data: everything } = useRead("issue.list", { filter: full, limit: 1 }, hiding.length > 0);
   const hidden = hiding.length > 0 && everything && total !== undefined && everything.total - total;
+  // 看板留着空列时，列本身就是可放任务的地方。
+  const blank =
+    !error && total === 0 && !hidden && !(display.layout === "board" && display.emptyGroups);
   const [stored, setFacets] = useStored<boolean>(panel ? "facets panel" : "facets");
   const facets = stored ?? Boolean(panel);
   const toggleFacets = () => setFacets(!facets);
@@ -220,7 +223,7 @@ export function Browser({
       <div className={facets ? "browse with-facets" : "browse"}>
         <div className="browse-main">
           <Loading error={error} done={total !== undefined || items.length > 0} />
-          {!error && total === 0 && !hidden && display.layout !== "board" && (
+          {blank && (
             <Empty
               icon={<CircleDashed />}
               action={
@@ -240,7 +243,7 @@ export function Browser({
               {tr("没有任务", "No issues")}
             </Empty>
           )}
-          {!error && (total !== undefined || items.length > 0) && (
+          {!blank && !error && (total !== undefined || items.length > 0) && (
             <Results
               items={items}
               filter={visible}

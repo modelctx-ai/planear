@@ -188,11 +188,11 @@ export const Filter: z.ZodType<Filter> = z.lazy(() =>
 
 export const Sort = z.object({
   field: z
-    .enum(["priority", "updated", "created", "due", "identifier"])
+    .enum(["priority", "manual", "updated", "created", "due", "identifier"])
     .describe(
       tr(
-        "priority 降序为紧急在前；空截止日总在最后",
-        "priority desc puts urgent first. Issues without a due date always come last",
+        "priority 降序为紧急在前；manual 升序为 issue.reorder 排定的次序；空截止日总在最后",
+        "priority desc puts urgent first. manual asc is the order set by issue.reorder. Issues without a due date always come last",
       ),
     ),
   direction: z.enum(["asc", "desc"]),

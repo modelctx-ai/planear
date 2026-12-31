@@ -44,7 +44,12 @@ export const TIMELINE: ListedEventType[] = [
   "settings.updated",
 ];
 /** 单独列出操作的页面，没有正文可看，因此也显示评论。 */
-export const ACTIONS: ListedEventType[] = [...TIMELINE, "comment.created", "cycle.updated"];
+export const ACTIONS: ListedEventType[] = [
+  ...TIMELINE,
+  "issue.reordered",
+  "comment.created",
+  "cycle.updated",
+];
 
 const clauses = (parts: string[]) => parts.join(tr("，", ", "));
 const because = (text: string, reason: string | null | undefined) =>
@@ -53,6 +58,14 @@ const because = (text: string, reason: string | null | undefined) =>
 function changesText(changes: Changes, memberName: (id: unknown) => string): string[] {
   const after = (field: string) => changes[field]?.[1];
   const parts: string[] = [];
+  if (changes.identifier)
+    parts.push(
+      tr(
+        `从 ${changes.identifier[0]} 移为 ${after("identifier")}`,
+        `moved it from ${changes.identifier[0]} to ${after("identifier")}`,
+      ),
+    );
+  if (after("duplicateOf")) parts.push(tr("标为重复", "marked it as a duplicate"));
   if (changes.title)
     parts.push(tr(`把标题改为“${after("title")}”`, `renamed it to “${after("title")}”`));
   if (changes.phase)
@@ -142,6 +155,7 @@ const SETTINGS: Record<SettingsObject, string> = {
   label: tr("标签", "label"),
   label_group: tr("标签组", "label group"),
   status: tr("状态", "status"),
+  template: tr("模板", "template"),
   view: tr("视图", "view"),
   project_view: tr("项目视图", "project view"),
 };
@@ -210,7 +224,9 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
         null
       );
     case "issue.assigned":
-      return clauses(changesText(event.payload.changes, memberName)) || null;
+      return changesText(event.payload.changes, memberName).join("，") || null;
+    case "issue.reordered":
+      return tr("调整了排序", "changed its order");
     case "issue.dependencies_changed":
       if (event.payload.before.satisfied === event.payload.after.satisfied) return null;
       return event.payload.after.satisfied

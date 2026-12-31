@@ -38,6 +38,8 @@ function fieldKeys({ field, direction }: Sort): Key[] {
           direction,
         },
       ];
+    case "manual":
+      return [{ expression: sql`issue.position`, direction }];
     case "updated":
       return [{ expression: sql`issue.updated_at`, direction }];
     case "created":

@@ -361,6 +361,13 @@ export const IssueDetail = Issue.extend({
   children: z.array(IssueRef),
   related: z.array(IssueRef),
   discoveredFrom: IssueRef.nullable(),
+  duplicateOf: IssueRef.nullable().describe(
+    tr("与哪条重复，处理以那条为准", "The issue this duplicates, where the work continues"),
+  ),
+  duplicates: z
+    .array(IssueRef)
+    .describe(tr("被标为与本任务重复的", "Issues marked as duplicates of this one")),
+  links: z.array(LinkItem),
   dependencies: Dependencies,
   dependents: z
     .array(

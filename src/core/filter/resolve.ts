@@ -61,7 +61,15 @@ function lookups(db: Db) {
         eb.or([eb("issue.id", "in", values), eb("issue.number", "in", [...numbers, 0])]),
       )
       .execute();
-    return index(rows.map((row) => ({ id: row.id, ref: `${row.key}-${row.number}` })));
+    const former = await db
+      .selectFrom("issue_alias")
+      .innerJoin("project", "project.id", "issue_alias.project_id")
+      .select(["issue_alias.issue_id as id", "issue_alias.number", "project.key"])
+      .where("issue_alias.number", "in", [...numbers, 0])
+      .execute();
+    return index(
+      [...rows, ...former].map((row) => ({ id: row.id, ref: `${row.key}-${row.number}` })),
+    );
   };
 
   const status: Lookup = async () => {

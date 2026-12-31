@@ -187,6 +187,14 @@ function issueText(i: IssueDetail): string {
           ),
         ]
       : []),
+    ...(i.duplicateOf
+      ? [
+          tr(
+            `重复于：${i.duplicateOf.identifier} ${i.duplicateOf.title}`,
+            `Duplicate of: ${i.duplicateOf.identifier} ${i.duplicateOf.title}`,
+          ),
+        ]
+      : []),
   ];
   return [
     `# ${i.identifier} ${i.title}`,
@@ -205,6 +213,10 @@ function issueText(i: IssueDetail): string {
           : tr(`未满足：${c.reason}`, `not met: ${c.reason}`);
         return `- ${c.upstream.identifier} ${expected}${note(state)}`;
       }),
+    ),
+    ...section(
+      tr("链接", "Links"),
+      i.links.map((link) => `- [${link.title}](${link.url})`),
     ),
     ...section(tr("文档", "Documents"), i.documents.map(documentLine)),
     ...section(tr("子任务", "Sub-issues"), i.children.map(line)),

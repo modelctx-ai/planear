@@ -33,6 +33,7 @@ export const SettingsObject = z.enum([
   "label",
   "label_group",
   "status",
+  "template",
   "view",
   "project_view",
 ]);
@@ -56,6 +57,7 @@ const payloads = {
   "issue.created": z.object({ identifier: z.string(), phase: Phase, title: z.string() }),
   "issue.updated": z.object({ ...changed, reason: z.string().optional() }),
   "issue.assigned": z.object(changed),
+  "issue.reordered": z.object({ anchorId: z.string(), side: z.enum(["before", "after"]) }),
   "issue.dependencies_changed": z.object({ before: DependencyFact, after: DependencyFact }),
   "claim.created": z.object({
     claimId: z.string(),

@@ -22,6 +22,7 @@ import { tr } from "./locale.ts";
 import { organizeOperations, organizeQueries } from "./organize.ts";
 import { peopleOperations, peopleQueries } from "./people.ts";
 import { ProjectFilter, teamOperations, teamQueries } from "./teams.ts";
+import { TemplateKey, templateOperations, templateQueries } from "./templates.ts";
 import {
   Claim,
   Comment,
@@ -187,15 +188,21 @@ export const operations = {
     z.object({
       project: ProjectKey,
       title: text,
-      description: issueFields.description.default(""),
-      acceptance: issueFields.acceptance.default(""),
+      template: TemplateKey.optional().describe(
+        tr(
+          "模板 ID，见 template.list。填写的优先于模板，标签合并",
+          "Template ID, see template.list. Values you give override the template, and labels are merged",
+        ),
+      ),
+      description: issueFields.description.optional(),
+      acceptance: issueFields.acceptance.optional(),
       status: StatusKey.optional().describe(
         tr(
           "待整理或待办阶段的状态，默认待办",
           "A status in the backlog or todo phase. Default: todo",
         ),
       ),
-      priority: Priority.default("none"),
+      priority: Priority.optional(),
       dueDate: issueFields.dueDate.default(null),
       labels: z.array(z.string()).default([]).describe(tr("标签 ID", "Label ID")),
       assignee: MemberKey.optional(),
@@ -208,6 +215,7 @@ export const operations = {
         tr("在做哪条 Issue 时发现", "The issue you were working on when you found this"),
       ),
       reviewMode: ReviewMode.optional(),
+      links: Links.default([]),
       draft: DraftKey,
     }),
     IssueResult,
@@ -247,7 +255,74 @@ export const operations = {
       related: issueFields.related.optional(),
       dependencies: issueFields.dependencies.optional(),
       reviewMode: issueFields.reviewMode.optional(),
+      addLinks: Links.optional().describe(
+        tr(
+          "PR、设计稿、文档等。网址已存在时更新标题",
+          "Pull requests, designs, documents and so on. Updates the title when the URL already exists",
+        ),
+      ),
+      removeLinks: z.array(z.string()).optional().describe(tr("要移除的网址", "URLs to remove")),
     }),
+    IssueResult,
+  ),
+  "issue.update_many": define(
+    tr(
+      "对多条 Issue 做相同的修改，全部成功或全部不改",
+      "Make the same change to several issues. All succeed or none change",
+    ),
+    z
+      .object({
+        issues: z.array(IssueKey).min(1).max(200),
+        status: StatusKey.optional().describe(
+          tr(
+            "限待整理与待办之间，或同一阶段内切换",
+            "Only between backlog and todo, or within the same phase",
+          ),
+        ),
+        priority: Priority.optional(),
+        assignee: MemberKey.nullable().optional(),
+        dueDate: issueFields.dueDate.optional(),
+        addLabels: z
+          .array(z.string())
+          .optional()
+          .describe(
+            tr(
+              "标签 ID。单选组会替换原标签",
+              "Label IDs. In a single-choice group, the new label replaces the old one",
+            ),
+          ),
+        removeLabels: z.array(z.string()).optional(),
+        parent: issueFields.parent.optional(),
+        milestone: issueFields.milestone.optional(),
+        cycle: issueFields.cycle.optional(),
+      })
+      .refine(({ issues: _, ...changes }) => Object.values(changes).some((v) => v !== undefined), {
+        error: () => tr("须给出至少一项修改", "Give at least one change"),
+      }),
+    z.object({ issues: z.array(Issue) }),
+  ),
+  "issue.reorder": define(
+    tr(
+      "调整手动排序。同一优先级内，issue.claim_next 按此次序领取",
+      "Change the manual order. Within the same priority, issue.claim_next claims in this order",
+    ),
+    z
+      .object({
+        issue: IssueKey,
+        before: IssueKey.optional().describe(tr("排到这条之前", "Place before this issue")),
+        after: IssueKey.optional().describe(tr("排到这条之后", "Place after this issue")),
+      })
+      .refine((r) => (r.before === undefined) !== (r.after === undefined), {
+        error: () => tr("before 与 after 须给出一个", "Give either before or after"),
+      }),
+    IssueResult,
+  ),
+  "issue.move": define(
+    tr(
+      "连同子任务移到另一个项目，得到新编号，旧编号继续有效。会离开原来的父任务和里程碑",
+      "Move to another project with its sub-issues. It gets a new identifier and the old one keeps working. It leaves its parent and milestone",
+    ),
+    z.object({ issue: IssueKey, project: ProjectKey }),
     IssueResult,
   ),
   "issue.assign": define(
@@ -296,6 +371,17 @@ export const operations = {
       "Cancel an issue, ending its claim and withdrawing pending deliveries and open questions",
     ),
     z.object({ issue: IssueKey, reason: text }),
+    IssueResult,
+  ),
+  "issue.mark_duplicate": define(
+    tr(
+      "标为与另一条重复并取消。重新打开后不再算重复",
+      "Mark as a duplicate of another issue and cancel it. Reopening removes the duplicate mark",
+    ),
+    z.object({
+      issue: IssueKey,
+      duplicateOf: IssueKey.describe(tr("保留的那条", "The one to keep")),
+    }),
     IssueResult,
   ),
   "issue.archive": define(
@@ -468,6 +554,7 @@ export const operations = {
     z.object({ comment: Comment, issue: Issue }),
   ),
 
+  ...templateOperations,
   ...documentOperations,
   ...organizeOperations,
   ...teamOperations,
@@ -625,6 +712,7 @@ export const queries = {
     z.array(z.object({ claim: Claim, issue: Issue })),
   ),
 
+  ...templateQueries,
   ...documentQueries,
   ...organizeQueries,
   ...teamQueries,

@@ -1,4 +1,4 @@
-import type { Changes, OperationArgs, ReviewMode } from "../../contract/index.ts";
+import type { Changes, LinkItem, OperationArgs, ReviewMode } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import { notifyAssignee } from "../exchange/inbox.ts";
@@ -10,6 +10,7 @@ import {
   loadConditions,
   loadIssue,
   loadIssueRefs,
+  loadIssues,
 } from "../read.ts";
 import {
   findActiveMember,
@@ -21,7 +22,8 @@ import {
   firstStatus,
   type IssueRow,
 } from "../refs.ts";
-import { newId, type Tx } from "../tx.ts";
+import { newId, type Row, type Tx } from "../tx.ts";
+import { lastPosition } from "./issue-actions.ts";
 import {
   endClaim,
   type Handlers,
@@ -37,6 +39,7 @@ import {
   UNFINISHED,
   withDownstream,
 } from "./shared.ts";
+import { applyTemplate } from "./template.ts";
 
 type DependencyArgs = NonNullable<OperationArgs<"issue.create">["dependencies"]>;
 
@@ -284,9 +287,160 @@ async function versionConflict(tx: Tx, issue: IssueRow, version: number): Promis
   );
 }
 
+type UpdateArgs = Omit<OperationArgs<"issue.update">, "issue" | "version">;
+
+/** 修改属性并写事件。版本由调用方核对。 */
+export async function updateIssue(tx: Tx, issue: IssueRow, args: UpdateArgs) {
+  requireActive(issue);
+  const status = args.status
+    ? await findStatus(tx.db, issue.project_id, args.status)
+    : { id: issue.status_id, phase: issue.phase };
+  const open = ["backlog", "todo"];
+  if (
+    status.phase !== issue.phase &&
+    !(open.includes(issue.phase) && open.includes(status.phase))
+  ) {
+    throw new SignalError(
+      "invalid_phase",
+      tr(
+        "该阶段变化须用领取、交付、验收、取消等操作完成",
+        "Make this phase change by claiming, delivering, reviewing or canceling",
+      ),
+      {
+        phase: issue.phase,
+        requested: status.phase,
+      },
+    );
+  }
+
+  const written = [issue.description, issue.acceptance];
+  const changes: Changes = {};
+  if (args.addLabels || args.removeLabels) {
+    Object.assign(
+      changes,
+      await changeLabels(tx, issue, args.addLabels ?? [], args.removeLabels ?? []),
+    );
+  }
+  if (args.related) Object.assign(changes, await replaceRelated(tx, issue, args.related));
+  if (args.dependencies) {
+    Object.assign(changes, await replaceDependencies(tx, issue, args.dependencies));
+  }
+  const links = nextLinks(issue, args.addLinks ?? [], args.removeLinks ?? []);
+  if (links) changes.links = [JSON.parse(issue.links), links];
+  const applied = await patchIssue(
+    tx,
+    issue,
+    {
+      title: args.title,
+      description: args.description,
+      acceptance: args.acceptance,
+      priority: args.priority,
+      due_date: args.dueDate,
+      links: links && JSON.stringify(links),
+      status_id: status.id,
+      phase: status.phase,
+      dependency_mode: args.dependencies?.mode,
+      parent_id:
+        args.parent == null
+          ? args.parent
+          : await resolveParent(tx, issue.project_id, issue.id, args.parent),
+      milestone_id:
+        args.milestone == null
+          ? args.milestone
+          : (await findMilestone(tx.db, issue.project_id, args.milestone)).id,
+      cycle_id:
+        args.cycle == null
+          ? args.cycle
+          : await resolveCycle(
+              tx,
+              (await findProject(tx.db, issue.project_id)).team_id,
+              args.cycle,
+            ),
+      ...(args.reviewMode === undefined ? {} : reviewModePatch(tx, issue, args.reviewMode)),
+    },
+    changes,
+  );
+  if (Object.keys(applied).length) {
+    const seq = await tx.emit("issue.updated", target(issue), { changes: applied });
+    if ("description" in applied || "acceptance" in applied) {
+      await publish(tx, {
+        source: { kind: "issue", id: issue.id, issue },
+        before: written,
+        after: [issue.description, issue.acceptance],
+        seq,
+      });
+    }
+  }
+}
+
+/** 增减后的链接，没有变化时为空。网址相同的只保留一条。 */
+function nextLinks(issue: IssueRow, add: LinkItem[], remove: string[]): LinkItem[] | undefined {
+  const before: LinkItem[] = JSON.parse(issue.links);
+  const next = new Map(before.map((link) => [link.url, link]));
+  for (const url of remove) next.delete(url);
+  for (const link of add) next.set(link.url, link);
+  const after = [...next.values()];
+  return JSON.stringify(after) === JSON.stringify(before) ? undefined : after;
+}
+
+async function assignIssue(tx: Tx, issue: IssueRow, ref: string | null) {
+  requirePhase(
+    issue,
+    UNFINISHED,
+    tr("已结束的任务不能改经办人", "The assignee of a closed issue cannot be changed"),
+  );
+  const assignee = ref === null ? null : (await findActiveMember(tx.db, ref, tx.member)).id;
+  const changes = await patchIssue(tx, issue, { assignee_id: assignee });
+  if (Object.keys(changes).length) {
+    const seq = await tx.emit("issue.assigned", target(issue), { changes });
+    await notifyAssignee(tx, issue, seq);
+    const claim = await activeClaim(tx.db, issue.id);
+    if (claim) {
+      await endClaim(tx, issue, claim, "reassigned", null, await moveTo(tx, issue, "todo"));
+    }
+  }
+}
+
+/** 结束领取，撤回未答复的提问和待验收的交付。 */
+export async function cancelIssue(
+  tx: Tx,
+  issue: IssueRow,
+  reason: string,
+  patch: Partial<Row<"issue">> = {},
+) {
+  await withDownstream(tx, issue, async () => {
+    const claim = await activeClaim(tx.db, issue.id);
+    if (claim) await endClaim(tx, issue, claim, "canceled", reason);
+    const questions = await tx.db
+      .updateTable("question")
+      .set({ state: "withdrawn" })
+      .where("issue_id", "=", issue.id)
+      .where("state", "=", "open")
+      .returning(["id", "blocking"])
+      .execute();
+    for (const q of questions) {
+      const payload = { questionId: q.id, blocking: q.blocking === 1 };
+      await tx.emit("question.withdrawn", target(issue), payload);
+    }
+    const deliveries = await tx.db
+      .updateTable("delivery")
+      .set({ state: "withdrawn" })
+      .where("issue_id", "=", issue.id)
+      .where("state", "=", "pending")
+      .returning("id")
+      .execute();
+    for (const d of deliveries) {
+      await tx.emit("delivery.withdrawn", target(issue), { deliveryId: d.id, changes: {} });
+    }
+    const changes = await moveTo(tx, issue, "canceled", patch);
+    await tx.emit("issue.updated", target(issue), { changes, reason });
+  });
+}
+
 export const issueOps: Handlers<
   | "issue.create"
   | "issue.update"
+  | "issue.update_many"
   | "issue.assign"
   | "issue.cancel"
   | "issue.archive"
@@ -316,6 +470,9 @@ export const issueOps: Handlers<
         ),
       );
     }
+    const template = args.template ? await applyTemplate(tx, args.template, project.id) : null;
+    const description = args.description ?? template?.description ?? "";
+    const acceptance = args.acceptance ?? template?.acceptance ?? "";
     const id = newId("iss");
     const number = project.last_number + 1;
     await tx.db
@@ -330,15 +487,15 @@ export const issueOps: Handlers<
         project_id: project.id,
         number,
         title: args.title,
-        description: args.description,
-        acceptance: args.acceptance,
+        description,
+        acceptance,
         status_id: status.id,
-        priority: args.priority,
+        priority: args.priority ?? template?.priority ?? "none",
         due_date: args.dueDate,
         creator_id: tx.member.id,
         assignee_id: args.assignee
           ? (await findActiveMember(tx.db, args.assignee, tx.member)).id
-          : null,
+          : (template?.assigneeId ?? null),
         parent_id: args.parent ? await resolveParent(tx, project.id, null, args.parent) : null,
         milestone_id: args.milestone
           ? (await findMilestone(tx.db, project.id, args.milestone)).id
@@ -352,6 +509,8 @@ export const issueOps: Handlers<
         review_mode_by_human: args.reviewMode && tx.isHuman ? 1 : 0,
         accepted_delivery_id: null,
         archived_at: null,
+        links: JSON.stringify([...new Map(args.links.map((link) => [link.url, link])).values()]),
+        position: await lastPosition(tx),
         version: 1,
         created_at: tx.at,
         updated_at: tx.at,
@@ -359,6 +518,7 @@ export const issueOps: Handlers<
       .execute();
     await spendDraft(tx, args.draft);
     const issue = await findIssue(tx.db, id);
+    if (template?.labels.length) await changeLabels(tx, issue, template.labels, []);
     if (args.labels.length) await changeLabels(tx, issue, args.labels, []);
     if (args.related.length) await replaceRelated(tx, issue, args.related);
     if (args.dependencies) await replaceDependencies(tx, issue, args.dependencies);
@@ -369,7 +529,7 @@ export const issueOps: Handlers<
     });
     await publish(tx, {
       source: { kind: "issue", id, issue },
-      after: [args.description, args.acceptance],
+      after: [description, acceptance],
       seq,
       assignment: issue.assignee_id ? { memberId: issue.assignee_id, title: issue.title } : null,
     });
@@ -380,137 +540,40 @@ export const issueOps: Handlers<
     const issue = await findIssue(tx.db, args.issue);
     requireActive(issue);
     if (issue.version !== args.version) throw await versionConflict(tx, issue, args.version);
+    await updateIssue(tx, issue, args);
+    return issueOutcome(tx, issue);
+  },
 
-    const status = args.status
-      ? await findStatus(tx.db, issue.project_id, args.status)
-      : { id: issue.status_id, phase: issue.phase };
-    const open = ["backlog", "todo"];
-    if (
-      status.phase !== issue.phase &&
-      !(open.includes(issue.phase) && open.includes(status.phase))
-    ) {
-      throw new SignalError(
-        "invalid_phase",
-        tr(
-          "该阶段变化须用领取、交付、验收、取消等操作完成",
-          "Make this phase change by claiming, delivering, reviewing or canceling",
-        ),
-        {
-          phase: issue.phase,
-          requested: status.phase,
-        },
-      );
-    }
-
-    const written = [issue.description, issue.acceptance];
-    const changes: Changes = {};
-    if (args.addLabels || args.removeLabels) {
-      Object.assign(
-        changes,
-        await changeLabels(tx, issue, args.addLabels ?? [], args.removeLabels ?? []),
-      );
-    }
-    if (args.related) Object.assign(changes, await replaceRelated(tx, issue, args.related));
-    if (args.dependencies) {
-      Object.assign(changes, await replaceDependencies(tx, issue, args.dependencies));
-    }
-    const applied = await patchIssue(
-      tx,
-      issue,
-      {
-        title: args.title,
-        description: args.description,
-        acceptance: args.acceptance,
-        priority: args.priority,
-        due_date: args.dueDate,
-        status_id: status.id,
-        phase: status.phase,
-        dependency_mode: args.dependencies?.mode,
-        parent_id:
-          args.parent == null
-            ? args.parent
-            : await resolveParent(tx, issue.project_id, issue.id, args.parent),
-        milestone_id:
-          args.milestone == null
-            ? args.milestone
-            : (await findMilestone(tx.db, issue.project_id, args.milestone)).id,
-        cycle_id:
-          args.cycle == null
-            ? args.cycle
-            : await resolveCycle(
-                tx,
-                (await findProject(tx.db, issue.project_id)).team_id,
-                args.cycle,
-              ),
-        ...(args.reviewMode === undefined ? {} : reviewModePatch(tx, issue, args.reviewMode)),
-      },
-      changes,
-    );
-    if (Object.keys(applied).length) {
-      const seq = await tx.emit("issue.updated", target(issue), { changes: applied });
-      if ("description" in applied || "acceptance" in applied) {
-        await publish(tx, {
-          source: { kind: "issue", id: issue.id, issue },
-          before: written,
-          after: [issue.description, issue.acceptance],
-          seq,
-        });
+  async "issue.update_many"(tx, { issues: refs, assignee, ...args }) {
+    const ids = new Set<string>();
+    for (const ref of refs) ids.add((await findIssue(tx.db, ref)).id);
+    for (const id of ids) {
+      const issue = await findIssue(tx.db, id);
+      try {
+        await updateIssue(tx, issue, args);
+        if (assignee !== undefined) await assignIssue(tx, issue, assignee);
+      } catch (error) {
+        if (!(error instanceof SignalError)) throw error;
+        throw new SignalError(
+          error.code,
+          `${issue.identifier}${tr("：", ": ")}${error.message}`,
+          error.facts,
+        );
       }
     }
-    return issueOutcome(tx, issue);
+    return { data: async () => ({ issues: await loadIssues(tx.db, [...ids], tx.now) }) };
   },
 
   async "issue.assign"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
-    requirePhase(
-      issue,
-      UNFINISHED,
-      tr("已结束的任务不能改经办人", "The assignee of a closed issue cannot be changed"),
-    );
-    const assignee =
-      args.assignee === null ? null : (await findActiveMember(tx.db, args.assignee, tx.member)).id;
-    const changes = await patchIssue(tx, issue, { assignee_id: assignee });
-    if (Object.keys(changes).length) {
-      const seq = await tx.emit("issue.assigned", target(issue), { changes });
-      await notifyAssignee(tx, issue, seq);
-      const claim = await activeClaim(tx.db, issue.id);
-      if (claim) {
-        await endClaim(tx, issue, claim, "reassigned", null, await moveTo(tx, issue, "todo"));
-      }
-    }
+    await assignIssue(tx, issue, args.assignee);
     return issueOutcome(tx, issue);
   },
 
   async "issue.cancel"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
     requirePhase(issue, UNFINISHED, tr("任务已结束", "The issue is closed"));
-    await withDownstream(tx, issue, async () => {
-      const claim = await activeClaim(tx.db, issue.id);
-      if (claim) await endClaim(tx, issue, claim, "canceled", args.reason);
-      const questions = await tx.db
-        .updateTable("question")
-        .set({ state: "withdrawn" })
-        .where("issue_id", "=", issue.id)
-        .where("state", "=", "open")
-        .returning(["id", "blocking"])
-        .execute();
-      for (const q of questions) {
-        const payload = { questionId: q.id, blocking: q.blocking === 1 };
-        await tx.emit("question.withdrawn", target(issue), payload);
-      }
-      const deliveries = await tx.db
-        .updateTable("delivery")
-        .set({ state: "withdrawn" })
-        .where("issue_id", "=", issue.id)
-        .where("state", "=", "pending")
-        .returning("id")
-        .execute();
-      for (const d of deliveries) {
-        await tx.emit("delivery.withdrawn", target(issue), { deliveryId: d.id, changes: {} });
-      }
-      const changes = await moveTo(tx, issue, "canceled");
-      await tx.emit("issue.updated", target(issue), { changes, reason: args.reason });
-    });
+    await cancelIssue(tx, issue, args.reason);
     return issueOutcome(tx, issue);
   },
 
@@ -565,6 +628,7 @@ export const issueOps: Handlers<
     await withDownstream(tx, issue, async () => {
       const changes = await moveTo(tx, issue, "todo", {
         accepted_delivery_id: null,
+        duplicate_of_id: null,
         ...(cycle?.closed_at && { cycle_id: null }),
         ...(deliverer ? { assignee_id: deliverer.member_id } : {}),
       });

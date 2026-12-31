@@ -14,8 +14,32 @@ export interface IssueRow extends Row<"issue"> {
 const missing = (kind: string, ref: string) =>
   new SignalError("not_found", tr(`${kind}不存在：${ref}`, `${kind} not found: ${ref}`), { ref });
 
+/** 编号对应的 Issue ID。移到其他项目之前的编号同样有效。 */
+async function idOf(db: Db, key: string, number: number): Promise<string | undefined> {
+  const current = await db
+    .selectFrom("issue")
+    .innerJoin("project", "project.id", "issue.project_id")
+    .select("issue.id")
+    .where("project.key", "=", key)
+    .where("issue.number", "=", number)
+    .executeTakeFirst();
+  if (current) return current.id;
+  const former = await db
+    .selectFrom("issue_alias")
+    .innerJoin("project", "project.id", "issue_alias.project_id")
+    .select("issue_alias.issue_id")
+    .where("project.key", "=", key)
+    .where("issue_alias.number", "=", number)
+    .executeTakeFirst();
+  return former?.issue_id;
+}
+
 export async function findIssue(db: Db, ref: string): Promise<IssueRow> {
   const numbered = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/.exec(ref);
+  const id = numbered
+    ? await idOf(db, String(numbered[1]).toUpperCase(), Number(numbered[2]))
+    : ref;
+  if (!id) throw missing(tr("Issue ", "Issue"), ref);
   const row = await db
     .selectFrom("issue")
     .innerJoin("status", "status.id", "issue.status_id")
@@ -23,16 +47,9 @@ export async function findIssue(db: Db, ref: string): Promise<IssueRow> {
     .selectAll("issue")
     .select(["status.phase", "project.key as project_key"])
     .select("project.review_mode as default_review_mode")
-    .where((eb) =>
-      numbered
-        ? eb.and([
-            eb("project.key", "=", String(numbered[1]).toUpperCase()),
-            eb("issue.number", "=", Number(numbered[2])),
-          ])
-        : eb("issue.id", "=", ref),
-    )
+    .where("issue.id", "=", id)
     .executeTakeFirst();
-  if (!row) throw missing("Issue ", ref);
+  if (!row) throw missing(tr("Issue ", "Issue"), ref);
   return { ...row, identifier: `${row.project_key}-${row.number}` };
 }
 

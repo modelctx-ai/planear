@@ -75,6 +75,7 @@ export const GROUPS: Record<GroupBy["field"], string> = {
 };
 export const SORTS: Record<Sort["field"], string> = {
   priority: tr("优先级", "Priority"),
+  manual: tr("手动", "Manual"),
   updated: tr("最近活动", "Updated"),
   created: tr("创建时间", "Created"),
   due: tr("截止日期", "Due date"),

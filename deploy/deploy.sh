@@ -73,7 +73,8 @@ fi
 
 [[ -e $env_file ]] || install -m 0600 /dev/null "$env_file"
 settings=$(sha256sum <"$env_file" | cut -c1-64)
-git archive "$sha" | docker build -q -t "$image" - >/dev/null
+# 构建来源信息带有时间，会让相同内容得到不同的镜像 ID。
+git archive "$sha" | docker build --provenance=false -q -t "$image" - >/dev/null
 new_id=$(docker image inspect --format '{{.Id}}' "$image")
 current=$(docker inspect --format '{{.Image}} {{index .Config.Labels "signal.settings"}} {{.State.Running}}' "$service" 2>/dev/null || true)
 if [[ $current == "$new_id $settings true" ]]; then

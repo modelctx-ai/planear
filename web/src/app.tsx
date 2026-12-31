@@ -26,6 +26,7 @@ import { createIssue, createProject, searchIssues } from "./actions.tsx";
 import { read, SIGNED_IN, signOut, Unauthenticated, useLiveRefresh, useRead } from "./api.ts";
 import { Avatar, CycleIcon, TeamIcon } from "./bits.tsx";
 import { createTeam, cyclePath } from "./cycles.tsx";
+import { LANGUAGES, type Language, language, setLanguage, tr } from "./i18n.ts";
 import { cycleName } from "./names.ts";
 import { Discussions } from "./pages/discussions.tsx";
 import { DocumentPage, Documents } from "./pages/documents.tsx";
@@ -76,7 +77,7 @@ export function App() {
 
 function openThemeMenu() {
   openMenu({
-    placeholder: "主题",
+    placeholder: tr("主题", "Theme"),
     items: (Object.keys(THEMES) as Theme[]).map((theme) => ({
       key: theme,
       label: THEMES[theme],
@@ -86,10 +87,23 @@ function openThemeMenu() {
   });
 }
 
+function openLanguageMenu() {
+  openMenu({
+    placeholder: tr("语言", "Language"),
+    items: (Object.keys(LANGUAGES) as Language[]).map((key) => ({
+      key,
+      label: LANGUAGES[key],
+      selected: key === language,
+      run: () => setLanguage(key),
+    })),
+  });
+}
+
 const account = (): MenuItem[] => [
-  { key: "settings", label: "设置", hint: "G S", run: () => navigate("/settings") },
-  { key: "theme", label: "主题", run: openThemeMenu },
-  { key: "logout", label: "退出登录", run: () => void signOut() },
+  { key: "settings", label: tr("设置", "Settings"), hint: "G S", run: () => navigate("/settings") },
+  { key: "theme", label: tr("主题", "Theme"), run: openThemeMenu },
+  { key: "language", label: tr("语言", "Language"), run: openLanguageMenu },
+  { key: "logout", label: tr("退出登录", "Log out"), run: () => void signOut() },
 ];
 
 function Workspace() {
@@ -106,17 +120,47 @@ function Workspace() {
 
   const openPalette = () =>
     openMenu({
-      placeholder: "搜索任务或输入命令",
+      placeholder: tr("搜索任务或输入命令", "Search issues or type a command"),
       items: [
-        { key: "create", label: "新建任务", hint: "C", run: () => void createIssue({ project }) },
-        { key: "home", label: "等我处理", hint: "G H", run: () => navigate("/") },
-        { key: "inbox", label: "收件箱", hint: "G I", run: () => navigate("/inbox") },
-        { key: "my", label: "我的任务", hint: "G M", run: () => navigate("/my/assigned") },
-        { key: "drafts", label: "草稿", run: () => navigate("/drafts") },
-        { key: "projects", label: "项目", hint: "G P", run: () => navigate("/projects") },
-        { key: "documents", label: "文档", hint: "G D", run: () => navigate("/documents") },
-        { key: "views", label: "视图", run: () => navigate("/views") },
-        { key: "issues", label: "所有任务", hint: "G A", run: () => navigate("/issues") },
+        {
+          key: "create",
+          label: tr("新建任务", "New issue"),
+          hint: "C",
+          run: () => void createIssue({ project }),
+        },
+        {
+          key: "home",
+          label: tr("等我处理", "Needs attention"),
+          hint: "G H",
+          run: () => navigate("/"),
+        },
+        { key: "inbox", label: tr("收件箱", "Inbox"), hint: "G I", run: () => navigate("/inbox") },
+        {
+          key: "my",
+          label: tr("我的任务", "My issues"),
+          hint: "G M",
+          run: () => navigate("/my/assigned"),
+        },
+        { key: "drafts", label: tr("草稿", "Drafts"), run: () => navigate("/drafts") },
+        {
+          key: "projects",
+          label: tr("项目", "Projects"),
+          hint: "G P",
+          run: () => navigate("/projects"),
+        },
+        {
+          key: "documents",
+          label: tr("文档", "Documents"),
+          hint: "G D",
+          run: () => navigate("/documents"),
+        },
+        { key: "views", label: tr("视图", "Views"), run: () => navigate("/views") },
+        {
+          key: "issues",
+          label: tr("所有任务", "All issues"),
+          hint: "G A",
+          run: () => navigate("/issues"),
+        },
         ...(teams ?? []).map((t) => ({
           key: t.id,
           label: `${t.key} ${t.name}`,
@@ -137,7 +181,7 @@ function Workspace() {
           label: v.name,
           run: () => navigate(`/projects/${v.id}`),
         })),
-        { key: "new-project", label: "新建项目", run: () => createProject() },
+        { key: "new-project", label: tr("新建项目", "New project"), run: () => createProject() },
         ...account(),
       ],
       search: searchIssues((issue) => navigate(`/issue/${issue.identifier}`)),
@@ -171,12 +215,12 @@ function Workspace() {
       <button
         type="button"
         className="scrim"
-        aria-label="收起导航"
+        aria-label={tr("收起导航", "Collapse navigation")}
         onClick={() => setOpen(false)}
       />
       <main>
         <div className="nav-toggle">
-          <IconButton label="导航" onClick={() => setOpen(true)}>
+          <IconButton label={tr("导航", "Navigation")} onClick={() => setOpen(true)}>
             <MenuIcon />
           </IconButton>
         </div>
@@ -250,7 +294,7 @@ function Workspace() {
             {({ key, id }) => <Discussions key={key} project={key} selected={id} />}
           </Route>
           <Route>
-            <Empty>没有这个页面</Empty>
+            <Empty>{tr("没有这个页面", "Page not found")}</Empty>
           </Route>
         </Switch>
       </main>
@@ -275,7 +319,7 @@ function Sidebar({ openPalette }: { openPalette: () => void }) {
     ...projectViews.map((v) => ({ ...v, href: `/projects/${v.id}` })),
   ].filter((v) => v.favorite);
   return (
-    <nav className="sidebar" aria-label="导航">
+    <nav className="sidebar" aria-label={tr("导航", "Navigation")}>
       <header>
         <button
           type="button"
@@ -283,7 +327,7 @@ function Sidebar({ openPalette }: { openPalette: () => void }) {
           onClick={(event) =>
             openMenu({
               anchor: event.currentTarget,
-              placeholder: me ? `${me.name} @${me.handle}` : "账户",
+              placeholder: me ? `${me.name} @${me.handle}` : tr("账户", "Account"),
               items: account(),
             })
           }
@@ -291,48 +335,48 @@ function Sidebar({ openPalette }: { openPalette: () => void }) {
           {me && <Avatar member={me} />}
           <span className="truncate">{workspace?.name}</span>
         </button>
-        <IconButton label="搜索 ⌘K" onClick={openPalette}>
+        <IconButton label={tr("搜索 ⌘K", "Search ⌘K")} onClick={openPalette}>
           <Search />
         </IconButton>
-        <IconButton label="新建任务 C" onClick={() => void createIssue()}>
+        <IconButton label={tr("新建任务 C", "New issue C")} onClick={() => void createIssue()}>
           <SquarePen />
         </IconButton>
       </header>
       <NavItem href="/" icon={<CircleCheck />} count={waiting}>
-        等我处理
+        {tr("等我处理", "Needs attention")}
       </NavItem>
       <NavItem href="/inbox" icon={<Inbox />} count={inbox?.unread}>
-        收件箱
+        {tr("收件箱", "Inbox")}
       </NavItem>
       <NavItem href="/my/assigned" under="/my" icon={<CircleUser />}>
-        我的任务
+        {tr("我的任务", "My issues")}
       </NavItem>
       <NavItem href="/drafts" icon={<PencilLine />} count={drafts?.length}>
-        草稿
+        {tr("草稿", "Drafts")}
       </NavItem>
-      <h2>工作空间</h2>
+      <h2>{tr("工作空间", "Workspace")}</h2>
       <NavItem href="/projects" icon={<Box />}>
-        项目
+        {tr("项目", "Projects")}
       </NavItem>
       <NavItem href="/issues" icon={<List />}>
-        所有任务
+        {tr("所有任务", "All issues")}
       </NavItem>
       <NavItem href="/documents" icon={<FileText />}>
-        文档
+        {tr("文档", "Documents")}
       </NavItem>
       <NavItem href="/views" under="/views" icon={<Layers />}>
-        视图
+        {tr("视图", "Views")}
       </NavItem>
-      {favorites.length > 0 && <h2>收藏</h2>}
+      {favorites.length > 0 && <h2>{tr("收藏", "Favorites")}</h2>}
       {favorites.map((v) => (
         <NavItem key={v.id} href={v.href} icon={<Star />}>
           {v.name}
         </NavItem>
       ))}
       <h2>
-        我的团队
+        {tr("我的团队", "Your teams")}
         <IconButton
-          label="新建团队"
+          label={tr("新建团队", "New team")}
           onClick={() => createTeam((team) => navigate(`/team/${team.key}`))}
         >
           <Plus />
@@ -361,8 +405,8 @@ function Sidebar({ openPalette }: { openPalette: () => void }) {
         </Fragment>
       ))}
       <h2>
-        进行中的项目
-        <IconButton label="新建项目" onClick={() => createProject()}>
+        {tr("进行中的项目", "Active projects")}
+        <IconButton label={tr("新建项目", "New project")} onClick={() => createProject()}>
           <Plus />
         </IconButton>
       </h2>
@@ -385,25 +429,25 @@ function Sidebar({ openPalette }: { openPalette: () => void }) {
 function SettingsNav() {
   const { data: projects = [] } = useRead("project.list", {});
   return (
-    <nav className="sidebar" aria-label="设置">
+    <nav className="sidebar" aria-label={tr("设置", "Settings")}>
       <header>
         <Link href="/" className="nav-item grow">
-          <ChevronLeft /> 设置
+          <ChevronLeft /> {tr("设置", "Settings")}
         </Link>
       </header>
       <NavItem href="/settings" icon={<SlidersHorizontal />}>
-        工作空间
+        {tr("工作空间", "Workspace")}
       </NavItem>
       <NavItem href="/settings/labels" icon={<Tag />}>
-        标签
+        {tr("标签", "Labels")}
       </NavItem>
       <NavItem href="/settings/teams" icon={<UsersRound />}>
-        团队
+        {tr("团队", "Teams")}
       </NavItem>
       <NavItem href="/settings/members" under="/settings/members" icon={<Users />}>
-        成员
+        {tr("成员", "Members")}
       </NavItem>
-      <h2>项目</h2>
+      <h2>{tr("项目", "Projects")}</h2>
       {projects.map((p) => (
         <NavItem
           key={p.id}

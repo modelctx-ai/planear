@@ -323,7 +323,7 @@ main {
   gap: 6px;
   min-width: 0;
 }
-.crumbs > [aria-label$="设置"]::before {
+.crumbs > .crumb-settings::before {
   content: none;
 }
 .crumbs svg {
@@ -1053,6 +1053,9 @@ textarea.title {
 .properties dt {
   color: var(--muted);
 }
+:lang(en) .properties dl {
+  grid-template-columns: 74px minmax(0, 1fr);
+}
 .properties dd button {
   flex-wrap: wrap;
   width: 100%;
@@ -1728,6 +1731,27 @@ main {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+}
+/* 手机上只留当前一级，标题不与按钮重叠 */
+@media (max-width: 480px) {
+  .bar h1 {
+    white-space: nowrap;
+  }
+  .crumbs > a:has(~ span:last-child) {
+    display: none;
+  }
+  .crumbs > span:last-child {
+    white-space: nowrap;
+  }
+  .crumbs > a + span:last-child::before {
+    content: none;
+  }
+  .search input {
+    width: 64px;
+  }
+  .settings .setting .inline {
+    width: 150px;
   }
 }
 

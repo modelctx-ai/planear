@@ -1,4 +1,5 @@
 import { type File, type fileQueries, MAX_FILE_BYTES, SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import { sessionsById } from "../read.ts";
 import type { Readers } from "../readers.ts";
@@ -11,7 +12,10 @@ async function findFile(db: Db, id: string) {
     .select(["id", "name", "type", "size", "session_id", "created_at"])
     .where("id", "=", id)
     .executeTakeFirst();
-  if (!row) throw new SignalError("not_found", `文件不存在：${id}`, { ref: id });
+  if (!row)
+    throw new SignalError("not_found", tr(`文件不存在：${id}`, `File not found: ${id}`), {
+      ref: id,
+    });
   return row;
 }
 
@@ -33,8 +37,13 @@ async function loadFile(db: Db, id: string): Promise<File> {
 export const fileOps: Handlers<"file.create" | "file.delete"> = {
   async "file.create"(tx: Tx, args) {
     const data = Buffer.from(args.data, "base64");
-    if (!data.length) throw new SignalError("invalid_input", "文件为空，或内容不是 base64");
-    if (data.length > MAX_FILE_BYTES) throw new SignalError("invalid_input", "文件超过 20 MB");
+    if (!data.length)
+      throw new SignalError(
+        "invalid_input",
+        tr("文件为空，或内容不是 base64", "The file is empty, or its content is not base64"),
+      );
+    if (data.length > MAX_FILE_BYTES)
+      throw new SignalError("invalid_input", tr("文件超过 20 MB", "The file is larger than 20 MB"));
     const id = newId("fil");
     await tx.db
       .insertInto("file")

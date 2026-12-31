@@ -3,18 +3,19 @@ import { useState } from "react";
 import type { InboxReason, InboxTopic } from "../../../src/contract/index.ts";
 import { useRead, write } from "../api.ts";
 import { Avatar, PhaseIcon, sessionName, Time } from "../bits.tsx";
+import { tr } from "../i18n.ts";
 import { attempt, Empty, Failed, IconButton, PageHeader, useKeys } from "../ui.tsx";
 import { Thread } from "./discussions.tsx";
 import { DocumentPage } from "./documents.tsx";
 import { IssuePage } from "./issue.tsx";
 
 const REASONS: Record<InboxReason, string> = {
-  mention: "提到了你",
-  reply: "回复了你",
-  question: "向你提问",
-  follow: "有更新",
-  assignment: "交给你",
-  update: "发布了项目动态",
+  mention: tr("提到了你", "mentioned you"),
+  reply: tr("回复了你", "replied to you"),
+  question: tr("向你提问", "asked you"),
+  follow: tr("有更新", "posted an update"),
+  assignment: tr("交给你", "assigned you"),
+  update: tr("发布了项目动态", "posted a project update"),
 };
 const keyOf = (topic: InboxTopic) =>
   (topic.issue ?? topic.discussion ?? topic.document ?? topic.projectUpdate)?.id;
@@ -46,10 +47,10 @@ export function InboxPage() {
     <div className={selected ? "split chosen inbox" : "split inbox"}>
       <div className="split-list">
         <PageHeader
-          title={<h1>收件箱</h1>}
+          title={<h1>{tr("收件箱", "Inbox")}</h1>}
           actions={
             <IconButton
-              label="全部标为已读"
+              label={tr("全部标为已读", "Mark all as read")}
               onClick={() => void attempt(() => write("inbox.mark_read", {}))}
             >
               <CheckCheck />
@@ -57,7 +58,7 @@ export function InboxPage() {
           }
         />
         <Failed error={error} />
-        {data && topics.length === 0 && <Empty>没有消息</Empty>}
+        {data && topics.length === 0 && <Empty>{tr("没有消息", "No notifications")}</Empty>}
         {topics.map((topic) => {
           const [latest] = topic.items;
           return (
@@ -81,7 +82,8 @@ export function InboxPage() {
                 {latest && (
                   <span className="topic-title muted">
                     <span className="truncate grow">
-                      {latest.by && sessionName(latest.by)} {REASONS[latest.reason]}：
+                      {latest.by && sessionName(latest.by)} {REASONS[latest.reason]}
+                      {tr("：", ": ")}
                       {latest.excerpt}
                     </span>
                     <Time at={latest.at} />

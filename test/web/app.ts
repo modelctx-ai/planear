@@ -57,7 +57,10 @@ export async function signIn(page: Page, app: App) {
 /** 每个测试一个独立的数据库、服务和页面，页面报错即失败。 */
 export async function openApp(t: TestContext, browser: Browser) {
   const app = await startApp();
-  const context = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+  const context = await browser.newContext({
+    viewport: { width: 1360, height: 860 },
+    locale: "zh-CN",
+  });
   const page = await context.newPage();
   const errors: Error[] = [];
   page.on("pageerror", (error) => errors.push(error));

@@ -9,6 +9,7 @@ import type {
 import { memberItems, openLabelMenu, priorityItems } from "./actions.tsx";
 import { read, write } from "./api.ts";
 import { HealthIcon, StateIcon, TeamIcon } from "./bits.tsx";
+import { tr } from "./i18n.ts";
 import { HEALTH, PROJECT_STATES } from "./names.ts";
 import { attempt, type MenuItem, openMenu } from "./ui.tsx";
 
@@ -22,11 +23,11 @@ export const updateProject = (project: Project, change: Change) =>
   );
 
 export const PROJECT_FIELDS = {
-  state: "状态",
-  health: "健康度",
-  priority: "优先级",
-  lead: "负责人",
-  team: "团队",
+  state: tr("状态", "Status"),
+  health: tr("健康度", "Health"),
+  priority: tr("优先级", "Priority"),
+  lead: tr("负责人", "Lead"),
+  team: tr("团队", "Team"),
 } as const satisfies Record<ProjectGroupField, string>;
 export type ProjectField = ProjectGroupField;
 
@@ -47,7 +48,12 @@ export async function fieldItems(
         }));
       case "health":
         return [
-          { key: "", label: "未填写", icon: <HealthIcon health={null} />, run: () => run("") },
+          {
+            key: "",
+            label: tr("未填写", "Not set"),
+            icon: <HealthIcon health={null} />,
+            run: () => run(""),
+          },
           ...(Object.keys(HEALTH) as ProjectHealth[]).map((key) => ({
             key,
             label: HEALTH[key],
@@ -58,10 +64,15 @@ export async function fieldItems(
       case "priority":
         return priorityItems(undefined, run);
       case "lead":
-        return memberItems(undefined, (id) => run(id ?? ""), "无负责人");
+        return memberItems(undefined, (id) => run(id ?? ""), tr("无负责人", "No lead"));
       case "team":
         return [
-          { key: "", label: "无团队", icon: <TeamIcon team={null} />, run: () => run("") },
+          {
+            key: "",
+            label: tr("无团队", "No team"),
+            icon: <TeamIcon team={null} />,
+            run: () => run(""),
+          },
           ...(await read("team.list", {})).map((team) => ({
             key: team.id,
             label: team.name,

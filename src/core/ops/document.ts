@@ -1,4 +1,5 @@
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { findDocument, findDraft, loadDocument, loadDrafts } from "../documents/readers.ts";
 import { publish } from "../exchange/publish.ts";
 import { findDiscussion } from "../exchange/readers.ts";
@@ -68,12 +69,20 @@ export const documentOps: Handlers<
 
   async "document.update"(tx, args) {
     const document = await findDocument(tx.db, args.document);
-    if (document.archived_at) throw new SignalError("not_allowed", "文档已归档，请先恢复");
+    if (document.archived_at)
+      throw new SignalError(
+        "not_allowed",
+        tr("文档已归档，请先恢复", "The document is archived. Restore it first"),
+      );
     if (document.version !== args.version) {
-      throw new SignalError("version_conflict", "文档已被修改", {
-        version: document.version,
-        current: await loadDocument(tx.db, document.id),
-      });
+      throw new SignalError(
+        "version_conflict",
+        tr("文档已被修改", "The document has been changed"),
+        {
+          version: document.version,
+          current: await loadDocument(tx.db, document.id),
+        },
+      );
     }
     const title = args.title ?? document.title;
     const body = args.body ?? document.body;
@@ -128,7 +137,10 @@ export const documentOps: Handlers<
           .where("target_id", "=", target.id)
           .executeTakeFirst());
     if (existing && (existing.kind !== args.kind || existing.target_id !== (target?.id ?? null))) {
-      throw new SignalError("invalid_input", "不能改变草稿的类型或对象");
+      throw new SignalError(
+        "invalid_input",
+        tr("不能改变草稿的类型或对象", "The kind or target of a draft cannot be changed"),
+      );
     }
     const id = existing?.id ?? newId("drf");
     const content = {
@@ -154,7 +166,7 @@ export const documentOps: Handlers<
     return {
       data: async () => {
         const [draft] = await loadDrafts(tx.db, tx.member.id, { id });
-        if (!draft) throw new Error(`草稿不存在：${id}`);
+        if (!draft) throw new Error(tr(`草稿不存在：${id}`, `Draft not found: ${id}`));
         return { draft };
       },
     };

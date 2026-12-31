@@ -1,5 +1,6 @@
 import type { EventPayloads } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { loadMilestones } from "../read.ts";
 import { findMilestone, findProject } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
@@ -37,7 +38,11 @@ const milestoneOutcome = (tx: Tx, projectId: string, id: string) => ({
 const requireFreeName = (existing: Row<"milestone">[], name: string, own?: string) => {
   const same = existing.find((m) => m.name === name && m.id !== own);
   if (same) {
-    throw new SignalError("invalid_input", `里程碑「${name}」已存在`, { refs: [same.id] });
+    throw new SignalError(
+      "invalid_input",
+      tr(`里程碑「${name}」已存在`, `Milestone “${name}” already exists`),
+      { refs: [same.id] },
+    );
   }
 };
 

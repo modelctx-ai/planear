@@ -9,6 +9,7 @@ import {
   page,
   text,
 } from "./define.ts";
+import { tr } from "./locale.ts";
 import {
   Comment,
   CommentState,
@@ -49,7 +50,10 @@ export type DiscussionRef = z.infer<typeof DiscussionRef>;
 
 export const DocumentRef = z.object({
   id: z.string(),
-  projectId: z.string().nullable().describe("为空表示直接属于工作空间"),
+  projectId: z
+    .string()
+    .nullable()
+    .describe(tr("为空表示直接属于工作空间", "Null when it belongs directly to the workspace")),
   title: z.string(),
 });
 export type DocumentRef = z.infer<typeof DocumentRef>;
@@ -61,7 +65,7 @@ export const Discussion = DiscussionRef.extend({
   replyCount: z.number().int(),
   version: z.number().int(),
   createdAt: Timestamp,
-  updatedAt: Timestamp.describe("最近活动时间"),
+  updatedAt: Timestamp.describe(tr("最近活动时间", "Time of the latest activity")),
   editedAt: Timestamp.nullable(),
 });
 export type Discussion = z.infer<typeof Discussion>;
@@ -72,7 +76,7 @@ export const DiscussionComment = CommentState.extend({
   parentId: z.string().nullable(),
   by: SessionRef,
   body: z.string(),
-  seq: z.number().int().describe("增量读取的位置"),
+  seq: z.number().int().describe(tr("增量读取的位置", "Position for incremental reads")),
   createdAt: Timestamp,
   editedAt: Timestamp.nullable(),
 });
@@ -107,7 +111,7 @@ export const InboxItem = z.object({
   reason: InboxReason,
   by: SessionRef.nullable(),
   source: TextSource,
-  excerpt: z.string().describe("原文开头"),
+  excerpt: z.string().describe(tr("原文开头", "Start of the original text")),
   read: z.boolean(),
   snoozedUntil: Timestamp.nullable(),
   seq: z.number().int(),
@@ -122,41 +126,44 @@ export const InboxTopic = z.object({
   document: DocumentRef.nullable(),
   projectUpdate: ProjectUpdateRef.nullable(),
   unread: z.number().int(),
-  items: z.array(InboxItem).describe("最近的在前"),
+  items: z.array(InboxItem).describe(tr("最近的在前", "Most recent first")),
 });
 export type InboxTopic = z.infer<typeof InboxTopic>;
 
-const DiscussionKey = text.describe("讨论 ID");
+const DiscussionKey = text.describe(tr("讨论 ID", "Discussion ID"));
 const topic = { issue: IssueKey.optional(), discussion: DiscussionKey.optional() };
 const oneTopic = (t: { issue?: string | undefined; discussion?: string | undefined }) =>
   (t.issue === undefined) !== (t.discussion === undefined);
-const topicMessage = { message: "issue 与 discussion 须且只能给出一个" };
+const topicMessage = {
+  error: () =>
+    tr("issue 与 discussion 须且只能给出一个", "Give exactly one of issue and discussion"),
+};
 
 const CommentResult = z.object({
   comment: Comment.nullable(),
   reply: DiscussionComment.nullable(),
 });
 const EMOJI = /^\p{RGI_Emoji}$/v;
-const InboxItems = z.array(text).min(1).describe("消息 ID");
+const InboxItems = z.array(text).min(1).describe(tr("消息 ID", "Inbox item IDs"));
 
 export const exchangeOperations = {
   "discussion.create": define(
-    "在项目中发起讨论",
+    tr("在项目中发起讨论", "Start a discussion in a project"),
     z.object({ project: ProjectKey, title: text, body: Body, draft: DraftKey }),
     z.object({ discussion: Discussion }),
   ),
   "discussion.update": define(
-    "编辑本人发起的讨论",
+    tr("编辑本人发起的讨论", "Edit a discussion you started"),
     z.object({
       discussion: DiscussionKey,
-      version: z.number().int().describe("读取时的版本"),
+      version: z.number().int().describe(tr("读取时的版本", "The version you read")),
       title: text.optional(),
       body: Body.optional(),
     }),
     z.object({ discussion: Discussion }),
   ),
   "discussion.reply": define(
-    "回复讨论，或回复其中一条",
+    tr("回复讨论，或回复其中一条", "Reply to a discussion, or to one of its replies"),
     z.object({
       discussion: DiscussionKey,
       body: Body,
@@ -166,93 +173,143 @@ export const exchangeOperations = {
     z.object({ comment: DiscussionComment }),
   ),
   "comment.update": define(
-    "编辑本人的评论或讨论回复，保留旧文",
+    tr(
+      "编辑本人的评论或讨论回复，保留旧文",
+      "Edit your comment or discussion reply, keeping the old text",
+    ),
     z.object({ comment: text, body: Body }),
     CommentResult,
   ),
   "comment.resolve": define(
-    "把话题标为已解决或恢复。有人再回复时自动恢复",
+    tr(
+      "把话题标为已解决或恢复。有人再回复时自动恢复",
+      "Resolve or reopen a thread. A new reply reopens it",
+    ),
     z.object({
-      comment: text.describe("顶层评论或讨论回复的 ID"),
+      comment: text.describe(
+        tr("顶层评论或讨论回复的 ID", "ID of a top-level comment or discussion reply"),
+      ),
       resolved: z.boolean().default(true),
-      reply: text.optional().describe("解决它的那条回复"),
+      reply: text.optional().describe(tr("解决它的那条回复", "The reply that resolved it")),
     }),
     CommentResult,
   ),
   "comment.delete": define(
-    "删除本人的评论或讨论回复。仍有回复时保留空位",
+    tr(
+      "删除本人的评论或讨论回复。仍有回复时保留空位",
+      "Delete your comment or discussion reply. A placeholder stays while it has replies",
+    ),
     z.object({ comment: text }),
     z.object({ id: z.string() }),
   ),
   "reaction.set": define(
-    "对任务描述、评论、讨论、回复或项目动态加上或去掉表情。不算新的输入，也不通知对方",
+    tr(
+      "对任务描述、评论、讨论、回复或项目动态加上或去掉表情。不算新的输入，也不通知对方",
+      "Add or remove a reaction on an issue description, comment, discussion, reply or project update. It does not count as new input and notifies no one",
+    ),
     z.object({
-      target: text.describe("任务编号，或评论、讨论、回复、项目动态的 ID"),
-      emoji: z.string().refine((value) => EMOJI.test(value), { message: "须为一个表情字符" }),
+      target: text.describe(
+        tr(
+          "任务编号，或评论、讨论、回复、项目动态的 ID",
+          "Issue identifier, or the ID of a comment, discussion, reply or project update",
+        ),
+      ),
+      emoji: z
+        .string()
+        .refine((value) => EMOJI.test(value), {
+          error: () => tr("须为一个表情字符", "Must be a single emoji"),
+        }),
       on: z.boolean().default(true),
     }),
     z.object({ reactions: z.array(Reaction) }),
   ),
   "follow.set": define(
-    "关注或取消关注 Issue、讨论",
+    tr("关注或取消关注 Issue、讨论", "Follow or unfollow an issue or discussion"),
     z.object({ ...topic, follow: z.boolean() }).refine(oneTopic, topicMessage),
     z.object({ follow: z.boolean() }),
   ),
   "inbox.mark_read": define(
-    "标已读，不改变任何 Issue",
+    tr("标已读，不改变任何 Issue", "Mark as read. Does not change any issue"),
     z.object({
-      items: z.array(text).optional().describe("为空时标记全部"),
-      upTo: z.number().int().optional().describe("只标记不晚于此位置的消息"),
+      items: z
+        .array(text)
+        .optional()
+        .describe(tr("为空时标记全部", "Marks everything when omitted")),
+      upTo: z
+        .number()
+        .int()
+        .optional()
+        .describe(tr("只标记不晚于此位置的消息", "Only mark items up to this position")),
     }),
     z.object({ marked: z.number().int() }),
   ),
   "inbox.mark_unread": define(
-    "标回未读",
+    tr("标回未读", "Mark inbox items as unread"),
     z.object({ items: InboxItems }),
     z.object({ marked: z.number().int() }),
   ),
   "inbox.remove": define(
-    "从本人的收件箱移除，不影响他人",
+    tr(
+      "从本人的收件箱移除，不影响他人",
+      "Remove items from your own inbox. Others are not affected",
+    ),
     z
       .object({
         items: InboxItems.optional(),
-        allRead: z.literal(true).optional().describe("移除全部已读"),
+        allRead: z.literal(true).optional().describe(tr("移除全部已读", "Remove all read items")),
       })
       .refine((r) => (r.items === undefined) !== (r.allRead === undefined), {
-        message: "items 与 allRead 须给出一个",
+        error: () => tr("items 与 allRead 须给出一个", "Give exactly one of items and allRead"),
       }),
     z.object({ removed: z.number().int() }),
   ),
   "inbox.snooze": define(
-    "稍后提醒。到时间前不列出、不计未读，同一话题有新消息时提前出现",
+    tr(
+      "稍后提醒。到时间前不列出、不计未读，同一话题有新消息时提前出现",
+      "Snooze inbox items. Until then they are hidden and not counted as unread. New activity on the same topic brings them back early",
+    ),
     z.object({
       items: InboxItems,
-      until: z.iso.datetime({ offset: true }).nullable().describe("为空时取消"),
+      until: z.iso
+        .datetime({ offset: true })
+        .nullable()
+        .describe(tr("为空时取消", "null to cancel")),
     }),
     z.object({ snoozed: z.number().int() }),
   ),
 } as const satisfies Record<string, Definition>;
 
-const after = z.number().int().default(0).describe("只返回此位置之后的内容");
+const after = z
+  .number()
+  .int()
+  .default(0)
+  .describe(tr("只返回此位置之后的内容", "Only return content after this position"));
 
 export const exchangeQueries = {
   "discussion.list": define(
-    "项目讨论，最近活动的在前",
+    tr("项目讨论，最近活动的在前", "List project discussions, most recently active first"),
     z.object({ project: ProjectKey, ...page }),
     z.object({ items: z.array(Discussion), nextCursor: z.string().nullable() }),
   ),
   "discussion.get": define(
-    "讨论原文与回复",
+    tr("讨论原文与回复", "Get a discussion and its replies"),
     z.object({ discussion: DiscussionKey, after, limit: page.limit }),
     z.object({ discussion: Discussion, comments: z.array(DiscussionComment) }),
   ),
   "text.revisions": define(
-    "评论、讨论、回复或文档编辑前的原文，最近的在前",
-    z.object({ id: text.describe("评论、讨论、回复或文档的 ID") }),
+    tr(
+      "评论、讨论、回复或文档编辑前的原文，最近的在前",
+      "List earlier versions of a comment, discussion, reply or document, most recent first",
+    ),
+    z.object({
+      id: text.describe(
+        tr("评论、讨论、回复或文档的 ID", "ID of the comment, discussion, reply or document"),
+      ),
+    }),
     z.array(TextRevision),
   ),
   "issue.references": define(
-    "哪些正文引用了该 Issue",
+    tr("哪些正文引用了该 Issue", "List the texts that mention an issue"),
     z.object({ issue: IssueKey }),
     z.array(
       z.object({
@@ -265,15 +322,15 @@ export const exchangeQueries = {
     ),
   ),
   "follow.list": define(
-    "本人关注的 Issue 和讨论",
+    tr("本人关注的 Issue 和讨论", "List the issues and discussions you follow"),
     z.object({}),
     z.object({ issues: z.array(IssueRef), discussions: z.array(DiscussionRef) }),
   ),
   "inbox.list": define(
-    "收件箱，按话题聚合",
+    tr("收件箱，按话题聚合", "List your inbox, grouped by topic"),
     z.object({
       unreadOnly: z.boolean().default(true),
-      snoozed: z.boolean().default(false).describe("只列稍后提醒的"),
+      snoozed: z.boolean().default(false).describe(tr("只列稍后提醒的", "Only list snoozed items")),
       ...page,
     }),
     z.object({

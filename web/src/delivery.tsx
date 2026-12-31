@@ -2,13 +2,14 @@ import type { Delivery, Issue } from "../../src/contract/index.ts";
 import { accept, reject } from "./actions.tsx";
 import { useRead, write } from "./api.ts";
 import { Avatar, Markdown, sessionName, Time } from "./bits.tsx";
+import { tr } from "./i18n.ts";
 import { attempt } from "./ui.tsx";
 
 const STATES: Record<Delivery["state"], string> = {
-  pending: "待验收",
-  accepted: "已通过",
-  rejected: "已退回",
-  withdrawn: "已撤回",
+  pending: tr("待验收", "Awaiting review"),
+  accepted: tr("已通过", "Accepted"),
+  rejected: tr("已退回", "Rejected"),
+  withdrawn: tr("已撤回", "Withdrawn"),
 };
 
 export function DeliveryCard({ issue, delivery }: { issue: Issue; delivery: Delivery }) {
@@ -21,7 +22,11 @@ export function DeliveryCard({ issue, delivery }: { issue: Issue; delivery: Deli
         <Avatar member={delivery.by.member} />
         <b>{sessionName(delivery.by)}</b>
         <span className="state">{STATES[delivery.state]}</span>
-        {delivery.answersChangedSince && <span className="late">答复在交付后有变</span>}
+        {delivery.answersChangedSince && (
+          <span className="late">
+            {tr("答复在交付后有变", "Answers changed after this delivery")}
+          </span>
+        )}
         <span className="grow" />
         <Time at={delivery.createdAt} />
       </header>
@@ -56,15 +61,15 @@ export function DeliveryCard({ issue, delivery }: { issue: Issue; delivery: Deli
                 void attempt(() => write("delivery.withdraw", { delivery: delivery.id }))
               }
             >
-              撤回
+              {tr("撤回", "Withdraw")}
             </button>
           ) : (
             <>
               <button type="button" className="primary" onClick={() => accept(issue, delivery.id)}>
-                通过
+                {tr("通过", "Accept")}
               </button>
               <button type="button" onClick={() => reject(issue, delivery.id)}>
-                退回
+                {tr("退回", "Reject")}
               </button>
             </>
           )}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { FilterCondition } from "./filter.ts";
+import { tr } from "./locale.ts";
 import {
   ClaimEndReason,
   Delivery,
@@ -44,9 +45,9 @@ export const ErrorFacts = {
   self_review: none,
   human_required: z.object({ reviewer: z.string().optional() }),
   version_conflict: z.object({
-    version: z.number().int().optional().describe("当前版本"),
+    version: z.number().int().optional().describe(tr("当前版本", "Current version")),
     changedFields: z.array(z.string()).optional(),
-    current: z.unknown().describe("当前内容"),
+    current: z.unknown().describe(tr("当前内容", "Current content")),
   }),
   invalid_phase: z.object({
     phase: Phase,
@@ -56,19 +57,30 @@ export const ErrorFacts = {
   }),
   not_found: z.object({
     ref: z.string().optional(),
-    path: z.string().optional().describe("筛选中的位置"),
+    path: z.string().optional().describe(tr("筛选中的位置", "Position in the filter")),
     condition: FilterCondition.optional(),
     missing: z.array(z.string()).optional(),
   }),
   not_allowed: z.object({ ownerId: z.string().optional() }),
   invalid_input: z.object({
-    issues: z.array(InputIssue).optional().describe("未通过校验的参数"),
-    path: z.string().optional().describe("筛选中的位置"),
+    issues: z
+      .array(InputIssue)
+      .optional()
+      .describe(tr("未通过校验的参数", "Parameters that failed validation")),
+    path: z.string().optional().describe(tr("筛选中的位置", "Position in the filter")),
     condition: FilterCondition.optional(),
-    refs: z.array(z.string()).optional().describe("造成冲突的已有对象"),
-    candidates: z.array(z.string()).optional().describe("可以改用的值"),
-    current: ResultValue.optional().describe("不能改写的已有值"),
-    position: z.number().int().optional().describe("最新位置"),
+    refs: z
+      .array(z.string())
+      .optional()
+      .describe(tr("造成冲突的已有对象", "Existing objects that cause the conflict")),
+    candidates: z
+      .array(z.string())
+      .optional()
+      .describe(tr("可以改用的值", "Values you can use instead")),
+    current: ResultValue.optional().describe(
+      tr("不能改写的已有值", "Existing value that cannot be overwritten"),
+    ),
+    position: z.number().int().optional().describe(tr("最新位置", "Latest position")),
   }),
   dependency_cycle: z.object({ path: z.array(z.string()) }),
   idempotency_conflict: z.object({ key: z.string() }),

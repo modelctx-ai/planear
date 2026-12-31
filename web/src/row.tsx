@@ -21,6 +21,7 @@ import {
   today,
 } from "./bits.tsx";
 import { DISPLAY, propertiesOf } from "./display.tsx";
+import { tr } from "./i18n.ts";
 import { cycleName, PRIORITIES } from "./names.ts";
 
 export const issuePath = (issue: { identifier: string }) => `/issue/${issue.identifier}`;
@@ -97,7 +98,10 @@ export function Property({
       const { done, total } = issue.subIssues;
       if (!total) return null;
       return (
-        <span className="chip sub-issues" title={`子任务完成 ${done}/${total}`}>
+        <span
+          className="chip sub-issues"
+          title={tr(`子任务完成 ${done}/${total}`, `${done} of ${total} sub-issues done`)}
+        >
           <Ring done={done} total={total} />
           {done}/{total}
         </span>

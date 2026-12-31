@@ -3,6 +3,7 @@ import {
   type projectUpdateQueries,
   SignalError,
 } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import { decodeCursor, encodeCursor } from "../cursor.ts";
 import { sessionsById } from "../read.ts";
@@ -17,7 +18,12 @@ export async function findProjectUpdate(db: Db, id: string): Promise<Row<"projec
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
-  if (!row) throw new SignalError("not_found", `项目动态不存在：${id}`, { ref: id });
+  if (!row)
+    throw new SignalError(
+      "not_found",
+      tr(`项目动态不存在：${id}`, `Project update not found: ${id}`),
+      { ref: id },
+    );
   return row;
 }
 
@@ -49,7 +55,7 @@ async function toProjectUpdates(db: Db, rows: Row<"project_update">[]): Promise<
 
 export async function loadProjectUpdate(db: Db, id: string): Promise<ProjectUpdate> {
   const [update] = await toProjectUpdates(db, [await findProjectUpdate(db, id)]);
-  if (!update) throw new Error(`项目动态不存在：${id}`);
+  if (!update) throw new Error(tr(`项目动态不存在：${id}`, `Project update not found: ${id}`));
   return update;
 }
 

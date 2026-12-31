@@ -5,6 +5,7 @@ import {
   SignalError,
   type templateQueries,
 } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import { loadLabels, membersById } from "../read.ts";
 import type { Readers } from "../readers.ts";
@@ -20,7 +21,7 @@ async function findTemplate(db: Db, id: string): Promise<TemplateRow> {
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
-  if (!row) throw new SignalError("not_found", "模板不存在", { ref: id });
+  if (!row) throw new SignalError("not_found", tr("模板不存在", "Template not found"), { ref: id });
   return row;
 }
 
@@ -64,7 +65,11 @@ async function requireFreeName(tx: Tx, projectId: string | null, name: string, o
     .where("project_id", projectId ? "=" : "is", projectId)
     .executeTakeFirst();
   if (existing) {
-    throw new SignalError("invalid_input", `已有模板「${name}」`, { refs: [existing.id] });
+    throw new SignalError(
+      "invalid_input",
+      tr(`已有模板「${name}」`, `Template “${name}” already exists`),
+      { refs: [existing.id] },
+    );
   }
 }
 
@@ -84,7 +89,11 @@ export async function applyTemplate(
 ): Promise<AppliedTemplate> {
   const row = await findTemplate(tx.db, id);
   if (row.project_id && row.project_id !== projectId) {
-    throw new SignalError("invalid_input", `模板「${row.name}」属于其他项目`, { refs: [row.id] });
+    throw new SignalError(
+      "invalid_input",
+      tr(`模板「${row.name}」属于其他项目`, `Template “${row.name}” belongs to another project`),
+      { refs: [row.id] },
+    );
   }
   const labels = await loadLabels(tx.db, JSON.parse(row.labels));
   const assignee = row.assignee_id
@@ -172,10 +181,14 @@ export const templateOps: Handlers<"template.create" | "template.update" | "temp
   async "template.update"(tx, { template: id, version, ...fields }) {
     const row = await findTemplate(tx.db, id);
     if (row.version !== version) {
-      throw new SignalError("version_conflict", "模板已被修改", {
-        version: row.version,
-        current: await readTemplate(tx.db, id),
-      });
+      throw new SignalError(
+        "version_conflict",
+        tr("模板已被修改", "The template has been changed"),
+        {
+          version: row.version,
+          current: await readTemplate(tx.db, id),
+        },
+      );
     }
     if (fields.name) await requireFreeName(tx, row.project_id, fields.name, id);
     const next = { ...row, ...(await columnsOf(tx, fields, JSON.parse(row.labels))) };

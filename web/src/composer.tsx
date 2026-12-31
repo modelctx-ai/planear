@@ -1,6 +1,7 @@
 import { ArrowUp } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { read, saveDraft, write } from "./api.ts";
+import { tr } from "./i18n.ts";
 import { attempt } from "./ui.tsx";
 
 type Target = { kind: "comment"; issue: string } | { kind: "reply"; discussion: string };
@@ -101,7 +102,13 @@ export function Composer({
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit(event);
         }}
       />
-      <button type="submit" className="icon" aria-label="发送" title="发送 ⌘↵" disabled={busy}>
+      <button
+        type="submit"
+        className="icon"
+        aria-label={tr("发送", "Send")}
+        title={tr("发送 ⌘↵", "Send ⌘↵")}
+        disabled={busy}
+      >
         <ArrowUp />
       </button>
     </form>

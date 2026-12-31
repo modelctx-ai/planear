@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, extname, isAbsolute, parse, relative, sep } from "node:path";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { type File, MAX_FILE_BYTES, SignalError } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 
 const TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -27,9 +28,9 @@ const TYPES: Record<string, string> = {
  */
 export async function readLocalFile(path: string) {
   const refuse = (message: string) => new SignalError("invalid_input", message);
-  if (!isAbsolute(path)) throw refuse("path 须为绝对路径");
+  if (!isAbsolute(path)) throw refuse(tr("path 须为绝对路径", "path must be absolute"));
   const file = await realpath(path).catch(() => null);
-  if (!file) throw refuse(`没有这个文件：${path}`);
+  if (!file) throw refuse(tr(`没有这个文件：${path}`, `No such file: ${path}`));
   const roots = await Promise.all([process.cwd(), tmpdir()].map((root) => realpath(root)));
   const allowed = roots.some((root) => {
     const inside = relative(root, file);
@@ -40,9 +41,15 @@ export async function readLocalFile(path: string) {
       !inside.split(sep).some((part) => part.startsWith("."))
     );
   });
-  if (!allowed) throw refuse("只能上传启动目录或临时目录内的非隐藏文件，请先把它复制过去");
+  if (!allowed)
+    throw refuse(
+      tr(
+        "只能上传启动目录或临时目录内的非隐藏文件，请先把它复制过去",
+        "Only non-hidden files in the start directory or the temp directory can be uploaded. Copy the file there first",
+      ),
+    );
   const { size } = await stat(file);
-  if (size > MAX_FILE_BYTES) throw refuse("文件超过 20 MB");
+  if (size > MAX_FILE_BYTES) throw refuse(tr("文件超过 20 MB", "The file is larger than 20 MB"));
   return {
     name: basename(path),
     type: TYPES[extname(path).toLowerCase()] ?? "application/octet-stream",

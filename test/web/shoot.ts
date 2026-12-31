@@ -40,7 +40,10 @@ await mkdir(values.out, { recursive: true });
 const app = await startApp();
 const browser = await launch();
 try {
-  const context = await browser.newContext({ colorScheme: values.dark ? "dark" : "light" });
+  const context = await browser.newContext({
+    colorScheme: values.dark ? "dark" : "light",
+    locale: "zh-CN",
+  });
   const page = await context.newPage();
   page.on("pageerror", (error) => {
     console.error(`页面报错 ${page.url()}：${error.message}`);

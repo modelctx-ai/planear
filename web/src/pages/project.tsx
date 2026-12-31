@@ -23,6 +23,7 @@ import {
   type ProjectField,
   updateProject,
 } from "../fields.tsx";
+import { tr } from "../i18n.ts";
 import { Milestones } from "../milestones.tsx";
 import { HEALTH, PRIORITIES, PROJECT_STATES } from "../names.ts";
 import { Failed, PageHeader, Tabs } from "../ui.tsx";
@@ -49,10 +50,15 @@ export function ProjectHeader({
 function ProjectTitle({ project }: { project: string }) {
   const { data } = useRead("project.get", { project });
   return (
-    <nav className="crumbs" aria-label="位置">
-      <Link href="/projects">项目</Link>
+    <nav className="crumbs" aria-label={tr("位置", "Breadcrumb")}>
+      <Link href="/projects">{tr("项目", "Projects")}</Link>
       <h1>{data?.name ?? project}</h1>
-      <Link href={`/settings/project/${project}`} aria-label="项目设置" title="项目设置">
+      <Link
+        className="crumb-settings"
+        href={`/settings/project/${project}`}
+        aria-label={tr("项目设置", "Project settings")}
+        title={tr("项目设置", "Project settings")}
+      >
         <Settings />
       </Link>
     </nav>
@@ -63,13 +69,13 @@ function ProjectTabs({ project }: { project: string }) {
   const base = `/project/${project}`;
   return (
     <Tabs
-      label="项目"
+      label={tr("项目", "Project")}
       items={[
-        { href: base, name: "概览", exact: true },
-        { href: `${base}/issues`, name: "任务" },
-        { href: `${base}/documents`, name: "文档" },
-        { href: `${base}/discussions`, name: "讨论" },
-        { href: `${base}/activity`, name: "活动" },
+        { href: base, name: tr("概览", "Overview"), exact: true },
+        { href: `${base}/issues`, name: tr("任务", "Issues") },
+        { href: `${base}/documents`, name: tr("文档", "Documents") },
+        { href: `${base}/discussions`, name: tr("讨论", "Discussions") },
+        { href: `${base}/activity`, name: tr("活动", "Activity") },
       ]}
     />
   );
@@ -112,28 +118,28 @@ export function ProjectOverview({ project: key }: { project: string }) {
       <div className="detail">
         <article className="content">
           <Editable
-            label="项目名称"
+            label={tr("项目名称", "Project name")}
             value={project.name}
             version={project.version}
             save={save("name")}
             title
           />
           <Editable
-            label="现状"
+            label={tr("现状", "Latest update")}
             value={project.progress ?? ""}
             version={project.version}
             save={save("progress")}
           />
-          <h2>目标</h2>
+          <h2>{tr("目标", "Goal")}</h2>
           <Editable
-            label="目标"
+            label={tr("目标", "Goal")}
             value={project.goal}
             version={project.version}
             save={save("goal")}
           />
-          <h2>说明</h2>
+          <h2>{tr("说明", "Description")}</h2>
           <Editable
-            label="说明"
+            label={tr("说明", "Description")}
             value={project.description}
             version={project.version}
             save={save("description")}
@@ -170,11 +176,11 @@ export function ProjectOverview({ project: key }: { project: string }) {
                 </dd>
               </Fragment>
             ))}
-            <dt>标签</dt>
+            <dt>{tr("标签", "Labels")}</dt>
             <dd>
               <button
                 type="button"
-                aria-label="标签"
+                aria-label={tr("标签", "Labels")}
                 onClick={(event) => void openProjectLabelMenu(project, event.currentTarget)}
               >
                 {project.labels.map((label) => (
@@ -183,11 +189,11 @@ export function ProjectOverview({ project: key }: { project: string }) {
                 {project.labels.length === 0 && <Plus />}
               </button>
             </dd>
-            <dt>开始日期</dt>
+            <dt>{tr("开始日期", "Start date")}</dt>
             <dd>
               <input
                 type="date"
-                aria-label="开始日期"
+                aria-label={tr("开始日期", "Start date")}
                 className={project.startDate ? undefined : "unset"}
                 value={project.startDate ?? ""}
                 onChange={(event) =>
@@ -195,11 +201,11 @@ export function ProjectOverview({ project: key }: { project: string }) {
                 }
               />
             </dd>
-            <dt>目标日期</dt>
+            <dt>{tr("目标日期", "Target date")}</dt>
             <dd>
               <input
                 type="date"
-                aria-label="目标日期"
+                aria-label={tr("目标日期", "Target date")}
                 className={project.targetDate ? undefined : "unset"}
                 value={project.targetDate ?? ""}
                 onChange={(event) =>
@@ -238,13 +244,13 @@ function FieldValue({ project, field }: { project: Project; field: ProjectField 
     case "lead":
       return (
         <>
-          <Avatar member={project.lead} /> {project.lead?.name ?? "无"}
+          <Avatar member={project.lead} /> {project.lead?.name ?? tr("无", "None")}
         </>
       );
     case "team":
       return (
         <>
-          <TeamIcon team={project.team} /> {project.team?.name ?? "无"}
+          <TeamIcon team={project.team} /> {project.team?.name ?? tr("无", "None")}
         </>
       );
   }

@@ -1,4 +1,5 @@
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Handlers } from "./shared.ts";
 
 /** 只改本人的收件箱，不写事件。 */
@@ -50,7 +51,11 @@ export const inboxOps: Handlers<
 
   async "inbox.snooze"(tx, args) {
     const until = args.until && new Date(args.until).toISOString();
-    if (until && until <= tx.at) throw new SignalError("invalid_input", "提醒时间须在将来");
+    if (until && until <= tx.at)
+      throw new SignalError(
+        "invalid_input",
+        tr("提醒时间须在将来", "The reminder time must be in the future"),
+      );
     const snoozed = await tx.db
       .updateTable("inbox_item")
       // 再次出现时应当醒目，因此标回未读。

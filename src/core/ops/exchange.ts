@@ -1,4 +1,5 @@
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { publish, type ReplyTo } from "../exchange/publish.ts";
 import { findDiscussion, loadDiscussion, loadDiscussionComments } from "../exchange/readers.ts";
 import { loadComments } from "../read.ts";
@@ -109,10 +110,14 @@ export const exchangeOps: Handlers<
     const discussion = await findDiscussion(tx.db, args.discussion);
     await requireAuthor(tx, discussion.session_id);
     if (discussion.version !== args.version) {
-      throw new SignalError("version_conflict", "讨论已被修改", {
-        version: discussion.version,
-        current: await loadDiscussion(tx.db, discussion.id),
-      });
+      throw new SignalError(
+        "version_conflict",
+        tr("讨论已被修改", "The discussion has been changed"),
+        {
+          version: discussion.version,
+          current: await loadDiscussion(tx.db, discussion.id),
+        },
+      );
     }
     const title = args.title ?? discussion.title;
     const body = args.body ?? discussion.body;
@@ -158,7 +163,11 @@ export const exchangeOps: Handlers<
         .where("discussion_comment.id", "=", args.parent)
         .executeTakeFirst();
       if (parent?.discussion_id !== discussion.id) {
-        throw new SignalError("not_found", "被回复的内容不存在", { ref: args.parent });
+        throw new SignalError(
+          "not_found",
+          tr("被回复的内容不存在", "The item being replied to does not exist"),
+          { ref: args.parent },
+        );
       }
       if (!parent.deleted_at) replyTo = { commentId: parent.id, memberId: parent.member_id };
     }

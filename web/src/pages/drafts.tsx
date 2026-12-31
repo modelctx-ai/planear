@@ -4,14 +4,15 @@ import type { Draft, DraftKind, Project } from "../../../src/contract/index.ts";
 import { createIssue } from "../actions.tsx";
 import { useRead, write } from "../api.ts";
 import { Time } from "../bits.tsx";
+import { tr } from "../i18n.ts";
 import { attempt, Empty, Failed, IconButton, PageHeader } from "../ui.tsx";
 import { createDiscussion } from "./discussions.tsx";
 
 const KINDS: Record<DraftKind, [name: string, icon: typeof SquarePen]> = {
-  issue: ["任务", SquarePen],
-  comment: ["评论", MessageSquare],
-  discussion: ["讨论", FolderKanban],
-  reply: ["回复", MessagesSquare],
+  issue: [tr("任务", "Issue"), SquarePen],
+  comment: [tr("评论", "Comment"), MessageSquare],
+  discussion: [tr("讨论", "Discussion"), FolderKanban],
+  reply: [tr("回复", "Reply"), MessagesSquare],
 };
 
 /** 回到写它的地方继续。 */
@@ -28,9 +29,9 @@ export function Drafts() {
   const { data: projects = [] } = useRead("project.list", {});
   return (
     <>
-      <PageHeader title={<h1>草稿</h1>} />
+      <PageHeader title={<h1>{tr("草稿", "Drafts")}</h1>} />
       <Failed error={error} />
-      {drafts?.length === 0 && <Empty>没有草稿</Empty>}
+      {drafts?.length === 0 && <Empty>{tr("没有草稿", "No drafts")}</Empty>}
       {drafts?.map((draft) => {
         const [name, Icon] = KINDS[draft.kind];
         const target = draft.issue
@@ -50,7 +51,7 @@ export function Drafts() {
               <span className="muted truncate">{target ?? (draft.title && draft.body)}</span>
             </button>
             <IconButton
-              label="丢弃草稿"
+              label={tr("丢弃草稿", "Discard draft")}
               onClick={() => void attempt(() => write("draft.delete", { draft: draft.id }))}
             >
               <Trash2 />

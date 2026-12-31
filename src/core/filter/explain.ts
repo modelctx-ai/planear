@@ -1,5 +1,6 @@
 import { type RawBuilder, type SqlBool, sql } from "kysely";
 import type { Filter, FilterMatch } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import { build, NOT_ARCHIVED, prepareFilter, type Viewer } from "./compile.ts";
 
@@ -38,6 +39,9 @@ export async function explainFilter(
 
   const match = await visit(prepared.filter);
   if (!prepared.excludesArchived) return match;
-  const notArchived = { matched: await check(NOT_ARCHIVED), condition: "默认排除归档" };
+  const notArchived = {
+    matched: await check(NOT_ARCHIVED),
+    condition: tr("默认排除归档", "Archived issues are excluded by default"),
+  };
   return { matched: match.matched && notArchived.matched, all: [notArchived, match] };
 }

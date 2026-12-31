@@ -1,5 +1,6 @@
 import type { EventPayloads } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { addDays, dayOf, inOrder } from "../filter/day.ts";
 import { countMembers } from "../read.ts";
 import { currentCycle, findCycle, findTeam } from "../refs.ts";
@@ -26,14 +27,21 @@ const emit = (
 async function findOpen(tx: Tx, args: { team?: string | undefined; cycle: string }) {
   const team = args.team ? await findTeam(tx.db, args.team) : null;
   const cycle = await findCycle(tx.db, team?.id ?? null, args.cycle);
-  if (cycle.closed_at) throw new SignalError("not_allowed", `周期 ${cycle.number} 已结束`);
+  if (cycle.closed_at)
+    throw new SignalError(
+      "not_allowed",
+      tr(`周期 ${cycle.number} 已结束`, `Cycle ${cycle.number} is already completed`),
+    );
   return cycle;
 }
 
 /** 日期不与同团队其他周期重叠，且排在已结束的周期之后。 */
 async function requireFreeDates(tx: Tx, cycle: Omit<Row<"cycle">, "name" | "done" | "total">) {
   if (cycle.starts_on > cycle.ends_on) {
-    throw new SignalError("invalid_input", "结束日期不能早于开始日期");
+    throw new SignalError(
+      "invalid_input",
+      tr("结束日期不能早于开始日期", "The end date cannot be before the start date"),
+    );
   }
   const others = await tx.db
     .selectFrom("cycle")
@@ -46,12 +54,21 @@ async function requireFreeDates(tx: Tx, cycle: Omit<Row<"cycle">, "name" | "done
       cycle.starts_on <= other.ends_on && (other.closed_at || cycle.ends_on >= other.starts_on),
   );
   if (conflict) {
-    const range = `${conflict.starts_on} 至 ${conflict.ends_on}`;
+    const range = tr(
+      `${conflict.starts_on} 至 ${conflict.ends_on}`,
+      `${conflict.starts_on} to ${conflict.ends_on}`,
+    );
     throw new SignalError(
       "invalid_input",
       conflict.closed_at
-        ? `须晚于已结束的周期 ${conflict.number}（${range}）`
-        : `与周期 ${conflict.number}（${range}）重叠`,
+        ? tr(
+            `须晚于已结束的周期 ${conflict.number}（${range}）`,
+            `Must be after completed cycle ${conflict.number} (${range})`,
+          )
+        : tr(
+            `与周期 ${conflict.number}（${range}）重叠`,
+            `Overlaps with cycle ${conflict.number} (${range})`,
+          ),
       { refs: [conflict.id] },
     );
   }
@@ -130,11 +147,20 @@ export const cycleOps: Handlers<"cycle.create" | "cycle.update" | "cycle.close" 
       const cycle = await findOpen(tx, args);
       const current = await currentCycle(tx.db, cycle.team_id);
       if (current?.id !== cycle.id) {
-        throw new SignalError("invalid_input", `请先结束周期 ${current?.number}`);
+        throw new SignalError(
+          "invalid_input",
+          tr(`请先结束周期 ${current?.number}`, `Complete cycle ${current?.number} first`),
+        );
       }
       const now = await today(tx);
       if (cycle.starts_on > now) {
-        throw new SignalError("invalid_input", "周期尚未开始，可以改日期或删除");
+        throw new SignalError(
+          "invalid_input",
+          tr(
+            "周期尚未开始，可以改日期或删除",
+            "The cycle has not started. Change its dates or delete it instead",
+          ),
+        );
       }
       const unfinished = await issuesIn(tx, cycle.id, true);
       const [completion] = (await countMembers(tx.db, "cycle_id", [cycle.id])).values();
@@ -142,7 +168,10 @@ export const cycleOps: Handlers<"cycle.create" | "cycle.update" | "cycle.close" 
       if (args.moveTo) {
         destination = (await findOpen(tx, { team: cycle.team_id, cycle: args.moveTo })).id;
         if (destination === cycle.id) {
-          throw new SignalError("invalid_input", "不能移到正在结束的周期");
+          throw new SignalError(
+            "invalid_input",
+            tr("不能移到正在结束的周期", "Cannot move issues to the cycle being completed"),
+          );
         }
       } else if (args.moveTo === undefined && unfinished.length) {
         const following = await tx.db
@@ -157,7 +186,10 @@ export const cycleOps: Handlers<"cycle.create" | "cycle.update" | "cycle.close" 
         if (!following) {
           throw new SignalError(
             "invalid_input",
-            `还有 ${unfinished.length} 条未完成的任务，但没有下一个周期。请先新建周期，或把 moveTo 设为空`,
+            tr(
+              `还有 ${unfinished.length} 条未完成的任务，但没有下一个周期。请先新建周期，或把 moveTo 设为空`,
+              `Unfinished issues: ${unfinished.length}, and there is no next cycle. Create one first, or set moveTo to null`,
+            ),
           );
         }
         destination = following.id;

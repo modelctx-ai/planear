@@ -17,6 +17,10 @@
 - `file_create` 在 stdio 接入时可只给本机路径，`file_get` 把图片作为图片内容返回，见[图片与附件契约](design/files.md)。
 - stdio 进程直接打开数据库，适合与服务端在同一台机器。跨机器用 HTTP。撤销令牌后，已运行的进程下一次调用即被拒绝。
 
+## 语言
+
+环境变量 `SIGNAL_LANG` 设为 `en` 或 `zh`（默认），决定工具与参数说明、服务说明、Skills 和报错的语言。HTTP 请求带 `Accept-Language` 时，报错改用其中第一项的语言。
+
 ## 动作
 
 - **输入**：操作自身的入参，加上写操作可选的 `idempotencyKey`、`readUpTo`。`delivery_submit` 的 `readUpTo` 同时用于交付检查和确认已读。
@@ -32,7 +36,7 @@
 
 ## Skills
 
-`src/mcp/skills/` 随服务下发，客户端无需安装。
+`src/mcp/skills/` 随服务下发，客户端无需安装。中英文各一份，修改时同步。
 
 | Skill | 用途 | Claude Code 中的写法 |
 | --- | --- | --- |

@@ -1,4 +1,5 @@
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { publish, type ReplyTo } from "../exchange/publish.ts";
 import { loadComments, loadIssue, loadQuestions } from "../read.ts";
 import { findActiveMember, findIssue, type IssueRow } from "../refs.ts";
@@ -21,7 +22,8 @@ async function findQuestion(tx: Tx, id: string): Promise<Row<"question">> {
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
-  if (!question) throw new SignalError("not_found", "提问不存在", { ref: id });
+  if (!question)
+    throw new SignalError("not_found", tr("提问不存在", "Question not found"), { ref: id });
   return question;
 }
 
@@ -30,12 +32,20 @@ export const questionOps: Handlers<
 > = {
   async "question.ask"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
-    requirePhase(issue, UNFINISHED, "任务已结束，不能再提问");
+    requirePhase(
+      issue,
+      UNFINISHED,
+      tr("任务已结束，不能再提问", "The issue is closed, so no more questions can be asked"),
+    );
     let addresseeId: string | null = null;
     if (args.addressee) {
       const addressee = await findActiveMember(tx.db, args.addressee, tx.member);
       if (addressee.kind !== "human") {
-        throw new SignalError("invalid_input", "答复对象须为人", { refs: [addressee.handle] });
+        throw new SignalError(
+          "invalid_input",
+          tr("答复对象须为人", "The addressee must be a human"),
+          { refs: [addressee.handle] },
+        );
       }
       addresseeId = addressee.id;
     } else {
@@ -81,14 +91,22 @@ export const questionOps: Handlers<
   },
 
   async "question.answer"(tx, args) {
-    tx.requireHuman("只有人能答复提问");
+    tx.requireHuman(tr("只有人能答复提问", "Only a human can answer a question"));
     const question = await findQuestion(tx, args.question);
     if (question.state === "withdrawn") {
-      throw new SignalError("question_closed", "提问已撤回", { state: question.state });
+      throw new SignalError(
+        "question_closed",
+        tr("提问已撤回", "The question has been withdrawn"),
+        { state: question.state },
+      );
     }
     const options: string[] = JSON.parse(question.options);
     if (args.option !== undefined && args.option >= options.length) {
-      throw new SignalError("invalid_input", "所选选项不存在", { candidates: options });
+      throw new SignalError(
+        "invalid_input",
+        tr("所选选项不存在", "The chosen option does not exist"),
+        { candidates: options },
+      );
     }
     const issue = await findIssue(tx.db, question.issue_id);
     const last = await tx.db
@@ -127,7 +145,10 @@ export const questionOps: Handlers<
   async "question.withdraw"(tx, args) {
     const question = await findQuestion(tx, args.question);
     if (question.state !== "open") {
-      const message = question.state === "answered" ? "提问已答复，不能撤回" : "提问已撤回";
+      const message =
+        question.state === "answered"
+          ? tr("提问已答复，不能撤回", "The question has been answered and cannot be withdrawn")
+          : tr("提问已撤回", "The question has been withdrawn");
       throw new SignalError("question_closed", message, { state: question.state });
     }
     const asker = await tx.db
@@ -135,7 +156,10 @@ export const questionOps: Handlers<
       .select("member_id")
       .where("id", "=", question.session_id)
       .executeTakeFirstOrThrow();
-    if (asker.member_id !== tx.member.id) tx.requireHuman("只有提问成员或人能撤回");
+    if (asker.member_id !== tx.member.id)
+      tx.requireHuman(
+        tr("只有提问成员或人能撤回", "Only the member who asked or a human can withdraw this"),
+      );
     const issue = await findIssue(tx.db, question.issue_id);
     await tx.db
       .updateTable("question")
@@ -162,7 +186,11 @@ export const questionOps: Handlers<
         .where("comment.id", "=", args.parent)
         .executeTakeFirst();
       if (parent?.issue_id !== issue.id) {
-        throw new SignalError("not_found", "被回复的评论不存在", { ref: args.parent });
+        throw new SignalError(
+          "not_found",
+          tr("被回复的评论不存在", "The comment being replied to does not exist"),
+          { ref: args.parent },
+        );
       }
       if (!parent.deleted_at) replyTo = { commentId: parent.id, memberId: parent.member_id };
     }

@@ -21,6 +21,7 @@ import type {
   Sort,
   WriteResult,
 } from "../../src/contract/index.ts";
+import { locale, tr } from "./i18n.ts";
 
 /** 服务端给出的拒绝，按 code 区分 facts。 */
 export class ApiError extends Error {
@@ -36,14 +37,14 @@ export class Unauthenticated extends Error {}
 async function send<T>(name: OperationName | QueryName, variables: object): Promise<T> {
   const response = await fetch("/graphql", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "accept-language": locale },
     body: JSON.stringify({ query: documents[name], variables }),
   }).catch(() => {
-    throw new Error("无法连接服务");
+    throw new Error(tr("无法连接服务", "Cannot reach the server"));
   });
   if (response.status === 401) {
     queryClient.setQueryData(SIGNED_IN, false);
-    throw new Unauthenticated("请重新登录");
+    throw new Unauthenticated(tr("请重新登录", "Please log in again"));
   }
   const body = await response.json();
   const [error] = body.errors ?? [];
@@ -144,7 +145,11 @@ export function useLiveRefresh() {
 }
 
 export async function signIn(token: string) {
-  const response = await fetch("/session", { method: "POST", body: token });
+  const response = await fetch("/session", {
+    method: "POST",
+    headers: { "accept-language": locale },
+    body: token,
+  });
   if (!response.ok) throw new Error((await response.json()).errors[0].message);
   queryClient.removeQueries({ predicate: isData });
   queryClient.setQueryData(SIGNED_IN, true);

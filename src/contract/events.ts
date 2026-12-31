@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TextSource } from "./exchange.ts";
+import { tr } from "./locale.ts";
 import {
   ClaimEndReason,
   Phase,
@@ -110,7 +111,10 @@ const payloads = {
   "comment.deleted": z.object({
     commentId: z.string(),
     discussionId: z.string().nullable(),
-    commentSeq: z.number().int().describe("该评论发表时的位置"),
+    commentSeq: z
+      .number()
+      .int()
+      .describe(tr("该评论发表时的位置", "Position when the comment was posted")),
   }),
   "reaction.updated": z.object({ source: TextSource, emoji: z.string(), on: z.boolean() }),
   "mention.created": z.object({ memberId: z.string(), source: TextSource }),
@@ -149,7 +153,9 @@ const payloads = {
   "settings.updated": z.object({
     object: SettingsObject,
     id: z.string(),
-    name: z.string().describe("凭据为所属成员的 handle"),
+    name: z
+      .string()
+      .describe(tr("凭据为所属成员的 handle", "For a credential, the handle of its member")),
     action: z.enum(["created", "edited", "deleted", "revoked"]),
     changes: Changes,
   }),
@@ -176,7 +182,7 @@ const envelope = {
   commitId: z.string(),
   projectId: z.string().nullable(),
   issueId: z.string().nullable(),
-  identifier: z.string().nullable().describe("Issue 编号"),
+  identifier: z.string().nullable().describe(tr("Issue 编号", "Issue identifier")),
   by: SessionRef.nullable(),
   causeId: z.string().nullable(),
   at: Timestamp,

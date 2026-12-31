@@ -4,7 +4,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { TasksClientExtension } from "@modelcontextprotocol/client/ext/tasks";
 import type { Browser, Page } from "playwright-core";
 import { revokeCredential } from "../../src/server/auth.ts";
-import { type App, launch, openApp } from "./app.ts";
+import { type App, launch, openApp, startApp } from "./app.ts";
 
 let browser: Browser;
 before(async () => {
@@ -724,4 +724,36 @@ test("列表与首页直接显示被哪条任务、被谁卡住", async (t) => {
   await page.getByRole("button", { name: "被 API-7、API-8 阻塞" }).click();
   await page.getByRole("option", { name: /API-8/ }).click();
   await page.waitForURL(`${app.url}/issue/API-8`);
+});
+
+test("界面语言：默认随浏览器，切换后保留，服务端报错同一种语言", async (t) => {
+  const app = await startApp();
+  const context = await browser.newContext({ locale: "en-US" });
+  t.after(async () => {
+    await context.close();
+    await app.close();
+  });
+  const page = await context.newPage();
+  await page.goto(app.url);
+  await page.getByLabel("Token").fill("wrong");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByText("The token is invalid").waitFor();
+  await page.getByLabel("Token").fill(app.human.token);
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByRole("heading", { name: "Needs attention" }).waitFor();
+
+  await page.goto(`${app.url}/settings`);
+  await page.getByLabel("Time zone").fill("Mars/Base");
+  await page.keyboard.press("Enter");
+  await page.getByText("Invalid time zone: Mars/Base").waitFor();
+
+  await page.getByRole("button", { name: "中文" }).click();
+  await page.getByRole("heading", { name: "语言" }).waitFor();
+  await page.goto(`${app.url}/views`);
+  await page.getByRole("link", { name: "可领取" }).waitFor();
+  await page.goto(`${app.url}/settings`);
+  await page.getByRole("button", { name: "English" }).click();
+  await page.getByRole("heading", { name: "Language" }).waitFor();
+  await page.goto(`${app.url}/views`);
+  await page.getByRole("link", { name: "Claimable", exact: true }).waitFor();
 });

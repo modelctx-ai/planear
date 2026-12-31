@@ -27,6 +27,9 @@ web/            网页，见 web.md
 - 接口层只调用 `SignalService` 的 `execute` 和 `query`，遍历 `operations`、`queries` 生成接口，不写业务规则，不直接改表。
 - `Actor` 由认证层给出。成员身份来自凭据，不能来自参数。人的会话标识固定为 `web`。
 - 事件的 `payload` 和错误的 `facts` 按类型写在 `src/contract/events.ts`、`errors.ts`，新增一种时先在那里定义结构。
+- 给人和 Agent 看的文字写成 `tr("中文", "English")`，服务端在 `src/contract/locale.ts`，网页在 `web/src/i18n.ts`。遗漏英文会使 `test/locale.test.ts` 失败。只进日志的 `new Error` 用中文。
+- 报错在请求期间确定语言，不要存成模块级常量；zod 的提示写成 `{ error: () => tr(…) }`。工具与参数说明在启动时确定。
+- 网页只从 `src/contract` 引入类型。需要运行的代码放在不依赖 Node 的单独文件里直接引入，如 `day.ts`。
 - 业务拒绝抛出 `SignalError`，接口层原样返回 `code`、`message`、`facts`。
 - 一次操作是一个写事务。业务数据和 `event` 记录一起提交，`seq` 与提交顺序一致，可作游标。
 - 依赖是否满足、是否可领取只在数据库视图 `dependency_fact` 和 `issue_fact` 中判断，其他代码读取结果。

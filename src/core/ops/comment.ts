@@ -1,5 +1,6 @@
 import type { TextSource } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { ReactionTarget } from "../../db/schema.ts";
 import { type Topic, toTextSource } from "../exchange/publish.ts";
 import { loadReactions } from "../exchange/reactions.ts";
@@ -28,7 +29,8 @@ export async function findComment(tx: Tx, id: string): Promise<Found> {
     .where("id", "=", id)
     .where("deleted_at", "is", null)
     .executeTakeFirst();
-  if (!reply) throw new SignalError("not_found", "评论不存在", { ref: id });
+  if (!reply)
+    throw new SignalError("not_found", tr("评论不存在", "Comment not found"), { ref: id });
   const discussion = await findDiscussion(tx.db, reply.discussion_id);
   return { table: "discussion_comment", row: reply, discussion };
 }
@@ -195,9 +197,16 @@ export const commentOps: Handlers<"comment.resolve" | "comment.delete" | "reacti
     const { table, row } = found;
     if (row.parent_id) {
       const root = await rootOf(tx, table, row.id);
-      throw new SignalError("invalid_input", "只能解决整个话题，请给出顶层评论", {
-        candidates: [root.id],
-      });
+      throw new SignalError(
+        "invalid_input",
+        tr(
+          "只能解决整个话题，请给出顶层评论",
+          "Only a whole thread can be resolved. Give its top-level comment",
+        ),
+        {
+          candidates: [root.id],
+        },
+      );
     }
     let replyId: string | null = null;
     if (args.resolved && args.reply) {
@@ -207,7 +216,11 @@ export const commentOps: Handlers<"comment.resolve" | "comment.delete" | "reacti
         reply.row.id !== row.id &&
         (await rootOf(tx, table, reply.row.id)).id === row.id;
       if (!sameThread) {
-        throw new SignalError("invalid_input", "该回复不在这个话题中", { refs: [args.reply] });
+        throw new SignalError(
+          "invalid_input",
+          tr("该回复不在这个话题中", "That reply is not in this thread"),
+          { refs: [args.reply] },
+        );
       }
       replyId = reply.row.id;
     }

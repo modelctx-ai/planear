@@ -2,12 +2,8 @@ import {
   CircleAlert,
   CircleArrowDown,
   CircleCheck,
-  CircleDashed,
+  CircleMinus,
   CirclePause,
-  SignalHigh,
-  SignalLow,
-  SignalMedium,
-  Siren,
   Users,
 } from "lucide-react";
 import type {
@@ -98,7 +94,7 @@ export const TeamIcon = ({ team }: { team: TeamRef | null }) =>
 
 const HEALTH_ICONS = { on_track: CircleCheck, at_risk: CircleAlert, off_track: CircleArrowDown };
 export function HealthIcon({ health }: { health: ProjectHealth | null }) {
-  const Icon = health ? HEALTH_ICONS[health] : CircleDashed;
+  const Icon = health ? HEALTH_ICONS[health] : CircleMinus;
   const title = health ? HEALTH[health] : tr("未填写健康度", "No health set");
   return (
     <span className={`health ${health ?? "none"}`} role="img" aria-label={title} title={title}>
@@ -107,25 +103,36 @@ export function HealthIcon({ health }: { health: ProjectHealth | null }) {
   );
 }
 
-const PRIORITY_ICONS = {
-  urgent: Siren,
-  high: SignalHigh,
-  normal: SignalMedium,
-  low: SignalLow,
-} as const;
+const BARS = { high: 3, normal: 2, low: 1 } as const;
+/** 三格信号表示高低，未点亮的格子留淡影。紧急为实心方块。 */
 export function PriorityIcon({ priority }: { priority: Priority }) {
   const title = PRIORITIES[priority];
-  if (priority === "none") {
-    return (
-      <span className="priority none" role="img" aria-label={title} title={title}>
-        ···
-      </span>
-    );
-  }
-  const Icon = PRIORITY_ICONS[priority];
   return (
     <span className={`priority ${priority}`} role="img" aria-label={title} title={title}>
-      <Icon />
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+        {priority === "urgent" ? (
+          <path
+            fillRule="evenodd"
+            d="M4 1h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3Zm3 3 .3 5h1.4L9 4H7Zm1 6.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z"
+          />
+        ) : (
+          [0, 1, 2].map((bar) =>
+            priority === "none" ? (
+              <rect key={bar} x={1.5 + bar * 5} y={7.25} width={3} height={1.5} rx={0.75} />
+            ) : (
+              <rect
+                key={bar}
+                x={1.5 + bar * 5}
+                y={8 - bar * 3}
+                width={3}
+                height={6 + bar * 3}
+                rx={1}
+                opacity={bar < BARS[priority] ? 1 : 0.3}
+              />
+            ),
+          )
+        )}
+      </svg>
     </span>
   );
 }

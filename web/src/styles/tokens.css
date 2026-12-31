@@ -2,10 +2,11 @@
   color-scheme: light dark;
   --side: light-dark(#f4f3f1, #0e0e0f);
   --page: light-dark(#fdfcfb, #151516);
-  --raised: light-dark(#ffffff, #1c1c1e);
-  --hover: light-dark(#f1f0ed, #1f1f21);
-  --active: light-dark(#e9e7e4, #29292c);
-  --line: light-dark(#e7e5e1, #262628);
+  --raised: light-dark(#ffffff, #1f1f22);
+  --thumb: light-dark(#ffffff, #3a3a3f);
+  --hover: light-dark(#f1f0ed, #232326);
+  --active: light-dark(#e9e7e4, #2d2d31);
+  --line: light-dark(#e7e5e1, #2f2f33);
   --text: light-dark(#23211f, #e8e6e3);
   --muted: light-dark(#6d6a66, #918f8b);
   --accent: light-dark(#4d57b8, #6d77d6);
@@ -21,6 +22,8 @@
   --radius-card: 7px;
   --radius-control: 6px;
   --radius-option: 5px;
+  /* 页面左右边距，页头、列表、正文共用。 */
+  --gutter: 16px;
   /* 页头一栏的高度，吸顶的组名接在它下面。 */
   --bar: 44px;
   font:

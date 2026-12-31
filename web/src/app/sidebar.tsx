@@ -5,15 +5,19 @@ import {
   CircleUser,
   FileText,
   Inbox,
+  Languages,
   Layers,
   LayoutTemplate,
   List,
+  LogOut,
   PencilLine,
   Plus,
   Search,
+  Settings,
   SlidersHorizontal,
   SquarePen,
   Star,
+  SunMoon,
   Tag,
   Users,
   UsersRound,
@@ -31,7 +35,7 @@ import { createProject } from "../project/create.tsx";
 import { createTeam } from "../team/create.tsx";
 import { Avatar } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
-import { CycleIcon, TeamIcon } from "../ui/icons.tsx";
+import { CycleIcon, HealthIcon } from "../ui/icons.tsx";
 import { type MenuItem, openMenu } from "../ui/overlay.tsx";
 
 function openThemeMenu() {
@@ -59,10 +63,16 @@ function openLanguageMenu() {
 }
 
 export const account = (): MenuItem[] => [
-  { key: "settings", label: tr("设置", "Settings"), hint: "G S", run: () => navigate("/settings") },
-  { key: "theme", label: tr("主题", "Theme"), run: openThemeMenu },
-  { key: "language", label: tr("语言", "Language"), run: openLanguageMenu },
-  { key: "logout", label: tr("退出登录", "Log out"), run: () => void signOut() },
+  {
+    key: "settings",
+    icon: <Settings />,
+    label: tr("设置", "Settings"),
+    hint: "G S",
+    run: () => navigate("/settings"),
+  },
+  { key: "theme", icon: <SunMoon />, label: tr("主题", "Theme"), run: openThemeMenu },
+  { key: "language", icon: <Languages />, label: tr("语言", "Language"), run: openLanguageMenu },
+  { key: "logout", icon: <LogOut />, label: tr("退出登录", "Log out"), run: () => void signOut() },
 ];
 
 export function Sidebar({ openPalette }: { openPalette: () => void }) {
@@ -152,7 +162,7 @@ export function Sidebar({ openPalette }: { openPalette: () => void }) {
             {...(!(team.currentCycle && location === cyclePath(team.currentCycle)) && {
               under: `/team/${team.key}`,
             })}
-            icon={<TeamIcon team={team} />}
+            icon={<UsersRound />}
           >
             {team.name}
           </NavItem>
@@ -180,7 +190,7 @@ export function Sidebar({ openPalette }: { openPalette: () => void }) {
             key={p.id}
             href={`/project/${p.key}`}
             under={`/project/${p.key}`}
-            icon={<span className="project-key">{p.key.slice(0, 3)}</span>}
+            icon={p.health ? <HealthIcon health={p.health} /> : <Box />}
           >
             {p.name}
           </NavItem>
@@ -215,11 +225,7 @@ export function SettingsNav() {
       </NavItem>
       <h2>{tr("项目", "Projects")}</h2>
       {projects.map((p) => (
-        <NavItem
-          key={p.id}
-          href={`/settings/project/${p.key}`}
-          icon={<span className="project-key">{p.key.slice(0, 3)}</span>}
-        >
+        <NavItem key={p.id} href={`/settings/project/${p.key}`} icon={<Box />}>
           {p.name}
         </NavItem>
       ))}

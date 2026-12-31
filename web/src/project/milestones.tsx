@@ -5,7 +5,7 @@ import { write } from "../lib/api.ts";
 import { today } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { Ring, Time } from "../ui/bits.tsx";
-import { IconButton } from "../ui/controls.tsx";
+import { DateInput, IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { attempt, type MenuItem, openDialog, openMenu } from "../ui/overlay.tsx";
 
@@ -110,10 +110,10 @@ const editMilestone = (project: Project, milestone?: Milestone) =>
           placeholder={tr("名称", "Name")}
           defaultValue={milestone?.name}
         />
-        <input
+        <DateInput
           name="targetDate"
-          type="date"
-          aria-label={tr("目标日期", "Target date")}
+          label={tr("目标日期", "Target date")}
+          empty={tr("目标日期", "Target date")}
           defaultValue={milestone?.targetDate ?? ""}
         />
       </div>

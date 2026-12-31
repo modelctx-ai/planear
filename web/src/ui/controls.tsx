@@ -1,6 +1,7 @@
 import { Plus, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { Sort } from "../../../src/contract/index.ts";
+import { shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { attempt } from "./overlay.tsx";
 
@@ -14,11 +15,12 @@ export function IconButton({
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
   pressed?: boolean;
+  className?: string;
 }) {
   return (
     <button
       type="button"
-      className="icon"
+      className={rest.className ? `icon ${rest.className}` : "icon"}
       aria-label={label}
       aria-pressed={rest.pressed}
       title={label}
@@ -26,6 +28,61 @@ export function IconButton({
     >
       {children}
     </button>
+  );
+}
+
+/** 日期按界面语言显示，点开选择；直接键入时换成浏览器的分段输入。 */
+export function DateInput({
+  label,
+  empty,
+  value,
+  defaultValue = "",
+  onChange,
+  ...rest
+}: {
+  label: string;
+  /** 没有日期时显示的文字。 */
+  empty: string;
+  /** 给出时由外部控制，否则随表单提交。 */
+  value?: string;
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+  name?: string;
+  required?: boolean;
+}) {
+  const [own, setOwn] = useState(defaultValue);
+  const [typing, setTyping] = useState(false);
+  const current = typing ? own : (value ?? own);
+  // 键入途中的年份还不完整，写完才算数。
+  const commit = () => {
+    if (typing && own !== value) onChange?.(own);
+    setTyping(false);
+  };
+  return (
+    <span className={typing ? "date typing" : "date"}>
+      <input
+        type="date"
+        aria-label={label}
+        title={label}
+        value={current}
+        {...rest}
+        onChange={(event) => {
+          setOwn(event.target.value);
+          if (!typing) onChange?.(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") commit();
+          else if (!typing && /^(\d|Arrow|Backspace|Delete)/.test(event.key)) {
+            setOwn(current);
+            setTyping(true);
+          }
+        }}
+        onBlur={commit}
+      />
+      <span className={current ? undefined : "muted"} aria-hidden>
+        {current ? shortDate(new Date(`${current}T00:00:00`)) : empty}
+      </span>
+    </span>
   );
 }
 

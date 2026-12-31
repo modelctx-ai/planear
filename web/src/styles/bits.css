@@ -28,10 +28,6 @@
   width: 16px;
   color: var(--muted);
 }
-.priority.none {
-  font-size: 10px;
-  letter-spacing: -1px;
-}
 .priority.urgent {
   color: var(--danger);
 }
@@ -103,8 +99,20 @@
   border-radius: 5px;
 }
 .avatar.nobody {
-  border: 1px dashed var(--muted);
+  border: 1px dashed color-mix(in srgb, var(--muted) 70%, transparent);
   background: none;
+  color: var(--muted);
+}
+.avatar.nobody svg {
+  width: 60%;
+  height: 60%;
+}
+.icon.star[aria-pressed="true"]:not(:hover) {
+  background: none;
+}
+.icon.star[aria-pressed="true"] svg {
+  color: var(--working);
+  fill: currentColor;
 }
 .avatar.system {
   background: var(--line);

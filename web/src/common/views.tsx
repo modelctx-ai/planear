@@ -19,6 +19,7 @@ export const FavoriteButton = ({
   <IconButton
     label={favorite ? tr("取消收藏", "Remove from favorites") : tr("收藏", "Favorites")}
     pressed={favorite}
+    className="star"
     onClick={() => void attempt(() => save(!favorite))}
   >
     <Star />

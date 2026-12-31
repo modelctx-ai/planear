@@ -87,16 +87,19 @@ textarea.title {
 .properties dd button:hover {
   background: var(--hover);
 }
-.unset:not(:focus)::-webkit-datetime-edit {
-  opacity: 0;
-}
 .dialog textarea {
   min-height: 84px;
 }
-.properties input[type="date"] {
+.properties .date {
+  display: grid;
+}
+.properties .date input {
   padding: 3px 8px;
   border-color: transparent;
   background: none;
+}
+.properties .date input:hover {
+  background: var(--hover);
 }
 .properties section {
   margin-top: 18px;
@@ -299,6 +302,13 @@ section .delivery {
 .comment-body:hover .comment-actions,
 .comment-actions:focus-within {
   opacity: 1;
+}
+/* 与上方的评论正文对齐 */
+.comment > .quiet {
+  margin-left: 19px;
+}
+.comment > .composer {
+  margin-left: 25px;
 }
 .comment.resolved {
   padding-block: 2px;

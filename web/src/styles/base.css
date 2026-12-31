@@ -119,9 +119,65 @@ select {
   background: var(--raised);
 }
 textarea {
+  display: block;
   resize: vertical;
   field-sizing: content;
   max-height: 60vh;
+}
+select {
+  appearance: none;
+  field-sizing: content;
+  padding-right: 24px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23898784' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  background-size: 12px;
+  text-overflow: ellipsis;
+}
+/* 显示格式化后的日期，浏览器自带的分段只在键入时出现。 */
+.date {
+  display: inline-grid;
+  align-items: center;
+  min-width: 0;
+}
+.date > * {
+  grid-area: 1 / 1;
+}
+.date input {
+  position: relative;
+  width: 0;
+  min-width: 100%;
+  color: transparent;
+  cursor: pointer;
+}
+.date > span {
+  padding: 0 9px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 1;
+}
+.date input::-webkit-datetime-edit {
+  opacity: 0;
+}
+.date input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  opacity: 0;
+  cursor: pointer;
+}
+.date.typing {
+  min-width: 124px;
+}
+.date.typing input {
+  color: inherit;
+}
+.date.typing input::-webkit-datetime-edit {
+  opacity: 1;
+}
+.date.typing > span {
+  visibility: hidden;
 }
 ::placeholder {
   color: var(--muted);

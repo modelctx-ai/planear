@@ -5,6 +5,7 @@ import { read } from "../lib/api.ts";
 import { dateOf, shortDate } from "../lib/date.ts";
 import { REGION, tr } from "../lib/i18n.ts";
 import { cycleName, REVIEW_MODES } from "../lib/names.ts";
+import { DateInput } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { CycleIcon } from "../ui/icons.tsx";
 import { type Anchor, attempt, openDialog, openMenu } from "../ui/overlay.tsx";
@@ -151,12 +152,12 @@ export function openDueMenu(issues: Targets, anchor?: Anchor) {
               submit={tr("保存", "Save")}
               onSubmit={(form) => change(issues, { dueDate: textOf(form, "date") })}
             >
-              <input
-                type="date"
+              <DateInput
                 name="date"
                 required
                 data-focus
-                aria-label={tr("截止日期", "Due date")}
+                label={tr("截止日期", "Due date")}
+                empty={tr("截止日期", "Due date")}
                 defaultValue={current ?? dateOf(new Date())}
               />
             </Dialog>,

@@ -1,4 +1,7 @@
 /* 看板 */
+.board ~ .hidden-count {
+  padding: 0 16px 10px;
+}
 main:has(.board) {
   display: flex;
   flex-direction: column;
@@ -9,7 +12,7 @@ main:has(.board) {
   flex: 1;
   gap: 10px;
   min-height: 0;
-  padding: 10px 12px;
+  padding: 12px var(--gutter);
   overflow-x: auto;
 }
 .column {
@@ -54,6 +57,15 @@ main:has(.board) {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+/* 与所在的列重复，悬停或键盘移到时才出现 */
+.regroup {
+  display: flex;
+  opacity: 0;
+}
+.card:hover .regroup,
+.regroup:focus-within {
+  opacity: 1;
 }
 .card-title {
   display: block;

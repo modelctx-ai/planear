@@ -1,4 +1,12 @@
-import { AlarmClock, Archive, CheckCheck, ChevronLeft, CircleDot, Ellipsis } from "lucide-react";
+import {
+  AlarmClock,
+  Archive,
+  CheckCheck,
+  ChevronLeft,
+  CircleDot,
+  Ellipsis,
+  Inbox,
+} from "lucide-react";
 import { useState } from "react";
 import type { InboxReason, InboxTopic, Project } from "../../../src/contract/index.ts";
 import { useRead, write } from "../lib/api.ts";
@@ -214,7 +222,7 @@ export function InboxPage() {
   });
   const project = projects.find((p) => p.id === selected?.projectUpdate?.projectId);
   return (
-    <div className={selected ? "split chosen inbox" : "split inbox"}>
+    <div className={selected ? "split chosen" : "split"}>
       <div className="split-list">
         <PageHeader
           title={<h1>{snoozed ? tr("稍后提醒", "Snoozed") : tr("收件箱", "Inbox")}</h1>}
@@ -279,6 +287,11 @@ export function InboxPage() {
           );
         })}
       </div>
+      {!selected && topics.length > 0 && (
+        <div className="split-blank">
+          <Inbox />
+        </div>
+      )}
       {selected && (
         <div className="split-detail">
           <div className="topic-tools">

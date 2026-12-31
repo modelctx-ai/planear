@@ -4,6 +4,7 @@ import { read } from "../../lib/api.ts";
 import { tr } from "../../lib/i18n.ts";
 import { cycleName, FACTS, PHASES, PRIORITIES } from "../../lib/names.ts";
 import { Avatar, Dot, labelColor, sessionName } from "../../ui/bits.tsx";
+import { DateInput } from "../../ui/controls.tsx";
 import { Dialog, textOf } from "../../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../../ui/icons.tsx";
 import { type Anchor, attempt, type MenuItem, openDialog, openMenu } from "../../ui/overlay.tsx";
@@ -222,13 +223,13 @@ export function openDays(
               submit={tr("确定", "Apply")}
               onSubmit={async (form) => choose(textOf(form, "date"))}
             >
-              <input
-                type="date"
+              <DateInput
                 name="date"
-                aria-label={tr("日期", "Date")}
                 required
                 data-focus
-                defaultValue={value && relativeDays(value) === null ? value : undefined}
+                label={tr("日期", "Date")}
+                empty={tr("日期", "Date")}
+                defaultValue={value && relativeDays(value) === null ? value : ""}
               />
             </Dialog>,
           ),

@@ -119,6 +119,7 @@ export function MemberPage({ handle }: { handle: string }) {
   return (
     <Page
       title={member.name}
+      parent={{ href: "/settings/members", name: tr("成员", "Members") }}
       actions={
         <>
           <button

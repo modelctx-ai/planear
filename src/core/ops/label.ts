@@ -82,7 +82,7 @@ export const labelOps: Handlers<
         .select("id")
         .where("name", "=", args.name)
         .executeTakeFirst();
-      if (existing) throw duplicate(tr("标签组", "List label groups"), args.name);
+      if (existing) throw duplicate(tr("标签组", "Label group"), args.name);
     }
     if (args.exclusive && !group.exclusive) await requireSingleLabel(tx, group);
     const name = args.name ?? group.name;

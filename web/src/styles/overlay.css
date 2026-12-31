@@ -35,16 +35,27 @@ dialog {
 }
 .segments {
   display: flex;
-  gap: 6px;
+  gap: 2px;
   margin-bottom: 8px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--active);
 }
 .segments button {
   flex: 1;
   justify-content: center;
+  min-height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
   color: var(--muted);
 }
+.segments button:hover {
+  color: var(--text);
+}
 .segments button[aria-pressed="true"] {
-  background: var(--active);
+  background: var(--thumb);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
   color: var(--text);
 }
 .settings .segments {
@@ -104,6 +115,16 @@ dialog {
   justify-content: center;
   min-width: 18px;
 }
+.option-icon svg {
+  color: var(--muted);
+}
+.option-icon :is(.phase, .priority, .health) svg,
+.option-icon svg.phase {
+  color: inherit;
+}
+.menu:has(.option-icon .project-key) .option-icon {
+  min-width: 28px;
+}
 .palette .option {
   min-height: 36px;
 }
@@ -137,14 +158,35 @@ kbd {
 }
 .dialog footer {
   justify-content: flex-end;
+  margin-top: 4px;
 }
 .dialog h2 {
   font-size: 13px;
 }
+.dialog:focus-visible {
+  outline: none;
+}
+/* 标题与正文像写在纸上，不套框 */
+.dialog :is(input.title, .title ~ textarea) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  outline: none;
+  resize: none;
+}
 .dialog input.title {
-  padding: 6px 8px;
   font-size: 17px;
   font-weight: 600;
+}
+.dialog .title ~ textarea {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.dialog .title ~ textarea ~ textarea {
+  min-height: 60px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
 }
 .dialog .quiet {
   align-self: flex-start;
@@ -158,6 +200,10 @@ kbd {
   flex-wrap: wrap;
   gap: 6px;
 }
+.properties-row :is(select, .date input) {
+  height: 28px;
+  padding-block: 0;
+}
 .properties-row select {
   width: auto;
   max-width: 200px;
@@ -170,8 +216,9 @@ kbd {
 .check input {
   width: auto;
 }
-.properties-row input[type="date"] {
-  width: auto;
+.pair .date {
+  flex: 1;
+  display: grid;
 }
 .healths {
   display: flex;

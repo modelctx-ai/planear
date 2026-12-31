@@ -3,6 +3,7 @@ import { read, write } from "../lib/api.ts";
 import { today } from "../lib/date.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { cycleName } from "../lib/names.ts";
+import { DateInput } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { attempt, type MenuItem, openDialog, openMenu } from "../ui/overlay.tsx";
 
@@ -87,18 +88,18 @@ const editCycle = (cycle: Cycle) =>
         defaultValue={cycle.name ?? ""}
       />
       <div className="pair">
-        <input
+        <DateInput
           name="startsOn"
-          type="date"
           required
-          aria-label={tr("开始日期", "Start date")}
+          label={tr("开始日期", "Start date")}
+          empty={tr("开始日期", "Start date")}
           defaultValue={cycle.startsOn}
         />
-        <input
+        <DateInput
           name="endsOn"
-          type="date"
           required
-          aria-label={tr("结束日期", "End date")}
+          label={tr("结束日期", "End date")}
+          empty={tr("结束日期", "End date")}
           defaultValue={cycle.endsOn}
         />
       </div>

@@ -4,10 +4,13 @@
   align-items: center;
   gap: 8px;
   min-height: 34px;
-  padding: 0 16px;
+  padding: 0 var(--gutter);
   background: color-mix(in srgb, var(--hover) 65%, var(--page));
   font-size: 13px;
   font-weight: 550;
+}
+.list .group .icon {
+  margin-right: -5px;
 }
 .list .group,
 main > section > .group {
@@ -40,9 +43,15 @@ main > section > .group {
   align-items: center;
   gap: 9px;
   min-height: 38px;
-  padding: 0 16px;
+  padding: 0 var(--gutter);
   content-visibility: auto;
   contain-intrinsic-height: 38px;
+}
+.row > .icon:last-child {
+  margin-right: -5px;
+}
+.row > [role="img"] {
+  display: inline-flex;
 }
 .row[style] {
   padding-left: calc(16px + var(--depth) * 26px);
@@ -145,12 +154,12 @@ main > section > .group {
 .peek {
   position: fixed;
   z-index: 2;
-  top: 16px;
+  top: calc(var(--bar) + 16px);
   right: 16px;
-  bottom: 16px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  max-height: calc(100dvh - var(--bar) - 32px);
   width: min(460px, calc(100vw - 32px));
   padding: 12px 20px 24px;
   overflow-y: auto;
@@ -216,7 +225,11 @@ main > section > .group {
   background: var(--hover);
 }
 .row .identifier {
-  min-width: 52px;
+  min-width: 58px;
+  white-space: nowrap;
+}
+.row .project-key {
+  min-width: 28px;
 }
 .row-title {
   min-width: 60px;
@@ -243,7 +256,7 @@ main > section > .group {
   color: var(--muted);
 }
 .filters {
-  padding: 8px 16px;
+  padding: 8px var(--gutter);
   border-bottom: 1px solid var(--line);
 }
 .filters ul,
@@ -302,12 +315,21 @@ main > section > .group {
 }
 
 .search {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  margin-right: 4px;
   color: var(--muted);
 }
+.search svg {
+  position: absolute;
+  left: 8px;
+  width: 13px;
+  pointer-events: none;
+}
 .search input {
-  width: 150px;
-  padding: 3px 8px;
+  width: 180px;
+  height: 28px;
+  padding: 0 8px 0 27px;
+  color: var(--text);
 }

@@ -20,9 +20,10 @@ export function ProjectTable({
       <table>
         <thead>
           <tr>
-            {[tr("名称", "Name"), ...columns.map((name) => PROPERTIES[name])].map((name) => (
-              <th key={name} scope="col">
-                {name}
+            <th scope="col">{tr("名称", "Name")}</th>
+            {columns.map((name) => (
+              <th key={name} scope="col" data-column={name}>
+                {PROPERTIES[name]}
               </th>
             ))}
           </tr>
@@ -46,7 +47,7 @@ export function ProjectTable({
                   </Link>
                 </td>
                 {columns.map((name) => (
-                  <td key={name}>
+                  <td key={name} data-column={name}>
                     <Cell project={project} name={name} />
                   </td>
                 ))}

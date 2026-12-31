@@ -1,9 +1,10 @@
-import { Check, CircleDashed, CircleUser, Ellipsis, SignalHigh, Tag, X } from "lucide-react";
+import { Check, CircleDashed, CircleUser, Ellipsis, Tag, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Issue } from "../../../src/contract/index.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { IconButton } from "../ui/controls.tsx";
+import { PriorityIcon } from "../ui/icons.tsx";
 import { openIssueMenu } from "./menu.tsx";
 import { openAssigneeMenu, openIssueLabelMenu, openPriorityMenu } from "./property-menus.tsx";
 import { openStatusMenu } from "./status.tsx";
@@ -42,7 +43,7 @@ export function SelectionBar({ issues, clear }: { issues: Issue[]; clear: () => 
   const actions: [string, ReactNode, (issues: Issue[], anchor: Element) => unknown][] = [
     [tr("状态", "Status"), <CircleDashed key="status" />, openStatusMenu],
     [tr("经办人", "Assignee"), <CircleUser key="assignee" />, openAssigneeMenu],
-    [tr("优先级", "Priority"), <SignalHigh key="priority" />, openPriorityMenu],
+    [tr("优先级", "Priority"), <PriorityIcon key="priority" priority="high" />, openPriorityMenu],
     [tr("标签", "Labels"), <Tag key="labels" />, openIssueLabelMenu],
   ];
   return createPortal(

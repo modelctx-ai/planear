@@ -358,8 +358,8 @@ export function EventLine({
       <span>
         {event.by && !own && (
           <Link href={`/member/${event.by.member.handle}`}>{sessionName(event.by)}</Link>
-        )}{" "}
-        {subject} {text}
+        )}
+        {event.by && !own && subject && <span className="muted"> · </span>} {subject} {text}
       </span>
       <span className="when">
         {own && event.by?.member.kind === "agent" && <span>{sessionLabel(event.by)}</span>}

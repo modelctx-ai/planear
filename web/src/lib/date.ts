@@ -3,9 +3,11 @@ import { REGION, tr } from "./i18n.ts";
 
 /** 过了结束日期还没有人结束。 */
 export const isOverdue = (cycle: Cycle) => !cycle.closedAt && cycle.endsOn < today();
+/** 今年的和半年以内的不写年份。 */
 export const shortDate = (time: Date) =>
   time.toLocaleDateString(REGION, {
-    ...(time.getFullYear() !== new Date().getFullYear() && { year: "numeric" }),
+    ...(time.getFullYear() !== new Date().getFullYear() &&
+      Math.abs(time.getTime() - Date.now()) > 183 * 86_400_000 && { year: "numeric" }),
     month: tr("long", "short"),
     day: "numeric",
   });

@@ -4,8 +4,8 @@ import type { DependencyCondition, IssueDetail, IssueRef } from "../../../src/co
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
-import { Avatar, LabelChip, sessionName, Time } from "../ui/bits.tsx";
-import { IconButton } from "../ui/controls.tsx";
+import { Avatar, LabelChip, None, sessionName, Time } from "../ui/bits.tsx";
+import { DateInput, IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { openDialog } from "../ui/overlay.tsx";
@@ -64,7 +64,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         <dt>{tr("经办人", "Assignee")}</dt>
         <dd>
           <button type="button" onClick={(e) => void openAssigneeMenu(issue, e.currentTarget)}>
-            <Avatar member={issue.assignee} /> {issue.assignee?.name ?? tr("无", "None")}
+            <Avatar member={issue.assignee} /> {issue.assignee?.name ?? <None />}
           </button>
         </dd>
         <dt>{tr("标签", "Labels")}</dt>
@@ -77,7 +77,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
             {issue.labels.map((label) => (
               <LabelChip key={label.id} label={label} />
             ))}
-            {issue.labels.length === 0 && <Plus />}
+            {issue.labels.length === 0 && <None />}
           </button>
         </dd>
         {Boolean(issue.milestone || project?.milestones.length) && (
@@ -89,7 +89,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
                 aria-label={tr("里程碑", "Milestone")}
                 onClick={(e) => void openMilestoneMenu(issue, e.currentTarget)}
               >
-                {issue.milestone?.name ?? tr("无", "None")}
+                {issue.milestone?.name ?? <None />}
               </button>
             </dd>
           </>
@@ -103,19 +103,18 @@ export function Properties({ issue }: { issue: IssueDetail }) {
                 aria-label={tr("周期", "Cycle")}
                 onClick={(e) => void openCycleMenu(issue, e.currentTarget)}
               >
-                {issue.cycle ? cycleName(issue.cycle) : tr("无", "None")}
+                {issue.cycle ? cycleName(issue.cycle) : <None />}
               </button>
             </dd>
           </>
         )}
         <dt>{tr("截止", "Due")}</dt>
         <dd>
-          <input
-            type="date"
-            aria-label={tr("截止日期", "Due date")}
-            className={issue.dueDate ? undefined : "unset"}
+          <DateInput
+            label={tr("截止日期", "Due date")}
+            empty={tr("无", "None")}
             value={issue.dueDate ?? ""}
-            onChange={(e) => void updateIssue(issue, { dueDate: e.target.value || null })}
+            onChange={(date) => void updateIssue(issue, { dueDate: date || null })}
           />
         </dd>
         <dt>{tr("验收", "Review")}</dt>

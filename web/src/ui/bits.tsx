@@ -1,3 +1,4 @@
+import { User } from "lucide-react";
 import type { Cycle, LabelRef, MemberRef, SessionRef } from "../../../src/contract/index.ts";
 import { ago, isOverdue, shortDate } from "../lib/date.ts";
 import { REGION, tr } from "../lib/i18n.ts";
@@ -8,10 +9,17 @@ export const CycleDates = ({ cycle }: { cycle: Cycle }) => (
   </span>
 );
 
+/** 没有设置的属性，比已设置的淡。 */
+export const None = () => <span className="muted">{tr("无", "None")}</span>;
+
 /** 人为圆形，Agent 为方形。 */
 export function Avatar({ member }: { member: MemberRef | null }) {
   if (!member)
-    return <span className="avatar nobody" role="img" aria-label={tr("无经办人", "No assignee")} />;
+    return (
+      <span className="avatar nobody" role="img" aria-label={tr("无经办人", "No assignee")}>
+        <User />
+      </span>
+    );
   let hue = 0;
   for (const char of member.handle) hue = (hue * 31 + char.charCodeAt(0)) % 360;
   return (

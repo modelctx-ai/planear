@@ -95,19 +95,22 @@ async function session(db: Db, req: IncomingMessage, res: ServerResponse) {
   res.writeHead(204, { "set-cookie": cookie }).end();
 }
 
+const sessionRequired = (res: ServerResponse) =>
+  sendError(
+    res,
+    400,
+    "invalid_input",
+    tr(
+      "Agent 须用请求头 Signal-Session 声明会话标识",
+      "An agent must declare its session in the Signal-Session header",
+    ),
+  );
+
 function graphqlRoute(service: SignalService): RouteHandler {
   const handler = createGraphqlHandler(service);
   return async (req, res, { memberId, session }) => {
     if (!session) {
-      return sendError(
-        res,
-        400,
-        "invalid_input",
-        tr(
-          "Agent 须用请求头 Signal-Session 声明会话标识",
-          "An agent must declare its session in the Signal-Session header",
-        ),
-      );
+      return sessionRequired(res);
     }
     const body = await readBody(req);
     if (body === null) {
@@ -153,15 +156,7 @@ function filesRoute(service: SignalService): RouteHandler {
         );
       }
       if (!session) {
-        return sendError(
-          res,
-          400,
-          "invalid_input",
-          tr(
-            "Agent 须用请求头 Signal-Session 声明会话标识",
-            "Agents must state their session with the Signal-Session header",
-          ),
-        );
+        return sessionRequired(res);
       }
       const body = await readBytes(req, MAX_FILE_BYTES);
       if (body === null) {

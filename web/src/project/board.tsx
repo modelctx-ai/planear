@@ -26,9 +26,11 @@ export function ProjectBoard({
         // biome-ignore lint/a11y/noStaticElementInteractions: 键盘用户在卡片上改同一属性
         <section
           key={group.key}
-          className={dragging && over === group.key ? "column over" : "column"}
+          className="column"
+          {...(dragging && over === group.key && { "data-over": true })}
           onDragOver={(event) => {
-            if (!dragging || fieldKey(dragging, groupBy) === group.key) return;
+            if (!dragging) return;
+            if (fieldKey(dragging, groupBy) === group.key) return setOver(null);
             event.preventDefault();
             setOver(group.key);
           }}
@@ -56,25 +58,36 @@ export function ProjectBoard({
                 }}
                 onDragEnd={() => setDragging(null)}
               >
-                <Link href={`/project/${project.key}`} draggable={false} className="card-title">
-                  {project.name}
-                </Link>
+                <div className="card-top">
+                  <Link
+                    href={`/project/${project.key}`}
+                    draggable={false}
+                    className="card-title grow"
+                  >
+                    {project.name}
+                  </Link>
+                  <span className="regroup">
+                    <FieldButton project={project} field={groupBy} />
+                  </span>
+                </div>
                 {shown.has("progress") && project.progress && (
                   <p className="muted">{project.progress}</p>
                 )}
                 <div className="card-bottom">
                   {(Object.keys(PROJECT_FIELDS) as ProjectField[])
-                    .filter((field) => shown.has(field) || field === groupBy)
+                    .filter((field) => shown.has(field) && field !== groupBy)
                     .map((field) => (
                       <FieldButton key={field} project={project} field={field} />
                     ))}
                   <span className="grow" />
                   {details.map((name) =>
                     name === "issues" ? (
-                      <span key={name} className="chip sub-issues">
-                        <Ring {...project.completion} />
-                        {project.completion.done}/{project.completion.total}
-                      </span>
+                      project.completion.total > 0 && (
+                        <span key={name} className="chip sub-issues">
+                          <Ring {...project.completion} />
+                          {project.completion.done}/{project.completion.total}
+                        </span>
+                      )
                     ) : (
                       <Cell key={name} project={project} name={name} />
                     ),

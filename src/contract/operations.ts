@@ -339,6 +339,7 @@ export const queries = {
       after: z.number().int().min(0).optional().describe("只返回此位置之后的事件，0 为从头"),
       issue: IssueKey.optional(),
       project: ProjectKey.optional(),
+      member: MemberKey.optional().describe("只返回该成员的操作"),
       before: z
         .number()
         .int()

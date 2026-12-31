@@ -865,6 +865,8 @@ export async function toHistory<E extends HistoryEntry | ViewChange = HistoryEnt
     db,
     rows.map((e) => e.session_id),
   );
+  const issues = await loadIssueRefs(db, [...new Set(rows.flatMap((e) => e.issue_id ?? []))]);
+  const identifiers = new Map(issues.map((issue) => [issue.id, issue.identifier]));
   const entries = rows.map((e) => ({
     seq: e.seq,
     id: e.id,
@@ -872,6 +874,7 @@ export async function toHistory<E extends HistoryEntry | ViewChange = HistoryEnt
     type: e.type,
     projectId: e.project_id,
     issueId: e.issue_id,
+    identifier: identifiers.get(e.issue_id ?? "") ?? null,
     by: e.session_id ? get(sessions, e.session_id) : null,
     causeId: e.cause_id,
     payload: JSON.parse(e.payload),

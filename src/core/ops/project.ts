@@ -3,7 +3,7 @@ import { SignalError } from "../../contract/index.ts";
 import { isLooser, loadProjects, loadVocabulary } from "../read.ts";
 import { findActiveMember, findProject, findTeam } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
-import { type Handlers, nextLabels, patchEach } from "./shared.ts";
+import { emitSettings, type Handlers, nextLabels, patchEach } from "./shared.ts";
 
 const DEFAULT_STATUSES: [name: string, phase: Phase][] = [
   ["待整理", "backlog"],
@@ -207,6 +207,7 @@ export const projectOps: Handlers<
       .insertInto("label_group")
       .values({ ...group, exclusive: args.exclusive ? 1 : 0 })
       .execute();
+    await emitSettings(tx, "label_group", group, "created");
     return { data: async () => ({ group }) };
   },
 
@@ -240,6 +241,7 @@ export const projectOps: Handlers<
         description: args.description,
       })
       .execute();
+    await emitSettings(tx, "label", { id, name: args.name }, "created");
     return {
       data: async () => {
         const [label] = await loadVocabulary(tx.db, id);

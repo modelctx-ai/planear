@@ -12,10 +12,10 @@ const inbox = async (w: World, who: string) =>
 
 test("提问进入答复对象的收件箱；标已读不改变任务", async () => {
   const w = await World.sample();
-  assert.deepEqual(await inbox(w, "lead"), [["WEB-43", 1, "question"]]);
+  assert.deepEqual(await inbox(w, "lead"), [["WEB-43", 2, "question,assignment"]]);
   const before = await w.issue("WEB-43");
   const result = await w.step(() => w.as("lead").do("inbox.mark_read", {}), []);
-  assert.deepEqual(result, { marked: 1 });
+  assert.deepEqual(result, { marked: 2 });
   assert.deepEqual(await inbox(w, "lead"), []);
   assert.deepEqual(await w.issue("WEB-43"), before);
   const all = await w.as("lead").read("inbox.list", { unreadOnly: false });
@@ -36,7 +36,7 @@ test("评论：提及、回复、关注各送一条，不通知自己", async ()
   const issue = "API-8";
   const comment = (who: string, body: string, parent?: string) =>
     w.as(who).do("comment.create", { issue, body, ...(parent && { parent }) });
-  await w.as("lead").do("inbox.mark_read", {});
+  for (const who of ["lead", "codex/a", "review/a"]) await w.as(who).do("inbox.mark_read", {});
 
   const { comment: first } = await w.step(
     () => comment("codex/a", "请 @review 看一下，`@design` 不算，@nobody 不存在，参考 WEB-42"),
@@ -220,4 +220,75 @@ test("讨论与收件箱翻页", async () => {
   await assert.rejects(w.as("design/a").read("inbox.list", { cursor: "坏" }), {
     code: "invalid_input",
   });
+});
+
+test("指派：任务交到别人手里就送达对方，退回和重新打开同样送达交付者", async () => {
+  const w = await World.empty();
+  const lead = w.as("lead");
+  const codex = w.as("codex/a");
+  const latest = async (who: string) => {
+    const [topic] = (await w.as(who).read("inbox.list", {})).topics;
+    return topic && [topic.issue?.identifier, topic.items[0]?.reason, topic.items[0]?.excerpt];
+  };
+  await lead.do("project.create", { key: "X", name: "项目", lead: "me" });
+  await lead.do("issue.create", {
+    project: "X",
+    title: "登录",
+    description: "@codex 看一下",
+    assignee: "@codex",
+  });
+  // 同时被指派和提及只送一条。
+  const { unread } = await w.service.query(
+    { memberId: "codex", session: { key: "a" } },
+    "claim.mine",
+    {},
+  );
+  assert.equal(unread, 1);
+  assert.deepEqual(await latest("codex/a"), ["X-1", "assignment", "登录"]);
+
+  // 领取响应已含任务内容，不必再读一遍。
+  const claimed = await codex.write("issue.claim", { issue: "X-1" });
+  assert.equal(claimed.unread, 0);
+  const submitted = await codex.write("delivery.submit", {
+    claim: claimed.data.claim.id,
+    note: "完成",
+    readUpTo: await w.seq(),
+    reviewer: "@review",
+  });
+  assert.equal(submitted.unread, 0);
+  assert.deepEqual(await latest("review/a"), ["X-1", "assignment", "登录"]);
+  const { delivery } = submitted.data;
+  await w.as("review/a").do("review.reject", { delivery: delivery.id, reason: "缺少测试" });
+  assert.deepEqual(await latest("codex/a"), ["X-1", "assignment", "缺少测试"]);
+
+  await codex.do("issue.assign", { issue: "X-1", assignee: "me" });
+  await codex.do("issue.create", { project: "X", title: "自己做", assignee: "me" });
+  assert.equal((await codex.read("inbox.list", {})).unread, 1);
+  await lead.do("issue.assign", { issue: "X-1", assignee: null });
+  assert.equal((await codex.read("inbox.list", {})).unread, 1);
+});
+
+test("未读数：确认已读只标随响应给出的消息，Agent 的评论仍未读，重试时重新计算", async () => {
+  const w = await World.empty();
+  const codex = w.as("codex/a");
+  await w.as("lead").do("project.create", { key: "X", name: "项目" });
+  await w.as("lead").do("issue.create", { project: "X", title: "登录" });
+  const claimed = await codex.write("issue.claim", { issue: "X-1" }, { idempotencyKey: "k" });
+  const claim = claimed.data.claim.id;
+  assert.equal(claimed.unread, 0);
+  await w.as("lead").do("comment.create", { issue: "X-1", body: "@codex 用抽屉" });
+  await w.as("review/a").do("comment.create", { issue: "X-1", body: "@codex 接口已改" });
+
+  const first = await codex.write("progress.report", { claim, text: "一半" });
+  assert.deepEqual([first.unread, first.notices?.unseen.length], [2, 1]);
+  const next = await codex.write(
+    "progress.report",
+    { claim, text: "快好了" },
+    { readUpTo: first.position },
+  );
+  assert.equal(next.unread, 1);
+  const [topic] = (await codex.read("inbox.list", {})).topics;
+  assert.equal(topic?.items[0]?.by?.member.handle, "review");
+  const replay = await codex.write("issue.claim", { issue: "X-1" }, { idempotencyKey: "k" });
+  assert.deepEqual([replay.commitId, replay.unread], [claimed.commitId, 1]);
 });

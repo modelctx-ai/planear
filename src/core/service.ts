@@ -17,6 +17,7 @@ import {
 } from "../contract/index.ts";
 import { type Db, readOnly } from "../db/open.ts";
 import { documentReaders } from "./documents/readers.ts";
+import { countUnread, readIssueInbox } from "./exchange/inbox.ts";
 import { exchangeReaders } from "./exchange/readers.ts";
 import { pageIssues } from "./filter/index.ts";
 import { claimOps } from "./ops/claim.ts";
@@ -196,7 +197,12 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
         .where("key", "=", idempotencyKey)
         .executeTakeFirst();
       if (previous) {
-        if (previous.request_hash === requestHash) return JSON.parse(previous.response);
+        if (previous.request_hash === requestHash) {
+          return {
+            ...JSON.parse(previous.response),
+            unread: await countUnread(trx, tx.member.id),
+          };
+        }
         throw new SignalError("idempotency_conflict", "该幂等键已用于不同的请求", {
           key: idempotencyKey,
         });
@@ -223,6 +229,10 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
 
     let claim = outcome.issueId ? await activeClaim(trx, outcome.issueId) : undefined;
     if (claim?.session_id !== tx.session.id) claim = undefined;
+    // 交付会结束领取，但它同样确认了已读到的位置。
+    if (outcome.issueId && acknowledged !== undefined && (claim || name === "delivery.submit")) {
+      await readIssueInbox(tx, outcome.issueId, acknowledged);
+    }
     if (claim && acknowledged !== undefined && acknowledged > claim.read_up_to) {
       claim.read_up_to = acknowledged;
       await trx
@@ -237,6 +247,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
       commitId: changed ? tx.commitId : null,
       position: await latestSeq(trx),
       notices: claim ? await loadNotices(trx, claim) : null,
+      unread: await countUnread(trx, tx.member.id),
     };
     if (idempotencyKey) {
       await trx
@@ -278,6 +289,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
         const result = {
           data: await reader(context, args),
           position: await latestSeq(connection),
+          unread: await countUnread(connection, me.id),
         };
         return result as ReadResult<QueryOutput<typeof name>>;
       });

@@ -28,11 +28,11 @@ function stub(respond: (name: string) => unknown = () => null) {
   const service = {
     async execute(actor: Actor, name: string, input: unknown, options: unknown) {
       calls.push({ actor, name, input, options });
-      return { data: respond(name), commitId: null, position: 7, notices: null };
+      return { data: respond(name), commitId: null, position: 7, unread: 0, notices: null };
     },
     async query(actor: Actor, name: string, input: unknown) {
       calls.push({ actor, name, input });
-      return { data: respond(name), position: 7 };
+      return { data: respond(name), position: 7, unread: 0 };
     },
   } as unknown as SignalService;
   return { service, calls };

@@ -44,12 +44,12 @@ const service = {
   async execute(actor: Actor, name: string, input: unknown, options: unknown) {
     const call = { actor, name, input, options };
     calls.push(call);
-    return { data: respond(call), commitId: "c1", position: 7, notices: null };
+    return { data: respond(call), commitId: "c1", position: 7, unread: 0, notices: null };
   },
   async query(actor: Actor, name: string, input: unknown) {
     const call = { actor, name, input };
     calls.push(call);
-    return { data: respond(call), position: 7 };
+    return { data: respond(call), position: 7, unread: 0 };
   },
 } as unknown as SignalService;
 
@@ -130,13 +130,13 @@ test("入参、重试键和返回值原样传递", async () => {
   const { body } = await graphql(
     `mutation ($filter: Filter) {
       issueClaimNext(input: { filter: $filter }, idempotencyKey: "k", readUpTo: 3) {
-        data { claim { id } } commitId position notices { unseen { seq } }
+        data { claim { id } } commitId position unread notices { unseen { seq } }
       }
     }`,
     { filter },
   );
   assert.deepEqual(body, {
-    data: { issueClaimNext: { data: null, commitId: "c1", position: 7, notices: null } },
+    data: { issueClaimNext: { data: null, commitId: "c1", position: 7, unread: 0, notices: null } },
   });
   assert.equal(calls[0]?.name, "issue.claim_next");
   assert.deepEqual({ ...(calls[0]?.input as object) }, { filter });

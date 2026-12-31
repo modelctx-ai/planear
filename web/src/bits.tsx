@@ -162,8 +162,9 @@ export function Avatar({ member }: { member: MemberRef | null }) {
   );
 }
 
-export const sessionName = ({ member, name, key }: SessionRef) =>
-  member.kind === "human" ? member.name : `${member.name} / ${name ?? key.slice(0, 8)}`;
+export const sessionLabel = ({ name, key }: SessionRef) => name ?? key.slice(0, 8);
+export const sessionName = (by: SessionRef) =>
+  by.member.kind === "human" ? by.member.name : `${by.member.name} / ${sessionLabel(by)}`;
 
 const COLORS = ["#5b7fd6", "#4c9a6a", "#c08a2e", "#c25f5f", "#8a63c4", "#3f97a6", "#b3638f"];
 /** 没有指定颜色的标签按编号取一个固定颜色。 */

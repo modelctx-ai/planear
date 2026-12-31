@@ -4,7 +4,7 @@ import { resolveFilter } from "../filter/index.ts";
 import { findProject } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
 import { loadViews, readView, resolveGroupBy, type SavedView } from "../views/index.ts";
-import type { Handlers } from "./shared.ts";
+import { emitView, type Handlers } from "./shared.ts";
 
 const viewOutcome = (tx: Tx, id: string) => ({
   data: async () => {
@@ -51,6 +51,7 @@ async function insertView(
       deleted_at: null,
     })
     .execute();
+  await emitView(tx, "view", id, null, view);
   return viewOutcome(tx, id);
 }
 
@@ -92,22 +93,38 @@ export const viewOps: Handlers<
     );
     const requeried =
       projects !== JSON.stringify(view.projects) || filter !== JSON.stringify(view.ownFilter);
+    const next = {
+      name: args.name ?? view.name,
+      visibility: args.visibility ?? view.visibility,
+      projects,
+      filter,
+      display: JSON.stringify(args.display ? await resolveDisplay(tx, args.display) : view.display),
+    };
     await tx.db
       .updateTable("saved_view")
       .set({
-        name: args.name ?? view.name,
-        visibility: args.visibility ?? view.visibility,
-        projects,
-        filter,
-        display: JSON.stringify(
-          args.display ? await resolveDisplay(tx, args.display) : view.display,
-        ),
+        ...next,
         query_version: view.queryVersion + (requeried ? 1 : 0),
         version: view.version + 1,
         updated_at: tx.at,
       })
       .where("id", "=", view.id)
       .execute();
+    const fields = ({ name, visibility, projects, filter, display }: typeof next) => ({
+      name,
+      visibility,
+      projects: JSON.parse(projects),
+      filter: JSON.parse(filter),
+      display: JSON.parse(display),
+    });
+    const before = {
+      name: view.name,
+      visibility: view.visibility,
+      projects: view.projects,
+      filter: view.ownFilter,
+      display: view.display,
+    };
+    await emitView(tx, "view", view.id, before, fields(next));
     return viewOutcome(tx, view.id);
   },
 
@@ -130,6 +147,7 @@ export const viewOps: Handlers<
       .where("id", "=", view.id)
       .execute();
     await tx.db.deleteFrom("view_favorite").where("view_id", "=", view.id).execute();
+    await emitView(tx, "view", view.id, { ...view }, null);
     return { data: async () => ({ id: view.id }) };
   },
 

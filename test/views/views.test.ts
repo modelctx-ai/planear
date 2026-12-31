@@ -250,7 +250,7 @@ test("删除状态：同阶段迁移，引用它的视图须由维护者处理",
   );
   const result = await w.step(
     () => lead.do("status.delete", { ...web, status: "进行中", moveTo: "联调中" }),
-    ["issue.updated"],
+    ["issue.updated", "settings.updated"],
   );
   assert.deepEqual(result, { moved: 1, affectedViews: [{ id: view.id, name: view.name }] });
   assert.equal((await w.issue("WEB-40")).status.id, status.id);

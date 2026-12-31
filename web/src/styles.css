@@ -1195,6 +1195,13 @@ section .delivery {
   gap: 9px;
   color: var(--muted);
 }
+.event.own {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.event .when {
+  display: flex;
+  gap: 9px;
+}
 .event span {
   overflow-wrap: anywhere;
 }

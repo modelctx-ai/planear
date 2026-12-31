@@ -1,7 +1,7 @@
 import { SignalError } from "../../contract/index.ts";
 import { loadProjectViews, readProjectView, resolveProjectFilter } from "../teams/project-views.ts";
 import { newId, type Tx } from "../tx.ts";
-import type { Handlers } from "./shared.ts";
+import { emitView, type Handlers } from "./shared.ts";
 
 const load = async (tx: Tx, id: string) => {
   const view = (await loadProjectViews(tx.db, tx.member.id)).find((v) => v.id === id);
@@ -39,6 +39,7 @@ export const projectViewOps: Handlers<
         updated_at: tx.at,
       })
       .execute();
+    await emitView(tx, "project_view", id, null, args);
     return viewOutcome(tx, id);
   },
 
@@ -50,6 +51,7 @@ export const projectViewOps: Handlers<
         current: await load(tx, view.id),
       });
     }
+    const before = await load(tx, view.id);
     await tx.db
       .updateTable("project_view")
       .set({
@@ -64,6 +66,14 @@ export const projectViewOps: Handlers<
       })
       .where("id", "=", view.id)
       .execute();
+    const fields = ({ name, visibility, filter, display }: typeof before) => ({
+      name,
+      visibility,
+      filter,
+      display,
+    });
+    const after = await load(tx, view.id);
+    await emitView(tx, "project_view", view.id, fields(before), fields(after));
     return viewOutcome(tx, view.id);
   },
 
@@ -71,6 +81,7 @@ export const projectViewOps: Handlers<
     const view = await requireOwned(tx, args.view);
     await tx.db.deleteFrom("project_view_favorite").where("view_id", "=", view.id).execute();
     await tx.db.deleteFrom("project_view").where("id", "=", view.id).execute();
+    await emitView(tx, "project_view", view.id, { ...view }, null);
     return { data: async () => ({ id: view.id }) };
   },
 

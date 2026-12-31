@@ -72,8 +72,9 @@ button {
   min-height: 28px;
   padding: 0 10px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-pill);
   background: var(--raised);
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -100,8 +101,8 @@ button.quiet {
 }
 button.icon {
   justify-content: center;
-  width: 26px;
-  min-height: 26px;
+  width: 28px;
+  min-height: 28px;
   padding: 0;
   color: var(--muted);
 }
@@ -111,6 +112,8 @@ button.icon[aria-pressed="true"] {
   color: var(--text);
 }
 button.bare {
+  border-radius: var(--radius-control);
+  font-weight: inherit;
   min-height: 0;
   padding: 0;
   text-align: left;

@@ -1,4 +1,18 @@
-import { FileText, Link2, Plus, X } from "lucide-react";
+import {
+  BadgeCheck,
+  Box,
+  Calendar,
+  FileText,
+  GitBranch,
+  Hash,
+  Link2,
+  Milestone,
+  Plus,
+  RefreshCw,
+  Tag,
+  X,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import { Link } from "wouter";
 import type {
   DependencyCondition,
@@ -14,12 +28,13 @@ import { pasteLink } from "../common/pasted.ts";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
-import { Avatar, LabelChip, None, sessionName, Time } from "../ui/bits.tsx";
+import { Avatar, LabelChip, sessionName, Time } from "../ui/bits.tsx";
 import { DateInput, IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { openDialog } from "../ui/overlay.tsx";
 import { updateIssue } from "./change.ts";
+import { copies } from "./menu.tsx";
 import { pickIssue } from "./pick.tsx";
 import {
   openAssigneeMenu,
@@ -38,6 +53,9 @@ export const RefRow = ({ issue }: { issue: IssueRef }) => (
     <span className="truncate">{issue.title}</span>
   </Link>
 );
+
+/** 还没填的属性，写出点它会做什么。 */
+const Unset = ({ children }: { children: ReactNode }) => <span className="muted">{children}</span>;
 
 export function Properties({ issue }: { issue: IssueDetail }) {
   const { claim: held, progress } = issue;
@@ -58,82 +76,93 @@ export function Properties({ issue }: { issue: IssueDetail }) {
     });
   return (
     <aside className="properties">
-      <dl>
-        <dt>{tr("状态", "Status")}</dt>
-        <dd>
-          <button type="button" onClick={(e) => void openStatusMenu(issue, e.currentTarget)}>
-            <PhaseIcon phase={issue.phase} /> {issue.status.name}
-          </button>
-        </dd>
-        <dt>{tr("优先级", "Priority")}</dt>
-        <dd>
-          <button type="button" onClick={(e) => openPriorityMenu(issue, e.currentTarget)}>
-            <PriorityIcon priority={issue.priority} /> {PRIORITIES[issue.priority]}
-          </button>
-        </dd>
-        <dt>{tr("经办人", "Assignee")}</dt>
-        <dd>
-          <button type="button" onClick={(e) => void openAssigneeMenu(issue, e.currentTarget)}>
-            <Avatar member={issue.assignee} /> {issue.assignee?.name ?? <None />}
-          </button>
-        </dd>
-        <dt>{tr("标签", "Labels")}</dt>
-        <dd>
+      <div className="copies">
+        <IconButton label={tr("复制链接", "Copy link")} onClick={() => copies.link(issue)}>
+          <Link2 />
+        </IconButton>
+        <IconButton label={tr("复制编号", "Copy ID")} onClick={() => copies.id(issue)}>
+          <Hash />
+        </IconButton>
+        <IconButton
+          label={tr("复制分支名", "Copy branch name")}
+          onClick={() => copies.branch(issue)}
+        >
+          <GitBranch />
+        </IconButton>
+      </div>
+      <section className="values">
+        <h3>{tr("属性", "Properties")}</h3>
+        <button type="button" onClick={(e) => void openStatusMenu(issue, e.currentTarget)}>
+          <PhaseIcon phase={issue.phase} /> {issue.status.name}
+        </button>
+        <button type="button" onClick={(e) => openPriorityMenu(issue, e.currentTarget)}>
+          <PriorityIcon priority={issue.priority} />
+          {issue.priority === "none" ? (
+            <Unset>{tr("设置优先级", "Set priority")}</Unset>
+          ) : (
+            PRIORITIES[issue.priority]
+          )}
+        </button>
+        <button type="button" onClick={(e) => void openAssigneeMenu(issue, e.currentTarget)}>
+          <Avatar member={issue.assignee} />
+          {issue.assignee?.name ?? <Unset>{tr("指派给", "Assign")}</Unset>}
+        </button>
+        {Boolean(issue.milestone || project?.milestones.length) && (
           <button
             type="button"
-            aria-label={tr("标签", "Labels")}
-            onClick={(e) => void openIssueLabelMenu(issue, e.currentTarget)}
+            aria-label={tr("里程碑", "Milestone")}
+            onClick={(e) => void openMilestoneMenu(issue, e.currentTarget)}
           >
-            {issue.labels.map((label) => (
-              <LabelChip key={label.id} label={label} />
-            ))}
-            {issue.labels.length === 0 && <None />}
+            <Milestone />
+            {issue.milestone?.name ?? <Unset>{tr("归入里程碑", "Add to milestone")}</Unset>}
           </button>
-        </dd>
-        {Boolean(issue.milestone || project?.milestones.length) && (
-          <>
-            <dt>{tr("里程碑", "Milestone")}</dt>
-            <dd>
-              <button
-                type="button"
-                aria-label={tr("里程碑", "Milestone")}
-                onClick={(e) => void openMilestoneMenu(issue, e.currentTarget)}
-              >
-                {issue.milestone?.name ?? <None />}
-              </button>
-            </dd>
-          </>
         )}
         {Boolean(issue.cycle || project?.team) && (
-          <>
-            <dt>{tr("周期", "Cycle")}</dt>
-            <dd>
-              <button
-                type="button"
-                aria-label={tr("周期", "Cycle")}
-                onClick={(e) => void openCycleMenu(issue, e.currentTarget)}
-              >
-                {issue.cycle ? cycleName(issue.cycle) : <None />}
-              </button>
-            </dd>
-          </>
+          <button
+            type="button"
+            aria-label={tr("周期", "Cycle")}
+            onClick={(e) => void openCycleMenu(issue, e.currentTarget)}
+          >
+            <RefreshCw />
+            {issue.cycle ? cycleName(issue.cycle) : <Unset>{tr("排入周期", "Add to cycle")}</Unset>}
+          </button>
         )}
-        <dt>{tr("截止", "Due")}</dt>
-        <dd>
+        <span className="due-value">
+          <Calendar />
           <DateInput
             label={tr("截止日期", "Due date")}
-            empty={tr("无", "None")}
+            empty={tr("设置截止日期", "Set due date")}
             value={issue.dueDate ?? ""}
             onChange={(date) => void updateIssue(issue, { dueDate: date || null })}
           />
-        </dd>
-        <dt>{tr("验收", "Review")}</dt>
-        <dd>
-          <button type="button" onClick={(e) => openReviewModeMenu(issue, e.currentTarget)}>
-            {REVIEW_MODES[issue.reviewMode.effective]}
-          </button>
-        </dd>
-      </dl>
+        </span>
+        <button type="button" onClick={(e) => openReviewModeMenu(issue, e.currentTarget)}>
+          <BadgeCheck /> {REVIEW_MODES[issue.reviewMode.effective]}
+        </button>
+      </section>
+      <section className="values">
+        <h3>{tr("标签", "Labels")}</h3>
+        <button
+          type="button"
+          aria-label={tr("标签", "Labels")}
+          onClick={(e) => void openIssueLabelMenu(issue, e.currentTarget)}
+        >
+          {issue.labels.map((label) => (
+            <LabelChip key={label.id} label={label} />
+          ))}
+          {issue.labels.length === 0 && (
+            <>
+              <Tag /> <Unset>{tr("添加标签", "Add label")}</Unset>
+            </>
+          )}
+        </button>
+      </section>
+      <section className="values">
+        <h3>{tr("项目", "Project")}</h3>
+        <Link href={`/project/${issue.projectKey}`}>
+          <Box /> <span className="truncate">{project?.name ?? issue.projectKey}</span>
+        </Link>
+      </section>
       {held && (
         <section className={issue.stalled ? "holder stalled" : "holder"}>
           <header>

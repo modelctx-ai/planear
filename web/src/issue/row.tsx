@@ -250,7 +250,7 @@ export function IssueRow({
         return (
           <span
             key={level}
-            className={`rail${own ? " own" : ""}${more ? " going" : ""}`}
+            className={`branch${own ? " own" : ""}${more ? " going" : ""}`}
             style={{ "--level": level } as CSSProperties}
           />
         );

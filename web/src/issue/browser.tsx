@@ -8,7 +8,7 @@ import { useIssues, useRead, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { useStored } from "../lib/stored.ts";
 import { IconButton } from "../ui/controls.tsx";
-import { MOD, useKeys } from "../ui/keys.ts";
+import { useKeys } from "../ui/keys.ts";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 import { hidingFilter, IssueDisplayPanel } from "./display.tsx";
 import { Facets } from "./facets.tsx";
@@ -96,11 +96,14 @@ export function Browser({
   const hidden = hiding.length > 0 && everything && total !== undefined && everything.total - total;
   const [facets, setFacets] = useStored<boolean>("facets");
 
+  const toggleFacets = () => setFacets(facets ? null : true);
+
   const filterButton = useRef<HTMLSpanElement>(null);
   useKeys({
     f: () => openFilterMenu(filter, edit, filterButton.current),
     "mod+b": () => update({ layout: display.layout === "board" ? "list" : "board" }),
-    "mod+i": () => setFacets(facets ? null : true),
+    "mod+i": toggleFacets,
+    "]": toggleFacets,
   });
 
   return (
@@ -126,10 +129,10 @@ export function Browser({
             </span>
             <IssueDisplayPanel display={display} layouts={LAYOUTS} update={update} reset={reset} />
             <IconButton
-              label={tr(`统计 ${MOD}I`, `Breakdown ${MOD}I`)}
+              label={tr("统计 ]", "Breakdown ]")}
               className="facets-toggle"
               pressed={facets === true}
-              onClick={() => setFacets(facets ? null : true)}
+              onClick={toggleFacets}
             >
               <PanelRight />
             </IconButton>

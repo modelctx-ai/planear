@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import type { Filter } from "../../../src/contract/index.ts";
 import { EventFeed } from "../common/activity.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
-import { propertiesOf } from "../issue/display.tsx";
 import { BY_PHASE, phaseScope, phaseTabs } from "../issue/scopes.ts";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
@@ -25,9 +24,6 @@ const NESTED: Query = {
   display: {
     ...BY_PHASE.display,
     nested: true,
-    properties: [...propertiesOf({ properties: null }), "project"] as NonNullable<
-      Query["display"]["properties"]
-    >,
   },
 };
 const ASSIGNED: Query = {

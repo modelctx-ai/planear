@@ -141,7 +141,7 @@ test("筛选、保存视图，再次打开结果相同", async (t) => {
 test("快捷键：移动、改优先级、搜索跳转、新建", async (t) => {
   const { app, world, page } = await openApp(t, browser);
   await page.keyboard.press("g");
-  await page.keyboard.press("a");
+  await page.keyboard.press("e");
   await page.waitForURL(`${app.url}/issues`);
   await card(page, "API-7").waitFor();
   await page.keyboard.press("j");
@@ -345,6 +345,8 @@ test("项目：改健康度、看板拖动、时间线，选项下次沿用", as
   };
   await project.hover();
   await page.mouse.down();
+  // 目标列在画面外，移过去时看板会滚动，要先在原处拖起来。
+  await project.hover({ position: { x: 20, y: 20 } });
   await over(column(page, "已完成"));
   await marked.getByRole("heading", { name: "已完成" }).waitFor();
   await over(page.locator(".column").filter({ has: project }));
@@ -600,7 +602,7 @@ test("邀请：管理员生成链接，对方注册后进入团队，退出后�
 
   const logIn = async (password: string) => {
     await guest.goto(app.url);
-    await guest.getByRole("button", { name: /^安娜/ }).click();
+    await guest.getByRole("button", { name: "Signal", exact: true }).click();
     await guest.getByRole("option", { name: "退出登录" }).click();
     await guest.getByLabel("登录名").fill("anna");
     await guest.getByLabel("密码", { exact: true }).fill(password);
@@ -833,7 +835,7 @@ test("截止日期可点选、键入和清空，键入写完才保存", async (t
   const input = page.getByLabel("截止日期");
   const saved = async () => (await world.issue("WEB-45")).dueDate;
   const year = new Date().getFullYear();
-  await date.getByText("无").waitFor();
+  await date.getByText("设置截止日期").waitFor();
   await input.fill(`${year}-03-05`);
   await date.getByText("3月5日").waitFor();
   assert.equal(await saved(), `${year}-03-05`);
@@ -849,7 +851,7 @@ test("截止日期可点选、键入和清空，键入写完才保存", async (t
   await page.reload();
   await date.getByText("5月5日").waitFor();
   await input.fill("");
-  await date.getByText("无").waitFor();
+  await date.getByText("设置截止日期").waitFor();
   assert.equal(await saved(), null);
 });
 

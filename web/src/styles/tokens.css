@@ -1,39 +1,48 @@
 :root {
   color-scheme: light dark;
-  --side: light-dark(#f4f3f1, #0e0e0f);
-  --page: light-dark(#fdfcfb, #151516);
-  --raised: light-dark(#ffffff, #1f1f22);
-  --thumb: light-dark(#ffffff, #3a3a3f);
-  --hover: light-dark(#f1f0ed, #232326);
-  --active: light-dark(#e9e7e4, #2d2d31);
-  --line: light-dark(#e7e5e1, #2f2f33);
-  --text: light-dark(#23211f, #e8e6e3);
-  --muted: light-dark(#6d6a66, #918f8b);
-  --accent: light-dark(#4d57b8, #6d77d6);
+  --side: light-dark(#efeff0, #09090a);
+  --page: light-dark(#f9f9fa, #121213);
+  --raised: light-dark(#ffffff, #1b1b1c);
+  /* 浮在页面之上的菜单、对话框和面板 */
+  --over: light-dark(#ffffff, #202022);
+  /* 主面板外框 */
+  --edge: light-dark(#e8e8ea, #1a1b1d);
+  --pill: light-dark(#ffffff, #1c1c1d);
+  --pill-on: light-dark(#e6e6e8, #29292b);
+  --thumb: light-dark(#ffffff, #3a3a3d);
+  --hover: light-dark(#f1f1f2, #1a1a1b);
+  --active: light-dark(#e6e6e8, #29292b);
+  --line: light-dark(#e6e6e8, #252628);
+  --text: light-dark(#2f2f31, #e3e4e6);
+  --muted: light-dark(#5c5c5e, #959597);
+  --accent: light-dark(#5e6ad2, #7a86e0);
   --on-accent: light-dark(#fff, #0d0e1a);
   --working: light-dark(#cf8b0f, #e3ab42);
   --danger: light-dark(#b93a32, #ec7168);
+  --urgent: light-dark(#e0602a, #f2784b);
   --warn: light-dark(#a96a06, #dfa23c);
   --good: light-dark(#2f7f52, #52ad79);
   --shadow: 0 8px 30px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 55%));
-  --code: light-dark(#f5f4f1, #1b1b1d);
+  --code: light-dark(#f1f1f2, #1c1c1e);
   --code-keyword: light-dark(#8d4bb5, #c394e0);
   --code-string: light-dark(#2f7f52, #7cc49a);
   --code-value: light-dark(#a96a06, #dfa95a);
   --code-name: light-dark(#3a63b8, #86a9ec);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --text-small: 12px;
-  --radius-dialog: 10px;
-  --radius-panel: 8px;
-  --radius-card: 7px;
-  --radius-control: 6px;
-  --radius-option: 5px;
+  --radius-dialog: 12px;
+  --radius-panel: 10px;
+  --radius-card: 8px;
+  --radius-control: 8px;
+  --radius-option: 8px;
+  --radius-pill: 99px;
   /* 页面左右边距，页头、列表、正文共用。 */
   --gutter: 16px;
   /* 页头一栏的高度，吸顶的组名接在它下面。 */
-  --bar: 44px;
+  --bar: 43px;
   font:
-    13px / 1.5 Inter,
+    13px / 1.5 "Inter Variable",
+    Inter,
     system-ui,
     "PingFang SC",
     "Microsoft YaHei",

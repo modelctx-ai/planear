@@ -8,7 +8,7 @@ import { attempt } from "../ui/overlay.tsx";
 import { Board } from "./board.tsx";
 import { propertiesOf } from "./display.tsx";
 import { type Manual, reorder, useDrag } from "./drag.ts";
-import { AddToGroup, GroupMark, presetOf } from "./group.tsx";
+import { AddToGroup, GroupMark, phaseOf, presetOf } from "./group.tsx";
 import { openIssueMenu, useIssueKeys } from "./menu.tsx";
 import { Peek } from "./peek.tsx";
 import { IssueRow, type Picking } from "./row.tsx";
@@ -45,9 +45,14 @@ export function Results({
     if (!next.delete(key)) next.add(key);
     setCollapsed(next);
   };
-  const shown = useMemo(() => propertiesOf(display), [display]);
+  const shown = useMemo(() => {
+    const names = new Set(propertiesOf(display));
+    // 都在同一项目内时不必逐条写出。
+    if (project) names.delete("project");
+    return names;
+  }, [display, project]);
   const nested = display.nested && display.subIssues && display.layout === "list";
-  const ancestors = useAncestors(items, nested);
+  const ancestors = useAncestors(items, nested || board);
   const byId = useMemo(
     () => new Map([...ancestors, ...items].map((issue) => [issue.id, issue])),
     [items, ancestors],
@@ -130,6 +135,25 @@ export function Results({
     if (other) void attempt(() => reorder(active, other, by === 1, manual));
   };
 
+  const columnAt = () => sections.findIndex((section) => active && section.items.includes(active));
+  /** 看板中选到相邻的非空列，尽量保持在同一高度。 */
+  const aside = (by: 1 | -1) => {
+    const at = columnAt();
+    const from = sections[at];
+    if (!from || !active) return void step(1);
+    const rest = by === 1 ? sections.slice(at + 1) : sections.slice(0, at).toReversed();
+    const to = rest.find((section) => section.items.length > 0);
+    const next = to?.items[Math.min(from.items.indexOf(active), to.items.length - 1)];
+    if (!next) return;
+    setActive(next.id);
+    rowOf(next)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  const moveAside = (by: 1 | -1) => {
+    const at = columnAt();
+    const [from, to] = [sections[at], sections[at + by]];
+    if (active && from && to) drag.moveTo(active, from.key, to.key);
+  };
+
   const [peeking, setPeeking] = useState(false);
   const open = () => active && navigate(issuePath(active));
   useKeys({
@@ -152,6 +176,16 @@ export function Results({
       const at = sections.find(({ items }) => items.some((issue) => issue.id === activeId));
       if (at && !board) fold(foldKey(at));
     },
+    "alt+t": () => {
+      const keys = sections.map((section) => foldKey(section));
+      setCollapsed(new Set(keys.every((key) => collapsed.has(key)) ? [] : keys));
+    },
+    ...(board && {
+      ArrowLeft: () => aside(-1),
+      ArrowRight: () => aside(1),
+      "mod+ArrowLeft": () => moveAside(-1),
+      "mod+ArrowRight": () => moveAside(1),
+    }),
   });
   const targets = chosen.length ? chosen : active ? [active] : [];
   useIssueKeys(targets, () => {
@@ -178,8 +212,9 @@ export function Results({
           }
           groupBy={groupBy}
           subGroupBy={subGroupBy}
-          hidden={display.hiddenGroups}
-          hide={(hiddenGroups) => update({ hiddenGroups })}
+          display={display}
+          update={update}
+          parentOf={(issue) => (issue.parentId ? byId.get(issue.parentId) : undefined)}
           collapsed={collapsed}
           fold={fold}
           project={project}
@@ -219,7 +254,7 @@ export function Results({
         return (
           <section key={key} {...(!subGroupBy && drag.group(section.key))}>
             {groupBy && (
-              <h2 className="group">
+              <h2 className="group" data-phase={phaseOf(section, groupBy)}>
                 <Fold open={!collapsed.has(key)} toggle={() => fold(key)}>
                   <GroupMark section={section} groupBy={groupBy} />
                   {section.name}

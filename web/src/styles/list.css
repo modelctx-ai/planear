@@ -3,11 +3,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--gutter);
-  background: color-mix(in srgb, var(--hover) 65%, var(--page));
+  background: color-mix(in srgb, var(--tint, var(--muted)) 7%, var(--page));
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
+}
+[data-phase="in_progress"] {
+  --tint: var(--working);
+}
+[data-phase="in_review"] {
+  --tint: var(--good);
+}
+[data-phase="done"] {
+  --tint: var(--accent);
 }
 .list .group .icon {
   margin-right: -5px;
@@ -49,10 +58,10 @@ main:has(> .page-header > .bar + .bar) {
   display: flex;
   align-items: center;
   gap: 9px;
-  min-height: 38px;
+  min-height: 44px;
   padding: 0 var(--gutter);
   content-visibility: auto;
-  contain-intrinsic-height: 38px;
+  contain-intrinsic-height: 44px;
 }
 .row > .icon:last-child {
   margin-right: -5px;
@@ -63,14 +72,14 @@ main:has(> .page-header > .bar + .bar) {
 .row[style] {
   padding-left: calc(16px + var(--depth) * 26px);
 }
-.row.context > :not(.rail) {
+.row.context > :not(.branch) {
   opacity: 0.5;
 }
 /* 从父任务图标下方拉到子任务的折线 */
-.row:has(> .rail) {
+.row:has(> .branch) {
   position: relative;
 }
-.rail {
+.branch {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -78,7 +87,7 @@ main:has(> .page-header > .bar + .bar) {
   width: 14px;
   pointer-events: none;
 }
-.rail.own::before {
+.branch.own::before {
   content: "";
   position: absolute;
   inset: 0 0 50% 0;
@@ -86,10 +95,10 @@ main:has(> .page-header > .bar + .bar) {
   border-width: 0 0 1px 1px;
   border-bottom-left-radius: 5px;
 }
-.rail.going {
+.branch.going {
   border-left: 1px solid var(--line);
 }
-.rail.own.going::before {
+.branch.own.going::before {
   left: -1px;
 }
 /* 复选框与组名前的箭头、行首图标与组图标各在一条线上 */
@@ -140,11 +149,11 @@ main:has(> .page-header > .bar + .bar) {
 }
 .row.pickable.picked,
 .table tr.picked {
-  background: color-mix(in srgb, var(--accent) 9%, var(--page));
+  background: color-mix(in srgb, var(--accent) 16%, var(--page));
 }
 .row.pickable.picked:is(.active, :hover),
 .table tr.picked:is(.active, :hover) {
-  background: color-mix(in srgb, var(--accent) 15%, var(--page));
+  background: color-mix(in srgb, var(--accent) 22%, var(--page));
 }
 [data-over] > .group {
   background: color-mix(in srgb, var(--accent) 15%, var(--page));
@@ -165,14 +174,14 @@ main:has(> .page-header > .bar + .bar) {
   position: fixed;
   z-index: 3;
   bottom: 24px;
-  left: calc(50% + 116px);
+  left: calc(50% + 146px);
   display: flex;
   align-items: center;
   gap: 2px;
   padding: 5px 6px 5px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
-  background: var(--raised);
+  background: var(--over);
   box-shadow: var(--shadow);
   translate: -50%;
 }
@@ -198,7 +207,7 @@ main:has(> .page-header > .bar + .bar) {
   overflow-y: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-dialog);
-  background: var(--raised);
+  background: var(--over);
   box-shadow: var(--shadow);
 }
 .peek > * {
@@ -234,7 +243,7 @@ main:has(> .page-header > .bar + .bar) {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--gutter);
   font-weight: 500;
 }
@@ -270,7 +279,7 @@ main:has(> .page-header > .bar + .bar) {
   background: var(--hover);
 }
 .row .identifier {
-  min-width: 58px;
+  min-width: 54px;
   white-space: nowrap;
 }
 .row .project-key {

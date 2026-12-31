@@ -29,7 +29,7 @@
   color: var(--muted);
 }
 .priority.urgent {
-  color: var(--danger);
+  color: var(--urgent);
 }
 .priority.high {
   color: var(--text);
@@ -126,11 +126,12 @@
 .chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 20px;
-  padding: 0 7px;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-pill);
+  font-weight: 500;
   background: none;
   font-size: var(--text-small);
   white-space: nowrap;

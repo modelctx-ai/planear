@@ -26,6 +26,7 @@ export function IssuePage({ id }: { id: string }) {
 
 function Detail({ issue }: { issue: IssueDetail }) {
   const { data: me } = useRead("member.me", {});
+  const { data: project } = useRead("project.get", { project: issue.projectId });
   const following = issue.followers.some((m) => m.id === me?.id);
   useIssueKeys([issue]);
   const save =
@@ -44,13 +45,17 @@ function Detail({ issue }: { issue: IssueDetail }) {
         title={
           <>
             <Crumbs>
-              <Link href={`/project/${issue.projectKey}/issues`}>{issue.projectKey}</Link>
+              <Link href={`/project/${issue.projectKey}/issues`}>
+                {project?.name ?? issue.projectKey}
+              </Link>
               {issue.ancestors.map((a) => (
                 <Link key={a.id} href={`/issue/${a.identifier}`} title={a.title}>
                   {a.identifier}
                 </Link>
               ))}
-              <span>{issue.identifier}</span>
+              <span>
+                {issue.identifier} <span className="muted">{issue.title}</span>
+              </span>
             </Crumbs>
             {issue.archivedAt && <span className="muted">{tr("已归档", "Archived")}</span>}
           </>

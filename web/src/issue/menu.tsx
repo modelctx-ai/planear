@@ -135,7 +135,7 @@ const toggleFollow = (issues: Issue[]) =>
     for (const { id } of issues) await write("follow.set", { issue: id, follow });
     toast(follow ? tr("已关注", "Following") : tr("已取消关注", "Unfollowed"));
   });
-const copies = {
+export const copies = {
   id: (issues: Targets) => copy(joined(issues, (issue) => issue.identifier)),
   link: (issues: Targets) =>
     copy(joined(issues, (issue) => `${location.origin}/issue/${issue.identifier}`)),

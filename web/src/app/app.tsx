@@ -23,6 +23,7 @@ import { createIssue } from "../issue/create.tsx";
 import { openTemplateMenu } from "../issue/template.tsx";
 import { read, SIGNED_IN, Unauthenticated, useLiveRefresh, useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { useStored } from "../lib/stored.ts";
 import { Discussions } from "../pages/discussions.tsx";
 import { DocumentPage, Documents } from "../pages/documents.tsx";
 import { Drafts } from "../pages/drafts.tsx";
@@ -50,7 +51,7 @@ import { Empty } from "../ui/page.tsx";
 import { OPEN_KEYS } from "./open.tsx";
 import { searchAll } from "./search.tsx";
 import { openShortcuts } from "./shortcuts.tsx";
-import { account, SettingsNav, Sidebar } from "./sidebar.tsx";
+import { account, Rail, SettingsNav, Sidebar } from "./sidebar.tsx";
 
 export function App() {
   const { data: signedIn, error } = useQuery({
@@ -89,6 +90,9 @@ function Workspace() {
   const [location] = useLocation();
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [location]);
+  const [hidden, setHidden] = useStored<true>("sidebar");
+  // 收件箱的列表占侧栏的位置。窄屏的导航盖在页面上，不收起。
+  const folded = (hidden === true || location === "/inbox") && !open;
 
   const { data: me } = useRead("member.me", {});
   const { data: projects } = useRead("project.list", {});
@@ -178,7 +182,7 @@ function Workspace() {
           key: "issues",
           icon: <List />,
           label: tr("所有任务", "All issues"),
-          hint: "G A",
+          hint: "G E",
           run: () => navigate("/issues"),
         },
         ...(teams ?? []).map((t) => ({
@@ -240,7 +244,10 @@ function Workspace() {
     "/": openPalette,
     "g h": () => navigate("/"),
     "g i": () => navigate("/inbox"),
-    "g a": () => navigate("/issues"),
+    "[": () => setHidden(hidden ? null : true),
+    "g a": () => navigate("/issues/active"),
+    "g b": () => navigate("/issues/backlog"),
+    "g e": () => navigate("/issues"),
     "g m": () => navigate("/my/assigned"),
     "g p": () => navigate("/projects"),
     "g d": () => navigate("/documents"),
@@ -250,7 +257,15 @@ function Workspace() {
 
   return (
     <div className={open ? "shell nav-open" : "shell"}>
-      {location.startsWith("/settings") ? <SettingsNav /> : <Sidebar openPalette={openPalette} />}
+      <div className={folded ? "nav folded" : "nav"}>
+        <Rail search={openPalette} />
+        {!folded &&
+          (location.startsWith("/settings") ? (
+            <SettingsNav />
+          ) : (
+            <Sidebar fold={() => setHidden(true)} />
+          ))}
+      </div>
       <button
         type="button"
         className="scrim"

@@ -1,32 +1,97 @@
 /* 框架 */
 .shell {
   display: grid;
-  grid-template-columns: 232px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   height: 100dvh;
+}
+.nav {
+  display: grid;
+  grid-template-columns: 48px 244px;
+  min-height: 0;
+}
+.nav.folded {
+  grid-template-columns: 48px;
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0;
+}
+.rail > * {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted);
+}
+.rail > .grow {
+  flex: 1;
+}
+.rail svg {
+  width: 17px;
+  height: 17px;
+}
+.rail > :is(a, button):hover,
+.rail > [aria-current] {
+  background: var(--active);
+  color: var(--text);
+}
+.rail > :first-child {
+  margin-bottom: 6px;
+}
+.rail > :first-child:hover {
+  background: none;
+}
+.rail .avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+/* 有等我处理或未读的内容 */
+.rail [data-waiting]::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--side);
+  border-radius: 50%;
+  background: var(--accent);
+  box-sizing: content-box;
 }
 .sidebar {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 10px 8px;
+  padding: 8px 8px 16px 4px;
   overflow-y: auto;
 }
 .sidebar header {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+  min-height: 36px;
   margin-bottom: 8px;
+  padding-left: 8px;
 }
-.sidebar .account {
+.sidebar header h1 {
   flex: 1;
   min-width: 0;
-  padding: 0 6px;
-  border: 0;
-  background: none;
-  font-weight: 600;
 }
-.sidebar .account:hover {
-  background: var(--active);
+.sidebar header .round {
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line);
 }
 .sidebar h2 {
   display: flex;
@@ -65,15 +130,13 @@
   height: 28px;
   padding: 0 8px;
   border-radius: var(--radius-control);
-  color: color-mix(in srgb, var(--text) 82%, transparent);
+  color: var(--muted);
+  font-weight: 500;
 }
 button.nav-item {
   border: 0;
   background: none;
   text-align: left;
-}
-.nav-item > svg {
-  color: var(--muted);
 }
 .nav-item:hover,
 .nav-item[aria-current] {
@@ -84,8 +147,8 @@ main {
   position: relative;
   margin: 8px 8px 8px 0;
   overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-panel);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-dialog);
   background: var(--page);
 }
 .page-header {
@@ -136,9 +199,10 @@ main {
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
-  min-height: 30px;
+  min-height: 32px;
   padding: 0 8px;
   border: 0;
+  border-radius: var(--radius-control);
   background: none;
   text-align: left;
 }
@@ -171,16 +235,21 @@ main {
   gap: 6px;
 }
 .tabs :is(a, button) {
-  min-height: 0;
-  padding: 3px 11px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--pill);
   color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 500;
   white-space: nowrap;
 }
 .tabs :is(a, button):hover,
 .tabs :is([aria-current], [aria-pressed="true"]) {
-  background: var(--active);
+  background: var(--pill-on);
   color: var(--text);
 }
 .crumbs {
@@ -210,4 +279,12 @@ main {
   content: "›";
   margin-right: 6px;
   color: var(--muted);
+}
+.workspace-name {
+  flex: 1;
+  font-weight: 600;
+}
+.avatar.workspace {
+  background: var(--accent);
+  color: var(--on-accent);
 }

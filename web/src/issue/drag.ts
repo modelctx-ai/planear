@@ -91,18 +91,28 @@ export function useDrag(groupBy: GroupBy | null, subGroupBy: GroupBy | null, man
     if (!at || !held || !accepts(at)) return;
     const { issue, from } = held;
     void attempt(async () => {
-      let current = issue;
-      for (const [index, change] of (dropsOf(from, at) ?? []).entries()) {
-        // 前一项改动会使版本变化，重新读取后再改下一项。
-        if (index > 0) current = await read("issue.get", { issue: issue.id });
-        if ((await change(current)) === false) return;
-      }
+      if (!(await carry(issue, from, at))) return;
       if (manual && at.id && at.id !== issue.id)
         await reorder(issue, { id: at.id }, at.below ?? false, manual);
     });
   };
+  /** 执行移动，被拒绝或取消时为假。 */
+  const carry = async (issue: Issue, from: Place, to: Place) => {
+    let current = issue;
+    for (const [index, change] of (dropsOf(from, to) ?? []).entries()) {
+      // 前一项改动会使版本变化，重新读取后再改下一项。
+      if (index > 0) current = await read("issue.get", { issue: issue.id });
+      if ((await change(current)) === false) return false;
+    }
+    return true;
+  };
 
   return {
+    /** 不拖动，直接移到另一组。 */
+    moveTo: (issue: Issue, from: Key, to: Key) => {
+      const [here, there] = [from, to].map((section): Place => ({ section, lane: null }));
+      if (here && there && dropsOf(here, there)) void attempt(() => carry(issue, here, there));
+    },
     /** 可拖动，也可放在它前后的任务。 */
     item: (issue: Issue, section: Key, lane: Key = null) => ({
       draggable:

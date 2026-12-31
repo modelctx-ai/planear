@@ -31,9 +31,10 @@ const DEFAULT_PROPERTIES: DisplayProperty[] = [
   "priority",
   "labels",
   "subIssues",
+  "project",
   "dueDate",
   "assignee",
-  "updated",
+  "created",
 ];
 export const propertiesOf = (display: Pick<ViewDisplay, "properties">): ReadonlySet<string> =>
   new Set(display.properties ?? DEFAULT_PROPERTIES);

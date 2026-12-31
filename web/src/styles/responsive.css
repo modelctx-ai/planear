@@ -29,11 +29,30 @@ main {
     margin-top: 20px;
   }
   .detail > .content > :is(.question.open, .delivery.pending),
-  .detail > .properties > :is(dl, .holder, .ratio-line, .ratio-line ~ section) {
+  .detail > .properties > :is(dl, .values, .holder, .ratio-line, .ratio-line ~ section) {
     order: 1;
   }
   .detail > .properties > dl {
     margin-block: 8px 16px;
+  }
+  .detail > .properties > .copies {
+    display: none;
+  }
+  .detail > .properties > .values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 4px;
+    margin-block: 6px 0;
+    padding: 6px;
+  }
+  .detail > .properties > .values h3 {
+    display: none;
+  }
+  .values > :is(button, a, .due-value) {
+    width: auto;
+  }
+  .detail > .content > h1 ~ .editable {
+    margin-top: 12px;
   }
   .detail > .properties > .ratio-line {
     margin-block: 12px 4px;
@@ -46,7 +65,7 @@ main {
     margin-block: 0 16px;
   }
   /* 与正文的分节标题同级 */
-  .detail > .properties > section:not(.holder) h3 {
+  .detail > .properties > section:not(.holder, .values) h3 {
     min-height: 26px;
     color: var(--text);
     font-size: 13px;
@@ -66,11 +85,11 @@ main {
   .shell {
     grid-template-columns: minmax(0, 1fr);
   }
-  .sidebar {
+  .nav {
     position: fixed;
     z-index: 5;
     inset: 0 auto 0 0;
-    width: 264px;
+    width: 292px;
     background: var(--side);
     transform: translateX(-100%);
     visibility: hidden;
@@ -78,7 +97,10 @@ main {
       transform 0.15s,
       visibility 0.15s;
   }
-  .nav-open .sidebar {
+  .nav .fold {
+    display: none;
+  }
+  .nav-open .nav {
     transform: none;
     visibility: visible;
     box-shadow: var(--shadow);
@@ -130,7 +152,7 @@ main {
   .row .pick {
     display: none;
   }
-  .rail {
+  .branch {
     left: calc(var(--gutter) + 7px + var(--level) * 26px);
   }
   .browse.with-facets {

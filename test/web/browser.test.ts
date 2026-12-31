@@ -889,7 +889,18 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   const [opened] = await Promise.all([page.waitForEvent("popup"), link.click()]);
   await opened.waitForURL(issue);
   await opened.close();
-  assert.equal(await link.locator("svg").count(), 1);
+  // 平台图标随网页提供，换深色时换成看得清的那一版。
+  const icon = link.locator("img:visible");
+  const light = await icon.getAttribute("src");
+  await page.emulateMedia({ colorScheme: "dark" });
+  const dark = await icon.getAttribute("src");
+  assert.notEqual(dark, light);
+  // 手动选了主题时，以所选的为准。
+  await page.locator(":root").evaluate((root) => root.setAttribute("data-theme", "light"));
+  assert.equal(await icon.getAttribute("src"), light);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator(":root").evaluate((root) => root.setAttribute("data-theme", "dark"));
+  assert.equal(await icon.getAttribute("src"), dark);
   assert.equal(
     await body.locator("p").first().innerText(),
     "见 issue: #23 结账页在 Safari 上白屏，参考上次的修复，还有 issue: ENG-12 fix login；再看 https://example.com/a。",
@@ -912,7 +923,12 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   await page.getByRole("button", { name: "添加链接" }).click();
   await dialog.getByLabel("网址").fill("https://gitlab.com/acme/api/core/-/merge_requests/12");
   await dialog.getByRole("button", { name: "添加" }).click();
-  await page.getByRole("link", { name: "MR: !12 订单接口加上幂等键" }).waitFor();
+  const merge = page.getByRole("link", { name: "MR: !12 订单接口加上幂等键" });
+  await merge.waitFor();
+  await page.waitForFunction(
+    "[...document.querySelectorAll('.lead img')].every((image) => image.naturalWidth > 0)",
+  );
+  assert.match((await merge.locator("img").getAttribute("src")) ?? "", /^\/assets\//);
 
   await page.goto(`${app.url}/project/WEB`);
   await page.getByRole("button", { name: "添加仓库" }).click();

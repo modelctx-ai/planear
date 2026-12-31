@@ -1,6 +1,14 @@
 {
   "files": {
-    "includes": ["src/**", "test/**", "web/**", "*.json", "!package-lock.json", "!web/public"]
+    "includes": [
+      "src/**",
+      "test/**",
+      "web/**",
+      "*.json",
+      "!package-lock.json",
+      "!web/public",
+      "!web/src/ui/platforms"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

@@ -40,6 +40,19 @@ svg {
   height: 15px;
   flex: none;
 }
+/* 深浅两版图标，按当前配色显示其中一版。 */
+:root[data-theme="dark"] .on-light,
+:root:not([data-theme="dark"]) .on-dark {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .on-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .on-dark {
+    display: inline;
+  }
+}
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;

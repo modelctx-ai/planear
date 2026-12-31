@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Page } from "playwright-core";
-import { launch, sampleTraces, signIn, startApp } from "./app.ts";
+import { launch, signIn, startApp } from "./app.ts";
 
 /**
  * 用标准样例给页面截图，每次数据相同，便于对比改动前后。先运行 npm run build。
@@ -38,7 +38,6 @@ const overflowing = (page: Page) =>
 
 await mkdir(values.out, { recursive: true });
 const app = await startApp();
-await sampleTraces(app);
 const browser = await launch();
 try {
   const context = await browser.newContext({

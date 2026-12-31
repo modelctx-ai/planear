@@ -99,6 +99,10 @@ const ROWS: Partial<Record<OperationName | QueryName, string[]>> = {
   "project_view.list": ["id", "name", "visibility", "owner"],
   "event.list": under("events", ["identifier", "type", "by", "at", "payload"]),
   "issue.history": ["type", "by", "at", "payload"],
+  "trace.calls": under("items", [
+    ...["seq", "trace", "at", "ms", "chars"],
+    ...under("steps", ["operation", "input", "select", "error", "skipped"]),
+  ]),
 };
 
 /** 写操作的回执保留这些字段，足够确认结果并继续下一步。 */

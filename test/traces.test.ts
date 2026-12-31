@@ -153,7 +153,7 @@ test("Agent 能读轨迹和汇总，重复查询从第二次起计数", async (t
   const { results } = result.structuredContent as {
     results: [
       { traces: number; calls: number; operations: object[]; failures: object[] },
-      { items: unknown[]; nextCursor: string },
+      { items: { steps: object[] }[]; nextCursor: string },
     ];
   };
   const [stats, page] = results;
@@ -165,7 +165,10 @@ test("Agent 能读轨迹和汇总，重复查询从第二次起计数", async (t
   assert.partialDeepStrictEqual(stats.failures, [
     { operation: "issue.get", code: "not_found", count: 2, traces: 1 },
   ]);
-  assert.equal(page.items.length, 2);
+  assert.deepEqual(
+    page.items.map(({ steps }) => steps),
+    Array(2).fill([{ operation: "label.list", skipped: false }]),
+  );
   assert.ok(page.nextCursor);
 });
 

@@ -13,7 +13,6 @@ import { memberPath } from "../lib/paths.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { Crumbs, Empty, Loading, PageHeader, Tabs } from "../ui/page.tsx";
-import { Sessions } from "./traces.tsx";
 
 /** 某个成员的任务与全部操作。 */
 export function MemberProfile({ handle, tab }: { handle: string; tab?: string | undefined }) {
@@ -22,7 +21,7 @@ export function MemberProfile({ handle, tab }: { handle: string; tab?: string | 
   const id = member?.id;
   const scope = useMemo<Filter | null>(
     () =>
-      id && tab !== "activity" && tab !== "traces"
+      id && tab !== "activity"
         ? { field: tab === "created" ? "creator" : "assignee", op: "in", values: [id] }
         : null,
     [id, tab],
@@ -48,9 +47,6 @@ export function MemberProfile({ handle, tab }: { handle: string; tab?: string | 
           { href: base, name: tr("指派", "Assigned"), exact: true },
           { href: `${base}/created`, name: tr("创建", "Created") },
           { href: `${base}/activity`, name: tr("活动", "Activity") },
-          ...(member.kind === "agent"
-            ? [{ href: `${base}/traces`, name: tr("轨迹", "Traces") }]
-            : []),
         ]}
       />
     ),
@@ -67,7 +63,7 @@ export function MemberProfile({ handle, tab }: { handle: string; tab?: string | 
   return (
     <>
       <PageHeader {...header} />
-      {tab === "traces" ? <Sessions member={member.id} /> : <EventFeed member={member.id} />}
+      <EventFeed member={member.id} />
     </>
   );
 }

@@ -51,7 +51,7 @@ trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
 
 verify() {
-    curl -fsS -o /dev/null --max-time 4 --retry 15 --retry-delay 1 --retry-connrefused "$1/health" &&
+    curl -fsS -o /dev/null --max-time 4 --retry 15 --retry-delay 1 --retry-all-errors "$1/health" &&
         curl -fsS --max-time 5 "$1/" | grep -q '<div id="root"' &&
         [[ $(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' -X POST "$1/graphql") == 401 ]]
 }

@@ -101,6 +101,8 @@ export const projectOps: Handlers<
         id,
         key: args.key,
         name: args.name,
+        icon: args.icon ?? null,
+        color: args.color ?? null,
         goal: args.goal,
         description: args.description,
         repositories: repositoriesOf(args.repositories),
@@ -168,6 +170,8 @@ export const projectOps: Handlers<
           : (await findActiveMember(tx.db, args.lead, tx.member)).id;
     const next = {
       name: args.name,
+      icon: args.icon,
+      color: args.color,
       goal: args.goal,
       description: args.description,
       repositories: args.repositories && repositoriesOf(args.repositories),
@@ -185,6 +189,8 @@ export const projectOps: Handlers<
     };
     const fields: Record<keyof typeof next, string> = {
       name: "name",
+      icon: "icon",
+      color: "color",
       goal: "goal",
       description: "description",
       repositories: "repositories",

@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import type { IssueTemplate, Label, Member, Priority } from "../../../src/contract/index.ts";
+import type { Issue, IssueTemplate, Label, Member, Priority } from "../../../src/contract/index.ts";
 import { LabelChips } from "../common/choices.tsx";
 import { MarkdownField } from "../common/field.tsx";
 import { read } from "../lib/api.ts";
@@ -9,7 +9,8 @@ import { textOf } from "../ui/dialog.tsx";
 
 /** 模板与定时任务共用：新任务的内容。 */
 export type Content = Partial<
-  Pick<IssueTemplate, "title" | "description" | "acceptance" | "priority" | "labels" | "assignee">
+  Pick<IssueTemplate, "title" | "description" | "acceptance" | "priority" | "labels" | "assignee"> &
+    Pick<Issue, "estimate">
 >;
 export interface Choices {
   labels: Label[];

@@ -22,6 +22,7 @@ const recorded = (row: RecurrenceRow) => ({
   description: row.description,
   acceptance: row.acceptance,
   priority: row.priority,
+  estimate: row.estimate,
   labels: JSON.parse(row.labels),
   assignee: row.assignee_id,
   every: { unit: row.unit, count: row.count },
@@ -56,6 +57,7 @@ export const recurrenceOps: Handlers<
       description: issue.description,
       acceptance: issue.acceptance,
       priority: issue.priority,
+      estimate: issue.estimate,
       labels: JSON.stringify(labels.map((label) => label.label_id).toSorted()),
       assignee_id: issue.assignee_id,
       review_mode: issue.review_mode,
@@ -104,6 +106,7 @@ export const recurrenceOps: Handlers<
       description: fields.description ?? row.description,
       acceptance: fields.acceptance ?? row.acceptance,
       priority: fields.priority ?? row.priority,
+      estimate: fields.estimate === undefined ? row.estimate : fields.estimate,
       labels: fields.labels
         ? JSON.stringify(
             await nextLabels(
@@ -166,6 +169,7 @@ export async function createDueIssue(tx: Tx, row: RecurrenceRow) {
     description: row.description,
     acceptance: row.acceptance,
     priority: row.priority,
+    ...(row.estimate && { estimate: row.estimate }),
     dueDate: due,
     labels,
     related: [],

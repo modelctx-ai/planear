@@ -2,6 +2,7 @@ import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import { loadProjectViews, readProjectView, resolveProjectFilter } from "../read/project-view.ts";
 import { newId, type Tx } from "../tx.ts";
+import { dropFavorites } from "./shared/favorite.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { emitView } from "./shared/settings.ts";
 
@@ -30,7 +31,7 @@ async function requireOwned(tx: Tx, id: string) {
 }
 
 export const projectViewOps: Handlers<
-  "project_view.create" | "project_view.update" | "project_view.delete" | "project_view.favorite"
+  "project_view.create" | "project_view.update" | "project_view.delete"
 > = {
   async "project_view.create"(tx, args) {
     const id = newId("pvw");
@@ -39,6 +40,8 @@ export const projectViewOps: Handlers<
       .values({
         id,
         name: args.name,
+        icon: args.icon ?? null,
+        color: args.color ?? null,
         visibility: args.visibility,
         owner_id: tx.member.id,
         filter: JSON.stringify(await resolveProjectFilter(tx.db, args.filter, tx.member)),
@@ -69,6 +72,8 @@ export const projectViewOps: Handlers<
       .updateTable("project_view")
       .set({
         name: args.name ?? view.name,
+        icon: args.icon,
+        color: args.color,
         visibility: args.visibility ?? view.visibility,
         filter: args.filter
           ? JSON.stringify(await resolveProjectFilter(tx.db, args.filter, tx.member))
@@ -79,8 +84,10 @@ export const projectViewOps: Handlers<
       })
       .where("id", "=", view.id)
       .execute();
-    const fields = ({ name, visibility, filter, display }: typeof before) => ({
+    const fields = ({ name, icon, color, visibility, filter, display }: typeof before) => ({
       name,
+      icon,
+      color,
       visibility,
       filter,
       display,
@@ -92,28 +99,9 @@ export const projectViewOps: Handlers<
 
   async "project_view.delete"(tx, args) {
     const view = await requireOwned(tx, args.view);
-    await tx.db.deleteFrom("project_view_favorite").where("view_id", "=", view.id).execute();
+    await dropFavorites(tx, "project_view", view.id);
     await tx.db.deleteFrom("project_view").where("id", "=", view.id).execute();
     await emitView(tx, "project_view", view.id, { ...view }, null);
     return { data: async () => ({ id: view.id }) };
-  },
-
-  async "project_view.favorite"(tx, args) {
-    const view = await readProjectView(tx.db, args.view, tx.member.id);
-    const key = { member_id: tx.member.id, view_id: view.id };
-    if (args.favorite) {
-      await tx.db
-        .insertInto("project_view_favorite")
-        .values(key)
-        .onConflict((c) => c.doNothing())
-        .execute();
-    } else {
-      await tx.db
-        .deleteFrom("project_view_favorite")
-        .where("member_id", "=", key.member_id)
-        .where("view_id", "=", key.view_id)
-        .execute();
-    }
-    return viewOutcome(tx, view.id);
   },
 };

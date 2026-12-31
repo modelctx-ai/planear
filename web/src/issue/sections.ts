@@ -9,6 +9,8 @@ export interface Section {
   key: string | null;
   name: string;
   count: number;
+  /** 预估点数之和。 */
+  points: number;
   items: Issue[];
 }
 
@@ -137,10 +139,10 @@ export function useSections(
   const keysOf = useKeysOf();
   const values = useAllValues(groupBy, project, empty || fixed);
   return useMemo<Section[]>(() => {
-    if (!groupBy) return [{ key: null, name: "", count: items.length, items }];
+    if (!groupBy) return [{ key: null, name: "", count: items.length, points: 0, items }];
     const found = data?.groups ?? [];
     let groups = [
-      ...values.map((v) => found.find((g) => g.key === v.key) ?? { ...v, count: 0 }),
+      ...values.map((v) => found.find((g) => g.key === v.key) ?? { ...v, count: 0, points: 0 }),
       ...found.filter((g) => !values.some((v) => v.key === g.key)),
     ];
     if (groupBy.field === "phase") {
@@ -160,9 +162,9 @@ export function useSections(
         name: inProject ? name.replace(/^[A-Z][A-Z0-9]*\//, "") : name,
       });
     };
-    return groups.map(({ key, name, count }) => {
+    return groups.map(({ key, name, count, points }) => {
       const own = items.filter((issue) => keysOf(issue, groupBy).includes(key));
-      return { key, name: nameOf(key, name, own[0]), count, items: own };
+      return { key, name: nameOf(key, name, own[0]), count, points, items: own };
     });
   }, [keysOf, project, items, data, groupBy, values, board, empty]);
 }

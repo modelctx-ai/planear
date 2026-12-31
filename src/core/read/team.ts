@@ -18,6 +18,9 @@ export async function loadTeams(db: Db): Promise<Team[]> {
     id: team.id,
     key: team.key,
     name: team.name,
+    icon: team.icon,
+    color: team.color,
+    estimates: team.estimates === 1,
     description: team.description,
     cycleSchedule: team.cycle_weeks
       ? {

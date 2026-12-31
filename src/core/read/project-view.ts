@@ -92,22 +92,18 @@ export async function loadProjectViews(db: Db, memberId: string): Promise<Projec
     db,
     rows.map((row) => row.owner_id),
   );
-  const favorites = await db
-    .selectFrom("project_view_favorite")
-    .select("view_id")
-    .where("member_id", "=", memberId)
-    .execute();
   return rows.flatMap((row) => {
     const owner = owners.get(row.owner_id);
     if (!owner) return [];
     return {
       id: row.id,
       name: row.name,
+      icon: row.icon,
+      color: row.color,
       visibility: row.visibility,
       owner,
       filter: filterOf(row),
       display: ProjectDisplay.parse(JSON.parse(row.display)),
-      favorite: favorites.some((f) => f.view_id === row.id),
       version: row.version,
       createdAt: row.created_at,
       updatedAt: row.updated_at,

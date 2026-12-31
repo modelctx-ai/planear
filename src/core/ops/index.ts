@@ -6,6 +6,7 @@ import { deliveryOps } from "./delivery.ts";
 import { discussionOps } from "./discussion.ts";
 import { documentOps } from "./document.ts";
 import { draftOps } from "./draft.ts";
+import { favoriteOps } from "./favorite.ts";
 import { fileOps } from "./file.ts";
 import { followOps } from "./follow.ts";
 import { inboxOps } from "./inbox.ts";
@@ -38,6 +39,7 @@ export const handlers: Handlers<OperationName> = {
   ...discussionOps,
   ...documentOps,
   ...draftOps,
+  ...favoriteOps,
   ...fileOps,
   ...followOps,
   ...inboxOps,

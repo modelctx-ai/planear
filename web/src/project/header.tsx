@@ -1,8 +1,10 @@
 import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
+import { FavoriteButton } from "../common/favorites.tsx";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { Crumbs, PageHeader, Tabs } from "../ui/page.tsx";
 
 export function ProjectHeader({
@@ -29,7 +31,11 @@ export function ProjectTitle({ project }: { project: string }) {
   return (
     <Crumbs>
       <Link href="/projects">{tr("项目", "Projects")}</Link>
-      <h1>{data?.name ?? project}</h1>
+      <h1>
+        <ObjectIcon kind="project" of={data} />
+        {data?.name ?? project}
+      </h1>
+      <FavoriteButton kind="project" id={data?.id} />
       <Link
         className="crumb-settings"
         href={`/settings/project/${project}`}

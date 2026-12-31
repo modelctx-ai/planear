@@ -29,14 +29,17 @@ import {
   Repeat,
   RotateCcw,
   SendHorizontal,
+  Star,
   Tag,
   Trash2,
+  Triangle,
   Undo2,
   Waypoints,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { Issue, IssueDetail, Me, Project } from "../../../src/contract/index.ts";
+import { setFavorite } from "../common/favorites.tsx";
 import { laterMenu, timeText } from "../common/later.tsx";
 import { read, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
@@ -44,11 +47,13 @@ import { issuePath } from "../lib/paths.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt, type Menu, openDialog, toast } from "../ui/overlay.tsx";
 import { change, common, isEnded, isOpen, listOf, type Targets } from "./change.ts";
 import { copies } from "./copies.ts";
 import { createIssue } from "./create.tsx";
 import { acceptDelivery, deliver, rejectDelivery, withdrawDelivery } from "./delivery.tsx";
+import { estimateMenu } from "./estimate.tsx";
 import {
   assigneeMenu,
   cycleMenu,
@@ -89,6 +94,8 @@ export interface Context {
   me: Me;
   /** 都在同一项目时才有。 */
   project?: Project | undefined;
+  /** 所属团队都使用预估。 */
+  estimated: boolean;
   /** 只在一条且待审核时读取，判断能否验收。 */
   detail?: IssueDetail | undefined;
 }
@@ -125,7 +132,8 @@ async function moveMenu(issue: Issue): Promise<Menu> {
       key: project.id,
       label: project.name,
       words: project.key,
-      icon: <span className="project-key">{project.key}</span>,
+      icon: <ObjectIcon kind="project" of={project} />,
+      hint: project.key,
       selected: project.id === issue.projectId,
       run: () => project.id !== issue.projectId && void move(project.id),
     })),
@@ -299,6 +307,14 @@ export const ACTIONS = {
     when: all((issue) => !isGone(issue) && !isEnded(issue.phase)),
     run: (issues) => change(issues, { assignee: "me" }),
   },
+  estimate: {
+    name: tr("预估", "Estimate"),
+    icon: <Triangle />,
+    keys: ["shift+e"],
+    many: true,
+    given: (issues, { estimated }) => live(issues) && estimated,
+    menu: estimateMenu,
+  },
   labels: {
     name: tr("标签", "Labels"),
     icon: <Tag />,
@@ -459,6 +475,23 @@ export const ACTIONS = {
     menu: oneMenu(recurMenu),
   },
 
+  favorite: {
+    name: tr("收藏或取消收藏", "Favorite or unfavorite"),
+    icon: <Star />,
+    keys: ["alt+f"],
+    run: one(({ id }) =>
+      attempt(async () => {
+        const favorites = await read("favorite.list", {});
+        const favorite = !favorites.some((f) => f.id === id);
+        await setFavorite({ kind: "issue", id }, favorite);
+        toast(
+          favorite
+            ? tr("已收藏", "Added to favorites")
+            : tr("已取消收藏", "Removed from favorites"),
+        );
+      }),
+    ),
+  },
   remind: {
     name: tr("提醒我", "Remind me"),
     icon: <AlarmClock />,

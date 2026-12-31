@@ -1,4 +1,4 @@
-import { Box, Milestone, RefreshCw } from "lucide-react";
+import { Milestone, RefreshCw, Triangle } from "lucide-react";
 import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
@@ -10,9 +10,11 @@ import { cycleName, PRIORITIES } from "../lib/names.ts";
 import { issuePath } from "../lib/paths.ts";
 import { Avatar, LabelChip, Ring, sessionName, Time } from "../ui/bits.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { pointOf, showMenu } from "../ui/overlay.tsx";
 import { isEnded } from "./change.ts";
 import { DISPLAY, propertiesOf } from "./display.tsx";
+import { estimateMenu, useEstimated } from "./estimate.tsx";
 import { openIssueMenu } from "./menu.tsx";
 import {
   assigneeMenu,
@@ -36,6 +38,21 @@ function Due({ issue }: { issue: Issue }) {
       onClick={(event) => void showMenu(dueMenu(issue), event.currentTarget)}
     >
       <Time at={issue.dueDate} date />
+    </button>
+  );
+}
+
+function Points({ issue }: { issue: Issue }) {
+  const estimated = useEstimated().has(issue.projectId);
+  if (!estimated || issue.estimate === null) return null;
+  return (
+    <button
+      type="button"
+      className="chip"
+      title={tr("预估", "Estimate")}
+      onClick={(event) => void showMenu(estimateMenu(issue), event.currentTarget)}
+    >
+      <Triangle /> {issue.estimate}
     </button>
   );
 }
@@ -87,9 +104,11 @@ export function Property({
     case "project":
       return (
         <Link href={`/project/${issue.projectKey}`} className="chip project">
-          <Box /> <ProjectName issue={issue} />
+          <ProjectName issue={issue} />
         </Link>
       );
+    case "estimate":
+      return <Points issue={issue} />;
     case "labels":
       return issue.labels.length ? (
         <span className="row-labels">
@@ -163,7 +182,15 @@ export function Property({
 }
 
 const LEADING = ["priority", "identifier", "status"] as const;
-const TRAILING = ["labels", "project", "milestone", "cycle", "dueDate", "claimant"] as const;
+const TRAILING = [
+  "labels",
+  "estimate",
+  "project",
+  "milestone",
+  "cycle",
+  "dueDate",
+  "claimant",
+] as const;
 const LAST = ["creator", "assignee", "created", "updated"] as const;
 const DEFAULT = propertiesOf(DISPLAY);
 
@@ -272,7 +299,12 @@ export function IssueRow({
 
 function ProjectName({ issue }: { issue: Issue }) {
   const { data: projects } = useRead("project.list", {});
-  return projects?.find((project) => project.id === issue.projectId)?.name ?? issue.projectKey;
+  const project = projects?.find((p) => p.id === issue.projectId);
+  return (
+    <>
+      <ObjectIcon kind="project" of={project} /> {project?.name ?? issue.projectKey}
+    </>
+  );
 }
 
 export const classOf = (

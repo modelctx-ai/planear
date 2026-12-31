@@ -1,4 +1,4 @@
-import { Box, Clipboard } from "lucide-react";
+import { Clipboard } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import type { Count, Issue, ProjectOverview } from "../../../src/contract/index.ts";
@@ -12,6 +12,7 @@ import { PROJECT_STATES } from "../lib/names.ts";
 import { Progress, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon } from "../ui/icons.tsx";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { showMenu } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 
@@ -125,7 +126,7 @@ function ProjectRow({ item }: { item: ProjectOverview }) {
   });
   return (
     <div className="row project-row">
-      <Box className="muted" />
+      <ObjectIcon kind="project" of={project} />
       <Link href={`/project/${project.key}`} className="row-title">
         {project.name}
       </Link>

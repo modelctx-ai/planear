@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appearance, appearanceInput } from "./appearance.ts";
 import { type Definition, define, IssueKey, ProjectKey, page, text } from "./define.ts";
 import { Filter, Sort } from "./filter.ts";
 import { GroupBy } from "./issue-group.ts";
@@ -11,6 +12,7 @@ export const DisplayProperty = z.enum([
   "identifier",
   "status",
   "priority",
+  "estimate",
   "project",
   "labels",
   "subIssues",
@@ -85,6 +87,7 @@ export type ViewProblem = z.infer<typeof ViewProblem>;
 export const View = z.object({
   id: z.string(),
   name: z.string(),
+  ...appearance,
   visibility: ViewVisibility,
   owner: MemberRef.nullable().describe(
     tr("为空表示内置视图，不能修改", "Null for built-in views, which cannot be edited"),
@@ -94,7 +97,6 @@ export const View = z.object({
     .describe(tr("项目 ID，为空表示全部项目", "Project IDs. Empty means all projects")),
   filter: Filter,
   display: ViewDisplay,
-  favorite: z.boolean(),
   problems: z.array(ViewProblem),
   queryVersion: z
     .number()
@@ -130,6 +132,7 @@ export const viewOperations = {
     tr("保存视图", "Save a view"),
     z.object({
       name: text,
+      ...appearanceInput,
       visibility: ViewVisibility.default("private"),
       projects: Projects.default([]),
       filter: Filter.default({ all: [] }),
@@ -144,6 +147,7 @@ export const viewOperations = {
       view: ViewKey,
       version: z.number().int().describe(tr("读取时的版本", "The version you read")),
       name: text.optional(),
+      ...appearanceInput,
       visibility: ViewVisibility.optional(),
       projects: Projects.optional(),
       filter: Filter.optional(),
@@ -163,12 +167,6 @@ export const viewOperations = {
     z.object({ view: ViewKey }),
     z.object({ id: z.string() }),
   ),
-
-  "view.favorite": define(
-    tr("收藏或取消收藏视图", "Add or remove a view from favorites"),
-    z.object({ view: ViewKey, favorite: z.boolean() }),
-    ViewResult,
-  ),
 } as const satisfies Record<string, Definition>;
 
 export const viewQueries = {
@@ -178,7 +176,6 @@ export const viewQueries = {
       project: ProjectKey.optional().describe(
         tr("只看限定在该项目的视图", "Only views limited to this project"),
       ),
-      favorite: z.boolean().optional(),
     }),
     z.array(View),
   ),

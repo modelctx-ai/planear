@@ -62,6 +62,8 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
       id: p.id,
       key: p.key,
       name: p.name,
+      icon: p.icon,
+      color: p.color,
       goal: p.goal,
       description: p.description,
       repositories: JSON.parse(p.repositories),
@@ -80,7 +82,13 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
         name: s.name,
         phase: s.phase,
       })),
-      team: team && { id: team.id, key: team.key, name: team.name },
+      team: team && {
+        id: team.id,
+        key: team.key,
+        name: team.name,
+        icon: team.icon,
+        color: team.color,
+      },
       labels: labels.filter((l) =>
         labelled.some((row) => row.project_id === p.id && row.label_id === l.id),
       ),

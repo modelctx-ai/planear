@@ -10,7 +10,7 @@ import {
   text,
 } from "./define.ts";
 import { tr } from "./locale.ts";
-import { Every, LabelRef, MemberRef, Priority, Timestamp } from "./types.ts";
+import { Estimate, Every, LabelRef, MemberRef, Priority, Timestamp } from "./types.ts";
 
 export const Recurrence = z.object({
   id: z.string(),
@@ -19,6 +19,7 @@ export const Recurrence = z.object({
   description: z.string(),
   acceptance: z.string(),
   priority: Priority,
+  estimate: Estimate.nullable(),
   labels: z.array(LabelRef),
   assignee: MemberRef.nullable(),
   every: Every,
@@ -74,6 +75,7 @@ export const recurrenceOperations = {
       description: z.string().optional(),
       acceptance: z.string().optional(),
       priority: Priority.optional(),
+      estimate: Estimate.nullable().optional(),
       labels: z
         .array(z.string())
         .optional()

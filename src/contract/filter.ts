@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { relativeDays } from "./day.ts";
 import { tr } from "./locale.ts";
-import { MemberKind, Phase, Priority } from "./types.ts";
+import { Estimate, MemberKind, Phase, Priority } from "./types.ts";
 
 const ids = z.array(z.string()).min(1);
 const members = ids.describe(tr('成员 ID、@handle，或 "me"', 'Member ID, @handle, or "me"'));
@@ -79,6 +79,11 @@ export const FilterCondition = z.union([
     values: z.array(Priority).min(1),
   }),
   z.strictObject({
+    field: z.literal("estimate"),
+    op: z.enum(["in", "not_in"]),
+    values: z.array(Estimate).min(1),
+  }),
+  z.strictObject({
     field: z.enum(["creator", "claimant", "follower"]),
     op: z.enum(["in", "not_in"]),
     values: members,
@@ -154,7 +159,7 @@ export const FilterCondition = z.union([
     op: z.literal("between"),
     ...dateRange,
   }),
-  z.strictObject({ field: z.literal("due"), op: z.literal("empty") }),
+  z.strictObject({ field: z.enum(["due", "estimate"]), op: z.literal("empty") }),
   z.strictObject({
     field: z.literal("archived"),
     op: z.literal("is"),
@@ -190,11 +195,11 @@ export const Filter: z.ZodType<Filter> = z.lazy(() =>
 
 export const Sort = z.object({
   field: z
-    .enum(["priority", "manual", "updated", "created", "due", "identifier"])
+    .enum(["priority", "estimate", "manual", "updated", "created", "due", "identifier"])
     .describe(
       tr(
-        "priority 降序为紧急在前；manual 升序为 issue.reorder 排定的次序；空截止日总在最后",
-        "priority desc puts urgent first. manual asc is the order set by issue.reorder. Issues without a due date always come last",
+        "priority 降序为紧急在前；manual 升序为 issue.reorder 排定的次序；空截止日和空点数总在最后",
+        "priority desc puts urgent first. manual asc is the order set by issue.reorder. Issues without a due date or estimate always come last",
       ),
     ),
   direction: z.enum(["asc", "desc"]),

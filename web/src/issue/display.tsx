@@ -11,6 +11,7 @@ import { ENDED_DAYS } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { ENDED, GROUPS, PROPERTIES, SORTS } from "../lib/names.ts";
 import { Chips, Choice, DisplayPanel, Segments, SortChoice, Switch } from "../ui/controls.tsx";
+import { useEstimated } from "./estimate.tsx";
 
 /** 与契约中 ViewDisplay 的默认值一致。 */
 export const DISPLAY: ViewDisplay = {
@@ -29,6 +30,7 @@ const DEFAULT_PROPERTIES: DisplayProperty[] = [
   "identifier",
   "status",
   "priority",
+  "estimate",
   "labels",
   "subIssues",
   "project",
@@ -75,6 +77,12 @@ export function IssueDisplayPanel({
   reset?: (() => void) | undefined;
 }) {
   const { data: labelGroups = [] } = useRead("label_group.list", {});
+  const estimated = useEstimated().any;
+  /** 没有团队使用预估时不列出它。 */
+  const offered = <T extends { estimate: string }>(names: T): T => {
+    const { estimate: _, ...rest } = names;
+    return estimated ? names : (rest as T);
+  };
   const fields = [
     "status",
     "phase",
@@ -124,7 +132,7 @@ export function IssueDisplayPanel({
         />
       )}
       <SortChoice
-        names={SORTS}
+        names={offered(SORTS)}
         sort={sort}
         ascending={["due", "identifier", "manual"]}
         onChange={(next) => update({ sort: next ? [next] : [] })}
@@ -157,7 +165,7 @@ export function IssueDisplayPanel({
       )}
       <hr />
       <Chips
-        names={PROPERTIES}
+        names={offered(PROPERTIES)}
         chosen={propertiesOf(display)}
         onChange={(properties) => update({ properties })}
       />

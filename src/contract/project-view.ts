@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appearance, appearanceInput } from "./appearance.ts";
 import { type Definition, define, deleted, text } from "./define.ts";
 import { tr } from "./locale.ts";
 import { MemberRef, Priority, ProjectHealth, ProjectState, Timestamp } from "./types.ts";
@@ -83,11 +84,11 @@ export type ProjectDisplay = z.infer<typeof ProjectDisplay>;
 export const ProjectView = z.object({
   id: z.string(),
   name: z.string(),
+  ...appearance,
   visibility: ViewVisibility,
   owner: MemberRef,
   filter: ProjectFilter,
   display: ProjectDisplay,
-  favorite: z.boolean(),
   version: z.number().int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -101,6 +102,7 @@ export const projectViewOperations = {
     tr("保存项目视图", "Save a project view"),
     z.object({
       name: text,
+      ...appearanceInput,
       visibility: ViewVisibility.default("private"),
       filter: ProjectFilter.prefault({}),
       display: ProjectDisplay.prefault({}),
@@ -114,6 +116,7 @@ export const projectViewOperations = {
       view: ViewKey,
       version: z.number().int().describe(tr("读取时的版本", "The version you read")),
       name: text.optional(),
+      ...appearanceInput,
       visibility: ViewVisibility.optional(),
       filter: ProjectFilter.optional().describe(tr("整体替换", "Replaces the whole value")),
       display: ProjectDisplay.optional().describe(tr("整体替换", "Replaces the whole value")),
@@ -128,12 +131,6 @@ export const projectViewOperations = {
     ),
     z.object({ view: ViewKey }),
     deleted,
-  ),
-
-  "project_view.favorite": define(
-    tr("收藏或取消收藏项目视图", "Add or remove a project view from favorites"),
-    z.object({ view: ViewKey, favorite: z.boolean() }),
-    ProjectViewResult,
   ),
 } as const satisfies Record<string, Definition>;
 

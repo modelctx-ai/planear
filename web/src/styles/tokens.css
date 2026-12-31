@@ -22,6 +22,17 @@
   --urgent: light-dark(#e0602a, #f2784b);
   --warn: light-dark(#a96a06, #dfa23c);
   --good: light-dark(#2f7f52, #52ad79);
+  /* 图标可选的颜色 */
+  --tint-gray: light-dark(#8a8a8e, #8f8f93);
+  --tint-indigo: light-dark(#5e6ad2, #8390ee);
+  --tint-blue: light-dark(#2f7fd1, #5fa8ee);
+  --tint-teal: light-dark(#11887f, #3fbdb1);
+  --tint-green: light-dark(#33874f, #58b87a);
+  --tint-yellow: light-dark(#b58a00, #e2be3e);
+  --tint-orange: light-dark(#d2661c, #f09150);
+  --tint-red: light-dark(#cc453c, #ef7a70);
+  --tint-pink: light-dark(#c5488f, #ec80b9);
+  --tint-purple: light-dark(#8a50c7, #b98bea);
   --shadow: 0 8px 30px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 55%));
   --code: light-dark(#f1f1f2, #1c1c1e);
   --code-keyword: light-dark(#8d4bb5, #c394e0);

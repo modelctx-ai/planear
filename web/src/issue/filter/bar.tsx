@@ -8,6 +8,7 @@ import { cycleName, FACTS, PHASES, PRIORITIES } from "../../lib/names.ts";
 import { sessionName, Time } from "../../ui/bits.tsx";
 import { IconButton } from "../../ui/controls.tsx";
 import { type Anchor, openMenu } from "../../ui/overlay.tsx";
+import { pointsName } from "../estimate.tsx";
 import {
   askWords,
   KINDS,
@@ -37,6 +38,7 @@ import {
   RANGES,
   rangeOf,
   slot,
+  valuesOf,
   WORDS,
 } from "./model.ts";
 
@@ -266,6 +268,8 @@ function Values({ of: condition }: { of: FilterCondition }): ReactNode {
         return PHASES[value as Phase];
       case "priority":
         return PRIORITIES[value as Priority];
+      case "estimate":
+        return pointsName(Number(value));
       case "cycle":
         return value === "current" ? tr("当前周期", "Current cycle") : <CycleName id={value} />;
       case "issue":
@@ -294,7 +298,7 @@ function Values({ of: condition }: { of: FilterCondition }): ReactNode {
   };
   return (
     <span>
-      {condition.values.map((value, index) => (
+      {valuesOf(condition).map((value, index) => (
         <Fragment key={value}>
           {index > 0 && tr("、", ", ")}
           {nameOf(value)}

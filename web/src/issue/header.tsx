@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { IssueDetail } from "../../../src/contract/index.ts";
+import { FavoriteButton } from "../common/favorites.tsx";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
@@ -44,6 +45,7 @@ export function IssueHeader({ issue }: { issue: IssueDetail }) {
             ))}
             <span>{issue.identifier}</span>
           </Crumbs>
+          {!isGone(issue) && <FavoriteButton kind="issue" id={issue.id} />}
           {isGone(issue) && (
             <span className="muted">
               {issue.deletedAt ? tr("已删除", "Deleted") : tr("已归档", "Archived")}

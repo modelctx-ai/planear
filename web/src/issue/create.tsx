@@ -9,6 +9,7 @@ import {
   Minimize2,
   RefreshCw,
   Tag,
+  Triangle,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
@@ -40,6 +41,7 @@ import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { keyText } from "../ui/keys.ts";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import {
   type Anchor,
   attempt,
@@ -51,6 +53,7 @@ import {
 } from "../ui/overlay.tsx";
 import { isOpen } from "./change.ts";
 import type { Content } from "./content-fields.tsx";
+import { chooseEstimate, pointsName, useEstimated } from "./estimate.tsx";
 import { issueMenu } from "./pick.tsx";
 import { chooseCycle, chooseMilestone } from "./property-menus.tsx";
 import { copyPrompt } from "./start.tsx";
@@ -102,7 +105,7 @@ export async function createIssue(own: IssueDefaults = {}, full = false) {
     const settled = own.parent || own.draft || own.template || own.content;
     const defaults = settled ? own : { ...page, ...own, project: own.project ?? page.project };
     const { draft, template } = defaults;
-    const content = template ?? defaults.content;
+    const content: Content | undefined = template ?? defaults.content;
     // GraphQL 把草稿中没填的属性返回为 null。
     const saved = draft?.fields ?? {};
     const [projects, labels, members, me] = await Promise.all([
@@ -147,6 +150,7 @@ export async function createIssue(own: IssueDefaults = {}, full = false) {
               assignee === "me" ? m.id === me.id : [m.id, `@${m.handle}`].includes(assignee ?? ""),
             ) ?? null,
           labels: labels.filter((l) => !l.disabled && chosen.includes(l.id)),
+          estimate: saved.estimate ?? content?.estimate ?? null,
           dueDate: saved.dueDate ?? null,
           milestone: project.milestones.some((m) => m.id === milestone) ? milestone : undefined,
           cycle: saved.cycle ?? defaults.cycle,
@@ -173,6 +177,7 @@ interface Fields {
   priority: Priority;
   assignee: Pick<Member, "id" | "name" | "handle" | "kind"> | null;
   labels: LabelRef[];
+  estimate: number | null;
   dueDate: string | null;
   milestone: string | undefined;
   cycle: string | undefined;
@@ -193,7 +198,18 @@ function CreateIssue({
 }) {
   const [fields, setFields] = useState(initial);
   const patch = (next: Partial<Fields>) => setFields((now) => ({ ...now, ...next }));
-  const { project, parent, status, priority, assignee, labels, dueDate, milestone, cycle } = fields;
+  const {
+    project,
+    parent,
+    status,
+    priority,
+    assignee,
+    labels,
+    estimate,
+    dueDate,
+    milestone,
+    cycle,
+  } = fields;
   const [titled, setTitled] = useState(Boolean(content.title.trim()));
   const [criteria, setCriteria] = useState(content.acceptance);
   const [writing, setWriting] = useState(Boolean(content.acceptance));
@@ -205,6 +221,7 @@ function CreateIssue({
   const properties = useRef<HTMLDivElement>(null);
 
   const team = project.team?.id;
+  const estimated = useEstimated().has(project.id);
   const { data: cycles = [] } = useRead("cycle.list", { team: team ?? "" }, Boolean(team));
   const { data: templates = [] } = useRead("template.list", { project: project.id });
   const chosenCycle = cycles.find((c) => c.id === cycle);
@@ -241,6 +258,7 @@ function CreateIssue({
         key: p.id,
         label: p.name,
         words: p.key,
+        icon: <ObjectIcon kind="project" of={p} />,
         hint: p.key,
         selected: p.id === project.id,
         run: () => p.id !== project.id && moveTo(p),
@@ -293,6 +311,10 @@ function CreateIssue({
         (day) => patch({ dueDate: day }),
         keyText("alt+shift+d"),
       ),
+    estimate: () => ({
+      ...chooseEstimate(estimate, (points) => patch({ estimate: points })),
+      hint: keyText("alt+shift+e"),
+    }),
     milestone: async () => ({
       ...(await chooseMilestone(project.id, milestone ?? null, (id) =>
         patch({ milestone: id ?? undefined }),
@@ -338,6 +360,7 @@ function CreateIssue({
   /** 没有值的属性收在「⋯」里，选过后排到外面。 */
   const rest: [Property, string, ReactNode, unknown][] = [
     ["due", tr("截止日期", "Due date"), <Calendar key="due" />, dueDate],
+    ["estimate", tr("预估", "Estimate"), <Triangle key="estimate" />, !estimated || estimate],
     ["cycle", tr("周期", "Cycle"), <RefreshCw key="cycle" />, !team || cycle],
     [
       "milestone",
@@ -360,6 +383,7 @@ function CreateIssue({
     ...(assignee && { assignee: assignee.id }),
     ...(milestone && { milestone }),
     ...(cycle && { cycle }),
+    ...(estimated && estimate && { estimate }),
     ...(dueDate && { dueDate }),
     ...(parent && { parent: parent.id }),
   });
@@ -434,6 +458,7 @@ function CreateIssue({
             disabled={Boolean(parent)}
             onClick={(event) => open("project", event.currentTarget)}
           >
+            <ObjectIcon kind="project" of={project} />
             {project.name}
           </button>
           <ChevronRight className="muted" />
@@ -487,6 +512,7 @@ function CreateIssue({
         "alt+l": byKey("labels"),
         "alt+shift+d": byKey("due"),
         "alt+shift+p": byKey("project"),
+        "alt+shift+e": () => estimated && byKey("estimate")(),
       }}
     >
       <div className="paper">
@@ -558,6 +584,9 @@ function CreateIssue({
             <Calendar />,
             shortDate(new Date(`${dueDate}T00:00:00`)),
           )}
+        {estimated &&
+          estimate &&
+          chip("estimate", tr("预估", "Estimate"), <Triangle />, pointsName(estimate))}
         {chosenCycle && chip("cycle", tr("周期", "Cycle"), <RefreshCw />, cycleName(chosenCycle))}
         {milestone &&
           chip(

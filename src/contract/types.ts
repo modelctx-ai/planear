@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { appearance } from "./appearance.ts";
 import { text } from "./define.ts";
+import { ESTIMATES } from "./estimates.ts";
 import { tr } from "./locale.ts";
 
 /** 返回值的形状。GraphQL 类型与 MCP outputSchema 都从这里生成或对照。 */
@@ -9,6 +11,19 @@ export type Phase = z.infer<typeof Phase>;
 
 export const Priority = z.enum(["urgent", "high", "normal", "low", "none"]);
 export type Priority = z.infer<typeof Priority>;
+
+export const Estimate = z
+  .number()
+  .int()
+  .refine((points) => ESTIMATES.includes(points), {
+    error: () => tr("点数须为 1、2、3、5、8 之一", "Points must be one of 1, 2, 3, 5 and 8"),
+  })
+  .describe(
+    tr(
+      "预估点数，1、2、3、5、8 之一。所属团队开启预估时网页才显示",
+      "Estimate in points: 1, 2, 3, 5 or 8. The web app shows it only when the team uses estimates",
+    ),
+  );
 
 export const MemberKind = z.enum(["human", "agent"]);
 export type MemberKind = z.infer<typeof MemberKind>;
@@ -126,7 +141,12 @@ export type Label = z.infer<typeof Label>;
 export const Completion = z.object({ done: z.number().int(), total: z.number().int() });
 export type Completion = z.infer<typeof Completion>;
 
-export const TeamRef = z.object({ id: z.string(), key: z.string(), name: z.string() });
+export const TeamRef = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: z.string(),
+  ...appearance,
+});
 export type TeamRef = z.infer<typeof TeamRef>;
 
 export const CycleRef = z.object({
@@ -158,6 +178,7 @@ export const Project = z.object({
   id: z.string(),
   key: z.string(),
   name: z.string(),
+  ...appearance,
   goal: z.string(),
   description: z.string(),
   repositories: z.array(z.string()).describe(tr("代码仓库的地址", "Code repository URLs")),
@@ -254,6 +275,7 @@ export const Issue = IssueRef.extend({
   projectKey: z.string(),
   status: StatusRef,
   priority: Priority,
+  estimate: Estimate.nullable(),
   labels: z.array(LabelRef),
   creator: MemberRef,
   assignee: MemberRef.nullable(),

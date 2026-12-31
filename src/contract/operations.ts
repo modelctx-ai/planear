@@ -7,6 +7,7 @@ import { deliveryOperations, deliveryQueries } from "./delivery.ts";
 import { discussionOperations, discussionQueries } from "./discussion.ts";
 import { documentOperations, documentQueries } from "./document.ts";
 import { draftOperations, draftQueries } from "./draft.ts";
+import { favoriteOperations, favoriteQueries } from "./favorite.ts";
 import { feedQueries } from "./feed.ts";
 import { fileOperations, fileQueries } from "./file.ts";
 import { followOperations, followQueries } from "./follow.ts";
@@ -63,6 +64,7 @@ export const operations = {
   ...milestoneOperations,
   ...projectViewOperations,
   ...discussionOperations,
+  ...favoriteOperations,
   ...followOperations,
   ...inboxOperations,
   ...projectUpdateOperations,
@@ -93,6 +95,7 @@ export const queries = {
   ...projectViewQueries,
   ...discussionQueries,
   ...textQueries,
+  ...favoriteQueries,
   ...followQueries,
   ...inboxQueries,
   ...projectUpdateQueries,

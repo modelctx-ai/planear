@@ -1,5 +1,5 @@
 import { Ellipsis, Plus, UserPlus, X } from "lucide-react";
-import type { CycleSchedule, Team } from "../../../../src/contract/index.ts";
+import type { CycleSchedule, OperationInput, Team } from "../../../../src/contract/index.ts";
 import { memberItems } from "../../common/choices.tsx";
 import { useRead, write } from "../../lib/api.ts";
 import { plural, REGION, tr } from "../../lib/i18n.ts";
@@ -7,6 +7,7 @@ import { createTeam } from "../../team/create.tsx";
 import { invitePeople } from "../../team/invite.tsx";
 import { Avatar } from "../../ui/bits.tsx";
 import { Choice, IconButton, Inline, Switch } from "../../ui/controls.tsx";
+import { LookButton } from "../../ui/object-icon.tsx";
 import { attempt, openMenu } from "../../ui/overlay.tsx";
 import { Failed, Page } from "../../ui/page.tsx";
 
@@ -30,13 +31,8 @@ export function TeamSettings() {
 }
 
 function TeamCard({ team }: { team: Team }) {
-  const update = (change: {
-    key?: string;
-    name?: string;
-    addMembers?: string[];
-    removeMembers?: string[];
-    cycleSchedule?: CycleSchedule | null;
-  }) => write("team.update", { team: team.id, ...change });
+  const update = (change: Omit<OperationInput<"team.update">, "team">) =>
+    write("team.update", { team: team.id, ...change });
   const { data: me } = useRead("member.me", {});
   const addMember = (anchor: Element) =>
     attempt(async () => {
@@ -65,6 +61,7 @@ function TeamCard({ team }: { team: Team }) {
   return (
     <section aria-label={team.name}>
       <div className="line heading">
+        <LookButton kind="team" of={team} save={(look) => attempt(() => update(look))} />
         <Inline
           label={tr("团队名称", "Team name")}
           value={team.name}
@@ -116,6 +113,13 @@ function TeamCard({ team }: { team: Team }) {
             </IconButton>
           </div>
         ))}
+      </div>
+      <div className="card">
+        <Switch
+          label={tr("预估", "Estimates")}
+          checked={team.estimates}
+          onChange={(estimates) => void attempt(() => update({ estimates }))}
+        />
       </div>
       <Schedule
         value={team.cycleSchedule}

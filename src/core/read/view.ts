@@ -7,7 +7,6 @@ import {
 } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
-import type { Database } from "../../db/schema.ts";
 import {
   conditions,
   explainFilter,
@@ -16,6 +15,7 @@ import {
   resolveFilter,
 } from "../filter/index.ts";
 import { findIssue, findProject } from "../refs.ts";
+import type { Row } from "../tx.ts";
 import { countCompletion } from "./completion.ts";
 import { type Readers, viewer } from "./context.ts";
 import { loadIssues } from "./issue.ts";
@@ -24,6 +24,8 @@ import { membersById } from "./member.ts";
 export interface SavedView {
   id: string;
   name: string;
+  icon: View["icon"];
+  color: View["color"];
   visibility: View["visibility"];
   ownerId: string | null;
   projects: string[];
@@ -48,12 +50,14 @@ const BUILT_IN_NAMES: Record<string, () => string> = {
   "blocked-high": () => tr("高优阻塞", "High-priority blocked"),
 };
 
-function toSavedView(row: Database["saved_view"]): SavedView {
+function toSavedView(row: Row<"saved_view">): SavedView {
   const projects: string[] = JSON.parse(row.projects);
   const ownFilter: Filter = JSON.parse(row.filter);
   return {
     id: row.id,
     name: BUILT_IN_NAMES[row.id]?.() ?? row.name,
+    icon: row.icon,
+    color: row.color,
     visibility: row.visibility,
     ownerId: row.owner_id,
     projects,
@@ -129,25 +133,18 @@ export async function allViews(db: Db): Promise<SavedView[]> {
   return rows.map(toSavedView);
 }
 
-/** 按给定顺序补齐创建者、收藏和待处理问题。 */
-export async function loadViews(db: Db, views: SavedView[], memberId: string): Promise<View[]> {
+/** 按给定顺序补齐创建者和待处理问题。 */
+export async function loadViews(db: Db, views: SavedView[]): Promise<View[]> {
   const owners = await membersById(
     db,
     views.map((view) => view.ownerId),
   );
-  const favorites = await db
-    .selectFrom("view_favorite")
-    .select("view_id")
-    .where("member_id", "=", memberId)
-    .execute();
-  const favorite = new Set(favorites.map((f) => f.view_id));
   const loaded: View[] = [];
   for (const { ownerId, ownFilter, ...view } of views) {
     loaded.push({
       ...view,
       filter: ownFilter,
       owner: owners.get(ownerId ?? "") ?? null,
-      favorite: favorite.has(view.id),
       problems: await viewProblems(db, { ...view, ownerId, ownFilter }),
     });
   }
@@ -162,14 +159,11 @@ export const viewReaders: Readers<"view.list" | "view.get" | "view.issues" | "vi
         (view.visibility === "shared" || view.ownerId === me.id) &&
         (!project || (view.projects.length === 1 && view.projects[0] === project.id)),
     );
-    const views = await loadViews(db, visible, me.id);
-    return args.favorite === undefined
-      ? views
-      : views.filter((view) => view.favorite === args.favorite);
+    return loadViews(db, visible);
   },
 
   "view.get": async ({ db, me }, args) => {
-    const [view] = await loadViews(db, [await readView(db, args.view, me.id)], me.id);
+    const [view] = await loadViews(db, [await readView(db, args.view, me.id)]);
     if (!view) throw new Error(`视图不存在：${args.view}`);
     return view;
   },

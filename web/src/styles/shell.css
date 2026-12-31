@@ -296,3 +296,17 @@ main {
   background: var(--accent);
   color: var(--on-accent);
 }
+.crumbs :is(h1, a):has(> .tinted) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.crumbs > .icon::before {
+  content: none;
+}
+.favorite.above {
+  box-shadow: 0 -1px var(--accent);
+}
+.favorite.below {
+  box-shadow: 0 1px var(--accent);
+}

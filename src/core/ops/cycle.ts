@@ -13,6 +13,7 @@ import {
   issuesIn,
   today,
 } from "./shared/cycle.ts";
+import { dropFavorites } from "./shared/favorite.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { patchEach } from "./shared/issue.ts";
 
@@ -165,6 +166,7 @@ export const cycleOps: Handlers<"cycle.create" | "cycle.update" | "cycle.close" 
       const cycle = await findOpen(tx, args);
       await emitCycle(tx, cycle, "deleted");
       await patchEach(tx, await issuesIn(tx, cycle.id), { cycle_id: null });
+      await dropFavorites(tx, "cycle", cycle.id);
       await tx.db.deleteFrom("cycle").where("id", "=", cycle.id).execute();
       return { data: async () => ({ id: cycle.id }) };
     },

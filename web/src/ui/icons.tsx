@@ -16,6 +16,7 @@ import type {
 } from "../../../src/contract/index.ts";
 import { tr } from "../lib/i18n.ts";
 import { HEALTH, PHASES, PRIORITIES, PROJECT_STATES } from "../lib/names.ts";
+import { ObjectIcon } from "./object-icon.tsx";
 
 export function PhaseIcon({ phase, title = PHASES[phase] }: { phase: Phase; title?: string }) {
   const progress = { backlog: 0, todo: 0, in_progress: 0.5, in_review: 0.8, done: 1, canceled: 1 };
@@ -85,9 +86,7 @@ export const CycleIcon = ({ cycle }: { cycle: Cycle }) => (
 
 export const TeamIcon = ({ team }: { team: TeamRef | null }) =>
   team ? (
-    <span className="project-key" role="img" aria-label={team.name} title={team.name}>
-      {team.key.slice(0, 3)}
-    </span>
+    <ObjectIcon kind="team" of={team} title={team.name} />
   ) : (
     <Users className="muted" role="img" aria-label={tr("无团队", "No team")} />
   );

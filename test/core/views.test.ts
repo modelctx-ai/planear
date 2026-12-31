@@ -84,7 +84,7 @@ test("可见性与维护权", async () => {
 
   await codex.rejected("view.update", { view: shared.id, version: 1, name: "x" }, "not_allowed");
   await codex.rejected("view.delete", { view: mine.id }, "not_found");
-  await codex.rejected("view.favorite", { view: mine.id, favorite: true }, "not_found");
+  await codex.rejected("favorite.set", { kind: "view", id: mine.id, favorite: true }, "not_found");
   await lead.rejected("view.update", { view: "claimable", version: 1 }, "not_allowed");
   await lead.rejected("view.update", { view: mine.id, version: 9 }, "version_conflict");
 
@@ -92,9 +92,6 @@ test("可见性与维护权", async () => {
     (await who.read("view.list", input)).map((v) => v.name);
   assert.equal((await list(codex)).includes("只给自己"), false);
   assert.deepEqual(await list(lead, { project: "WEB" }), ["只给自己"]);
-  await codex.do("view.favorite", { view: shared.id, favorite: true });
-  assert.deepEqual(await list(codex, { favorite: true }), ["跨项目 · 搜索"]);
-  assert.deepEqual(await list(lead, { favorite: true }), []);
 });
 
 test("查询版本只随范围和筛选变化", async () => {

@@ -93,8 +93,16 @@ async function groupIssues(
     },
   };
   const { join, key, name, position } = sources[field];
-  const { rows } = await sql<{ key: string | null; name: string | null; count: number }>`
-    select ${sql.raw(key)} as key, ${sql.raw(name)} as name, count(*) as count
+  const { rows } = await sql<{
+    key: string | null;
+    name: string | null;
+    count: number;
+    points: number;
+  }>`
+    select ${sql.raw(key)} as key, ${sql.raw(name)} as name, count(*) as count,
+      coalesce(sum(case when issue.project_id in (
+        select p.id from project p join team t on t.id = p.team_id where t.estimates = 1
+      ) then issue.estimate end), 0) as points
     from issue ${join} where ${where}
     group by ${sql.raw(key)}, ${sql.raw(name)}, ${sql.raw(position)}
     order by case when ${sql.raw(key)} is null then 1 else 0 end,
@@ -104,6 +112,7 @@ async function groupIssues(
     key: row.key,
     name: row.name ?? "",
     count: Number(row.count),
+    points: Number(row.points),
   }));
   const order = field === "phase" ? PHASES : field === "priority" ? PRIORITIES : undefined;
   if (order) groups.sort((a, b) => order.indexOf(a.key ?? "") - order.indexOf(b.key ?? ""));

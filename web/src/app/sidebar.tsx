@@ -22,19 +22,20 @@ import {
   Settings,
   SlidersHorizontal,
   SquarePen,
-  Star,
+  StarOff,
   SunMoon,
   Tag,
   UserPlus,
   Users,
   UsersRound,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type DragEvent, type ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import type { Me, Team } from "../../../src/contract/index.ts";
+import type { Favorite, Me, Team } from "../../../src/contract/index.ts";
+import { FavoriteIcon, favoritePath, setFavorite } from "../common/favorites.tsx";
 import { createIssue } from "../issue/create.tsx";
-import { signOut, useRead } from "../lib/api.ts";
+import { signOut, useRead, write } from "../lib/api.ts";
 import { LANGUAGES, type Language, language, setLanguage, tr } from "../lib/i18n.ts";
 import { cycleName } from "../lib/names.ts";
 import { cyclePath } from "../lib/paths.ts";
@@ -46,7 +47,8 @@ import { invitePeople } from "../team/invite.tsx";
 import { Avatar } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon, HealthIcon } from "../ui/icons.tsx";
-import { type MenuItem, openMenu } from "../ui/overlay.tsx";
+import { ObjectIcon } from "../ui/object-icon.tsx";
+import { attempt, type MenuItem, openMenu, pointOf } from "../ui/overlay.tsx";
 import { toggleShortcuts } from "./shortcuts.tsx";
 
 function openThemeMenu() {
@@ -195,18 +197,13 @@ function RailLink({
 export function Sidebar({ fold }: { fold: () => void }) {
   const { data: workspace } = useRead("workspace.get", {});
   const { data: projects } = useRead("project.list", {});
-  const { data: views = [] } = useRead("view.list", {});
-  const { data: projectViews = [] } = useRead("project_view.list", {});
+  const { data: favorites = [] } = useRead("favorite.list", {});
   const { data: teams } = useRead("team.list", {});
   const { data: mine } = useRead("team.list", { mine: true });
   const { data: drafts } = useRead("draft.list", {});
   const [location] = useLocation();
   const viewing = /^\/team\/([^/]+)/.exec(location)?.[1];
   const other = teams?.find(({ id, key }) => key === viewing && !mine?.some((t) => t.id === id));
-  const favorites = [
-    ...views.map((v) => ({ ...v, href: `/view/${v.id}` })),
-    ...projectViews.map((v) => ({ ...v, href: `/projects/${v.id}` })),
-  ].filter((v) => v.favorite);
   return (
     <nav className="sidebar" aria-label={tr("导航", "Navigation")}>
       <header>
@@ -225,12 +222,11 @@ export function Sidebar({ fold }: { fold: () => void }) {
       <NavItem href="/my/assigned" under="/my" icon={<CircleUser />}>
         {tr("我的任务", "My issues")}
       </NavItem>
-      <NavItem href="/drafts" icon={<PencilLine />} count={drafts?.length}>
-        {tr("草稿", "Drafts")}
-      </NavItem>
-      <NavItem href="/documents" icon={<FileText />}>
-        {tr("文档", "Documents")}
-      </NavItem>
+      {(drafts?.length || location === "/drafts") && (
+        <NavItem href="/drafts" icon={<PencilLine />} count={drafts?.length}>
+          {tr("草稿", "Drafts")}
+        </NavItem>
+      )}
       <Group id="workspace" name={tr("工作空间", "Workspace")}>
         <NavItem href="/projects" under="/projects" icon={<Box />}>
           {tr("项目", "Projects")}
@@ -240,6 +236,9 @@ export function Sidebar({ fold }: { fold: () => void }) {
         </NavItem>
         <NavItem href="/views" under="/views" icon={<Layers />}>
           {tr("视图", "Views")}
+        </NavItem>
+        <NavItem href="/documents" icon={<FileText />}>
+          {tr("文档", "Documents")}
         </NavItem>
         <NavItem href="/members" under="/member" icon={<Users />}>
           {tr("成员", "Members")}
@@ -253,11 +252,7 @@ export function Sidebar({ fold }: { fold: () => void }) {
       </Group>
       {favorites.length > 0 && (
         <Group id="favorites" name={tr("收藏", "Favorites")}>
-          {favorites.map((v) => (
-            <NavItem key={v.id} href={v.href} icon={<Star />}>
-              {v.name}
-            </NavItem>
-          ))}
+          <Favorites items={favorites} />
         </Group>
       )}
       <Group
@@ -297,7 +292,9 @@ export function Sidebar({ fold }: { fold: () => void }) {
               key={p.id}
               href={`/project/${p.key}`}
               under={`/project/${p.key}`}
-              icon={p.health ? <HealthIcon health={p.health} /> : <Box />}
+              icon={<ObjectIcon kind="project" of={p} />}
+              {...(p.health &&
+                p.health !== "on_track" && { end: <HealthIcon health={p.health} /> })}
             >
               {p.name}
             </NavItem>
@@ -305,6 +302,71 @@ export function Sidebar({ fold }: { fold: () => void }) {
       </Group>
     </nav>
   );
+}
+
+/** 收藏可拖动排序，右键移除。 */
+function Favorites({ items }: { items: Favorite[] }) {
+  const [dragged, setDragged] = useState<Favorite | null>(null);
+  /** 放到第几条之前，等于条数时为最后。 */
+  const [spot, setSpot] = useState<number | null>(null);
+  const spotAt = (event: DragEvent, index: number) => {
+    const { top, height } = event.currentTarget.getBoundingClientRect();
+    return event.clientY > top + height / 2 ? index + 1 : index;
+  };
+  const drop = () => {
+    const [moved, next] = [dragged, spot === null ? null : (items[spot] ?? null)];
+    setDragged(null);
+    setSpot(null);
+    if (!moved || spot === null || next === moved) return;
+    void attempt(() =>
+      write("favorite.move", {
+        kind: moved.kind,
+        id: moved.id,
+        before: next && { kind: next.kind, id: next.id },
+      }),
+    );
+  };
+  return items.map((favorite, index) => (
+    // biome-ignore lint/a11y/noStaticElementInteractions: 只承接拖放，里面的链接可用键盘
+    <div
+      key={`${favorite.kind} ${favorite.id}`}
+      className={["favorite", spot === index && "above", spot === index + 1 && "below"]
+        .filter(Boolean)
+        .join(" ")}
+      draggable
+      onDragStart={() => setDragged(favorite)}
+      onDragEnd={() => {
+        setDragged(null);
+        setSpot(null);
+      }}
+      onDragOver={(event) => {
+        if (!dragged) return;
+        event.preventDefault();
+        setSpot(spotAt(event, index));
+      }}
+      onDrop={drop}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        openMenu({
+          anchor: pointOf(event),
+          placeholder: favorite.name,
+          plain: true,
+          items: [
+            {
+              key: "remove",
+              label: tr("取消收藏", "Remove from favorites"),
+              icon: <StarOff />,
+              run: () => void attempt(() => setFavorite(favorite, false)),
+            },
+          ],
+        });
+      }}
+    >
+      <NavItem href={favoritePath(favorite)} icon={<FavoriteIcon of={favorite} />}>
+        {favorite.name}
+      </NavItem>
+    </div>
+  ));
 }
 
 /** 侧栏中可收起的一段，收起与否记在本浏览器。 */
@@ -351,7 +413,7 @@ function TeamNav({ team }: { team: Team }) {
         aria-expanded={!closed}
         onClick={() => setClosed(closed ? null : true)}
       >
-        <UsersRound />
+        <ObjectIcon kind="team" of={team} />
         <span className="truncate">{team.name}</span>
         <ChevronRight className="chevron" />
       </button>
@@ -413,7 +475,11 @@ export function SettingsNav() {
       </NavItem>
       <h2>{tr("项目", "Projects")}</h2>
       {projects.map((p) => (
-        <NavItem key={p.id} href={`/settings/project/${p.key}`} icon={<Box />}>
+        <NavItem
+          key={p.id}
+          href={`/settings/project/${p.key}`}
+          icon={<ObjectIcon kind="project" of={p} />}
+        >
           {p.name}
         </NavItem>
       ))}
@@ -428,6 +494,7 @@ function NavItem({
   under,
   also = [],
   nested = false,
+  end,
   children,
 }: {
   href: string;
@@ -438,6 +505,7 @@ function NavItem({
   /** 同属这一项的其他页面。 */
   also?: string[];
   nested?: boolean;
+  end?: ReactNode;
   children: ReactNode;
 }) {
   const [location] = useLocation();
@@ -451,6 +519,7 @@ function NavItem({
     >
       {icon}
       <span className="grow truncate">{children}</span>
+      {end}
       {count ? <span className="count">{count}</span> : null}
     </Link>
   );

@@ -173,6 +173,7 @@ async function updateIssue(tx: Tx, issue: IssueRow, args: UpdateArgs) {
       description: args.description,
       acceptance: args.acceptance,
       priority: args.priority,
+      estimate: args.estimate,
       due_date: args.dueDate,
       links: links && JSON.stringify(links),
       status_id: status.id,
@@ -354,6 +355,7 @@ export const issueOps: Handlers<
         acceptance,
         status_id: status.id,
         priority: args.priority ?? template?.priority ?? "none",
+        estimate: args.estimate ?? null,
         due_date: args.dueDate,
         creator_id: tx.member.id,
         assignee_id: args.assignee

@@ -22,7 +22,7 @@
 - `cycle`：团队内编号从 1 递增、名称可空、起止日期、结束时间、结束时的完成数和总数。同一团队的周期日期不重叠。
 - `milestone`：项目内名称唯一、说明、目标日期、次序。
 - `issue.cycle_id` 的团队须与项目的团队相同，已结束的周期除外；其中只有已结束的任务。`issue.milestone_id` 须属于同一项目。
-- `project_label`；`project_view` 与 `project_view_favorite`；`member.disabled_at`。
+- `project_label`；`project_view`；`member.disabled_at`。
 
 ## 联动
 

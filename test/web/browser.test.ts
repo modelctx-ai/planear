@@ -510,7 +510,7 @@ test("项目视图：筛选后保存，修改后更新，收藏进侧栏", async
   await page.getByRole("dialog").getByLabel("名称").fill("没人负责");
   await page.getByRole("dialog").getByRole("button", { name: "保存" }).click();
   await page.waitForURL(/\/projects\/pvw_/);
-  await page.getByRole("button", { name: "收藏", exact: true }).click();
+  await page.getByRole("button", { name: /^收藏 / }).click();
   await page.locator(".sidebar").getByRole("link", { name: "没人负责" }).waitFor();
   await page.getByRole("button", { name: "显示", exact: true }).click();
   await page.getByRole("button", { name: "看板", exact: true }).click();
@@ -519,10 +519,7 @@ test("项目视图：筛选后保存，修改后更新，收藏进侧栏", async
   await page.getByRole("option", { name: "更新“没人负责”" }).click();
   await page.getByRole("button", { name: "保存视图" }).waitFor({ state: "detached" });
   const [view] = await world.as("lead").read("project_view.list", {});
-  assert.deepEqual(
-    [view?.filter.lead, view?.display.layout, view?.favorite],
-    [["none"], "board", true],
-  );
+  assert.deepEqual([view?.filter.lead, view?.display.layout], [["none"], "board"]);
 });
 
 test("成员：新建并拿到一次性令牌，停用后令牌失效且不能再指派", async (t) => {

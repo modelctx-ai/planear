@@ -4,6 +4,7 @@ import { loadTeams } from "../read/team.ts";
 import { findActiveMember, findMember, findTeam } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
 import { runCycleSchedule } from "./shared/cycle.ts";
+import { dropFavorites } from "./shared/favorite.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { diff, emitSettings } from "./shared/settings.ts";
 
@@ -16,10 +17,15 @@ const teamOutcome = (tx: Tx, id: string) => ({
 });
 
 async function teamFields(tx: Tx, id: string) {
-  const { key, name, description, members, cycleSchedule } = await teamOutcome(tx, id)
+  const {
+    members,
+    id: _,
+    currentCycle: __,
+    ...fields
+  } = await teamOutcome(tx, id)
     .data()
     .then(({ team }) => team);
-  return { key, name, description, members: members.map((m) => m.id), cycleSchedule };
+  return { ...fields, members: members.map((m) => m.id) };
 }
 
 async function requireFreeKey(tx: Tx, key: string) {
@@ -58,6 +64,8 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
         id,
         key: args.key,
         name: args.name,
+        icon: args.icon ?? null,
+        color: args.color ?? null,
         description: args.description,
         created_at: tx.at,
       })
@@ -77,6 +85,9 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
         key: args.key ?? team.key,
         name: args.name ?? team.name,
         description: args.description ?? team.description,
+        icon: args.icon,
+        color: args.color,
+        ...(args.estimates !== undefined && { estimates: args.estimates ? 1 : 0 }),
         ...(args.cycleSchedule === null && { cycle_weeks: null }),
         ...(args.cycleSchedule && {
           cycle_weeks: args.cycleSchedule.weeks,
@@ -137,6 +148,7 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
       );
     await tx.db.deleteFrom("invite_team").where("team_id", "=", team.id).execute();
     await tx.db.deleteFrom("team_member").where("team_id", "=", team.id).execute();
+    await dropFavorites(tx, "team", team.id);
     await tx.db.deleteFrom("team").where("id", "=", team.id).execute();
     await emitSettings(tx, "team", team, "deleted");
     return { data: async () => ({ id: team.id }) };

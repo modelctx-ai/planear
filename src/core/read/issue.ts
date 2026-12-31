@@ -127,6 +127,7 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
       projectKey: i.project_key,
       status: { id: i.status_id, name: i.status_name, phase: i.phase },
       priority: i.priority,
+      estimate: i.estimate,
       labels: labels.filter((l) => labelIds.has(l.id)),
       creator: required(members, i.creator_id),
       assignee: i.assignee_id ? required(members, i.assignee_id) : null,

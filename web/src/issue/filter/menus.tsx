@@ -1,4 +1,5 @@
 import { relativeDays } from "../../../../src/contract/day.ts";
+import { ESTIMATES } from "../../../../src/contract/estimates.ts";
 import type { Filter, FilterCondition, Phase, Priority } from "../../../../src/contract/index.ts";
 import { read } from "../../lib/api.ts";
 import { tr } from "../../lib/i18n.ts";
@@ -8,6 +9,7 @@ import { DateInput } from "../../ui/controls.tsx";
 import { Dialog, textOf } from "../../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../../ui/icons.tsx";
 import { type Anchor, attempt, type MenuItem, openDialog, openMenu } from "../../ui/overlay.tsx";
+import { pointsName } from "../estimate.tsx";
 import { searchIssues } from "../pick.tsx";
 import {
   ARCHIVED,
@@ -55,6 +57,11 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
         label: PRIORITIES[key],
         icon: <PriorityIcon priority={key} />,
       }));
+    case "estimate":
+      return [
+        { key: "empty", label: tr("无预估", "No estimate"), condition: { field, op: "empty" } },
+        ...ESTIMATES.map((points) => ({ key: String(points), label: pointsName(points) })),
+      ];
     case "project":
       return (await read("project.list", {})).map((p) => ({
         key: p.id,
@@ -161,9 +168,10 @@ export const KINDS = { human: tr("人", "Human"), agent: "Agent" } as const;
 /** 勾选或取消一个值，取消最后一个即移除条件。 */
 function toggled(current: Filter | null, field: Pick, value: string): Filter | null {
   const chosen = valuesOf(current);
-  if (!chosen.length) return { field, op: operatorsOf(field)[0], values: [value] } as Filter;
+  const typed = (all: string[]) => (field === "estimate" ? all.map(Number) : all);
+  if (!chosen.length) return { field, op: operatorsOf(field)[0], values: typed([value]) } as Filter;
   const values = chosen.includes(value) ? chosen.filter((v) => v !== value) : [...chosen, value];
-  return values.length ? ({ ...current, values } as Filter) : null;
+  return values.length ? ({ ...current, values: typed(values) } as Filter) : null;
 }
 
 export const openValues = (field: Pick, condition: Filter | null, put: Put, anchor: Anchor) =>

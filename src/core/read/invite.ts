@@ -9,7 +9,7 @@ export const inviteTeams = (db: Db, id: string): Promise<TeamRef[]> =>
   db
     .selectFrom("invite_team")
     .innerJoin("team", "team.id", "invite_team.team_id")
-    .select(["team.id", "team.key", "team.name"])
+    .select(["team.id", "team.key", "team.name", "team.icon", "team.color"])
     .where("invite_team.invite_id", "=", id)
     .orderBy("team.key")
     .execute();

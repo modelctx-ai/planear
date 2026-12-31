@@ -19,7 +19,15 @@ import { Filter, Sort } from "./filter.ts";
 import { tr } from "./locale.ts";
 import { IssueResult } from "./results.ts";
 import { TemplateKey } from "./template.ts";
-import { Issue, IssueDetail, LinkInput, Priority, ResultValue, ReviewMode } from "./types.ts";
+import {
+  Estimate,
+  Issue,
+  IssueDetail,
+  LinkInput,
+  Priority,
+  ResultValue,
+  ReviewMode,
+} from "./types.ts";
 
 export const DependencyConditionInput = z
   .object({ upstream: IssueKey, field: FieldName.optional(), equals: ResultValue.optional() })
@@ -36,6 +44,7 @@ const issueFields = {
   description: z.string(),
   acceptance: z.string().describe(tr("验收标准，Markdown", "Acceptance criteria, Markdown")),
   priority: Priority,
+  estimate: Estimate.nullable(),
   dueDate: date.nullable(),
   milestone: MilestoneKey.nullable(),
   cycle: CycleKey.nullable().describe(
@@ -73,6 +82,7 @@ export const issueOperations = {
         ),
       ),
       priority: Priority.optional(),
+      estimate: Estimate.optional(),
       dueDate: issueFields.dueDate.default(null),
       labels: z.array(z.string()).default([]).describe(tr("标签 ID", "Label ID")),
       assignee: MemberKey.optional(),
@@ -109,6 +119,7 @@ export const issueOperations = {
         ),
       ),
       priority: Priority.optional(),
+      estimate: issueFields.estimate.optional(),
       dueDate: issueFields.dueDate.optional(),
       addLabels: z
         .array(z.string())
@@ -156,6 +167,7 @@ export const issueOperations = {
         ),
         priority: Priority.optional(),
         assignee: MemberKey.nullable().optional(),
+        estimate: issueFields.estimate.optional(),
         dueDate: issueFields.dueDate.optional(),
         addLabels: z
           .array(z.string())

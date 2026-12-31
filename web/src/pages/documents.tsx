@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Document, TextRevision } from "../../../src/contract/index.ts";
 import { Editable } from "../common/editable.tsx";
+import { FavoriteButton } from "../common/favorites.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { read, useRead, write } from "../lib/api.ts";
 import { REGION, tr } from "../lib/i18n.ts";
@@ -145,7 +146,11 @@ export function DocumentPage({ id }: { id: string }) {
               )}
               <span className="truncate">{document.title}</span>
             </Crumbs>
-            {document.archivedAt && <span className="muted">{tr("已归档", "Archived")}</span>}
+            {document.archivedAt ? (
+              <span className="muted">{tr("已归档", "Archived")}</span>
+            ) : (
+              <FavoriteButton kind="document" id={document.id} />
+            )}
           </>
         }
         actions={

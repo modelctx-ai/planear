@@ -159,3 +159,15 @@ button.chip[aria-pressed="true"] {
   height: 100%;
   background: var(--accent);
 }
+/* 项目、团队、视图自选颜色的图标 */
+.tinted {
+  color: var(--tint);
+}
+.look {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-control);
+}

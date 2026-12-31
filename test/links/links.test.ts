@@ -106,26 +106,22 @@ interface Sent {
 
 /** answers 按地址给出响应，没有写的为 404。 */
 async function open(
-  answers: Record<string, () => Response>,
-  settings: Omit<TitleOptions, "fetch" | "now"> = {},
+  answers: Record<string, () => Response | Promise<Response>>,
+  settings: Omit<TitleOptions, "fetch" | "now"> & { patience?: number } = {},
 ) {
   const world = await World.sample();
   const sent: Sent[] = [];
   const clock = { now: Date.parse("2026-01-10T00:00:00Z") };
   const fetch: typeof globalThis.fetch = async (url, init) => {
     sent.push({ url: String(url), headers: init?.headers as Record<string, string> });
-    return answers[String(url)]?.() ?? new Response("{}", { status: 404 });
+    return (await answers[String(url)]?.()) ?? new Response("{}", { status: 404 });
   };
   const service = withLinks(world.db, world.service, { ...settings, fetch, now: () => clock.now });
-  const titles = async (...urls: string[]) => {
-    const { data } = await service.query(
-      { memberId: "lead", session: { key: "web" } },
-      "link.preview",
-      { urls },
-    );
-    return data.map((link) => link.title);
-  };
-  return { titles, sent, clock };
+  const preview = async (...urls: string[]) =>
+    (await service.query({ memberId: "lead", session: { key: "web" } }, "link.preview", { urls }))
+      .data;
+  const titles = async (...urls: string[]) => (await preview(...urls)).map((link) => link.title);
+  return { preview, titles, sent, clock };
 }
 
 const API = "https://api.github.com/repos/acme/shop/issues/23";
@@ -161,13 +157,14 @@ test("查不到时用网址里的名称，十分钟内不重复查；限流时�
   assert.deepEqual(await titles(linear), ["fix login"]);
   assert.equal(sent.length, 1);
 
+  const asked = () => sent.filter(({ url }) => url.startsWith("https://api.github.com/")).length;
   assert.deepEqual(await titles(ISSUE), [null]);
   clock.now += 11 * 60 * 1000;
   await titles(ISSUE, "https://github.com/acme/shop/pull/1");
-  assert.equal(sent.length, 2);
+  assert.equal(asked(), 1);
   clock.now += 20 * 60 * 1000;
   await titles(ISSUE);
-  assert.equal(sent.length, 3);
+  assert.equal(asked(), 2);
 });
 
 test("只访问固定和配置过的主机，令牌不发往别处", async () => {
@@ -200,6 +197,8 @@ test("只访问固定和配置过的主机，令牌不发往别处", async () =>
     "https://gitlab.com/api/v4/projects/a%2Fb/issues/1": undefined,
     [API]: "Bearer gh",
     [moved]: "Bearer gh",
+    // API 查不到时改读网页，不带令牌。
+    [ISSUE]: undefined,
   });
 });
 
@@ -217,4 +216,82 @@ test("Notion 按类型找到标题一栏", async () => {
     { notionToken: "nt" },
   );
   assert.deepEqual(await titles(`https://www.notion.so/Old-${NOTION_ID}`), ["上线计划"]);
+});
+
+const page = (title: string) => () =>
+  new Response(`<head><meta property="og:title" content="${title}"></head>`);
+const moved =
+  (location: string, ...cookies: string[]) =>
+  () =>
+    new Response(null, {
+      status: 302,
+      headers: [["location", location], ...cookies.map((c): [string, string] => ["set-cookie", c])],
+    });
+
+test("没有令牌时读公开网页的标题，平台自己的介绍和登录页不算", async () => {
+  const hidden = NOTION_ID.replace("0", "f");
+  const { titles, sent } = await open({
+    [`https://app.notion.com/p/${NOTION_ID}`]: page("上线 &amp; 回滚 &#39;v2&#39; | Notion"),
+    [`https://app.notion.com/p/${hidden}`]: page("Notion | The connected workspace"),
+    "https://docs.google.com/document/d/a/edit": page("季度预算"),
+    "https://docs.google.com/document/d/b/edit": moved("https://accounts.google.com/signin"),
+    "https://accounts.google.com/signin": page("Google Docs"),
+    "https://acme.atlassian.net/rest/api/3/issue/PAY-8?fields=summary": () =>
+      Response.json({ fields: { summary: "退款失败" } }),
+    "https://acme.atlassian.net/wiki/api/v2/pages/12": () => Response.json({ title: "值班手册" }),
+    "https://github.com/acme/shop/discussions/5": page(
+      "选哪种队列 · 讨论 · acme/shop · Discussion #5",
+    ),
+  });
+  assert.deepEqual(
+    await titles(
+      `https://app.notion.com/p/acme/old-${NOTION_ID}?source=copy_link`,
+      `https://app.notion.com/p/acme/plan-${hidden}`,
+      "https://docs.google.com/document/d/a/edit?usp=sharing",
+      "https://docs.google.com/document/d/b/edit",
+      "https://acme.atlassian.net/browse/PAY-8",
+      "https://acme.atlassian.net/wiki/spaces/E/pages/12/Old+Name",
+      "https://github.com/acme/shop/discussions/5",
+    ),
+    ["上线 & 回滚 'v2'", "plan", "季度预算", null, "退款失败", "值班手册", "选哪种队列 · 讨论"],
+  );
+  assert.ok(!sent.some(({ url }) => url.includes("accounts.google.com")));
+});
+
+test("飞书的公开文档以访客身份读取，跳转不出飞书的域名", async () => {
+  const doc = "https://acme.feishu.cn/docx/AbC";
+  const login = "https://accounts.feishu.cn/login";
+  let visits = 0;
+  const { titles, sent } = await open({
+    [doc]: () =>
+      visits++
+        ? new Response(
+            `<title>Docs</title><script id="ccm-opendoc-document-permission" data-anonymous="True">{"title":"复盘 \\"一期\\"","token":"x"}</script>`,
+          )
+        : moved(login)(),
+    [login]: moved(doc, "session=guest; Path=/; Domain=.feishu.cn"),
+    "https://acme.feishu.cn/docx/Out": moved("https://evil.test/"),
+    "https://acme.feishu.cn/docx/Port": moved("https://acme.feishu.cn:8443/"),
+    "https://acme.feishu.cn/docx/Plain": moved("http://acme.feishu.cn/"),
+  });
+  assert.deepEqual(await titles(doc), ['复盘 "一期"']);
+  assert.equal(sent.at(-1)?.headers.cookie, "session=guest");
+  const before = sent.length;
+  assert.deepEqual(
+    await titles(...["Out", "Port", "Plain"].map((id) => `https://acme.feishu.cn/docx/${id}`)),
+    [null, null, null],
+  );
+  assert.equal(sent.length, before + 3);
+});
+
+test("查得慢的先返回已知的，查到后再给", async () => {
+  const answer = Promise.withResolvers<Response>();
+  const { preview } = await open({ [API]: () => answer.promise }, { patience: 20 });
+  const read = async () => {
+    const [link] = await preview(ISSUE);
+    return [link?.title, link?.pending];
+  };
+  assert.deepEqual(await read(), [null, true]);
+  answer.resolve(Response.json({ title: "白屏" }));
+  assert.deepEqual(await read(), ["白屏", false]);
 });

@@ -2,6 +2,7 @@ import { Paperclip } from "lucide-react";
 import type { ClipboardEvent, DragEvent } from "react";
 import { locale, tr } from "../lib/i18n.ts";
 import { attempt } from "../ui/overlay.tsx";
+import { pastedLink } from "./pasted.ts";
 
 /** 粘贴、拖入或选择的文件上传后，以 Markdown 写进光标处。 */
 
@@ -69,7 +70,15 @@ const receive = (
 
 /** 展开到写 Markdown 的 textarea 上。 */
 export const uploads = {
-  onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => receive(event, event.clipboardData),
+  onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const link = pastedLink(event.clipboardData);
+    if (!link) return receive(event, event.clipboardData);
+    event.preventDefault();
+    const url = /[()]/.test(link.url) ? `<${link.url}>` : link.url;
+    const title = link.title.replaceAll(/[[\]\\]/g, "\\$&");
+    // 这样写入可以撤销。
+    document.execCommand("insertText", false, `[${title}](${url})`);
+  },
   onDrop: (event: DragEvent<HTMLTextAreaElement>) => receive(event, event.dataTransfer),
   onDragOver: (event: DragEvent<HTMLTextAreaElement>) => {
     if (event.dataTransfer.types.includes("Files")) event.preventDefault();

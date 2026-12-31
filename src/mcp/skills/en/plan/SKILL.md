@@ -11,7 +11,7 @@ description: Break a goal down into projects, issues and dependencies in Signal.
 3. Create issues only for work that can be reviewed on its own. Break it down further if one session cannot finish it. Put steps that take a few minutes in the description.
 4. Every issue needs three things:
    - Title: what to do, not how.
-   - Description: background, boundaries and relevant links. Assume whoever picks it up has not seen this conversation.
+   - Description: background, boundaries and relevant links. Write external documents and issues as `[title](URL)` with the actual title you read. Assume whoever picks it up has not seen this conversation.
    - Acceptance criteria: a list that can be checked item by item.
 5. Choose the right relation:
 

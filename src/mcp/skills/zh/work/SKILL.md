@@ -30,7 +30,7 @@ description: 在 Signal 领取一条 Issue 并做到交付。用户给出编号�
 ## 交付
 
 1. 对照验收标准逐条自查。
-2. `delivery_submit`：`readUpTo` 填最近一次响应的 `position`，`note` 写做了什么和如何验证，`evidence` 放 PR、报告等链接，没有网址的分支和提交写进 `note`。界面改动用 `file_create` 上传截图，写成 `![说明](/files/<ID>)` 放进 `note`。`dependents` 的 `awaits` 列出下游等待的字段和值，按实际结论填进 `result`，不填下游就不会解锁。
+2. `delivery_submit`：`readUpTo` 填最近一次响应的 `position`，`note` 写做了什么和如何验证，`evidence` 放 PR、报告等链接，`title` 填它们的真实标题，没有网址的分支和提交写进 `note`。界面改动用 `file_create` 上传截图，写成 `![说明](/files/<ID>)` 放进 `note`。`dependents` 的 `awaits` 列出下游等待的字段和值，按实际结论填进 `result`，不填下游就不会解锁。
 3. 返回 `unseen_changes` 时先处理其中的内容，再重新交付。
 4. 需要根据验收结论继续时，调用 `delivery_get` 并设 `wait: true`。被退回就重新领取，处理退回原因。
 

@@ -182,6 +182,10 @@ main {
   .project-row .progress {
     display: none;
   }
+  .project-row .ratio {
+    margin-left: auto;
+  }
+  section .outcome,
   section .question,
   section .delivery {
     margin-left: var(--gutter);

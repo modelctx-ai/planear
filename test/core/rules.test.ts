@@ -273,6 +273,18 @@ test("详情给出完整父级路径和关注者", async () => {
   assert.deepEqual(await followers(), ["codex", "lead"]);
   await w.as("lead").do("follow.set", { issue: issue.id, follow: false });
   assert.deepEqual(await followers(), ["codex"]);
+
+  // 也可以替别人关注，之后的评论送达对方。
+  await w.as("lead").do("follow.set", { issue: issue.id, member: "design", follow: true });
+  assert.deepEqual(await followers(), ["codex", "design"]);
+  await w.as("lead").do("comment.create", { issue: issue.id, body: "请看一下" });
+  const { topics } = await w.as("design/a").read("inbox.list", {});
+  assert.ok(topics.some((topic) => topic.issue?.id === issue.id));
+  await w.as("lead").do("member.update", { member: "design", disabled: true });
+  await w.as("lead").do("follow.set", { issue: issue.id, member: "design", follow: false });
+  await w
+    .as("lead")
+    .rejected("follow.set", { issue: issue.id, member: "design", follow: true }, "invalid_input");
 });
 
 test("Agent 不能冒用人的会话标识", async () => {

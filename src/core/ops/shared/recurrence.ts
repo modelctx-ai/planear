@@ -1,5 +1,4 @@
-import type { Every } from "../../../contract/index.ts";
-import { addDays } from "../../filter/day.ts";
+import { addDays, type Every } from "../../../contract/index.ts";
 
 /** 从 start 起第 n 个间隔的日期。当月没有这一天时取月底。 */
 function occurrence(start: string, { unit, count }: Every, n: number): string {

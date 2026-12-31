@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Definition, DiscussionKey, define, IssueKey } from "./define.ts";
+import { type Definition, DiscussionKey, define, IssueKey, MemberKey } from "./define.ts";
 import { DiscussionRef } from "./discussion.ts";
 import { tr } from "./locale.ts";
 import { IssueRef } from "./types.ts";
@@ -15,7 +15,15 @@ const topicMessage = {
 export const followOperations = {
   "follow.set": define(
     tr("关注或取消关注 Issue、讨论", "Follow or unfollow an issue or discussion"),
-    z.object({ ...topic, follow: z.boolean() }).refine(oneTopic, topicMessage),
+    z
+      .object({
+        ...topic,
+        member: MemberKey.optional().describe(
+          tr("替谁设置，不填时为本人", "Whom to set it for; yourself when omitted"),
+        ),
+        follow: z.boolean(),
+      })
+      .refine(oneTopic, topicMessage),
     z.object({ follow: z.boolean() }),
   ),
 } as const satisfies Record<string, Definition>;

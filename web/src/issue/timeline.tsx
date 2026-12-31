@@ -4,6 +4,7 @@ import { EventLine, LATEST, TIMELINE } from "../common/activity.tsx";
 import { Thread, threadsOf } from "../common/comments.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { createIssue } from "./create.tsx";
 
 /** 超过这么多条时折起中间的。 */
 const FOLD_OVER = 20;
@@ -78,6 +79,18 @@ export function Timeline({ issue }: { issue: IssueDetail }) {
           root={root}
           replies={replies}
           link={`/issue/${issue.identifier}`}
+          moreOf={({ body }) => [
+            {
+              key: "sub-issue",
+              label: tr("用它新建子任务…", "New sub-issue from comment…"),
+              run: () =>
+                void createIssue({
+                  project: issue.projectId,
+                  parent: issue.id,
+                  content: { description: body },
+                }),
+            },
+          ]}
           reply={(body) => write("comment.create", { issue: issue.id, parent: root.id, body })}
         />
       ),

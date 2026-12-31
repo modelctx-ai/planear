@@ -1,7 +1,7 @@
 import { type Expression, type RawBuilder, type SqlBool, sql } from "kysely";
-import { type Filter, type FilterCondition, relativeDays } from "../../contract/index.ts";
+import { addDays, type Filter, type FilterCondition, relativeDays } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
-import { addDays, dayOf, startOfDay } from "./day.ts";
+import { dayOf, startOfDay } from "./day.ts";
 import { resolveFilter, usesField } from "./resolve.ts";
 
 export interface Viewer {

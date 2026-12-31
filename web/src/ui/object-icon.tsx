@@ -168,6 +168,11 @@ export function ObjectIcon({
 /** 上方选颜色，下方选图标。选颜色后不关闭，可接着选图标。 */
 function lookMenu(kind: Kind, look: Look, save: (change: Look) => unknown): Menu {
   let { color } = look;
+  // 颜色和图标接连选时，后一次等前一次存完。
+  let last: Promise<unknown> = Promise.resolve();
+  const submit = (change: Look) => {
+    last = last.then(() => save(change));
+  };
   return {
     placeholder: tr("查找图标", "Find an icon"),
     grid: 8,
@@ -188,7 +193,7 @@ function lookMenu(kind: Kind, look: Look, save: (change: Look) => unknown): Menu
             style={tint(name)}
             onClick={() => {
               color = name;
-              void save({ color });
+              submit({ color });
               refresh();
             }}
           />
@@ -201,7 +206,7 @@ function lookMenu(kind: Kind, look: Look, save: (change: Look) => unknown): Menu
         label: ICONS[name][1],
         icon: <ObjectIcon kind={kind} of={{ icon: name, color }} />,
         selected: name === (look.icon ?? DEFAULTS[kind]),
-        run: () => void save({ icon: name }),
+        run: () => submit({ icon: name }),
       })),
   };
 }

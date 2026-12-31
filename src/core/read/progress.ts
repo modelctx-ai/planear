@@ -7,8 +7,9 @@ import type {
   ProgressChart,
   ProgressDay,
 } from "../../contract/index.ts";
+import { addDays } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
-import { addDays, dayOf, inOrder, startOfDay } from "../filter/day.ts";
+import { dayOf, inOrder, startOfDay } from "../filter/day.ts";
 import { required } from "../lookup.ts";
 import { findCycle, findProject } from "../refs.ts";
 import type { Readers } from "./context.ts";

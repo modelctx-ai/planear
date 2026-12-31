@@ -1,6 +1,6 @@
-import { SignalError } from "../../contract/index.ts";
+import { addDays, SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import { addDays, inOrder } from "../filter/day.ts";
+import { inOrder } from "../filter/day.ts";
 import { loadCycle } from "../read/cycle.ts";
 import { currentCycle, findCycle, findTeam } from "../refs.ts";
 import type { Row, Tx } from "../tx.ts";

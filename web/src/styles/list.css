@@ -322,6 +322,19 @@ main:has(> .page-header > .bar + .bar) {
   width: 52px;
   text-align: right;
 }
+.attention .gone {
+  opacity: 0.65;
+}
+.attention .rest {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding-left: 40px;
+  color: var(--muted);
+}
+.attention .rest:hover {
+  color: var(--text);
+}
 .project-row {
   gap: 14px;
 }

@@ -1,4 +1,4 @@
-import { ChevronDown, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Plus, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 import type {
   Delivery,
@@ -9,14 +9,14 @@ import type {
 } from "../../../src/contract/index.ts";
 import { MarkdownField } from "../common/field.tsx";
 import { ItemLink } from "../common/links.tsx";
-import { Markdown } from "../common/markdown.tsx";
+import { Markdown, MarkdownLine } from "../common/markdown.tsx";
 import { pasteLink } from "../common/pasted.ts";
 import { read, readWithPosition, useRead, write } from "../lib/api.ts";
 import { list, tr } from "../lib/i18n.ts";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
-import { IconButton } from "../ui/controls.tsx";
+import { Clamp, IconButton } from "../ui/controls.tsx";
 import { askText, Dialog, textOf } from "../ui/dialog.tsx";
-import { MOD } from "../ui/keys.ts";
+import { keyText, MOD, useKeys } from "../ui/keys.ts";
 import { attempt, openDialog, openMenu, toast } from "../ui/overlay.tsx";
 import type { Target } from "./change.ts";
 
@@ -267,20 +267,45 @@ function RejectForm({ delivery, close }: { delivery: string; close: () => void }
   );
 }
 
+/** 有了结论的交付收成一行。 */
+export const DeliveryOutcome = ({ delivery: { state, review } }: { delivery: Delivery }) => (
+  <p className="outcome">
+    {state === "accepted" ? <Check /> : <Undo2 />}
+    {STATES[state]}
+    {review?.note && (
+      <span className="muted truncate">
+        <MarkdownLine text={review.note} />
+      </span>
+    )}
+  </p>
+);
+
 export function DeliveryCard({
   issue,
   delivery,
   acceptance = "",
+  keyed = false,
 }: {
   issue: Issue;
   delivery: Delivery;
   /** 待验收时列在卡片中，便于逐条对照。 */
   acceptance?: string;
+  /** ⌥↵ 通过，⌥⌫ 退回。 */
+  keyed?: boolean;
 }) {
   const [rejecting, setRejecting] = useState(false);
   const { data: me } = useRead("member.me", {});
   const mine = me?.id === delivery.by.member.id;
   const { review } = delivery;
+  const pass = () => void attempt(() => submitAccept(issue, { delivery: delivery.id, result: {} }));
+  useKeys(
+    keyed && delivery.state === "pending" && me && !mine
+      ? {
+          ...(!issue.openQuestions && { "alt+Enter": pass }),
+          "alt+Backspace": () => setRejecting(true),
+        }
+      : {},
+  );
   return (
     <article className={`delivery ${delivery.state}`} data-delivery={delivery.id}>
       <header>
@@ -295,7 +320,9 @@ export function DeliveryCard({
         <span className="grow" />
         <Time at={delivery.createdAt} />
       </header>
-      <Markdown text={delivery.note} />
+      <Clamp>
+        <Markdown text={delivery.note} />
+      </Clamp>
       {delivery.evidence.length > 0 && (
         <ul className="links">
           {delivery.evidence.map((link) => (
@@ -318,7 +345,9 @@ export function DeliveryCard({
       {delivery.state === "pending" && acceptance && (
         <div className="criteria">
           <h3>{tr("验收标准", "Acceptance criteria")}</h3>
-          <Markdown text={acceptance} />
+          <Clamp>
+            <Markdown text={acceptance} />
+          </Clamp>
         </div>
       )}
       {rejecting ? (
@@ -347,10 +376,9 @@ export function DeliveryCard({
                 <button
                   type="button"
                   className="primary"
+                  title={keyed ? keyText("alt+Enter") : undefined}
                   disabled={issue.openQuestions > 0}
-                  onClick={() =>
-                    void attempt(() => submitAccept(issue, { delivery: delivery.id, result: {} }))
-                  }
+                  onClick={pass}
                 >
                   {tr("通过", "Accept")}
                 </button>
@@ -365,7 +393,11 @@ export function DeliveryCard({
                   <ChevronDown />
                 </button>
               </span>
-              <button type="button" onClick={() => setRejecting(true)}>
+              <button
+                type="button"
+                title={keyed ? keyText("alt+Backspace") : undefined}
+                onClick={() => setRejecting(true)}
+              >
                 {tr("退回", "Reject")}
               </button>
             </>

@@ -1,11 +1,13 @@
-import { Ellipsis, Plus, UserPlus, X } from "lucide-react";
+import { Ellipsis, Plus, RefreshCw, UserPlus, X } from "lucide-react";
+import { nextCycle } from "../../../../src/contract/day.ts";
 import type { CycleSchedule, OperationInput, Team } from "../../../../src/contract/index.ts";
 import { memberItems } from "../../common/choices.tsx";
 import { useRead, write } from "../../lib/api.ts";
+import { today } from "../../lib/date.ts";
 import { plural, REGION, tr } from "../../lib/i18n.ts";
 import { createTeam } from "../../team/create.tsx";
 import { invitePeople } from "../../team/invite.tsx";
-import { Avatar } from "../../ui/bits.tsx";
+import { Avatar, Time } from "../../ui/bits.tsx";
 import { Choice, IconButton, Inline, Switch } from "../../ui/controls.tsx";
 import { LookButton } from "../../ui/object-icon.tsx";
 import { attempt, openMenu } from "../../ui/overlay.tsx";
@@ -122,10 +124,31 @@ function TeamCard({ team }: { team: Team }) {
         />
       </div>
       <Schedule
+        team={team.id}
         value={team.cycleSchedule}
         save={(cycleSchedule) => void attempt(() => update({ cycleSchedule }))}
       />
     </section>
+  );
+}
+
+/** 接下来三个周期的日期，已经建好的照实列出，其余按排期推算。 */
+function Ahead({ team, schedule }: { team: string; schedule: CycleSchedule }) {
+  const { data: cycles } = useRead("cycle.list", { team });
+  if (!cycles) return null;
+  const all: { startsOn: string; endsOn: string }[] = [...cycles];
+  const ahead = () => all.filter(({ startsOn }) => startsOn > today());
+  while (ahead().length < 3) all.push(nextCycle(schedule, today(), all.at(-1)?.endsOn));
+  return (
+    <div className="line ahead">
+      {ahead()
+        .slice(0, 3)
+        .map((cycle) => (
+          <span key={cycle.startsOn}>
+            <RefreshCw /> <Time at={cycle.startsOn} date /> – <Time at={cycle.endsOn} date />
+          </span>
+        ))}
+    </div>
   );
 }
 
@@ -138,9 +161,11 @@ const dayName = (day: number) =>
 
 /** 周期自动排期。 */
 function Schedule({
+  team,
   value,
   save,
 }: {
+  team: string;
   value: CycleSchedule | null;
   save: (value: CycleSchedule | null) => void;
 }) {
@@ -182,6 +207,7 @@ function Schedule({
           onChange={(collect) => save({ ...value, collect })}
         />
       )}
+      {value && <Ahead team={team} schedule={value} />}
     </div>
   );
 }

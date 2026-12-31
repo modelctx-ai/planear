@@ -18,7 +18,6 @@ import type {
 import { read, useRead } from "../lib/api.ts";
 import { list, tr } from "../lib/i18n.ts";
 import { CLAIM_ENDS, PHASES, PRIORITIES, REVIEW_MODES } from "../lib/names.ts";
-import { tracePath } from "../lib/paths.ts";
 import { Avatar, sessionLabel, sessionName, Time } from "../ui/bits.tsx";
 import { Empty, Failed } from "../ui/page.tsx";
 import { MarkdownLine } from "./markdown.tsx";
@@ -415,9 +414,7 @@ export function EventLine({
         {event.by && !own && subject && <span className="muted"> · </span>} {subject} {text}
       </span>
       <span className="when">
-        {own && event.by?.member.kind === "agent" && (
-          <Link href={tracePath(event.by.key)}>{sessionLabel(event.by)}</Link>
-        )}
+        {own && event.by?.member.kind === "agent" && <span>{sessionLabel(event.by)}</span>}
         <Time at={event.at} />
       </span>
     </li>

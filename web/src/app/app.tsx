@@ -28,7 +28,6 @@ import { TeamSettings } from "../pages/settings/teams.tsx";
 import { TemplateSettings } from "../pages/settings/templates.tsx";
 import { WorkspaceSettings } from "../pages/settings/workspace.tsx";
 import { CyclePage, TeamPage, Teams } from "../pages/team.tsx";
-import { TraceCalls, TracePage, Traces } from "../pages/traces.tsx";
 import { ProjectViewPage, ViewPage, ViewsPage } from "../pages/views.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { listenForHolds } from "../ui/hold.ts";
@@ -194,11 +193,6 @@ function Workspace() {
               <MemberProfile key={`${handle} ${tab}`} handle={handle} tab={tab} />
             )}
           </Route>
-          <Route path="/traces/calls">
-            <TraceCalls />
-          </Route>
-          <Route path="/traces/:tab?">{({ tab }) => <Traces tab={tab} />}</Route>
-          <Route path="/trace/:id">{({ id }) => <TracePage key={id} id={id} />}</Route>
           <Route path="/documents">
             <Documents />
           </Route>

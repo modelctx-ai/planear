@@ -15,7 +15,6 @@ import {
   Eye,
   FileText,
   FolderInput,
-  Footprints,
   GitBranch,
   Hand,
   Hash,
@@ -515,11 +514,6 @@ export const ACTIONS = {
     icon: <Repeat />,
     when: live,
     menu: oneMenu(recurMenu),
-  },
-  trace: {
-    name: tr("Agent 轨迹", "Agent trace"),
-    icon: <Footprints />,
-    run: one((issue) => navigate(`/traces/calls?issue=${issue.identifier}`)),
   },
   history: {
     name: tr("描述历史", "Description history"),

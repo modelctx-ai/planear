@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
-import { launch, openApp, sampleTraces, signIn, until } from "./app.ts";
+import { launch, openApp, signIn, until } from "./app.ts";
 
 let browser: Browser;
 before(async () => {
@@ -872,26 +872,4 @@ test("文档末尾列出提到的任务，可直接改状态", async (t) => {
   await list.getByRole("button", { name: "待办" }).click();
   await option(page, "待整理").click();
   await eventually(async () => (await world.issue("WEB-45")).phase === "backlog");
-});
-
-test("轨迹：从任务进到会话，展开入参，只看出错；汇总里点操作看各次调用", async (t) => {
-  const { app, page } = await openApp(t, browser);
-  await sampleTraces(app);
-  await page.goto(`${app.url}/issue/WEB-43`);
-  await page.getByRole("button", { name: "更多操作" }).click();
-  await page.getByRole("menuitem", { name: "Agent 轨迹" }).click();
-  await page.getByRole("link", { name: /frontend \/ 8f2c1d90/ }).click();
-  const calls = page.locator(".trace-call");
-  await calls.first().waitFor();
-  assert.equal(await calls.count(), 6);
-  await page.getByText("14 分钟").waitFor();
-  await page.getByRole("button", { name: /delivery\.submit/ }).click();
-  await page.locator("pre", { hasText: '"readUpTo": 88' }).waitFor();
-  await page.getByRole("button", { name: "出错 1" }).click();
-  await until(page, 'document.querySelectorAll(".trace-call").length === 1');
-  await page.getByText("可用参数：issue、body、replyTo").waitFor();
-
-  await page.goto(`${app.url}/traces/operations`);
-  await page.getByRole("link", { name: "issue.list" }).click();
-  await until(page, 'document.querySelectorAll(".trace-call").length === 3');
 });

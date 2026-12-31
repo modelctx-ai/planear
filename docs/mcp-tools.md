@@ -58,7 +58,9 @@
 
 ## 复盘
 
-Agent 的每次调用都留下轨迹：操作、入参、错误、耗时、返回大小和重复查询。改工具、说明或 Skill 之前先看实际用法：
+Agent 的每次调用都留下轨迹：操作、入参、错误、耗时、返回大小和重复查询。网页不展示，对接入了 Signal 的 Agent 说一句就行，如「看 Signal 最近 7 天的轨迹，找出最常写错和最占上下文的操作，给出改进建议」或「按顺序读 WEB-42 的轨迹，说说哪里绕了路」。
+
+改工具、说明或 Skill 之前先看实际用法：
 
 ```json
 {"calls":[
@@ -67,7 +69,7 @@ Agent 的每次调用都留下轨迹：操作、入参、错误、耗时、返�
 ]}
 ```
 
-先从 `failures` 找写错最多的，从 `operations` 找 `repeats` 和 `chars` 最大的，再用 `trace.calls` 按会话读前后经过。记什么、保留多久见[轨迹契约](design/traces.md)。
+先从 `failures` 找写错最多的，从 `operations` 找 `repeats` 和 `chars` 最大的，再读整个会话的经过：`trace.list` 列出会话，可按任务或成员筛选，`trace.calls` 的 `trace` 填其中的 `id`，从头按顺序读，用 `cursor` 翻页。记什么、保留多久见[轨迹契约](design/traces.md)。
 
 ## 等待人处理
 

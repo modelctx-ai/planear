@@ -8,7 +8,6 @@ import {
   CircleHelp,
   CircleUser,
   FileText,
-  Footprints,
   Inbox,
   Languages,
   Layers,
@@ -292,14 +291,6 @@ export function Sidebar({ folded, fold }: { folded: boolean; fold: () => void })
         </NavItem>
         <NavItem href="/members" under="/member" icon={<Users />}>
           {tr("成员", "Members")}
-        </NavItem>
-        <NavItem
-          href="/traces"
-          under="/trace"
-          also={["/traces/operations", "/traces/failures", "/traces/calls"]}
-          icon={<Footprints />}
-        >
-          {tr("轨迹", "Traces")}
         </NavItem>
         <NavItem href="/teams" icon={<UsersRound />}>
           {tr("团队", "Teams")}

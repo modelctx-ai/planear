@@ -32,6 +32,7 @@ import type {
   TeamRef,
 } from "../../src/contract/index.ts";
 import { useRead } from "./api.ts";
+import { list, REGION, tr } from "./i18n.ts";
 import { HEALTH, PHASES, PRIORITIES, PROJECT_STATES, UNMET } from "./names.ts";
 import { openMenu } from "./ui.tsx";
 
@@ -92,7 +93,11 @@ export const StateIcon = ({ state }: { state: ProjectState }) =>
   );
 
 const CYCLE_PHASES = { closed: "done", current: "in_progress", upcoming: "backlog" } as const;
-const CYCLE_STATES = { closed: "已结束", current: "当前周期", upcoming: "未开始" };
+const CYCLE_STATES = {
+  closed: tr("已结束", "Completed"),
+  current: tr("当前周期", "Current cycle"),
+  upcoming: tr("未开始", "Upcoming"),
+};
 export const CycleIcon = ({ cycle }: { cycle: Cycle }) => (
   <PhaseIcon phase={CYCLE_PHASES[cycle.state]} title={CYCLE_STATES[cycle.state]} />
 );
@@ -110,13 +115,13 @@ export const TeamIcon = ({ team }: { team: TeamRef | null }) =>
       {team.key.slice(0, 3)}
     </span>
   ) : (
-    <Users className="muted" role="img" aria-label="无团队" />
+    <Users className="muted" role="img" aria-label={tr("无团队", "No team")} />
   );
 
 const HEALTH_ICONS = { on_track: CircleCheck, at_risk: CircleAlert, off_track: CircleArrowDown };
 export function HealthIcon({ health }: { health: ProjectHealth | null }) {
   const Icon = health ? HEALTH_ICONS[health] : CircleDashed;
-  const title = health ? HEALTH[health] : "未填写健康度";
+  const title = health ? HEALTH[health] : tr("未填写健康度", "No health set");
   return (
     <span className={`health ${health ?? "none"}`} role="img" aria-label={title} title={title}>
       <Icon />
@@ -149,7 +154,8 @@ export function PriorityIcon({ priority }: { priority: Priority }) {
 
 /** 人为圆形，Agent 为方形。 */
 export function Avatar({ member }: { member: MemberRef | null }) {
-  if (!member) return <span className="avatar nobody" role="img" aria-label="无经办人" />;
+  if (!member)
+    return <span className="avatar nobody" role="img" aria-label={tr("无经办人", "No assignee")} />;
   let hue = 0;
   for (const char of member.handle) hue = (hue * 31 + char.charCodeAt(0)) % 360;
   return (
@@ -190,7 +196,12 @@ export const LabelChip = ({ label }: { label: LabelRef }) => (
 /** 需要注意的事实，没有则不占位置。 */
 export function Signals({ issue }: { issue: Issue }) {
   const from = issue.awaitingAnswerFrom;
-  const waiting = from.length ? `等待 ${from.map((m) => m.name).join("、")} 答复` : "等待答复";
+  const waiting = from.length
+    ? tr(
+        `等待 ${list(from.map((m) => m.name))} 答复`,
+        `Waiting for an answer from ${list(from.map((m) => m.name))}`,
+      )
+    : tr("等待答复", "Awaiting answer");
   return (
     <>
       {issue.openQuestions > 0 && (
@@ -203,7 +214,12 @@ export function Signals({ issue }: { issue: Issue }) {
       )}
       {issue.blockedBy.length > 0 && <BlockedBy blockers={issue.blockedBy} />}
       {issue.stalled && (
-        <span className="signal" role="img" aria-label="停滞" title="停滞">
+        <span
+          className="signal"
+          role="img"
+          aria-label={tr("停滞", "Stalled")}
+          title={tr("停滞", "Stalled")}
+        >
           <Hourglass />
         </span>
       )}
@@ -224,7 +240,10 @@ function BlockedBy({ blockers }: { blockers: Blocker[] }) {
   );
   const props = {
     className: "signal urgent",
-    "aria-label": `被 ${blockers.map((b) => b.identifier).join("、")} 阻塞`,
+    "aria-label": tr(
+      `被 ${list(blockers.map((b) => b.identifier))} 阻塞`,
+      `Blocked by ${list(blockers.map((b) => b.identifier))}`,
+    ),
     title: blockers
       .map((b) => {
         const by = b.session ? sessionName(b.session) : b.assignee?.name;
@@ -242,7 +261,7 @@ function BlockedBy({ blockers }: { blockers: Blocker[] }) {
   const open = (anchor: Element) =>
     openMenu({
       anchor,
-      placeholder: "被阻塞",
+      placeholder: tr("被阻塞", "Blocked"),
       items: blockers.map((b) => ({
         key: b.id,
         label: `${b.identifier} ${b.title}`,
@@ -261,21 +280,25 @@ function BlockedBy({ blockers }: { blockers: Blocker[] }) {
 export function Time({ at, date = false }: { at: string; date?: boolean }) {
   const time = new Date(date ? `${at}T00:00:00` : at);
   return (
-    <time dateTime={at} title={date ? at : time.toLocaleString("zh-CN")}>
+    <time dateTime={at} title={date ? at : time.toLocaleString(REGION)}>
       {date ? shortDate(time) : ago(time)}
     </time>
   );
 }
-const shortDate = (time: Date) => {
-  const year = time.getFullYear() === new Date().getFullYear() ? "" : `${time.getFullYear()}年`;
-  return `${year}${time.getMonth() + 1}月${time.getDate()}日`;
-};
+const shortDate = (time: Date) =>
+  time.toLocaleDateString(REGION, {
+    ...(time.getFullYear() !== new Date().getFullYear() && { year: "numeric" }),
+    month: tr("long", "short"),
+    day: "numeric",
+  });
 function ago(time: Date): string {
   const minutes = Math.floor((Date.now() - time.getTime()) / 60_000);
-  if (minutes < 1) return "刚刚";
-  if (minutes < 60) return `${minutes} 分钟`;
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} 小时`;
-  if (minutes < 7 * 24 * 60) return `${Math.floor(minutes / 60 / 24)} 天`;
+  if (minutes < 1) return tr("刚刚", "now");
+  if (minutes < 60) return tr(`${minutes} 分钟`, `${minutes}m`);
+  if (minutes < 24 * 60)
+    return tr(`${Math.floor(minutes / 60)} 小时`, `${Math.floor(minutes / 60)}h`);
+  if (minutes < 7 * 24 * 60)
+    return tr(`${Math.floor(minutes / 60 / 24)} 天`, `${Math.floor(minutes / 60 / 24)}d`);
   return shortDate(time);
 }
 
@@ -306,7 +329,11 @@ export function Ring({ done, total }: { done: number; total: number }) {
 
 export function Progress({ done, total }: { done: number; total: number }) {
   return (
-    <span className="progress" role="img" aria-label={`完成 ${done}/${total}`}>
+    <span
+      className="progress"
+      role="img"
+      aria-label={tr(`完成 ${done}/${total}`, `${done} of ${total} done`)}
+    >
       <span style={{ width: total ? `${(done / total) * 100}%` : 0 }} />
     </span>
   );

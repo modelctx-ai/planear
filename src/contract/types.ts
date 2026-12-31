@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tr } from "./locale.ts";
 
 /** 返回值的形状。GraphQL 类型与 MCP outputSchema 都从这里生成或对照。 */
 
@@ -14,7 +15,12 @@ export type MemberKind = z.infer<typeof MemberKind>;
 /** peer 他人验收，human 人工验收，none 免验收。 */
 export const ReviewMode = z
   .enum(["peer", "human", "none"])
-  .describe("peer 由交付会话以外的人或 Agent 验收，human 只能由人，none 免验收");
+  .describe(
+    tr(
+      "peer 由交付会话以外的人或 Agent 验收，human 只能由人，none 免验收",
+      "peer: reviewed by a human or an agent other than the delivering session. human: only by a human. none: no review",
+    ),
+  );
 export type ReviewMode = z.infer<typeof ReviewMode>;
 
 export const ProjectState = z.enum(["planned", "active", "paused", "completed", "canceled"]);
@@ -34,7 +40,7 @@ export const ClaimEndReason = z.enum([
 ]);
 export type ClaimEndReason = z.infer<typeof ClaimEndReason>;
 
-export const Timestamp = z.string().describe("ISO 8601，UTC");
+export const Timestamp = z.string().describe("ISO 8601, UTC");
 export const ResultValue = z.union([z.string(), z.number(), z.boolean()]);
 export type ResultValue = z.infer<typeof ResultValue>;
 export const ResultFields = z.record(z.string(), ResultValue);
@@ -53,14 +59,25 @@ export type MemberRef = z.infer<typeof MemberRef>;
 
 /** 成员目录中的一项。 */
 export const Member = MemberRef.extend({
-  scope: z.string().describe("工作范围说明，如负责前端"),
-  disabled: z.boolean().describe("已停用，不能再指派"),
+  scope: z
+    .string()
+    .describe(tr("工作范围说明，如负责前端", "Scope of work, e.g. owns the frontend")),
+  disabled: z
+    .boolean()
+    .describe(tr("已停用，不能再指派", "Disabled, and can no longer be assigned")),
 });
 export type Member = z.infer<typeof Member>;
 
 export const SessionRef = z.object({
   id: z.string(),
-  key: z.string().describe("客户端提供的会话标识；人在 Web 的操作为 web"),
+  key: z
+    .string()
+    .describe(
+      tr(
+        "客户端提供的会话标识；人在 Web 的操作为 web",
+        "Session key provided by the client. web for humans using the web app",
+      ),
+    ),
   name: z.string().nullable(),
   member: MemberRef,
 });
@@ -90,7 +107,10 @@ export type TeamRef = z.infer<typeof TeamRef>;
 
 export const CycleRef = z.object({
   id: z.string(),
-  number: z.number().int().describe("团队内的编号，从 1 开始"),
+  number: z
+    .number()
+    .int()
+    .describe(tr("团队内的编号，从 1 开始", "Number within the team, starting at 1")),
   name: z.string().nullable(),
   teamKey: z.string(),
 });
@@ -101,7 +121,9 @@ export const Milestone = z.object({
   name: z.string(),
   description: z.string(),
   targetDate: z.string().nullable(),
-  completion: Completion.describe("其中全部未取消、未归档的任务"),
+  completion: Completion.describe(
+    tr("其中全部未取消、未归档的任务", "All issues in it that are not canceled or archived"),
+  ),
 });
 export type Milestone = z.infer<typeof Milestone>;
 
@@ -120,7 +142,7 @@ export const Project = z.object({
   lead: MemberRef.nullable(),
   reviewMode: ReviewMode,
   stallMinutes: z.number().int(),
-  progress: z.string().nullable().describe("一句话现状"),
+  progress: z.string().nullable().describe(tr("一句话现状", "One-line progress")),
   statuses: z.array(StatusRef),
   team: TeamRef.nullable(),
   labels: z.array(LabelRef),
@@ -129,7 +151,9 @@ export const Project = z.object({
   version: z.number().int(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
-  endedAt: Timestamp.nullable().describe("进入已完成或已取消的时间"),
+  endedAt: Timestamp.nullable().describe(
+    tr("进入已完成或已取消的时间", "Time it was done or canceled"),
+  ),
 });
 export type Project = z.infer<typeof Project>;
 
@@ -145,7 +169,7 @@ export type ProjectBrief = z.infer<typeof ProjectBrief>;
 
 export const IssueRef = z.object({
   id: z.string(),
-  identifier: z.string().describe("显示编号，如 WEB-42"),
+  identifier: z.string().describe(tr("显示编号，如 WEB-42", "Display identifier, e.g. WEB-42")),
   title: z.string(),
   phase: Phase,
 });
@@ -156,10 +180,21 @@ export const Claim = z.object({
   issueId: z.string(),
   session: SessionRef,
   startedAt: Timestamp,
-  blockedReason: z.string().nullable().describe("带阻塞开工的理由"),
+  blockedReason: z
+    .string()
+    .nullable()
+    .describe(tr("带阻塞开工的理由", "Reason for starting while blocked")),
   endedAt: Timestamp.nullable(),
   endReason: ClaimEndReason.nullable(),
-  endNote: z.string().nullable().describe("交接说明，或接管、收回的原因"),
+  endNote: z
+    .string()
+    .nullable()
+    .describe(
+      tr(
+        "交接说明，或接管、收回的原因",
+        "Handoff note, or the reason it was taken over or revoked",
+      ),
+    ),
 });
 export type Claim = z.infer<typeof Claim>;
 
@@ -170,7 +205,7 @@ export type UnmetReason = z.infer<typeof UnmetReason>;
 export const Blocker = IssueRef.extend({
   reason: UnmetReason,
   assignee: MemberRef.nullable(),
-  session: SessionRef.nullable().describe("正在做它的会话"),
+  session: SessionRef.nullable().describe(tr("正在做它的会话", "Session working on it")),
 });
 export type Blocker = z.infer<typeof Blocker>;
 
@@ -183,23 +218,38 @@ export const Issue = IssueRef.extend({
   creator: MemberRef,
   assignee: MemberRef.nullable(),
   parentId: z.string().nullable(),
-  subIssues: Completion.describe("直接子任务的完成数，不含已归档和已取消"),
+  subIssues: Completion.describe(
+    tr(
+      "直接子任务的完成数，不含已归档和已取消",
+      "Completion of direct sub-issues, excluding archived and canceled ones",
+    ),
+  ),
   dueDate: z.string().nullable(),
   milestone: z.object({ id: z.string(), name: z.string() }).nullable(),
   cycle: CycleRef.nullable(),
   blocked: z.boolean(),
-  blockedBy: z.array(Blocker).describe("被哪些上游卡住，未被阻塞时为空"),
+  blockedBy: z
+    .array(Blocker)
+    .describe(
+      tr("被哪些上游卡住，未被阻塞时为空", "Upstream issues blocking it. Empty when not blocked"),
+    ),
   claimable: z.boolean(),
-  unattendedSince: Timestamp.nullable().describe("未接手时，从何时开始等待"),
+  unattendedSince: Timestamp.nullable().describe(
+    tr("未接手时，从何时开始等待", "When unattended, since when it has been waiting"),
+  ),
   stalled: z.boolean(),
   openQuestions: z.number().int(),
-  awaitingAnswerFrom: z.array(MemberRef).describe("未答复提问指定的答复对象"),
-  claim: Claim.nullable().describe("当前有效领取"),
-  endedAt: Timestamp.nullable().describe("进入已完成或已取消的时间"),
+  awaitingAnswerFrom: z
+    .array(MemberRef)
+    .describe(tr("未答复提问指定的答复对象", "Members whom the open questions are addressed to")),
+  claim: Claim.nullable().describe(tr("当前有效领取", "Current active claim")),
+  endedAt: Timestamp.nullable().describe(
+    tr("进入已完成或已取消的时间", "Time it was done or canceled"),
+  ),
   archivedAt: Timestamp.nullable(),
   version: z.number().int(),
   createdAt: Timestamp,
-  updatedAt: Timestamp.describe("最近活动时间"),
+  updatedAt: Timestamp.describe(tr("最近活动时间", "Time of the latest activity")),
 });
 export type Issue = z.infer<typeof Issue>;
 
@@ -225,7 +275,11 @@ export type Dependencies = z.infer<typeof Dependencies>;
 
 export const QuestionAnswer = z.object({
   version: z.number().int(),
-  option: z.number().int().nullable().describe("所选选项的下标，从 0 开始"),
+  option: z
+    .number()
+    .int()
+    .nullable()
+    .describe(tr("所选选项的下标，从 0 开始", "Index of the chosen option, starting at 0")),
   text: z.string().nullable(),
   by: MemberRef,
   at: Timestamp,
@@ -239,17 +293,26 @@ export const Question = z.object({
   options: z.array(z.string()),
   recommended: z.number().int().nullable(),
   blocking: z.boolean(),
-  addressee: MemberRef.nullable().describe("为空表示任何人都可答复"),
+  addressee: MemberRef.nullable().describe(
+    tr("为空表示任何人都可答复", "Null when anyone can answer"),
+  ),
   askedBy: SessionRef,
   state: z.enum(["open", "answered", "withdrawn"]),
-  answers: z.array(QuestionAnswer).describe("按版本升序，最后一条为当前答复"),
+  answers: z
+    .array(QuestionAnswer)
+    .describe(
+      tr(
+        "按版本升序，最后一条为当前答复",
+        "In ascending order of version. The last one is the current answer",
+      ),
+    ),
   createdAt: Timestamp,
 });
 export type Question = z.infer<typeof Question>;
 
 export const Review = z.object({
   verdict: z.enum(["accepted", "rejected"]),
-  by: SessionRef.nullable().describe("免验收时为空"),
+  by: SessionRef.nullable().describe(tr("免验收时为空", "Null when no review was needed")),
   exempt: z.boolean(),
   note: z.string().nullable(),
   at: Timestamp,
@@ -259,14 +322,16 @@ export type Review = z.infer<typeof Review>;
 export const Delivery = z.object({
   id: z.string(),
   issueId: z.string(),
-  number: z.number().int().describe("第几次交付，从 1 开始"),
+  number: z.number().int().describe(tr("第几次交付，从 1 开始", "Delivery number, starting at 1")),
   by: SessionRef,
   note: z.string(),
   evidence: z.array(LinkItem),
-  result: ResultFields.describe("含验收者补充的字段"),
+  result: ResultFields.describe(tr("含验收者补充的字段", "Includes fields added by the reviewer")),
   state: z.enum(["pending", "accepted", "rejected", "withdrawn"]),
   review: Review.nullable(),
-  answersChangedSince: z.boolean().describe("答复在交付后有变"),
+  answersChangedSince: z
+    .boolean()
+    .describe(tr("答复在交付后有变", "An answer changed after the delivery")),
   createdAt: Timestamp,
 });
 export type Delivery = z.infer<typeof Delivery>;
@@ -280,7 +345,7 @@ export const Comment = z.object({
   parentId: z.string().nullable(),
   by: SessionRef,
   body: z.string(),
-  seq: z.number().int().describe("增量读取的位置"),
+  seq: z.number().int().describe(tr("增量读取的位置", "Position for incremental reads")),
   createdAt: Timestamp,
   editedAt: Timestamp.nullable(),
 });
@@ -292,21 +357,32 @@ export const IssueDetail = Issue.extend({
   acceptance: z.string(),
   reviewMode: z.object({ override: ReviewMode.nullable(), effective: ReviewMode }),
   parent: IssueRef.nullable(),
-  ancestors: z.array(IssueRef).describe("父级路径，最上层在前"),
+  ancestors: z.array(IssueRef).describe(tr("父级路径，最上层在前", "Parent path, topmost first")),
   children: z.array(IssueRef),
   related: z.array(IssueRef),
   discoveredFrom: IssueRef.nullable(),
-  duplicateOf: IssueRef.nullable().describe("与哪条重复，处理以那条为准"),
-  duplicates: z.array(IssueRef).describe("被标为与本任务重复的"),
+  duplicateOf: IssueRef.nullable().describe(
+    tr("与哪条重复，处理以那条为准", "The issue this duplicates, where the work continues"),
+  ),
+  duplicates: z
+    .array(IssueRef)
+    .describe(tr("被标为与本任务重复的", "Issues marked as duplicates of this one")),
   links: z.array(LinkItem),
   dependencies: Dependencies,
   dependents: z
     .array(
       IssueRef.extend({
-        awaits: z.array(AwaitedResult).describe("要求本任务交付的结果字段，为空表示只等完成"),
+        awaits: z
+          .array(AwaitedResult)
+          .describe(
+            tr(
+              "要求本任务交付的结果字段，为空表示只等完成",
+              "Result fields this issue must deliver. Empty when only completion is needed",
+            ),
+          ),
       }),
     )
-    .describe("等待本任务的下游"),
+    .describe(tr("等待本任务的下游", "Downstream issues waiting for this one")),
   progress: Progress.nullable(),
   questions: z.array(Question),
   deliveries: z.array(Delivery),
@@ -318,12 +394,33 @@ export const IssueDetail = Issue.extend({
       fields: ResultFields,
     })
     .nullable(),
-  humanComments: z.array(Comment).describe("人的评论，按发生顺序"),
+  humanComments: z
+    .array(Comment)
+    .describe(tr("人的评论，按发生顺序", "Comments by humans, in order")),
   documents: z
     .array(z.object({ id: z.string(), title: z.string() }))
-    .describe("正文提到该 Issue 的文档，用 document.get 读取"),
-  followers: z.array(MemberRef).describe("关注者，创建、评论或被提及后自动关注"),
-  pastClaims: z.array(Claim).describe("已结束的领取，含交接说明，最近的在前"),
+    .describe(
+      tr(
+        "正文提到该 Issue 的文档，用 document.get 读取",
+        "Documents that mention this issue. Read them with document.get",
+      ),
+    ),
+  followers: z
+    .array(MemberRef)
+    .describe(
+      tr(
+        "关注者，创建、评论或被提及后自动关注",
+        "Followers. Creating, commenting or being mentioned follows automatically",
+      ),
+    ),
+  pastClaims: z
+    .array(Claim)
+    .describe(
+      tr(
+        "已结束的领取，含交接说明，最近的在前",
+        "Ended claims with their handoff notes, most recent first",
+      ),
+    ),
 });
 export type IssueDetail = z.infer<typeof IssueDetail>;
 

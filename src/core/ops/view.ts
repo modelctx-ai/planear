@@ -1,5 +1,6 @@
 import type { Filter, OperationArgs, ViewDisplay } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { resolveFilter } from "../filter/index.ts";
 import { findProject } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
@@ -58,7 +59,12 @@ async function insertView(
 async function requireOwned(tx: Tx, id: string): Promise<SavedView> {
   const view = await readView(tx.db, id, tx.member.id);
   if (view.ownerId !== tx.member.id) {
-    const message = view.ownerId ? "只有创建者能修改视图，可另存为个人视图" : "内置视图不能修改";
+    const message = view.ownerId
+      ? tr(
+          "只有创建者能修改视图，可另存为个人视图",
+          "Only the creator can edit this view. Save a personal copy instead",
+        )
+      : tr("内置视图不能修改", "Built-in views cannot be edited");
     throw new SignalError("not_allowed", message, view.ownerId ? { ownerId: view.ownerId } : {});
   }
   return view;
@@ -80,7 +86,7 @@ export const viewOps: Handlers<
   async "view.update"(tx, args) {
     const view = await requireOwned(tx, args.view);
     if (view.version !== args.version) {
-      throw new SignalError("version_conflict", "视图已被修改", {
+      throw new SignalError("version_conflict", tr("视图已被修改", "The view has been changed"), {
         version: view.version,
         current: (await loadViews(tx.db, [view], tx.member.id))[0],
       });

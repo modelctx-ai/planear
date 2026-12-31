@@ -1,5 +1,6 @@
 import type { Filter, View, ViewProblem, Workspace } from "../../contract/index.ts";
 import { SignalError, ViewDisplay } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import type { Database } from "../../db/schema.ts";
 import { conditions, resolveFilter } from "../filter/index.ts";
@@ -22,12 +23,22 @@ export interface SavedView {
   updatedAt: string;
 }
 
+/** 内置视图不能改名，按语言显示。 */
+const BUILT_IN_NAMES: Record<string, () => string> = {
+  claimable: () => tr("可领取", "Claimable"),
+  unattended: () => tr("未接手", "Unattended"),
+  "awaiting-answer": () => tr("等你答复", "Awaiting your answer"),
+  "pending-review": () => tr("待验收", "Awaiting review"),
+  stalled: () => tr("停滞", "Stalled"),
+  "blocked-high": () => tr("高优阻塞", "High-priority blocked"),
+};
+
 function toSavedView(row: Database["saved_view"]): SavedView {
   const projects: string[] = JSON.parse(row.projects);
   const ownFilter: Filter = JSON.parse(row.filter);
   return {
     id: row.id,
-    name: row.name,
+    name: BUILT_IN_NAMES[row.id]?.() ?? row.name,
     visibility: row.visibility,
     ownerId: row.owner_id,
     projects,
@@ -59,7 +70,7 @@ export async function findView(db: Db, id: string): Promise<SavedView | undefine
 export async function readView(db: Db, id: string, memberId: string): Promise<SavedView> {
   const view = await findView(db, id);
   if (!view || (view.visibility === "private" && view.ownerId !== memberId)) {
-    throw new SignalError("not_found", "视图不存在", { ref: id });
+    throw new SignalError("not_found", tr("视图不存在", "View not found"), { ref: id });
   }
   return view;
 }
@@ -82,7 +93,11 @@ async function viewProblems(db: Db, view: SavedView): Promise<ViewProblem[]> {
       .where("disabled", "=", 1)
       .execute();
     for (const { name } of disabled) {
-      problems.push({ kind: "disabled_label", message: `标签已停用：${name}`, path });
+      problems.push({
+        kind: "disabled_label",
+        message: tr(`标签已停用：${name}`, `Label is disabled: ${name}`),
+        path,
+      });
     }
   }
   return problems;

@@ -16,6 +16,7 @@ import {
   SignalError,
   type SignalService,
 } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import { describeIssues } from "./issues.ts";
 import { isWaitable } from "./waits.ts";
 
@@ -56,21 +57,43 @@ const FieldNames = z
   .array(z.enum(Object.keys(Issue.shape) as [keyof Issue, ...(keyof Issue)[]]))
   .min(1)
   .optional()
-  .describe(`每条返回哪些字段，默认 ${LIST_FIELDS.join("、")}`);
+  .describe(
+    tr(
+      `每条返回哪些字段，默认 ${LIST_FIELDS.join("、")}`,
+      `Fields to return for each item. Default: ${LIST_FIELDS.join(", ")}`,
+    ),
+  );
 
 const writeOptions = {
-  idempotencyKey: z.string().min(1).optional().describe("重试时用同一个键，得到原来的结果"),
+  idempotencyKey: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      tr(
+        "重试时用同一个键，得到原来的结果",
+        "Use the same key when retrying to get the original result",
+      ),
+    ),
   readUpTo: z
     .number()
     .int()
     .optional()
-    .describe("确认已读到的位置，取自响应的 position。只对本会话领取的任务起作用"),
+    .describe(
+      tr(
+        "确认已读到的位置，取自响应的 position。只对本会话领取的任务起作用",
+        "The position read so far, taken from position in a response. Only affects issues claimed by this session",
+      ),
+    ),
 };
 
 const SessionKey = z.string().trim().min(1);
 const sessionArgument = {
   session: SessionKey.optional().describe(
-    "本次对话的标识。自拟一个不易重复的值，整个对话中每次调用都填同一个",
+    tr(
+      "本次对话的标识。自拟一个不易重复的值，整个对话中每次调用都填同一个",
+      "Identifies this conversation. Make up a value unlikely to repeat, and pass the same one in every call",
+    ),
   ),
 };
 
@@ -97,11 +120,18 @@ function parse(schema: z.ZodObject, args: Args): Args {
   const parsed = schema.safeParse(args);
   if (!parsed.success) {
     const issues = describeIssues(parsed.error.issues);
-    const parts = issues.map((i) => (i.path ? `${i.path}：${i.message}` : i.message));
+    const parts = issues.map((i) =>
+      i.path ? `${i.path}${tr("：", ": ")}${i.message}` : i.message,
+    );
     if (parsed.error.issues.some((i) => i.code === "unrecognized_keys" && !i.path.length)) {
-      parts.push(`可用参数：${Object.keys(schema.shape).join("、")}`);
+      parts.push(
+        tr(
+          `可用参数：${Object.keys(schema.shape).join("、")}`,
+          `Available parameters: ${Object.keys(schema.shape).join(", ")}`,
+        ),
+      );
     }
-    const message = parts.join("；");
+    const message = parts.join(tr("；", "; "));
     throw new SignalError("invalid_input", message, { issues });
   }
   return parsed.data as Args;
@@ -127,7 +157,7 @@ const UPFRONT = new Set<OperationName | QueryName>([
 
 const describe = (name: OperationName | QueryName, summary: string) => ({
   name: toolName(name),
-  description: `${DOMAINS[domainOf[name]]}：${summary}`,
+  description: `${DOMAINS[domainOf[name]]}${tr("：", ": ")}${summary}`,
   _meta: {
     "signal/domain": domainOf[name],
     ...(UPFRONT.has(name) && { "anthropic/alwaysLoad": true }),
@@ -138,10 +168,20 @@ const waitOption = {
   wait: z
     .boolean()
     .optional()
-    .describe("尚无结果时等到人处理完再返回。客户端不支持 Tasks 时立即返回当前状态"),
+    .describe(
+      tr(
+        "尚无结果时等到人处理完再返回。客户端不支持 Tasks 时立即返回当前状态",
+        "If there is no result yet, wait until someone has acted. Returns the current state at once when the client does not support Tasks",
+      ),
+    ),
 };
 
-const unread = z.number().int().describe("收件箱未读数，用 inbox_list 查看");
+const unread = z
+  .number()
+  .int()
+  .describe(
+    tr("收件箱未读数，用 inbox_list 查看", "Unread inbox count. Read them with inbox_list"),
+  );
 
 function operationTool(name: OperationName): ToolEntry {
   const definition: Definition = operations[name];
@@ -273,11 +313,15 @@ export function resolveActor(
   if (key === undefined) {
     throw new SignalError(
       "invalid_input",
-      "缺少会话标识。请在参数 session 中填写本次对话的标识，并在之后每次调用中使用同一个值",
-      { issues: [{ path: "session", message: "必填" }] },
+      tr(
+        "缺少会话标识。请在参数 session 中填写本次对话的标识，并在之后每次调用中使用同一个值",
+        "The session is missing. Put an identifier for this conversation in the session parameter, and use the same value in every later call",
+      ),
+      { issues: [{ path: "session", message: tr("必填", "Required") }] },
     );
   }
   // web 专指人在网页上的操作。
-  if (key === "web") throw new SignalError("invalid_input", "会话标识不能为 web");
+  if (key === "web")
+    throw new SignalError("invalid_input", tr("会话标识不能为 web", "The session cannot be web"));
   return { ...caller, session: { key } };
 }

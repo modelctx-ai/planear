@@ -6,6 +6,7 @@ import { openStartMenu } from "../actions.tsx";
 import { useIssues, useRead } from "../api.ts";
 import { HealthIcon, Progress, sessionName, Time } from "../bits.tsx";
 import { DeliveryCard } from "../delivery.tsx";
+import { tr } from "../i18n.ts";
 import { PROJECT_STATES } from "../names.ts";
 import { QuestionCard } from "../question.tsx";
 import { IssueRow } from "../row.tsx";
@@ -18,20 +19,20 @@ export function Home() {
   const clear = ![awaitingAnswer, pendingReview, unattended, stalled].some((c) => c.count);
   return (
     <>
-      <PageHeader title={<h1>等我处理</h1>} />
-      {clear && <Empty>没有等你处理的事</Empty>}
+      <PageHeader title={<h1>{tr("等我处理", "Needs attention")}</h1>} />
+      {clear && <Empty>{tr("没有等你处理的事", "Nothing needs your attention")}</Empty>}
       <Attention
-        name="等你答复"
+        name={tr("等你答复", "Awaiting your answer")}
         count={awaitingAnswer}
         detail={(i) => <OpenQuestions issue={i} />}
       />
       <Attention
-        name="待验收"
+        name={tr("待验收", "Awaiting review")}
         count={pendingReview}
         detail={(i) => <PendingDelivery issue={i} />}
       />
       <Attention
-        name="未接手"
+        name={tr("未接手", "Unattended")}
         count={unattended}
         trailing={(issue) => (
           <>
@@ -41,7 +42,7 @@ export function Home() {
               </span>
             )}
             <IconButton
-              label="复制开工指令"
+              label={tr("复制开工指令", "Copy prompt")}
               onClick={(event) => openStartMenu(issue, event.currentTarget)}
             >
               <Clipboard />
@@ -50,15 +51,15 @@ export function Home() {
         )}
       />
       <Attention
-        name="停滞"
+        name={tr("停滞", "Stalled")}
         count={stalled}
         trailing={(issue) =>
           issue.claim && <span className="muted">{sessionName(issue.claim.session)}</span>
         }
       />
-      <Attention name="被阻塞" count={blocked} />
+      <Attention name={tr("被阻塞", "Blocked")} count={blocked} />
       <section>
-        <h2 className="group">项目</h2>
+        <h2 className="group">{tr("项目", "Projects")}</h2>
         {projects
           .filter(({ project }) => !project.endedAt)
           .map((item) => (
@@ -126,7 +127,7 @@ function ProjectRow({ item }: { item: ProjectOverview }) {
       <span className="muted truncate grow">{project.progress}</span>
       {blocked.count > 0 && (
         <Link className="late" href={`/project/${project.key}/issues?q=${encodeURIComponent(q)}`}>
-          阻塞 {blocked.count}
+          {tr(`阻塞 ${blocked.count}`, `${blocked.count} blocked`)}
         </Link>
       )}
       {project.health && <HealthIcon health={project.health} />}

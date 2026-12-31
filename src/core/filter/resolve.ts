@@ -4,6 +4,7 @@ import {
   relativeDays,
   SignalError,
 } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 
 type Lookup = (values: string[]) => Promise<Map<string, string>>;
@@ -158,13 +159,21 @@ export async function resolveFilter(db: Db, filter: Filter): Promise<Filter> {
     if ("any" in node) return { any: await each(node.any, `${path}any`) };
 
     if (node.op === "between" && node.from === undefined && node.to === undefined) {
-      throw new SignalError("invalid_input", "日期条件须至少给出 from 或 to", {
-        path,
-        condition: node,
-      });
+      throw new SignalError(
+        "invalid_input",
+        tr("日期条件须至少给出 from 或 to", "A date condition needs from, to, or both"),
+        {
+          path,
+          condition: node,
+        },
+      );
     }
     if (node.op === "matches" && node.value.trim() === "") {
-      throw new SignalError("invalid_input", "搜索词不能为空白", { path, condition: node });
+      throw new SignalError(
+        "invalid_input",
+        tr("搜索词不能为空白", "The search text cannot be blank"),
+        { path, condition: node },
+      );
     }
 
     const lookup = tables[node.field];
@@ -177,12 +186,21 @@ export async function resolveFilter(db: Db, filter: Filter): Promise<Filter> {
     if (missing.length > 0) {
       // 状态、标签、里程碑只写了名称时，给出带前缀的完整写法。
       const near = [...found.keys()].filter((ref) => missing.some((m) => ref.endsWith(`/${m}`)));
-      const hint = near.length ? `。是否指 ${near.join("、")}` : "";
-      throw new SignalError("not_found", `筛选条件引用的对象不存在：${missing.join("、")}${hint}`, {
-        path,
-        condition: node,
-        missing,
-      });
+      const hint = near.length
+        ? tr(`。是否指 ${near.join("、")}`, `. Did you mean ${near.join(", ")}?`)
+        : "";
+      throw new SignalError(
+        "not_found",
+        tr(
+          `筛选条件引用的对象不存在：${missing.join("、")}${hint}`,
+          `The filter refers to something that does not exist: ${missing.join(", ")}${hint}`,
+        ),
+        {
+          path,
+          condition: node,
+          missing,
+        },
+      );
     }
     const ids = values.map((value) => found.get(value) as string);
     if (node.field === "label_group") return { ...node, value: ids[0] as string };

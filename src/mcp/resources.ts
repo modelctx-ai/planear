@@ -16,6 +16,7 @@ import {
   type SignalService,
   type View,
 } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import type { Caller } from "./tools.ts";
 
 const MARKDOWN = "text/markdown";
@@ -85,7 +86,7 @@ export function registerResources(mcp: McpServer, service: SignalService, caller
   });
 
   const projects = async () => (await service.query(actor, "project.list", {})).data;
-  add("project", "项目", {
+  add("project", tr("项目", "Projects"), {
     list: async () => (await projects()).map((p) => ({ key: p.key, name: `${p.key} ${p.name}` })),
     complete: async (value) =>
       (await projects()).map((p) => p.key).filter((k) => k.startsWith(value.toUpperCase())),
@@ -101,7 +102,7 @@ export function registerResources(mcp: McpServer, service: SignalService, caller
   });
 
   const views = async () => (await service.query(actor, "view.list", {})).data;
-  add("view", "视图", {
+  add("view", tr("视图", "Views"), {
     list: async () => (await views()).map((v) => ({ key: v.id, name: v.name })),
     complete: async (value) =>
       (await views()).map((v) => v.id).filter((id) => id.startsWith(value)),
@@ -114,7 +115,7 @@ export function registerResources(mcp: McpServer, service: SignalService, caller
 
   const documents = async (search?: string) =>
     (await service.query(actor, "document.list", search ? { search } : {})).data.items;
-  add("document", "文档", {
+  add("document", tr("文档", "Documents"), {
     list: async () => (await documents()).map((d) => ({ key: d.id, name: d.title })),
     complete: async (value) => {
       const word = value.trim();
@@ -130,79 +131,135 @@ export function registerResources(mcp: McpServer, service: SignalService, caller
 
 const by = ({ member, name, key }: SessionRef) =>
   member.kind === "human" ? `@${member.handle}` : `@${member.handle}/${name ?? key}`;
-const documentLine = (d: Pick<DocumentRef, "id" | "title">) => `- ${d.title}（document://${d.id}）`;
-const line = (i: IssueRef) => `- ${i.identifier} ${i.title}（${i.phase}）`;
+const note = (text: string) => tr(`（${text}）`, ` (${text})`);
+const colon = () => tr("：", ": ");
+const documentLine = (d: Pick<DocumentRef, "id" | "title">) =>
+  `- ${d.title}${note(`document://${d.id}`)}`;
+const line = (i: IssueRef) => `- ${i.identifier} ${i.title}${note(i.phase)}`;
 const section = (title: string, body: string | string[]) => {
   const text = Array.isArray(body) ? body.join("\n") : body.trim();
   return text ? [`## ${title}`, text] : [];
 };
 const listing = (items: IssueRef[], total: number) => [
   ...items.map(line),
-  ...(total > items.length ? [`共 ${total} 条，其余用 issue_list 查询。`] : []),
+  ...(total > items.length
+    ? [
+        tr(
+          `共 ${total} 条，其余用 issue_list 查询。`,
+          `${total} in total. Use issue_list for the rest.`,
+        ),
+      ]
+    : []),
 ];
 
 function issueText(i: IssueDetail): string {
   const facts = [
-    `状态：${i.status.name}（${i.phase}）`,
-    `优先级：${i.priority}`,
-    `经办人：${i.assignee ? `@${i.assignee.handle}` : "无"}`,
-    ...(i.claim ? [`领取：${by(i.claim.session)}`] : []),
-    ...(i.labels.length ? [`标签：${i.labels.map((l) => l.name).join("、")}`] : []),
-    ...(i.milestone ? [`里程碑：${i.milestone.name}`] : []),
-    ...(i.cycle ? [`周期：${i.cycle.teamKey}/${i.cycle.number}`] : []),
-    ...(i.dueDate ? [`截止：${i.dueDate}`] : []),
-    ...(i.parent ? [`父任务：${i.parent.identifier} ${i.parent.title}`] : []),
-    ...(i.duplicateOf ? [`重复于：${i.duplicateOf.identifier} ${i.duplicateOf.title}`] : []),
+    tr(`状态：${i.status.name}（${i.phase}）`, `Status: ${i.status.name} (${i.phase})`),
+    tr(`优先级：${i.priority}`, `Priority: ${i.priority}`),
+    tr(
+      `经办人：${i.assignee ? `@${i.assignee.handle}` : "无"}`,
+      `Assignee: ${i.assignee ? `@${i.assignee.handle}` : "none"}`,
+    ),
+    ...(i.claim ? [tr(`领取：${by(i.claim.session)}`, `Claimed by: ${by(i.claim.session)}`)] : []),
+    ...(i.labels.length
+      ? [
+          tr(
+            `标签：${i.labels.map((l) => l.name).join("、")}`,
+            `Labels: ${i.labels.map((l) => l.name).join(", ")}`,
+          ),
+        ]
+      : []),
+    ...(i.milestone ? [tr(`里程碑：${i.milestone.name}`, `Milestone: ${i.milestone.name}`)] : []),
+    ...(i.cycle
+      ? [
+          tr(
+            `周期：${i.cycle.teamKey}/${i.cycle.number}`,
+            `Cycle: ${i.cycle.teamKey}/${i.cycle.number}`,
+          ),
+        ]
+      : []),
+    ...(i.dueDate ? [tr(`截止：${i.dueDate}`, `Due: ${i.dueDate}`)] : []),
+    ...(i.parent
+      ? [
+          tr(
+            `父任务：${i.parent.identifier} ${i.parent.title}`,
+            `Parent: ${i.parent.identifier} ${i.parent.title}`,
+          ),
+        ]
+      : []),
+    ...(i.duplicateOf
+      ? [
+          tr(
+            `重复于：${i.duplicateOf.identifier} ${i.duplicateOf.title}`,
+            `Duplicate of: ${i.duplicateOf.identifier} ${i.duplicateOf.title}`,
+          ),
+        ]
+      : []),
   ];
   return [
     `# ${i.identifier} ${i.title}`,
     facts.map((f) => `- ${f}`).join("\n"),
-    ...section("描述", i.description),
-    ...section("验收标准", i.acceptance),
+    ...section(tr("描述", "Description"), i.description),
+    ...section(tr("验收标准", "Acceptance criteria"), i.acceptance),
     ...section(
-      `依赖（${i.dependencies.mode}）`,
+      tr(`依赖（${i.dependencies.mode}）`, `Dependencies (${i.dependencies.mode})`),
       i.dependencies.conditions.map((c) => {
-        const expected = c.field === null ? "完成" : `完成且 ${c.field} = ${c.equals}`;
-        const state = c.satisfied ? "已满足" : `未满足：${c.reason}`;
-        return `- ${c.upstream.identifier} ${expected}（${state}）`;
+        const expected =
+          c.field === null
+            ? tr("完成", "done")
+            : tr(`完成且 ${c.field} = ${c.equals}`, `done with ${c.field} = ${c.equals}`);
+        const state = c.satisfied
+          ? tr("已满足", "met")
+          : tr(`未满足：${c.reason}`, `not met: ${c.reason}`);
+        return `- ${c.upstream.identifier} ${expected}${note(state)}`;
       }),
     ),
     ...section(
-      "链接",
+      tr("链接", "Links"),
       i.links.map((link) => `- [${link.title}](${link.url})`),
     ),
-    ...section("文档", i.documents.map(documentLine)),
-    ...section("子任务", i.children.map(line)),
+    ...section(tr("文档", "Documents"), i.documents.map(documentLine)),
+    ...section(tr("子任务", "Sub-issues"), i.children.map(line)),
     ...section(
-      "下游",
+      tr("下游", "Downstream"),
       i.dependents.map((d) => {
-        const awaits = d.awaits.map((a) => `${a.field} = ${a.equals}`).join("、");
-        return awaits ? `${line(d)}，等待结果 ${awaits}` : line(d);
+        const awaits = d.awaits.map((a) => `${a.field} = ${a.equals}`).join(tr("、", ", "));
+        return awaits
+          ? tr(`${line(d)}，等待结果 ${awaits}`, `${line(d)}, awaiting result ${awaits}`)
+          : line(d);
       }),
     ),
-    ...section("现状", i.progress ? `${i.progress.text}（${by(i.progress.by)}）` : ""),
     ...section(
-      "提问",
+      tr("现状", "Progress"),
+      i.progress ? `${i.progress.text}${note(by(i.progress.by))}` : "",
+    ),
+    ...section(
+      tr("提问", "Questions"),
       i.questions.map((q) => {
         const answer = q.answers.at(-1);
         const chosen = answer && answer.option !== null ? q.options[answer.option] : undefined;
-        const reply = [chosen, answer?.text].filter(Boolean).join("；");
-        return `- ${q.body}（${answer ? `@${answer.by.handle}：${reply}` : q.state}）`;
+        const reply = [chosen, answer?.text].filter(Boolean).join(tr("；", "; "));
+        return `- ${q.body}${note(answer ? `@${answer.by.handle}${colon()}${reply}` : q.state)}`;
       }),
     ),
     ...section(
-      "交付",
+      tr("交付", "Deliveries"),
       i.deliveries.map((d) =>
         [
-          `- 第 ${d.number} 次，${by(d.by)}，${d.state}：${d.note}`,
+          tr(
+            `- 第 ${d.number} 次，${by(d.by)}，${d.state}：${d.note}`,
+            `- #${d.number}, ${by(d.by)}, ${d.state}: ${d.note}`,
+          ),
           ...d.evidence.map((e) => `  - [${e.title}](${e.url})`),
-          ...(d.review?.note ? [`  - 结论：${d.review.note}`] : []),
+          ...(d.review?.note
+            ? [tr(`  - 结论：${d.review.note}`, `  - Review: ${d.review.note}`)]
+            : []),
         ].join("\n"),
       ),
     ),
     ...section(
-      "人的评论",
-      i.humanComments.map((c) => `- ${by(c.by)}：${c.body}`),
+      tr("人的评论", "Comments by humans"),
+      i.humanComments.map((c) => `- ${by(c.by)}${colon()}${c.body}`),
     ),
   ].join("\n\n");
 }
@@ -211,32 +268,52 @@ const projectText = (p: Project, open: IssueRef[], total: number, documents: Doc
   [
     `# ${p.key} ${p.name}`,
     [
-      `- 状态：${p.state}`,
-      `- 完成：${p.completion.done}/${p.completion.total}`,
-      `- 负责人：${p.lead ? `@${p.lead.handle}` : "无"}`,
-      ...(p.team ? [`- 团队：${p.team.key} ${p.team.name}`] : []),
-      ...(p.labels.length ? [`- 标签：${p.labels.map((l) => l.name).join("、")}`] : []),
-      ...(p.health ? [`- 健康度：${p.health}`] : []),
-      ...(p.startDate ? [`- 开始：${p.startDate}`] : []),
-      ...(p.targetDate ? [`- 目标日期：${p.targetDate}`] : []),
-      ...(p.progress ? [`- 现状：${p.progress}`] : []),
+      tr(`- 状态：${p.state}`, `- Status: ${p.state}`),
+      tr(
+        `- 完成：${p.completion.done}/${p.completion.total}`,
+        `- Done: ${p.completion.done}/${p.completion.total}`,
+      ),
+      tr(
+        `- 负责人：${p.lead ? `@${p.lead.handle}` : "无"}`,
+        `- Lead: ${p.lead ? `@${p.lead.handle}` : "none"}`,
+      ),
+      ...(p.team
+        ? [tr(`- 团队：${p.team.key} ${p.team.name}`, `- Team: ${p.team.key} ${p.team.name}`)]
+        : []),
+      ...(p.labels.length
+        ? [
+            tr(
+              `- 标签：${p.labels.map((l) => l.name).join("、")}`,
+              `- Labels: ${p.labels.map((l) => l.name).join(", ")}`,
+            ),
+          ]
+        : []),
+      ...(p.health ? [tr(`- 健康度：${p.health}`, `- Health: ${p.health}`)] : []),
+      ...(p.startDate ? [tr(`- 开始：${p.startDate}`, `- Start: ${p.startDate}`)] : []),
+      ...(p.targetDate
+        ? [tr(`- 目标日期：${p.targetDate}`, `- Target date: ${p.targetDate}`)]
+        : []),
+      ...(p.progress ? [tr(`- 现状：${p.progress}`, `- Progress: ${p.progress}`)] : []),
     ].join("\n"),
-    ...section("目标", p.goal),
-    ...section("说明", p.description),
+    ...section(tr("目标", "Goal"), p.goal),
+    ...section(tr("说明", "Description"), p.description),
     ...section(
-      "链接",
+      tr("链接", "Links"),
       p.links.map((l) => `- [${l.title}](${l.url})`),
     ),
     ...section(
-      "里程碑",
+      tr("里程碑", "Milestones"),
       p.milestones.map((m) => {
-        const date = m.targetDate ? `，${m.targetDate}` : "";
-        return `- ${m.name}（${m.completion.done}/${m.completion.total}${date}）`;
+        const date = m.targetDate ? `${tr("，", ", ")}${m.targetDate}` : "";
+        return `- ${m.name}${note(`${m.completion.done}/${m.completion.total}${date}`)}`;
       }),
     ),
-    ...section("文档", documents.map(documentLine)),
-    ...section("未完成", listing(open, total)),
+    ...section(tr("文档", "Documents"), documents.map(documentLine)),
+    ...section(tr("未完成", "Open issues"), listing(open, total)),
   ].join("\n\n");
 
 const viewText = (view: View, items: IssueRef[], total: number) =>
-  [`# ${view.name}`, listing(items, total).join("\n") || "没有符合条件的 Issue。"].join("\n\n");
+  [
+    `# ${view.name}`,
+    listing(items, total).join("\n") || tr("没有符合条件的 Issue。", "No matching issues."),
+  ].join("\n\n");

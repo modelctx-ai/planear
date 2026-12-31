@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { signIn } from "../api.ts";
+import { tr } from "../i18n.ts";
 
 export function Login() {
   const [error, setError] = useState("");
@@ -18,11 +19,11 @@ export function Login() {
         autoComplete="current-password"
         required
         autoFocus
-        aria-label="令牌"
-        placeholder="令牌"
+        aria-label={tr("令牌", "Token")}
+        placeholder={tr("令牌", "Token")}
       />
       <button type="submit" className="primary">
-        登录
+        {tr("登录", "Log in")}
       </button>
       {error && (
         <p className="error" role="alert">

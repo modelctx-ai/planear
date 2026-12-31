@@ -4,6 +4,7 @@ import {
   ProjectFilter as ProjectFilterSchema,
   SignalError,
 } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import { membersById } from "../read.ts";
 import { findMember, findTeam } from "../refs.ts";
@@ -30,7 +31,8 @@ export async function resolveProjectFilter(
     team: await each(filter.team, async (ref) => (await findTeam(db, ref)).id),
     label: await each(filter.label, async (id) => {
       const row = await db.selectFrom("label").select("id").where("id", "=", id).executeTakeFirst();
-      if (!row) throw new SignalError("not_found", "标签不存在", { ref: id });
+      if (!row)
+        throw new SignalError("not_found", tr("标签不存在", "Label not found"), { ref: id });
       return row.id;
     }),
   };
@@ -66,7 +68,7 @@ export async function readProjectView(
     .where("id", "=", id)
     .executeTakeFirst();
   if (!row || (row.visibility === "private" && row.owner_id !== memberId)) {
-    throw new SignalError("not_found", "项目视图不存在", { ref: id });
+    throw new SignalError("not_found", tr("项目视图不存在", "Project view not found"), { ref: id });
   }
   return row;
 }

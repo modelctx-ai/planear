@@ -1,5 +1,6 @@
 import type { Credential, peopleQueries } from "../contract/index.ts";
 import { SignalError } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import type { Readers } from "./readers.ts";
 import { findMember } from "./refs.ts";
 import type { Row } from "./tx.ts";
@@ -14,7 +15,11 @@ export const toCredential = (row: Row<"credential">): Credential => ({
 
 export const peopleReaders: Readers<keyof typeof peopleQueries> = {
   "credential.list": async ({ db, me }, args) => {
-    if (me.kind !== "human") throw new SignalError("human_required", "只有人能查看凭据");
+    if (me.kind !== "human")
+      throw new SignalError(
+        "human_required",
+        tr("只有人能查看凭据", "Only a human can view credentials"),
+      );
     const member = args.member ? await findMember(db, args.member, me) : null;
     const rows = await db
       .selectFrom("credential")

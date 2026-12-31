@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { Filter, GroupBy, Issue, Phase, Priority } from "../../src/contract/index.ts";
 import { useRead } from "./api.ts";
+import { tr } from "./i18n.ts";
 import { cycleName, PHASES, PRIORITIES } from "./names.ts";
 
 export interface Section {
@@ -49,11 +50,11 @@ function keysOf(
 }
 
 const EMPTY_NAMES: Partial<Record<GroupBy["field"], string>> = {
-  assignee: "无经办人",
-  label_group: "无标签",
-  milestone: "无里程碑",
-  cycle: "无周期",
-  team: "无团队",
+  assignee: tr("无经办人", "No assignee"),
+  label_group: tr("无标签", "No labels"),
+  milestone: tr("无里程碑", "No milestone"),
+  cycle: tr("无周期", "No cycle"),
+  team: tr("无团队", "No team"),
 };
 const LIST_PHASES: Phase[] = ["in_review", "in_progress", "todo", "backlog", "done", "canceled"];
 
@@ -134,7 +135,7 @@ export function useSections(
       } else if (!empty) groups = groups.filter((g) => g.key !== "canceled" || g.count > 0);
     }
     const nameOf = (key: string | null, name: string, first: Issue | undefined) => {
-      if (key === null) return EMPTY_NAMES[groupBy.field] ?? "无";
+      if (key === null) return EMPTY_NAMES[groupBy.field] ?? tr("无", "None");
       if (groupBy.field === "phase") return PHASES[key as Phase];
       if (groupBy.field === "priority") return PRIORITIES[key as Priority];
       if (groupBy.field === "cycle" && first?.cycle) {

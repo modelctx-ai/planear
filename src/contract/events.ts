@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TextSource } from "./exchange.ts";
+import { tr } from "./locale.ts";
 import {
   ClaimEndReason,
   Phase,
@@ -131,7 +132,9 @@ const payloads = {
   "settings.updated": z.object({
     object: SettingsObject,
     id: z.string(),
-    name: z.string().describe("凭据为所属成员的 handle"),
+    name: z
+      .string()
+      .describe(tr("凭据为所属成员的 handle", "For a credential, the handle of its member")),
     action: z.enum(["created", "edited", "deleted", "revoked"]),
     changes: Changes,
   }),
@@ -158,7 +161,7 @@ const envelope = {
   commitId: z.string(),
   projectId: z.string().nullable(),
   issueId: z.string().nullable(),
-  identifier: z.string().nullable().describe("Issue 编号"),
+  identifier: z.string().nullable().describe(tr("Issue 编号", "Issue identifier")),
   by: SessionRef.nullable(),
   causeId: z.string().nullable(),
   at: Timestamp,

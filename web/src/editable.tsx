@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ApiError } from "./api.ts";
 import { Markdown } from "./bits.tsx";
+import { tr } from "./i18n.ts";
 import { toast } from "./ui.tsx";
 
 /**
@@ -35,7 +36,13 @@ export function Editable({
       if (error instanceof ApiError && error.failure.code === "version_conflict") {
         const latest = error.failure.facts.version ?? version;
         setDraft({ text: draft.text, version: latest });
-        toast(`${label}在你编辑时已被修改，再次保存将覆盖`, true);
+        toast(
+          tr(
+            `${label}在你编辑时已被修改，再次保存将覆盖`,
+            `${label} changed while you were editing. Save again to overwrite`,
+          ),
+          true,
+        );
       } else toast(error instanceof Error ? error.message : String(error), true);
     } finally {
       saving.current = false;
@@ -76,7 +83,7 @@ export function Editable({
   if (!value) {
     return (
       <button type="button" className="editable placeholder bare" onClick={edit}>
-        添加{label}
+        {tr(`添加${label}`, `Add ${label.toLowerCase()}`)}
       </button>
     );
   }
@@ -86,7 +93,7 @@ export function Editable({
       className="editable"
       role="button"
       tabIndex={0}
-      aria-label={`编辑${label}`}
+      aria-label={tr(`编辑${label}`, `Edit ${label.toLowerCase()}`)}
       onClick={(event) => {
         const selecting = !getSelection()?.isCollapsed;
         if (!selecting && !(event.target as Element).closest("a")) edit();

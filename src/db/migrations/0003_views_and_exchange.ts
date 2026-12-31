@@ -1,4 +1,5 @@
 import { type Kysely, sql } from "kysely";
+import { tr } from "../../contract/locale.ts";
 
 const statements = [
   // projects、filter、display 为 JSON 文本，其中的引用都是稳定 ID。owner_id 为空表示内置视图。
@@ -96,10 +97,10 @@ const statements = [
 const is = (field: string) => ({ field, op: "is", value: true });
 const BUILT_IN: [id: string, name: string, filter: object][] = [
   ["claimable", "可领取", is("claimable")],
-  ["unattended", "未接手", is("unattended")],
+  ["unattended", tr("未接手", "Unattended"), is("unattended")],
   [
     "awaiting-answer",
-    "等你答复",
+    tr("等你答复", "Awaiting your answer"),
     {
       any: [
         { field: "question_addressee", op: "in", values: ["me"] },
@@ -107,8 +108,8 @@ const BUILT_IN: [id: string, name: string, filter: object][] = [
       ],
     },
   ],
-  ["pending-review", "待验收", is("pending_review")],
-  ["stalled", "停滞", is("stalled")],
+  ["pending-review", tr("待验收", "Awaiting review"), is("pending_review")],
+  ["stalled", tr("停滞", "Stalled"), is("stalled")],
   [
     "blocked-high",
     "高优阻塞",

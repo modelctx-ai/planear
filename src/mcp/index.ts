@@ -8,6 +8,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { loadSkills } from "@modelcontextprotocol/server/ext/skills/node";
 import { type StdioServerHandle, serveStdio } from "@modelcontextprotocol/server/stdio";
+import { DEFAULT_LOCALE } from "../contract/locale.ts";
 import { createMcpServer, type McpOptions } from "./server.ts";
 import type { Caller } from "./tools.ts";
 
@@ -15,9 +16,9 @@ export type { McpOptions } from "./server.ts";
 export type { Caller } from "./tools.ts";
 export { createWaits } from "./waits.ts";
 
-/** 随服务下发的工作方法，每个目录一份。 */
+/** 随服务下发的工作方法，每种语言各有一份。 */
 export const loadSignalSkills = () =>
-  loadSkills(fileURLToPath(new URL("./skills", import.meta.url)), {
+  loadSkills(fileURLToPath(new URL(`./skills/${DEFAULT_LOCALE}`, import.meta.url)), {
     strict: true,
     cacheHint: { ttlMs: 300_000, cacheScope: "public" },
   });

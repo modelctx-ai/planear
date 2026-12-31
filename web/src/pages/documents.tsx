@@ -7,6 +7,7 @@ import { copy } from "../actions.tsx";
 import { read, useRead, write } from "../api.ts";
 import { Avatar, Markdown, Time } from "../bits.tsx";
 import { Editable } from "../editable.tsx";
+import { REGION, tr } from "../i18n.ts";
 import {
   attempt,
   Dialog,
@@ -27,8 +28,8 @@ const createDocument = (project?: string) =>
     const projects = await read("project.list", {});
     openDialog(
       <Dialog
-        title="新建文档"
-        submit="新建"
+        title={tr("新建文档", "New document")}
+        submit={tr("新建", "Create")}
         onSubmit={async (form) => {
           const owner = textOf(form, "project");
           const { document } = await write("document.create", {
@@ -43,16 +44,16 @@ const createDocument = (project?: string) =>
           className="title"
           required
           data-focus
-          aria-label="标题"
-          placeholder="标题"
+          aria-label={tr("标题", "Title")}
+          placeholder={tr("标题", "Title")}
         />
         <div className="properties-row">
           <select
             name="project"
-            aria-label="项目"
+            aria-label={tr("项目", "Project")}
             defaultValue={projects.find((p) => p.key === project)?.id ?? ""}
           >
-            <option value="">工作空间</option>
+            <option value="">{tr("工作空间", "Workspace")}</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.key} {p.name}
@@ -77,7 +78,7 @@ export function Documents({ project }: { project?: string }) {
   const { data: projects = [] } = useRead("project.list", {});
   const actions = (
     <button type="button" className="quiet" onClick={() => void createDocument(project)}>
-      <Plus /> 新建文档
+      <Plus /> {tr("新建文档", "New document")}
     </button>
   );
   const tools = (
@@ -86,12 +87,16 @@ export function Documents({ project }: { project?: string }) {
         <Search />
         <input
           type="search"
-          aria-label="查找文档"
+          aria-label={tr("查找文档", "Find documents")}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
       </label>
-      <IconButton label="已归档" pressed={archived} onClick={() => setArchived(!archived)}>
+      <IconButton
+        label={tr("已归档", "Archived")}
+        pressed={archived}
+        onClick={() => setArchived(!archived)}
+      >
         <Archive />
       </IconButton>
     </>
@@ -101,10 +106,10 @@ export function Documents({ project }: { project?: string }) {
       {project ? (
         <ProjectHeader project={project} actions={actions} tools={tools} />
       ) : (
-        <PageHeader title={<h1>文档</h1>} actions={actions} tools={tools} />
+        <PageHeader title={<h1>{tr("文档", "Documents")}</h1>} actions={actions} tools={tools} />
       )}
       <Failed error={error} />
-      {data?.items.length === 0 && <Empty>没有文档</Empty>}
+      {data?.items.length === 0 && <Empty>{tr("没有文档", "No documents")}</Empty>}
       {data?.items.map((document) => (
         <Link key={document.id} href={`/document/${document.id}`} className="row">
           <FileText className="muted" />
@@ -137,15 +142,15 @@ export function DocumentPage({ id }: { id: string }) {
       <PageHeader
         title={
           <>
-            <nav className="crumbs" aria-label="位置">
+            <nav className="crumbs" aria-label={tr("位置", "Breadcrumb")}>
               {project ? (
                 <Link href={`/project/${project.key}/documents`}>{project.name}</Link>
               ) : (
-                <Link href="/documents">文档</Link>
+                <Link href="/documents">{tr("文档", "Documents")}</Link>
               )}
               <span className="truncate">{document.title}</span>
             </nav>
-            {document.archivedAt && <span className="muted">已归档</span>}
+            {document.archivedAt && <span className="muted">{tr("已归档", "Archived")}</span>}
           </>
         }
         actions={
@@ -153,7 +158,7 @@ export function DocumentPage({ id }: { id: string }) {
             <Avatar member={document.editedBy.member} />
             <Time at={document.updatedAt} />
             <IconButton
-              label="更多操作"
+              label={tr("更多操作", "More actions")}
               onClick={(event) => openDocumentMenu(document, event.currentTarget)}
             >
               <Ellipsis />
@@ -170,14 +175,14 @@ export function DocumentPage({ id }: { id: string }) {
         ) : (
           <>
             <Editable
-              label="标题"
+              label={tr("标题", "Title")}
               value={document.title}
               version={document.version}
               save={save("title")}
               title
             />
             <Editable
-              label="正文"
+              label={tr("正文", "Body")}
               value={document.body}
               version={document.version}
               save={save("body")}
@@ -193,27 +198,35 @@ function openDocumentMenu(document: Document, anchor: Element) {
   const { id: key, archivedAt } = document;
   openMenu({
     anchor,
-    placeholder: "更多操作",
+    placeholder: tr("更多操作", "More actions"),
     items: [
       {
         key: "copy",
-        label: "复制链接",
+        label: tr("复制链接", "Copy link"),
         run: () => void copy(`${location.origin}/document/${key}`),
       },
-      { key: "history", label: "历史版本", run: () => void openHistory(document, anchor) },
+      {
+        key: "history",
+        label: tr("历史版本", "Version history"),
+        run: () => void openHistory(document, anchor),
+      },
       ...(archivedAt
         ? [
             {
               key: "restore",
-              label: "恢复",
+              label: tr("恢复", "Restore"),
               run: () => void attempt(() => write("document.restore", { document: key })),
             },
           ]
         : [
-            { key: "move", label: "移到项目", run: () => void openMove(document, anchor) },
+            {
+              key: "move",
+              label: tr("移到项目", "Move to project"),
+              run: () => void openMove(document, anchor),
+            },
             {
               key: "archive",
-              label: "归档",
+              label: tr("归档", "Archive"),
               run: () => void attempt(() => write("document.archive", { document: key })),
             },
           ]),
@@ -230,11 +243,11 @@ const openMove = (document: Document, anchor: Element) =>
       );
     openMenu({
       anchor,
-      placeholder: "移到",
+      placeholder: tr("移到", "Move to"),
       items: [
         {
           key: "workspace",
-          label: "工作空间",
+          label: tr("工作空间", "Workspace"),
           selected: !document.projectId,
           run: move(null),
         },
@@ -251,13 +264,13 @@ const openMove = (document: Document, anchor: Element) =>
 const openHistory = (document: Document, anchor: Element) =>
   attempt(async () => {
     const revisions = await read("text.revisions", { id: document.id });
-    if (!revisions.length) return toast("还没有编辑过");
+    if (!revisions.length) return toast(tr("还没有编辑过", "No edits yet"));
     openMenu({
       anchor,
-      placeholder: "历史版本",
+      placeholder: tr("历史版本", "Version history"),
       items: revisions.map((revision, index) => ({
         key: String(index),
-        label: new Date(revision.replacedAt).toLocaleString("zh-CN"),
+        label: new Date(revision.replacedAt).toLocaleString(REGION),
         run: () => openRevision(document, revision),
       })),
     });
@@ -266,8 +279,11 @@ const openHistory = (document: Document, anchor: Element) =>
 const openRevision = (document: Document, { title, body, replacedAt }: TextRevision) =>
   openDialog(
     <Dialog
-      title={`${new Date(replacedAt).toLocaleString("zh-CN")} 之前`}
-      submit="恢复为此版本"
+      title={tr(
+        `${new Date(replacedAt).toLocaleString(REGION)} 之前`,
+        `Before ${new Date(replacedAt).toLocaleString(REGION)}`,
+      )}
+      submit={tr("恢复为此版本", "Restore this version")}
       onSubmit={() =>
         write("document.update", {
           document: document.id,

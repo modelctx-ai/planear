@@ -1,5 +1,6 @@
 import type { ResultFields } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { notifyAssignee } from "../exchange/inbox.ts";
 import { effectiveReviewMode, loadDeliveries, loadIssue, loadUnmet, loadUnseen } from "../read.ts";
 import { findActiveMember, findIssue, type IssueRow } from "../refs.ts";
@@ -18,7 +19,8 @@ import {
 
 async function loadDelivery(tx: Tx, id: string) {
   const [delivery] = await loadDeliveries(tx.db, { deliveryId: id });
-  if (!delivery) throw new SignalError("not_found", "交付不存在", { ref: id });
+  if (!delivery)
+    throw new SignalError("not_found", tr("交付不存在", "Delivery not found"), { ref: id });
   return delivery;
 }
 
@@ -34,10 +36,14 @@ const deliveryOutcome = (tx: Tx, issue: IssueRow, id: string) => ({
 async function findPending(tx: Tx, id: string) {
   const delivery = await loadDelivery(tx, id);
   if (delivery.state !== "pending") {
-    throw new SignalError("delivery_closed", "该交付已有结论或已撤回", {
-      state: delivery.state,
-      review: delivery.review,
-    });
+    throw new SignalError(
+      "delivery_closed",
+      tr("该交付已有结论或已撤回", "This delivery has already been reviewed or withdrawn"),
+      {
+        state: delivery.state,
+        review: delivery.review,
+      },
+    );
   }
   return delivery;
 }
@@ -45,15 +51,23 @@ async function findPending(tx: Tx, id: string) {
 async function requireNoOpenQuestion(tx: Tx, issue: IssueRow) {
   const questions = await openBlockingQuestions(tx, issue.id);
   if (questions.length) {
-    throw new SignalError("question_open", "有阻塞提问尚未答复", { questions });
+    throw new SignalError(
+      "question_open",
+      tr("有阻塞提问尚未答复", "A blocking question is still unanswered"),
+      { questions },
+    );
   }
 }
 
 function requireReviewer(tx: Tx, issue: IssueRow, delivererSessionId: string) {
   const mode = effectiveReviewMode(issue);
-  if (mode === "human") tx.requireHuman("该任务须由人验收");
+  if (mode === "human")
+    tx.requireHuman(tr("该任务须由人验收", "This issue must be reviewed by a human"));
   if (mode === "peer" && delivererSessionId === tx.session.id) {
-    throw new SignalError("self_review", "不能验收本会话的交付");
+    throw new SignalError(
+      "self_review",
+      tr("不能验收本会话的交付", "A session cannot review its own delivery"),
+    );
   }
 }
 
@@ -121,17 +135,31 @@ export const deliveryOps: Handlers<
     const readUpTo = Math.max(args.readUpTo, claim.read_up_to);
     const unseen = await loadUnseen(tx.db, issue.id, readUpTo, tx.session.id);
     if (unseen.length) {
-      throw new SignalError("unseen_changes", "有未读的新输入，请先阅读再交付", {
-        unseen,
-        position: tx.startSeq,
-      });
+      throw new SignalError(
+        "unseen_changes",
+        tr(
+          "有未读的新输入，请先阅读再交付",
+          "There is new input you have not read. Read it before delivering",
+        ),
+        {
+          unseen,
+          position: tx.startSeq,
+        },
+      );
     }
     const mode = effectiveReviewMode(issue);
     const reviewer = args.reviewer ? await findActiveMember(tx.db, args.reviewer, tx.member) : null;
     if (reviewer && mode === "human" && reviewer.kind !== "human") {
-      throw new SignalError("human_required", "该任务须由人验收，不能指定 Agent", {
-        reviewer: reviewer.handle,
-      });
+      throw new SignalError(
+        "human_required",
+        tr(
+          "该任务须由人验收，不能指定 Agent",
+          "This issue must be reviewed by a human, so an agent cannot be the reviewer",
+        ),
+        {
+          reviewer: reviewer.handle,
+        },
+      );
     }
 
     const id = newId("dlv");
@@ -195,9 +223,13 @@ export const deliveryOps: Handlers<
   async "delivery.withdraw"(tx, args) {
     const delivery = await findPending(tx, args.delivery);
     if (delivery.by.member.id !== tx.member.id) {
-      throw new SignalError("not_allowed", "只有交付成员能撤回", {
-        ownerId: delivery.by.member.id,
-      });
+      throw new SignalError(
+        "not_allowed",
+        tr("只有交付成员能撤回", "Only the member who delivered can withdraw"),
+        {
+          ownerId: delivery.by.member.id,
+        },
+      );
     }
     const issue = await findIssue(tx.db, delivery.issueId);
     await tx.db
@@ -228,9 +260,16 @@ export const deliveryOps: Handlers<
     for (const [name, value] of Object.entries(args.result)) {
       if (!Object.hasOwn(delivery.result, name)) added[name] = value;
       else if (delivery.result[name] !== value) {
-        throw new SignalError("invalid_input", `不能改写交付者填写的「${name}」。不同意时请退回`, {
-          current: delivery.result[name],
-        });
+        throw new SignalError(
+          "invalid_input",
+          tr(
+            `不能改写交付者填写的「${name}」。不同意时请退回`,
+            `Cannot overwrite “${name}” set by the deliverer. Reject the delivery if you disagree`,
+          ),
+          {
+            current: delivery.result[name],
+          },
+        );
       }
     }
     await addResultFields(tx, delivery.id, added, true);

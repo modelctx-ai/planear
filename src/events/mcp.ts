@@ -18,6 +18,7 @@ import {
   type SignalService,
   type ViewChange,
 } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 
 /** 连接的身份。Agent 未提供会话标识时 session 为空。 */
 export interface Caller {
@@ -57,14 +58,26 @@ export function createEventsExtension(options: EventsExtensionOptions): EventsEx
   });
 
   const views = {
-    entered: "Issue 进入视图，例如依赖满足后变为可领取",
-    left: "Issue 离开视图，例如被领取或归档",
-    changed: "视图中的 Issue 有更新，但仍在视图中",
+    entered: tr(
+      "Issue 进入视图，例如依赖满足后变为可领取",
+      "An issue entered the view, e.g. it became claimable once its dependencies were met",
+    ),
+    left: tr(
+      "Issue 离开视图，例如被领取或归档",
+      "An issue left the view, e.g. it was claimed or archived",
+    ),
+    changed: tr(
+      "视图中的 Issue 有更新，但仍在视图中",
+      "An issue in the view was updated and is still in it",
+    ),
   } as const;
   for (const [type, description] of Object.entries(views)) {
     extension.registerEvent(`view.${type}`, {
-      description: `${description}。先用 view.snapshot 读取当前成员`,
-      inputSchema: z.object({ view: z.string().describe("视图 ID") }),
+      description: tr(
+        `${description}。先用 view.snapshot 读取当前成员`,
+        `${description}. Read the current members with view.snapshot first`,
+      ),
+      inputSchema: z.object({ view: z.string().describe(tr("视图 ID", "View ID")) }),
       payloadSchema: payloadOf(`view.${type as keyof typeof views}`),
       check: (ctx, args, cursor) =>
         guard(async () => {
@@ -86,28 +99,42 @@ export function createEventsExtension(options: EventsExtensionOptions): EventsEx
 
   const feeds = {
     "issue.activity": {
-      description: "Issue 的领取、进展、提问、交付、验收、依赖和评论",
+      description: tr(
+        "Issue 的领取、进展、提问、交付、验收、依赖和评论",
+        "Claims, progress, questions, deliveries, reviews, dependencies and comments of issues",
+      ),
       inputSchema: z.object({
-        issue: z.string().optional().describe("Issue 编号或 ID"),
-        project: z.string().optional().describe("项目短码或 ID"),
+        issue: z.string().optional().describe(tr("Issue 编号或 ID", "Issue identifier or ID")),
+        project: z.string().optional().describe(tr("项目短码或 ID", "Project key or ID")),
         types: EventTypes.optional(),
       }),
       preset: {},
     },
     "inbox.received": {
-      description: "送达我的提及、回复、提问和所关注话题的更新",
+      description: tr(
+        "送达我的提及、回复、提问和所关注话题的更新",
+        "Mentions, replies and questions sent to me, and updates to topics I follow",
+      ),
       inputSchema: z.object({}),
       preset: { inbox: true },
     },
     "discussion.updated": {
-      description: "项目讨论的创建、编辑和回复",
-      inputSchema: z.object({ project: z.string().optional().describe("项目短码或 ID") }),
+      description: tr(
+        "项目讨论的创建、编辑和回复",
+        "Project discussions created, edited or replied to",
+      ),
+      inputSchema: z.object({
+        project: z.string().optional().describe(tr("项目短码或 ID", "Project key or ID")),
+      }),
       preset: { types: ["discussion.updated" as const] },
     },
   };
   for (const [name, { description, inputSchema, preset }] of Object.entries(feeds)) {
     extension.registerEvent(name, {
-      description: `${description}。不含本会话自己的操作`,
+      description: tr(
+        `${description}。不含本会话自己的操作`,
+        `${description}. Excludes this session's own actions`,
+      ),
       inputSchema,
       payloadSchema: FeedPayload,
       check: (ctx, args, cursor) =>
@@ -127,7 +154,7 @@ async function readFeed(
   const read = async (range: object) =>
     (await service.query(actor, "event.list", { ...input, ...range })).data;
   if (cursor !== null && !/^\d+$/.test(cursor)) {
-    throw new EventsError("invalidParams", "游标无效");
+    throw new EventsError("invalidParams", tr("游标无效", "Invalid cursor"));
   }
   const { position } = await read({});
   if (cursor === null) return { events: [], cursor: String(position) };
@@ -148,7 +175,8 @@ function occurrence(entry: HistoryEntry | ViewChange) {
 }
 
 function callerOf(ctx: CheckContext): Actor {
-  if (ctx.principal === null) throw new EventsError("forbidden", "需要身份");
+  if (ctx.principal === null)
+    throw new EventsError("forbidden", tr("需要身份", "Authentication required"));
   const caller: Caller = JSON.parse(ctx.principal);
   // 读取不区分会话。空标识不会与任何已登记的会话相同。
   return { ...caller, session: caller.session ?? { key: "" } };

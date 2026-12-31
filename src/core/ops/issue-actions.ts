@@ -1,4 +1,5 @@
 import { type Changes, SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { effectiveReviewMode, isLooser, loadIssueRefs } from "../read.ts";
 import { findCycle, findIssue, findProject, firstStatus, type IssueRow } from "../refs.ts";
 import type { Row, Tx } from "../tx.ts";
@@ -142,7 +143,11 @@ export const issueActionOps: Handlers<"issue.reorder" | "issue.move" | "issue.ma
     const side = args.before === undefined ? "after" : "before";
     const anchorRef = args.before ?? args.after ?? "";
     let anchor = await findIssue(tx.db, anchorRef);
-    if (anchor.id === issue.id) throw new SignalError("invalid_input", "不能相对自己排序");
+    if (anchor.id === issue.id)
+      throw new SignalError(
+        "invalid_input",
+        tr("不能相对自己排序", "An issue cannot be ordered relative to itself"),
+      );
     const between = async () => {
       const neighbor = await neighborOf(tx, anchor, side, issue.id);
       const position = (anchor.position + neighbor) / 2;
@@ -174,15 +179,27 @@ export const issueActionOps: Handlers<"issue.reorder" | "issue.move" | "issue.ma
 
   async "issue.mark_duplicate"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
-    requirePhase(issue, [...UNFINISHED, "canceled"], "已完成的任务不能标为重复");
+    requirePhase(
+      issue,
+      [...UNFINISHED, "canceled"],
+      tr("已完成的任务不能标为重复", "A done issue cannot be marked as a duplicate"),
+    );
     const original = await findIssue(tx.db, args.duplicateOf);
-    if (original.id === issue.id) throw new SignalError("invalid_input", "不能与自己重复");
+    if (original.id === issue.id)
+      throw new SignalError(
+        "invalid_input",
+        tr("不能与自己重复", "An issue cannot duplicate itself"),
+      );
     if (original.duplicate_of_id) {
       const candidates = await loadIssueRefs(tx.db, [original.duplicate_of_id]);
-      throw new SignalError("invalid_input", `${original.identifier} 本身是重复的`, {
-        refs: [original.identifier],
-        candidates: candidates.map((ref) => ref.identifier),
-      });
+      throw new SignalError(
+        "invalid_input",
+        tr(`${original.identifier} 本身是重复的`, `${original.identifier} is itself a duplicate`),
+        {
+          refs: [original.identifier],
+          candidates: candidates.map((ref) => ref.identifier),
+        },
+      );
     }
     // 原来指向本任务的改指保留的那条，不形成一串。
     const followers = await tx.db
@@ -194,7 +211,12 @@ export const issueActionOps: Handlers<"issue.reorder" | "issue.move" | "issue.ma
     if (issue.phase === "canceled") await pointTo(tx, issue, original.id);
     else {
       const patch = { duplicate_of_id: original.id };
-      await cancelIssue(tx, issue, `与 ${original.identifier} 重复`, patch);
+      await cancelIssue(
+        tx,
+        issue,
+        tr(`与 ${original.identifier} 重复`, `Duplicate of ${original.identifier}`),
+        patch,
+      );
     }
     return issueOutcome(tx, issue);
   },

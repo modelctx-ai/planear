@@ -23,6 +23,7 @@ import {
 import { read, useRead, write } from "./api.ts";
 import { Avatar, Dot, labelColor, PhaseIcon, PriorityIcon, Signals } from "./bits.tsx";
 import { propertiesOf } from "./display.tsx";
+import { tr } from "./i18n.ts";
 import { PROPERTIES } from "./names.ts";
 import { IssueRow, issuePath, Property } from "./row.tsx";
 import { nest, type Section, useKeysOf, useSections } from "./sections.ts";
@@ -202,7 +203,7 @@ function AddToGroup({
   if (!(groupBy.field === "phase" && open) && groupBy.field !== "project") return null;
   return (
     <IconButton
-      label="新建任务"
+      label={tr("新建任务", "New issue")}
       onClick={() =>
         void createIssue({
           project: groupBy.field === "project" ? (section.key ?? undefined) : project,
@@ -223,7 +224,10 @@ function dropOf(groupBy: GroupBy, key: string | null) {
       return async (issue: Issue) => {
         const { statuses } = await read("project.get", { project: issue.projectId });
         const status = statuses.find((s) => s.id === key);
-        if (!status) throw new Error("不能移到其他项目的状态");
+        if (!status)
+          throw new Error(
+            tr("不能移到其他项目的状态", "Cannot move to a status of another project"),
+          );
         return moveTo(issue, status);
       };
     case "priority":
@@ -380,7 +384,11 @@ function TableView({
       <table>
         <thead>
           <tr>
-            {["编号", "标题", ...columns.map((name) => PROPERTIES[name])].map((name) => (
+            {[
+              tr("编号", "ID"),
+              tr("标题", "Title"),
+              ...columns.map((name) => PROPERTIES[name]),
+            ].map((name) => (
               <th key={name} scope="col">
                 {name}
               </th>

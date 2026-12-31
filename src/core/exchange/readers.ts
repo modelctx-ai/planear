@@ -5,6 +5,7 @@ import type {
   exchangeQueries,
 } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import { decodeCursor, encodeCursor } from "../cursor.ts";
 import { loadIssueRefs, sessionsById } from "../read.ts";
@@ -19,7 +20,10 @@ const ITEMS_PER_TOPIC = 20;
 
 export async function findDiscussion(db: Db, id: string): Promise<Row<"discussion">> {
   const row = await db.selectFrom("discussion").selectAll().where("id", "=", id).executeTakeFirst();
-  if (!row) throw new SignalError("not_found", `讨论不存在：${id}`, { ref: id });
+  if (!row)
+    throw new SignalError("not_found", tr(`讨论不存在：${id}`, `Discussion not found: ${id}`), {
+      ref: id,
+    });
   return row;
 }
 
@@ -60,7 +64,7 @@ async function toDiscussions(db: Db, rows: Row<"discussion">[]): Promise<Discuss
 
 export async function loadDiscussion(db: Db, id: string): Promise<Discussion> {
   const [discussion] = await toDiscussions(db, [await findDiscussion(db, id)]);
-  if (!discussion) throw new Error(`讨论不存在：${id}`);
+  if (!discussion) throw new Error(tr(`讨论不存在：${id}`, `Discussion not found: ${id}`));
   return discussion;
 }
 

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 import { type Actor, type MemberKind, SignalError, type SignalService } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import { hashToken, issueCredential } from "../core/credentials.ts";
 import type { Db } from "../db/open.ts";
 
@@ -36,7 +37,8 @@ export function withCredentials(db: Db, service: SignalService): SignalService {
       .where("id", "=", credentialId)
       .where("revoked_at", "is", null)
       .executeTakeFirst();
-    if (!valid) throw new SignalError("not_allowed", "凭据已撤销");
+    if (!valid)
+      throw new SignalError("not_allowed", tr("凭据已撤销", "The credential has been revoked"));
   }
   return {
     async execute(actor, ...rest) {
@@ -121,10 +123,16 @@ export async function createMember(
 ): Promise<IssuedCredential> {
   const { handle, kind, name = handle, scope = "" } = input;
   if (!/^[a-z][a-z0-9_-]*$/.test(handle) || handle === "me") {
-    throw new Error("handle 须以小写字母开头，只含小写字母、数字、- 和 _，且不能是 me");
+    throw new Error(
+      tr(
+        "handle 须以小写字母开头，只含小写字母、数字、- 和 _，且不能是 me",
+        "A handle must start with a lowercase letter, contain only lowercase letters, digits, - and _, and not be me",
+      ),
+    );
   }
   return db.transaction().execute(async (trx) => {
-    if (await findMember(trx, handle)) throw new Error(`@${handle} 已存在`);
+    if (await findMember(trx, handle))
+      throw new Error(tr(`@${handle} 已存在`, `@${handle} already exists`));
     const id = randomUUID();
     await trx
       .insertInto("member")
@@ -141,7 +149,7 @@ export async function updateMember(
   changes: { name?: string; scope?: string },
 ): Promise<void> {
   const member = await findMember(db, handle);
-  if (!member) throw new Error(`没有成员 @${handle}`);
+  if (!member) throw new Error(tr(`没有成员 @${handle}`, `No member @${handle}`));
   await db.updateTable("member").set(changes).where("id", "=", member.id).execute();
 }
 
@@ -151,8 +159,8 @@ export async function createCredential(
   name: string,
 ): Promise<IssuedCredential> {
   const member = await findMember(db, handle);
-  if (!member) throw new Error(`没有成员 @${handle}`);
-  if (member.disabled_at) throw new Error(`@${handle} 已停用`);
+  if (!member) throw new Error(tr(`没有成员 @${handle}`, `No member @${handle}`));
+  if (member.disabled_at) throw new Error(tr(`@${handle} 已停用`, `@${handle} is disabled`));
   return issue(db, member.id, name);
 }
 
@@ -163,7 +171,8 @@ export async function revokeCredential(db: Db, id: string): Promise<void> {
     .where("id", "=", id)
     .where("revoked_at", "is", null)
     .executeTakeFirst();
-  if (result.numUpdatedRows === 0n) throw new Error(`没有可撤销的凭据 ${id}`);
+  if (result.numUpdatedRows === 0n)
+    throw new Error(tr(`没有可撤销的凭据 ${id}`, `No credential to revoke: ${id}`));
 }
 
 export function listMembers(db: Db) {

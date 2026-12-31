@@ -16,6 +16,7 @@ import type {
 } from "../../src/contract/index.ts";
 import { ApiError, read, readWithPosition, saveDraft, useRead, write } from "./api.ts";
 import { Avatar, CycleIcon, Dot, labelColor, PhaseIcon, PriorityIcon } from "./bits.tsx";
+import { tr } from "./i18n.ts";
 import { cycleName, PRIORITIES, REVIEW_MODES } from "./names.ts";
 import {
   askText,
@@ -43,7 +44,7 @@ export async function openStatusMenu(issue: Target, anchor?: Anchor) {
     const project = await read("project.get", { project: issue.projectId });
     openMenu({
       anchor,
-      placeholder: "改变状态",
+      placeholder: tr("改变状态", "Change status"),
       items: project.statuses.map((status) => ({
         key: status.id,
         label: status.name,
@@ -70,7 +71,13 @@ export async function moveTo(issue: Target, status: Pick<StatusRef, "phase"> & {
   if (phase === "canceled") return cancel(issue);
   if (isEnded(issue.phase)) {
     if (isOpen(phase)) return reopen(issue);
-    return toast(`${issue.identifier} 已结束，请先移回待办`, true);
+    return toast(
+      tr(
+        `${issue.identifier} 已结束，请先移回待办`,
+        `${issue.identifier} is closed. Move it back to Todo first`,
+      ),
+      true,
+    );
   }
   if (phase === "in_progress") {
     if (issue.phase === "in_review") return withdrawDelivery(issue);
@@ -82,7 +89,13 @@ export async function moveTo(issue: Target, status: Pick<StatusRef, "phase"> & {
   }
   if (issue.phase === "in_review") return review(issue);
   if (issue.phase === "in_progress") return deliver(issue);
-  toast(`${issue.identifier} 尚未领取，先移到进行中`, true);
+  toast(
+    tr(
+      `${issue.identifier} 尚未领取，先移到进行中`,
+      `${issue.identifier} has not been claimed. Move it to In Progress first`,
+    ),
+    true,
+  );
 }
 
 async function firstStatus(issue: Target, phase: Issue["phase"]) {
@@ -98,7 +111,12 @@ export async function claim(issue: Target, startBlockedReason?: string): Promise
     });
   } catch (error) {
     if (!startBlockedReason && error instanceof ApiError && error.failure.code === "blocked") {
-      return askText(error.message, "仍要开工的理由", "带阻塞开工", (text) => claim(issue, text));
+      return askText(
+        error.message,
+        tr("仍要开工的理由", "Why start anyway"),
+        tr("带阻塞开工", "Start while blocked"),
+        (text) => claim(issue, text),
+      );
     }
     return attempt(() => Promise.reject(error));
   }
@@ -110,23 +128,32 @@ export async function endClaim(issue: Target) {
   if (!held) return;
   const me = await read("member.me", {});
   if (held.session.member.id === me.id) {
-    askText("释放领取", "做到哪里，下一步是什么", "释放", (note) =>
-      write("claim.release", { claim: held.id, note }),
+    askText(
+      tr("释放领取", "Release claim"),
+      tr("做到哪里，下一步是什么", "What is done, and what comes next"),
+      tr("释放", "Release"),
+      (note) => write("claim.release", { claim: held.id, note }),
     );
   } else {
-    askText("收回领取", "原因", "收回", (reason) =>
+    askText(tr("收回领取", "Revoke claim"), tr("原因", "Reason"), tr("收回", "Revoke"), (reason) =>
       write("claim.revoke", { claim: held.id, reason }),
     );
   }
 }
 
 export const cancel = (issue: Target) =>
-  askText(`取消 ${issue.identifier}`, "原因", "取消任务", (reason) =>
-    write("issue.cancel", { issue: issue.id, reason }),
+  askText(
+    tr(`取消 ${issue.identifier}`, `Cancel ${issue.identifier}`),
+    tr("原因", "Reason"),
+    tr("取消任务", "Cancel issue"),
+    (reason) => write("issue.cancel", { issue: issue.id, reason }),
   );
 export const reopen = (issue: Target) =>
-  askText(`重新打开 ${issue.identifier}`, "原因", "重新打开", (reason) =>
-    write("issue.reopen", { issue: issue.id, reason }),
+  askText(
+    tr(`重新打开 ${issue.identifier}`, `Reopen ${issue.identifier}`),
+    tr("原因", "Reason"),
+    tr("重新打开", "Reopen"),
+    (reason) => write("issue.reopen", { issue: issue.id, reason }),
   );
 
 const pendingDelivery = async (issue: Target) =>
@@ -146,7 +173,8 @@ export async function deliver(issue: Target) {
     const { data, position } = await readWithPosition("issue.get", { issue: issue.id });
     const held = data.claim;
     const me = await read("member.me", {});
-    if (held?.session.member.id !== me.id) throw new Error("只有领取者能交付");
+    if (held?.session.member.id !== me.id)
+      throw new Error(tr("只有领取者能交付", "Only the claimant can deliver"));
     openDialog(
       <DeliverDialog
         detail={data}
@@ -167,15 +195,32 @@ function DeliverDialog({
 }) {
   return (
     <Dialog
-      title={`交付 ${detail.identifier}`}
-      submit="交付"
+      title={tr(`交付 ${detail.identifier}`, `Deliver ${detail.identifier}`)}
+      submit={tr("交付", "Deliver")}
       onSubmit={(form) =>
         send({ note: textOf(form, "note"), evidence: linksOf(form), result: resultOf(form) })
       }
     >
-      <textarea name="note" required data-focus rows={5} placeholder="做了什么，如何验证" />
-      <Pairs name="link" add="添加链接" first="标题" second="https://" type="url" />
-      <Pairs name="result" add="添加结果字段" first="字段" second="值" />
+      <textarea
+        name="note"
+        required
+        data-focus
+        rows={5}
+        placeholder={tr("做了什么，如何验证", "What was done, and how to verify it")}
+      />
+      <Pairs
+        name="link"
+        add={tr("添加链接", "Add link")}
+        first={tr("标题", "Title")}
+        second="https://"
+        type="url"
+      />
+      <Pairs
+        name="result"
+        add={tr("添加结果字段", "Add result field")}
+        first={tr("字段", "Field")}
+        second={tr("值", "Value")}
+      />
     </Dialog>
   );
 }
@@ -183,12 +228,12 @@ function DeliverDialog({
 export async function review(issue: Target) {
   await attempt(async () => {
     const delivery = await pendingDelivery(issue);
-    if (!delivery) throw new Error("没有待验收的交付");
+    if (!delivery) throw new Error(tr("没有待验收的交付", "No delivery is awaiting review"));
     openMenu({
-      placeholder: `验收 ${issue.identifier}`,
+      placeholder: tr(`验收 ${issue.identifier}`, `Review ${issue.identifier}`),
       items: [
-        { key: "accept", label: "通过", run: () => accept(issue, delivery.id) },
-        { key: "reject", label: "退回", run: () => reject(issue, delivery.id) },
+        { key: "accept", label: tr("通过", "Accept"), run: () => accept(issue, delivery.id) },
+        { key: "reject", label: tr("退回", "Reject"), run: () => reject(issue, delivery.id) },
       ],
     });
   });
@@ -197,8 +242,8 @@ export async function review(issue: Target) {
 export const accept = (issue: Target, delivery: string) =>
   openDialog(
     <Dialog
-      title={`通过 ${issue.identifier}`}
-      submit="通过"
+      title={tr(`通过 ${issue.identifier}`, `Accept ${issue.identifier}`)}
+      submit={tr("通过", "Accept")}
       onSubmit={(form) => {
         const note = textOf(form, "note");
         return write("review.accept", {
@@ -208,14 +253,27 @@ export const accept = (issue: Target, delivery: string) =>
         });
       }}
     >
-      <textarea name="note" data-focus rows={3} placeholder="说明（可不填）" />
-      <Pairs name="result" add="补充结果字段" first="字段" second="值" />
+      <textarea
+        name="note"
+        data-focus
+        rows={3}
+        placeholder={tr("说明（可不填）", "Note (optional)")}
+      />
+      <Pairs
+        name="result"
+        add={tr("补充结果字段", "Add result field")}
+        first={tr("字段", "Field")}
+        second={tr("值", "Value")}
+      />
     </Dialog>,
   );
 
 export const reject = (issue: Target, delivery: string) =>
-  askText(`退回 ${issue.identifier}`, "哪里不符，怎样算通过", "退回", (reason) =>
-    write("review.reject", { delivery, reason }),
+  askText(
+    tr(`退回 ${issue.identifier}`, `Reject ${issue.identifier}`),
+    tr("哪里不符，怎样算通过", "What falls short, and what would pass"),
+    tr("退回", "Reject"),
+    (reason) => write("review.reject", { delivery, reason }),
   );
 
 /** 可增减的两栏输入。 */
@@ -234,7 +292,10 @@ function Pairs(props: { name: string; add: string; first: string; second: string
             aria-label={second}
             placeholder={second}
           />
-          <IconButton label="移除" onClick={() => setRows(rows.filter((r) => r !== id))}>
+          <IconButton
+            label={tr("移除", "Remove")}
+            onClick={() => setRows(rows.filter((r) => r !== id))}
+          >
             <Trash2 />
           </IconButton>
         </div>
@@ -281,14 +342,14 @@ export const priorityItems = (
 export const openPriorityMenu = (issue: Target, anchor?: Anchor) =>
   openMenu({
     anchor,
-    placeholder: "设置优先级",
+    placeholder: tr("设置优先级", "Set priority"),
     items: priorityItems(issue.priority, (priority) => void update(issue, { priority })),
   });
 
 export async function memberItems(
   current: string | null | undefined,
   run: (id: string | null) => void,
-  empty = "无经办人",
+  empty = tr("无经办人", "No assignee"),
 ): Promise<MenuItem[]> {
   const [me, members] = await Promise.all([read("member.me", {}), read("member.list", {})]);
   const ordered = members
@@ -319,7 +380,7 @@ export async function openAssigneeMenu(issue: Target, anchor?: Anchor) {
       void attempt(() => write("issue.assign", { issue: issue.id, assignee }));
     openMenu({
       anchor,
-      placeholder: "指派给",
+      placeholder: tr("指派给", "Assign to"),
       items: await memberItems(issue.assignee?.id ?? null, assign),
     });
   });
@@ -338,7 +399,7 @@ export async function openLabelMenu(
     const labels = await read("label.list", {});
     openMenu({
       anchor,
-      placeholder: "添加或移除标签",
+      placeholder: tr("添加或移除标签", "Add or remove labels"),
       items: labels
         .filter((label) => !label.disabled || chosen.has(label.id))
         .map((label) => ({
@@ -362,13 +423,15 @@ export async function openMilestoneMenu(issue: Target, anchor?: Anchor) {
     const { milestones } = await read("project.get", { project: issue.projectId });
     openMenu({
       anchor,
-      placeholder: "里程碑",
-      items: [{ id: null, name: "无里程碑" }, ...milestones].map(({ id, name }) => ({
-        key: id ?? "",
-        label: name,
-        selected: id === (issue.milestone?.id ?? null),
-        run: () => void update(issue, { milestone: id }),
-      })),
+      placeholder: tr("里程碑", "Milestone"),
+      items: [{ id: null, name: tr("无里程碑", "No milestone") }, ...milestones].map(
+        ({ id, name }) => ({
+          key: id ?? "",
+          label: name,
+          selected: id === (issue.milestone?.id ?? null),
+          run: () => void update(issue, { milestone: id }),
+        }),
+      ),
     });
   });
 }
@@ -381,9 +444,14 @@ export async function openCycleMenu(issue: Target, anchor?: Anchor) {
     const current = issue.cycle?.id ?? null;
     openMenu({
       anchor,
-      placeholder: "周期",
+      placeholder: tr("周期", "Cycle"),
       items: [
-        { key: "", label: "无周期", selected: !current, run: () => update(issue, { cycle: null }) },
+        {
+          key: "",
+          label: tr("无周期", "No cycle"),
+          selected: !current,
+          run: () => update(issue, { cycle: null }),
+        },
         ...cycles
           .filter((c) => !c.closedAt || c.id === current)
           .map((c) => ({
@@ -401,11 +469,11 @@ export async function openCycleMenu(issue: Target, anchor?: Anchor) {
 export const openReviewModeMenu = (issue: IssueDetail, anchor?: Anchor) =>
   openMenu({
     anchor,
-    placeholder: "验收方式",
+    placeholder: tr("验收方式", "Review mode"),
     items: [
       {
         key: "default",
-        label: "沿用项目",
+        label: tr("沿用项目", "Project default"),
         selected: issue.reviewMode.override === null,
         run: () => void update(issue, { reviewMode: null }),
       },
@@ -447,7 +515,7 @@ export const pickIssue = (
     search: searchIssues((issue) => void attempt(() => run(issue))),
   });
 
-export async function copy(text: string, done = "已复制") {
+export async function copy(text: string, done = tr("已复制", "Copied")) {
   await attempt(async () => {
     await navigator.clipboard.writeText(text);
     toast(done);
@@ -456,11 +524,15 @@ export async function copy(text: string, done = "已复制") {
 
 /** 平台不启动 Agent，由人把指令粘贴到自己的客户端。 */
 export function openStartMenu(issue: Target, anchor?: Anchor) {
-  const generic = `在 Signal 领取 ${issue.identifier} 并完成它。先读取任务详情和依赖，领取成功后再动手。
-需要我拍板时在任务里提问。完成后提交交付，附上证据。`;
+  const generic = tr(
+    `在 Signal 领取 ${issue.identifier} 并完成它。先读取任务详情和依赖，领取成功后再动手。
+需要我拍板时在任务里提问。完成后提交交付，附上证据。`,
+    `Claim ${issue.identifier} in Signal and complete it. Read the issue and its dependencies first, and start only after the claim succeeds.
+If you need a decision from me, ask a question on the issue. When you are done, submit a delivery with evidence.`,
+  );
   openMenu({
     anchor,
-    placeholder: "复制开工指令",
+    placeholder: tr("复制开工指令", "Copy prompt"),
     items: [
       {
         key: "claude",
@@ -471,7 +543,7 @@ export function openStartMenu(issue: Target, anchor?: Anchor) {
       },
       {
         key: "text",
-        label: "文字指令",
+        label: tr("文字指令", "Plain text"),
         icon: <Clipboard />,
         run: () => void copy(generic),
       },
@@ -485,35 +557,47 @@ export function openMoreMenu(issue: IssueDetail, anchor?: Anchor) {
   const items: (MenuItem | false)[] = [
     {
       key: "copy-link",
-      label: "复制链接",
+      label: tr("复制链接", "Copy link"),
       run: () => void copy(`${location.origin}/issue/${issue.identifier}`),
     },
     {
       key: "copy-id",
-      label: "复制编号",
+      label: tr("复制编号", "Copy ID"),
       run: () => void copy(issue.identifier),
     },
     issue.phase === "in_progress" && {
       key: "release",
-      label: "结束领取",
+      label: tr("结束领取", "End claim"),
       run: () => void endClaim(issue),
     },
-    !isEnded(issue.phase) && { key: "cancel", label: "取消任务", run: () => cancel(issue) },
+    !isEnded(issue.phase) && {
+      key: "cancel",
+      label: tr("取消任务", "Cancel issue"),
+      run: () => cancel(issue),
+    },
     isEnded(issue.phase) &&
-      !issue.archivedAt && { key: "reopen", label: "重新打开", run: () => reopen(issue) },
+      !issue.archivedAt && {
+        key: "reopen",
+        label: tr("重新打开", "Reopen"),
+        run: () => reopen(issue),
+      },
     issue.archivedAt
       ? {
           key: "restore",
-          label: "恢复",
+          label: tr("恢复", "Restore"),
           run: () => void attempt(() => write("issue.restore", { issue: issue.id })),
         }
       : {
           key: "archive",
-          label: "归档",
+          label: tr("归档", "Archive"),
           run: () => void attempt(() => write("issue.archive", { issue: issue.id })),
         },
   ];
-  openMenu({ anchor, placeholder: "更多操作", items: items.filter((item) => item !== false) });
+  openMenu({
+    anchor,
+    placeholder: tr("更多操作", "More actions"),
+    items: items.filter((item) => item !== false),
+  });
 }
 
 export { update as updateIssue };
@@ -604,14 +688,14 @@ function CreateIssue({
         body,
         fields: own,
       });
-      toast("已存为草稿");
+      toast(tr("已存为草稿", "Saved as draft"));
     });
   };
   return (
     <Dialog
       onDismiss={keep}
-      title={parent ? "新建子任务" : "新建任务"}
-      submit="新建"
+      title={parent ? tr("新建子任务", "New sub-issue") : tr("新建任务", "New issue")}
+      submit={tr("新建", "Create")}
       onSubmit={async (form) => {
         const { issue } = await write("issue.create", {
           project: projectId,
@@ -620,7 +704,7 @@ function CreateIssue({
           ...contentOf(form),
           ...(draft && { draft: draft.id }),
         });
-        toast(`已新建 ${issue.identifier}`);
+        toast(tr(`已新建 ${issue.identifier}`, `Created ${issue.identifier}`));
         if (!parent) navigate(`/issue/${issue.identifier}`);
       }}
     >
@@ -629,27 +713,27 @@ function CreateIssue({
         className="title"
         required
         data-focus
-        aria-label="标题"
-        placeholder="标题"
+        aria-label={tr("标题", "Title")}
+        placeholder={tr("标题", "Title")}
         defaultValue={draft?.title}
       />
       <textarea
         name="description"
         rows={5}
-        aria-label="描述"
-        placeholder="描述"
+        aria-label={tr("描述", "Description")}
+        placeholder={tr("描述", "Description")}
         defaultValue={draft?.body}
       />
       <textarea
         name="acceptance"
         rows={3}
-        aria-label="验收标准"
-        placeholder="验收标准"
+        aria-label={tr("验收标准", "Acceptance criteria")}
+        placeholder={tr("验收标准", "Acceptance criteria")}
         defaultValue={fields.acceptance ?? ""}
       />
       <div className="properties-row">
         <select
-          aria-label="项目"
+          aria-label={tr("项目", "Project")}
           value={projectId}
           disabled={Boolean(parent)}
           onChange={(event) => setProject(event.target.value)}
@@ -660,22 +744,35 @@ function CreateIssue({
             </option>
           ))}
         </select>
-        <select key={projectId} name="status" aria-label="状态" defaultValue={initial?.id}>
+        <select
+          key={projectId}
+          name="status"
+          aria-label={tr("状态", "Status")}
+          defaultValue={initial?.id}
+        >
           {statuses?.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
             </option>
           ))}
         </select>
-        <select name="priority" aria-label="优先级" defaultValue={fields.priority ?? "none"}>
+        <select
+          name="priority"
+          aria-label={tr("优先级", "Priority")}
+          defaultValue={fields.priority ?? "none"}
+        >
           {(Object.keys(PRIORITIES) as Priority[]).map((p) => (
             <option key={p} value={p}>
               {PRIORITIES[p]}
             </option>
           ))}
         </select>
-        <select name="assignee" aria-label="经办人" defaultValue={fields.assignee ?? ""}>
-          <option value="">无经办人</option>
+        <select
+          name="assignee"
+          aria-label={tr("经办人", "Assignee")}
+          defaultValue={fields.assignee ?? ""}
+        >
+          <option value="">{tr("无经办人", "No assignee")}</option>
           {members.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
@@ -686,10 +783,10 @@ function CreateIssue({
           <select
             key={`milestone ${projectId}`}
             name="milestone"
-            aria-label="里程碑"
+            aria-label={tr("里程碑", "Milestone")}
             defaultValue={fields.milestone ?? ""}
           >
-            <option value="">无里程碑</option>
+            <option value="">{tr("无里程碑", "No milestone")}</option>
             {project.milestones.map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -701,10 +798,10 @@ function CreateIssue({
           <select
             key={`cycle ${team}`}
             name="cycle"
-            aria-label="周期"
+            aria-label={tr("周期", "Cycle")}
             defaultValue={defaults.cycle ?? fields.cycle ?? ""}
           >
-            <option value="">无周期</option>
+            <option value="">{tr("无周期", "No cycle")}</option>
             {openCycles.map((c) => (
               <option key={c.id} value={c.id}>
                 {cycleName(c)}
@@ -747,8 +844,8 @@ function CreateIssue({
 export const createProject = (team?: TeamRef) =>
   openDialog(
     <Dialog
-      title="新建项目"
-      submit="新建"
+      title={tr("新建项目", "New project")}
+      submit={tr("新建", "Create")}
       onSubmit={async (form) => {
         const { project } = await write("project.create", {
           key: textOf(form, "key").toUpperCase(),
@@ -761,16 +858,27 @@ export const createProject = (team?: TeamRef) =>
       }}
     >
       <div className="pair">
-        <input name="name" required data-focus aria-label="名称" placeholder="名称" />
+        <input
+          name="name"
+          required
+          data-focus
+          aria-label={tr("名称", "Name")}
+          placeholder={tr("名称", "Name")}
+        />
         <input
           name="key"
           required
           maxLength={10}
           pattern="[A-Za-z][A-Za-z0-9]*"
-          aria-label="短码"
-          placeholder="短码，如 WEB"
+          aria-label={tr("短码", "Identifier")}
+          placeholder={tr("短码，如 WEB", "Identifier, e.g. WEB")}
         />
       </div>
-      <textarea name="goal" rows={3} aria-label="目标" placeholder="目标" />
+      <textarea
+        name="goal"
+        rows={3}
+        aria-label={tr("目标", "Goal")}
+        placeholder={tr("目标", "Goal")}
+      />
     </Dialog>,
   );

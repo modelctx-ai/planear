@@ -7,6 +7,7 @@ import { EventFeed } from "../activity.tsx";
 import { useRead, write } from "../api.ts";
 import { Avatar, Time } from "../bits.tsx";
 import { createTeam } from "../cycles.tsx";
+import { tr } from "../i18n.ts";
 import {
   attempt,
   Dialog,
@@ -30,23 +31,23 @@ const showToken = (token: string | null) =>
   token &&
   openDialog(
     <Dialog
-      title="令牌只显示这一次"
-      submit="复制"
+      title={tr("令牌只显示这一次", "This token is shown only once")}
+      submit={tr("复制", "Copy")}
       onSubmit={async () => {
         // 复制失败时对话框留着，可以手动选取。
         await navigator.clipboard.writeText(token);
-        toast("已复制");
+        toast(tr("已复制", "Copied"));
       }}
     >
-      <input readOnly className="token" aria-label="新令牌" value={token} />
+      <input readOnly className="token" aria-label={tr("新令牌", "New token")} value={token} />
     </Dialog>,
   );
 
 const createMember = () =>
   openDialog(
     <Dialog
-      title="新建成员"
-      submit="新建"
+      title={tr("新建成员", "New member")}
+      submit={tr("新建", "Create")}
       onSubmit={async (form) => {
         const name = textOf(form, "name");
         const { member, token } = await write("member.create", {
@@ -66,16 +67,20 @@ const createMember = () =>
           required
           data-focus
           pattern="[a-z][a-z0-9_\-]*"
-          aria-label="标识"
-          placeholder="标识，如 frontend"
+          aria-label={tr("标识", "Handle")}
+          placeholder={tr("标识，如 frontend", "Handle, e.g. frontend")}
         />
-        <input name="name" aria-label="名称" placeholder="名称" />
+        <input name="name" aria-label={tr("名称", "Name")} placeholder={tr("名称", "Name")} />
       </div>
-      <input name="scope" aria-label="工作范围" placeholder="工作范围" />
+      <input
+        name="scope"
+        aria-label={tr("工作范围", "Scope")}
+        placeholder={tr("工作范围", "Scope")}
+      />
       <div className="properties-row">
-        <select name="kind" aria-label="类型">
+        <select name="kind" aria-label={tr("类型", "Type")}>
           <option value="agent">Agent</option>
-          <option value="human">人</option>
+          <option value="human">{tr("人", "Human")}</option>
         </select>
       </div>
     </Dialog>,
@@ -85,10 +90,10 @@ export function MemberSettings() {
   const { data: members, error } = useRead("member.list", {});
   return (
     <Page
-      title="成员"
+      title={tr("成员", "Members")}
       actions={
         <button type="button" className="quiet" onClick={createMember}>
-          <Plus /> 新建成员
+          <Plus /> {tr("新建成员", "New member")}
         </button>
       }
     >
@@ -117,7 +122,12 @@ export function MemberSettings() {
 export function MemberActivity({ handle }: { handle: string }) {
   const { data: members, error } = useRead("member.list", {});
   const member = members?.find((m) => m.handle === handle);
-  if (!member) return members ? <Empty>没有这个成员</Empty> : <Failed error={error} />;
+  if (!member)
+    return members ? (
+      <Empty>{tr("没有这个成员", "Member not found")}</Empty>
+    ) : (
+      <Failed error={error} />
+    );
   return (
     <>
       <PageHeader
@@ -128,7 +138,10 @@ export function MemberActivity({ handle }: { handle: string }) {
           </>
         }
         actions={
-          <IconButton label="成员设置" onClick={() => navigate(memberPath(handle))}>
+          <IconButton
+            label={tr("成员设置", "Member settings")}
+            onClick={() => navigate(memberPath(handle))}
+          >
             <Settings />
           </IconButton>
         }
@@ -161,7 +174,7 @@ export function MemberPage({ handle }: { handle: string }) {
             className="quiet"
             onClick={() => navigate(`/member/${member.handle}`)}
           >
-            活动
+            {tr("活动", "Activity")}
           </button>
           {member.id !== me?.id && (
             <button
@@ -169,7 +182,7 @@ export function MemberPage({ handle }: { handle: string }) {
               className="quiet"
               onClick={() => void attempt(() => update({ disabled: !member.disabled }))}
             >
-              {member.disabled ? "启用" : "停用"}
+              {member.disabled ? tr("启用", "Enable") : tr("停用", "Disable")}
             </button>
           )}
         </>
@@ -177,19 +190,28 @@ export function MemberPage({ handle }: { handle: string }) {
     >
       <div className="card">
         <div className="setting">
-          <span className="grow">名称</span>
-          <Inline label="名称" value={member.name} required save={(name) => update({ name })} />
+          <span className="grow">{tr("名称", "Name")}</span>
+          <Inline
+            label={tr("名称", "Name")}
+            value={member.name}
+            required
+            save={(name) => update({ name })}
+          />
         </div>
         <div className="setting">
-          <span className="grow">工作范围</span>
-          <Inline label="工作范围" value={member.scope} save={(scope) => update({ scope })} />
+          <span className="grow">{tr("工作范围", "Scope")}</span>
+          <Inline
+            label={tr("工作范围", "Scope")}
+            value={member.scope}
+            save={(scope) => update({ scope })}
+          />
         </div>
       </div>
-      <h2>令牌</h2>
+      <h2>{tr("令牌", "Tokens")}</h2>
       <div className="card">
         {active.map((credential) => (
           <div key={credential.id} className="line">
-            <span className="grow truncate">{credential.name || "未命名"}</span>
+            <span className="grow truncate">{credential.name || tr("未命名", "Untitled")}</span>
             <span className="muted">
               <Time at={credential.createdAt} />
             </span>
@@ -200,13 +222,13 @@ export function MemberPage({ handle }: { handle: string }) {
                 void attempt(() => write("credential.revoke", { credential: credential.id }))
               }
             >
-              撤销
+              {tr("撤销", "Revoke")}
             </button>
           </div>
         ))}
         {!member.disabled && (
           <AddLine
-            label="新令牌的用途"
+            label={tr("新令牌的用途", "Purpose of new token")}
             add={async (name) =>
               showToken((await write("credential.create", { member: member.id, name })).token)
             }
@@ -221,10 +243,10 @@ export function TeamSettings() {
   const { data: teams, error } = useRead("team.list", {});
   return (
     <Page
-      title="团队"
+      title={tr("团队", "Teams")}
       actions={
         <button type="button" className="quiet" onClick={() => createTeam(() => {})}>
-          <Plus /> 新建团队
+          <Plus /> {tr("新建团队", "New team")}
         </button>
       }
     >
@@ -251,26 +273,34 @@ function TeamCard({ team }: { team: Team }) {
       const joined = new Set(team.members.map((m) => m.id));
       openMenu({
         anchor,
-        placeholder: "添加成员",
+        placeholder: tr("添加成员", "Add member"),
         items: items.filter(({ key }) => key && !joined.has(key)),
       });
     });
   return (
     <section aria-label={team.name}>
       <div className="line heading">
-        <Inline label="团队名称" value={team.name} required save={(name) => update({ name })} />
+        <Inline
+          label={tr("团队名称", "Team name")}
+          value={team.name}
+          required
+          save={(name) => update({ name })}
+        />
         <span className="grow" />
         <Inline
-          label="团队短码"
+          label={tr("团队短码", "Team identifier")}
           value={team.key}
           required
           save={(key) => update({ key: key.toUpperCase() })}
         />
-        <IconButton label="添加成员" onClick={(event) => void addMember(event.currentTarget)}>
+        <IconButton
+          label={tr("添加成员", "Add member")}
+          onClick={(event) => void addMember(event.currentTarget)}
+        >
           <Plus />
         </IconButton>
         <IconButton
-          label={`${team.name}的操作`}
+          label={tr(`${team.name}的操作`, `${team.name} actions`)}
           onClick={(event) =>
             openMenu({
               anchor: event.currentTarget,
@@ -278,7 +308,7 @@ function TeamCard({ team }: { team: Team }) {
               items: [
                 {
                   key: "delete",
-                  label: "删除团队",
+                  label: tr("删除团队", "Delete team"),
                   run: () => void attempt(() => write("team.delete", { team: team.id })),
                 },
               ],
@@ -294,7 +324,7 @@ function TeamCard({ team }: { team: Team }) {
             <Avatar member={member} />
             <span className="grow truncate">{member.name}</span>
             <IconButton
-              label={`移出${member.name}`}
+              label={tr(`移出${member.name}`, `Remove ${member.name}`)}
               onClick={() => void attempt(() => update({ removeMembers: [member.id] }))}
             >
               <X />

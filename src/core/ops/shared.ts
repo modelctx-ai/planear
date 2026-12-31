@@ -11,6 +11,7 @@ import type {
   View,
 } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Database } from "../../db/schema.ts";
 import { readIssueInbox } from "../exchange/inbox.ts";
 import {
@@ -56,10 +57,17 @@ export const target = (issue: IssueRow) => ({ projectId: issue.project_id, issue
 
 export function requireActive(issue: IssueRow) {
   if (issue.archived_at) {
-    throw new SignalError("invalid_phase", `${issue.identifier} 已归档，请先恢复`, {
-      phase: issue.phase,
-      archived: true,
-    });
+    throw new SignalError(
+      "invalid_phase",
+      tr(
+        `${issue.identifier} 已归档，请先恢复`,
+        `${issue.identifier} is archived. Restore it first`,
+      ),
+      {
+        phase: issue.phase,
+        archived: true,
+      },
+    );
   }
 }
 
@@ -161,15 +169,21 @@ export async function findActiveClaim(tx: Tx, claimId: string): Promise<Row<"cla
     .selectAll()
     .where("id", "=", claimId)
     .executeTakeFirst();
-  if (!claim) throw new SignalError("not_found", "领取不存在", { ref: claimId });
-  if (claim.ended_at) throw await claimLost(tx, claim, "该领取已结束");
+  if (!claim)
+    throw new SignalError("not_found", tr("领取不存在", "Claim not found"), { ref: claimId });
+  if (claim.ended_at) throw await claimLost(tx, claim, tr("该领取已结束", "This claim has ended"));
   return claim;
 }
 
 /** 旧会话不能覆盖新会话：只有持有会话能用自己的有效领取写入。 */
 export async function requireHeldClaim(tx: Tx, claimId: string): Promise<Row<"claim">> {
   const claim = await findActiveClaim(tx, claimId);
-  if (claim.session_id !== tx.session.id) throw await claimLost(tx, claim, "该领取由其他会话持有");
+  if (claim.session_id !== tx.session.id)
+    throw await claimLost(
+      tx,
+      claim,
+      tr("该领取由其他会话持有", "This claim is held by another session"),
+    );
   return claim;
 }
 
@@ -223,7 +237,11 @@ export async function alreadyClaimed(tx: Tx, issue: IssueRow): Promise<SignalErr
   const holder = await holderOf(tx, issue.id);
   if (!holder) return null;
   const by = `@${holder.session.member.handle}/${holder.session.name ?? holder.session.key}`;
-  return new SignalError("already_claimed", `${issue.identifier} 已由 ${by} 领取`, { holder });
+  return new SignalError(
+    "already_claimed",
+    tr(`${issue.identifier} 已由 ${by} 领取`, `${issue.identifier} is already claimed by ${by}`),
+    { holder },
+  );
 }
 
 export async function openBlockingQuestions(tx: Tx, issueId: string) {
@@ -302,12 +320,16 @@ export async function nextLabels(
   for (const id of [...add, ...remove]) {
     const known = add.includes(id) ? adding : await loadLabels(tx.db, [id]);
     if (!known.some((l) => l.id === id)) {
-      throw new SignalError("not_found", "标签不存在", { ref: id });
+      throw new SignalError("not_found", tr("标签不存在", "Label not found"), { ref: id });
     }
   }
   const conflict = add.find((id) => remove.includes(id));
   if (conflict)
-    throw new SignalError("invalid_input", "同一标签不能既添加又移除", { refs: [conflict] });
+    throw new SignalError(
+      "invalid_input",
+      tr("同一标签不能既添加又移除", "A label cannot be both added and removed"),
+      { refs: [conflict] },
+    );
   const kept = await loadLabels(
     tx.db,
     before.filter((id) => !remove.includes(id)),
@@ -316,14 +338,25 @@ export async function nextLabels(
   const chosen = new Map<string, string>();
   for (const label of adding) {
     if (label.disabled && !before.includes(label.id)) {
-      throw new SignalError("invalid_input", `标签「${label.name}」已停用`, { refs: [label.id] });
+      throw new SignalError(
+        "invalid_input",
+        tr(`标签「${label.name}」已停用`, `Label “${label.name}” is disabled`),
+        { refs: [label.id] },
+      );
     }
     if (label.group?.exclusive) {
       const other = chosen.get(label.group.id);
       if (other) {
-        throw new SignalError("invalid_input", `「${label.group.name}」只能选一个标签`, {
-          refs: [other, label.id],
-        });
+        throw new SignalError(
+          "invalid_input",
+          tr(
+            `「${label.group.name}」只能选一个标签`,
+            `Only one label from “${label.group.name}” can be applied`,
+          ),
+          {
+            refs: [other, label.id],
+          },
+        );
       }
       chosen.set(label.group.id, label.id);
       for (const l of next.values()) if (l.group?.id === label.group.id) next.delete(l.id);

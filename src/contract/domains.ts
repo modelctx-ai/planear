@@ -1,15 +1,16 @@
+import { tr } from "./locale.ts";
 import type { OperationName, QueryName } from "./operations.ts";
 
 /** 能力分域。顺序即 MCP 工具清单和文档的顺序。 */
 export const DOMAINS = {
-  work: "执行",
-  plan: "规划",
-  review: "把关",
-  document: "文档",
-  organize: "归类",
-  exchange: "交流",
-  observe: "观察",
-  people: "成员",
+  work: tr("执行", "Work"),
+  plan: tr("规划", "Plan"),
+  review: tr("把关", "Review"),
+  document: tr("文档", "Documents"),
+  organize: tr("归类", "Organize"),
+  exchange: tr("交流", "Exchange"),
+  observe: tr("观察", "Observe"),
+  people: tr("成员", "People"),
 } as const;
 export type Domain = keyof typeof DOMAINS;
 

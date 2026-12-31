@@ -323,7 +323,7 @@ main {
   gap: 6px;
   min-width: 0;
 }
-.crumbs > [aria-label$="设置"]::before {
+.crumbs > .crumb-settings::before {
   content: none;
 }
 .crumbs svg {
@@ -1052,6 +1052,9 @@ textarea.title {
 }
 .properties dt {
   color: var(--muted);
+}
+:lang(en) .properties dl {
+  grid-template-columns: 74px minmax(0, 1fr);
 }
 .properties dd button {
   flex-wrap: wrap;

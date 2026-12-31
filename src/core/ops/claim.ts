@@ -1,4 +1,5 @@
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { orderIssues, pageWhere } from "../filter/index.ts";
 import { loadUnmet } from "../read.ts";
 import { findIssue, findProject } from "../refs.ts";
@@ -32,20 +33,38 @@ export const claimOps: Handlers<
     const issue = await findIssue(tx.db, args.issue);
     const taken = await alreadyClaimed(tx, issue);
     if (taken) throw taken;
-    requirePhase(issue, ["todo"], "只有待办的任务可以领取");
+    requirePhase(
+      issue,
+      ["todo"],
+      tr("只有待办的任务可以领取", "Only issues in the todo phase can be claimed"),
+    );
     if (issue.assignee_id && issue.assignee_id !== tx.member.id) {
-      throw new SignalError("assigned_to_other", `${issue.identifier} 已指给其他成员`, {
-        assigneeId: issue.assignee_id,
-      });
+      throw new SignalError(
+        "assigned_to_other",
+        tr(
+          `${issue.identifier} 已指给其他成员`,
+          `${issue.identifier} is assigned to another member`,
+        ),
+        {
+          assigneeId: issue.assignee_id,
+        },
+      );
     }
     const conditions = await loadUnmet(tx.db, issue.id);
     const questions = await openBlockingQuestions(tx, issue.id);
     const blocked = conditions.length > 0 || questions.length > 0;
     if (blocked && !args.startBlockedReason) {
-      throw new SignalError("blocked", `${issue.identifier} 的前置条件或阻塞提问尚未解决`, {
-        conditions,
-        questions,
-      });
+      throw new SignalError(
+        "blocked",
+        tr(
+          `${issue.identifier} 的前置条件或阻塞提问尚未解决`,
+          `${issue.identifier} has unmet dependencies or open blocking questions`,
+        ),
+        {
+          conditions,
+          questions,
+        },
+      );
     }
     const id = await startClaim(tx, issue, blocked ? (args.startBlockedReason ?? null) : null);
     return claimOutcome(tx, issue, id);
@@ -79,7 +98,13 @@ export const claimOps: Handlers<
   async "claim.takeover"(tx, args) {
     const claim = await findActiveClaim(tx, args.claim);
     if (claim.session_id === tx.session.id) {
-      throw new SignalError("invalid_input", "本会话已持有该任务，无需接管");
+      throw new SignalError(
+        "invalid_input",
+        tr(
+          "本会话已持有该任务，无需接管",
+          "This session already holds the issue, so there is nothing to take over",
+        ),
+      );
     }
     const issue = await findIssue(tx.db, claim.issue_id);
     await endClaim(tx, issue, claim, "taken_over", args.reason);
@@ -100,7 +125,7 @@ export const claimOps: Handlers<
   },
 
   async "claim.revoke"(tx, args) {
-    tx.requireHuman("只有人能收回领取");
+    tx.requireHuman(tr("只有人能收回领取", "Only a human can revoke a claim"));
     const claim = await findActiveClaim(tx, args.claim);
     const issue = await findIssue(tx.db, claim.issue_id);
     await endClaim(tx, issue, claim, "revoked", args.reason, await moveTo(tx, issue, "todo"));

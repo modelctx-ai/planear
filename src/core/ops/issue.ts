@@ -1,5 +1,6 @@
 import type { Changes, OperationArgs, ReviewMode } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { notifyAssignee } from "../exchange/inbox.ts";
 import { publish } from "../exchange/publish.ts";
 import {
@@ -65,15 +66,23 @@ async function findPath(
 async function rejectCycle(tx: Tx, message: string, path: string[]): Promise<never> {
   const refs = new Map((await loadIssueRefs(tx.db, path)).map((r) => [r.id, r.identifier]));
   const identifiers = path.map((id) => refs.get(id) ?? id);
-  throw new SignalError("dependency_cycle", `${message}：${identifiers.join(" → ")}`, {
-    path: identifiers,
-  });
+  throw new SignalError(
+    "dependency_cycle",
+    `${message}${tr("：", ": ")}${identifiers.join(" → ")}`,
+    {
+      path: identifiers,
+    },
+  );
 }
 
 async function resolveParent(tx: Tx, projectId: string, issueId: string | null, ref: string) {
   const parent = await findIssue(tx.db, ref);
   if (parent.project_id !== projectId) {
-    throw new SignalError("invalid_input", "父任务必须在同一项目", { refs: [parent.identifier] });
+    throw new SignalError(
+      "invalid_input",
+      tr("父任务必须在同一项目", "The parent issue must be in the same project"),
+      { refs: [parent.identifier] },
+    );
   }
   if (issueId) {
     const path = await findPath(parent.id, issueId, async (id) => {
@@ -84,15 +93,30 @@ async function resolveParent(tx: Tx, projectId: string, issueId: string | null, 
         .executeTakeFirst();
       return row?.parent_id ? [row.parent_id] : [];
     });
-    if (path) await rejectCycle(tx, "父子关系形成环路", [issueId, ...path]);
+    if (path)
+      await rejectCycle(tx, tr("父子关系形成环路", "The parent relationship forms a cycle"), [
+        issueId,
+        ...path,
+      ]);
   }
   return parent.id;
 }
 
 async function resolveCycle(tx: Tx, teamId: string | null, ref: string): Promise<string> {
-  if (!teamId) throw new SignalError("invalid_input", "项目不属于任何团队，不能放入周期");
+  if (!teamId)
+    throw new SignalError(
+      "invalid_input",
+      tr(
+        "项目不属于任何团队，不能放入周期",
+        "The project has no team, so its issues cannot be put in a cycle",
+      ),
+    );
   const cycle = await findCycle(tx.db, teamId, ref);
-  if (cycle.closed_at) throw new SignalError("invalid_input", `周期 ${cycle.number} 已结束`);
+  if (cycle.closed_at)
+    throw new SignalError(
+      "invalid_input",
+      tr(`周期 ${cycle.number} 已结束`, `Cycle ${cycle.number} is already completed`),
+    );
   return cycle.id;
 }
 
@@ -118,7 +142,13 @@ async function replaceDependencies(
     const field = condition.field ?? "";
     const key = JSON.stringify([upstream.id, field]);
     if (seen.has(key)) {
-      throw new SignalError("invalid_input", `依赖条件重复：${upstream.identifier} ${field}`);
+      throw new SignalError(
+        "invalid_input",
+        tr(
+          `依赖条件重复：${upstream.identifier} ${field}`,
+          `Duplicate dependency condition: ${upstream.identifier} ${field}`,
+        ),
+      );
     }
     seen.add(key);
     const path = await findPath(upstream.id, issue.id, async (id) =>
@@ -132,7 +162,11 @@ async function replaceDependencies(
           .execute()
       ).map((d) => d.upstream_id),
     );
-    if (path) await rejectCycle(tx, "依赖形成环路", [issue.id, ...path]);
+    if (path)
+      await rejectCycle(tx, tr("依赖形成环路", "The dependencies form a cycle"), [
+        issue.id,
+        ...path,
+      ]);
     rows.push({
       issue_id: issue.id,
       upstream_id: upstream.id,
@@ -151,7 +185,11 @@ async function replaceRelated(tx: Tx, issue: IssueRow, refs: string[]): Promise<
   const wanted = new Set<string>();
   for (const ref of refs) {
     const other = await findIssue(tx.db, ref);
-    if (other.id === issue.id) throw new SignalError("invalid_input", "不能关联自己");
+    if (other.id === issue.id)
+      throw new SignalError(
+        "invalid_input",
+        tr("不能关联自己", "An issue cannot be related to itself"),
+      );
     wanted.add(other.id);
   }
   const rows = await tx.db
@@ -208,7 +246,7 @@ async function changeLabels(
 function reviewModePatch(tx: Tx, issue: IssueRow, mode: ReviewMode | null) {
   const next = { review_mode: mode, review_mode_by_human: mode && tx.isHuman ? 1 : 0 };
   if (isLooser(mode ?? issue.default_review_mode, effectiveReviewMode(issue))) {
-    tx.requireHuman("只有人能把验收方式改得更宽松");
+    tx.requireHuman(tr("只有人能把验收方式改得更宽松", "Only a human can loosen the review mode"));
   }
   // 与现值相同时不改写是谁设置的，避免 Agent 的无效修改抹掉人的决定。
   return mode === issue.review_mode ? {} : next;
@@ -228,15 +266,22 @@ async function versionConflict(tx: Tx, issue: IssueRow, version: number): Promis
       for (const field of Object.keys(payload.changes ?? {})) fields.add(field);
     }
   }
-  return new SignalError("version_conflict", `${issue.identifier} 已被修改，请读取新版本`, {
-    version: issue.version,
-    changedFields: [...fields],
-    current: {
-      ...(await loadIssue(tx.db, issue.id, tx.now)),
-      description: issue.description,
-      acceptance: issue.acceptance,
+  return new SignalError(
+    "version_conflict",
+    tr(
+      `${issue.identifier} 已被修改，请读取新版本`,
+      `${issue.identifier} has been changed. Read the new version`,
+    ),
+    {
+      version: issue.version,
+      changedFields: [...fields],
+      current: {
+        ...(await loadIssue(tx.db, issue.id, tx.now)),
+        description: issue.description,
+        acceptance: issue.acceptance,
+      },
     },
-  });
+  );
 }
 
 export const issueOps: Handlers<
@@ -254,13 +299,22 @@ export const issueOps: Handlers<
       ? await findStatus(tx.db, project.id, args.status)
       : await firstStatus(tx.db, project.id, "todo");
     if (status.phase !== "backlog" && status.phase !== "todo") {
-      throw new SignalError("invalid_phase", "新任务只能位于待整理或待办", {
-        phase: status.phase,
-        allowed: ["backlog", "todo"],
-      });
+      throw new SignalError(
+        "invalid_phase",
+        tr("新任务只能位于待整理或待办", "A new issue can only be in the backlog or todo phase"),
+        {
+          phase: status.phase,
+          allowed: ["backlog", "todo"],
+        },
+      );
     }
     if (args.reviewMode && isLooser(args.reviewMode, project.review_mode)) {
-      tx.requireHuman("只有人能把验收方式设得比项目默认更宽松");
+      tx.requireHuman(
+        tr(
+          "只有人能把验收方式设得比项目默认更宽松",
+          "Only a human can set a looser review mode than the project default",
+        ),
+      );
     }
     const id = newId("iss");
     const number = project.last_number + 1;
@@ -335,10 +389,17 @@ export const issueOps: Handlers<
       status.phase !== issue.phase &&
       !(open.includes(issue.phase) && open.includes(status.phase))
     ) {
-      throw new SignalError("invalid_phase", "该阶段变化须用领取、交付、验收、取消等操作完成", {
-        phase: issue.phase,
-        requested: status.phase,
-      });
+      throw new SignalError(
+        "invalid_phase",
+        tr(
+          "该阶段变化须用领取、交付、验收、取消等操作完成",
+          "Make this phase change by claiming, delivering, reviewing or canceling",
+        ),
+        {
+          phase: issue.phase,
+          requested: status.phase,
+        },
+      );
     }
 
     const written = [issue.description, issue.acceptance];
@@ -401,7 +462,11 @@ export const issueOps: Handlers<
 
   async "issue.assign"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
-    requirePhase(issue, UNFINISHED, "已结束的任务不能改经办人");
+    requirePhase(
+      issue,
+      UNFINISHED,
+      tr("已结束的任务不能改经办人", "The assignee of a closed issue cannot be changed"),
+    );
     const assignee =
       args.assignee === null ? null : (await findActiveMember(tx.db, args.assignee, tx.member)).id;
     const changes = await patchIssue(tx, issue, { assignee_id: assignee });
@@ -418,7 +483,7 @@ export const issueOps: Handlers<
 
   async "issue.cancel"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
-    requirePhase(issue, UNFINISHED, "任务已结束");
+    requirePhase(issue, UNFINISHED, tr("任务已结束", "The issue is closed"));
     await withDownstream(tx, issue, async () => {
       const claim = await activeClaim(tx.db, issue.id);
       if (claim) await endClaim(tx, issue, claim, "canceled", args.reason);
@@ -455,7 +520,10 @@ export const issueOps: Handlers<
     requirePhase(
       issue,
       ["backlog", "todo", "done", "canceled"],
-      "进行中或待审核的任务不能归档，请先释放、撤回或完成",
+      tr(
+        "进行中或待审核的任务不能归档，请先释放、撤回或完成",
+        "An issue in progress or in review cannot be archived. Release, withdraw or complete it first",
+      ),
     );
     const changes = await patchIssue(
       tx,
@@ -479,7 +547,9 @@ export const issueOps: Handlers<
     const issue = await findIssue(tx.db, args.issue);
     requireActive(issue);
     if (!isEnded(issue.phase)) {
-      throw new SignalError("invalid_phase", "任务尚未结束", { phase: issue.phase });
+      throw new SignalError("invalid_phase", tr("任务尚未结束", "The issue is not closed yet"), {
+        phase: issue.phase,
+      });
     }
     // 返工应由原交付者接手，与退回一致；否则经办人会停在验收人身上。
     const deliverer = issue.accepted_delivery_id

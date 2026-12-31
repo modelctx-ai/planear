@@ -20,6 +20,7 @@ import {
   type SignalService,
   type WriteOptions,
 } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import { TypeBuilder } from "./types.ts";
 
 type Field = GraphQLFieldConfig<unknown, Actor>;
@@ -28,8 +29,14 @@ type InputArgs = { input?: Record<string, unknown> };
 /** 每个操作生成一个 mutation，每个查询生成一个 query，不含业务规则。 */
 export function createGraphqlSchema(service: SignalService): GraphQLSchema {
   const types = new TypeBuilder();
-  const unread = { type: new GraphQLNonNull(GraphQLInt), description: "收件箱未读数" };
-  const position = { type: new GraphQLNonNull(GraphQLInt), description: "响应所反映的事件位置" };
+  const unread = {
+    type: new GraphQLNonNull(GraphQLInt),
+    description: tr("收件箱未读数", "Unread inbox count"),
+  };
+  const position = {
+    type: new GraphQLNonNull(GraphQLInt),
+    description: tr("响应所反映的事件位置", "The event position this response reflects"),
+  };
 
   const queryFields: Record<string, Field> = {};
   for (const [name, definition] of Object.entries(queries)) {
@@ -59,19 +66,37 @@ export function createGraphqlSchema(service: SignalService): GraphQLSchema {
       description: definition.summary,
       args: {
         ...inputArgument(types, typeName, definition.input),
-        idempotencyKey: { type: GraphQLString, description: "用同一键重试得到原来的结果" },
-        readUpTo: { type: GraphQLInt, description: "确认已读到的位置，取自响应的 position" },
+        idempotencyKey: {
+          type: GraphQLString,
+          description: tr(
+            "用同一键重试得到原来的结果",
+            "Retrying with the same key returns the original result",
+          ),
+        },
+        readUpTo: {
+          type: GraphQLInt,
+          description: tr(
+            "确认已读到的位置，取自响应的 position",
+            "The position read so far, taken from position in a response",
+          ),
+        },
       },
       type: new GraphQLNonNull(
         new GraphQLObjectType<unknown, Actor>({
           name: `${typeName}Payload`,
           fields: {
             data: types.outputField(definition.output, `${typeName}Data`),
-            commitId: { type: GraphQLString, description: "没有产生变化时为空" },
+            commitId: {
+              type: GraphQLString,
+              description: tr("没有产生变化时为空", "Null when nothing changed"),
+            },
             position,
             notices: {
               ...types.outputField(Notices.nullable(), "Notices"),
-              description: "仅当操作者持有该 Issue 的有效领取时给出",
+              description: tr(
+                "仅当操作者持有该 Issue 的有效领取时给出",
+                "Present only when the actor holds an active claim on the issue",
+              ),
             },
             unread,
           },
@@ -115,7 +140,9 @@ async function call<T>(run: () => Promise<T>): Promise<T> {
       });
     }
     console.error(error);
-    throw new GraphQLError("服务内部错误", { extensions: { code: "internal_error", facts: {} } });
+    throw new GraphQLError(tr("服务内部错误", "Internal server error"), {
+      extensions: { code: "internal_error", facts: {} },
+    });
   }
 }
 

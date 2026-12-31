@@ -1,17 +1,19 @@
 import type { Changes, Phase, ProjectState, ReviewMode } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { isLooser, loadProjects, loadVocabulary } from "../read.ts";
 import { findActiveMember, findProject, findTeam } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
 import { emitSettings, type Handlers, nextLabels, patchEach } from "./shared.ts";
 
-const DEFAULT_STATUSES: [name: string, phase: Phase][] = [
-  ["待整理", "backlog"],
-  ["待办", "todo"],
-  ["进行中", "in_progress"],
-  ["待审核", "in_review"],
-  ["已完成", "done"],
-  ["已取消", "canceled"],
+/** 用创建项目时的语言。 */
+const defaultStatuses = (): [name: string, phase: Phase][] => [
+  [tr("待整理", "Backlog"), "backlog"],
+  [tr("待办", "Todo"), "todo"],
+  [tr("进行中", "In Progress"), "in_progress"],
+  [tr("待审核", "In Review"), "in_review"],
+  [tr("已完成", "Done"), "done"],
+  [tr("已取消", "Canceled"), "canceled"],
 ];
 
 const isClosed = (state: ProjectState) => state === "completed" || state === "canceled";
@@ -54,14 +56,21 @@ export const projectOps: Handlers<
   "project.create" | "project.update" | "label_group.create" | "label.create"
 > = {
   async "project.create"(tx, args) {
-    if (isLooser(args.reviewMode, "peer")) tx.requireHuman("只有人能把验收方式设得更宽松");
+    if (isLooser(args.reviewMode, "peer"))
+      tx.requireHuman(
+        tr("只有人能把验收方式设得更宽松", "Only a human can set a looser review mode"),
+      );
     const existing = await tx.db
       .selectFrom("project")
       .select("id")
       .where("key", "=", args.key)
       .executeTakeFirst();
     if (existing)
-      throw new SignalError("invalid_input", `短码 ${args.key} 已被使用`, { refs: [existing.id] });
+      throw new SignalError(
+        "invalid_input",
+        tr(`短码 ${args.key} 已被使用`, `Key ${args.key} is already in use`),
+        { refs: [existing.id] },
+      );
     const id = newId("prj");
     const lead = args.lead ? await findActiveMember(tx.db, args.lead, tx.member) : null;
     await tx.db
@@ -93,7 +102,7 @@ export const projectOps: Handlers<
     await tx.db
       .insertInto("status")
       .values(
-        DEFAULT_STATUSES.map(([name, phase], position) => ({
+        defaultStatuses().map(([name, phase], position) => ({
           id: newId("sts"),
           project_id: id,
           name,
@@ -110,13 +119,22 @@ export const projectOps: Handlers<
   async "project.update"(tx, args) {
     const project = await findProject(tx.db, args.project);
     if (project.version !== args.version) {
-      throw new SignalError("version_conflict", "项目已被他人修改", {
-        version: project.version,
-        current: (await loadProjects(tx.db, project.id))[0],
-      });
+      throw new SignalError(
+        "version_conflict",
+        tr("项目已被他人修改", "The project has been changed"),
+        {
+          version: project.version,
+          current: (await loadProjects(tx.db, project.id))[0],
+        },
+      );
     }
     if (args.reviewMode && args.reviewMode !== project.review_mode) {
-      tx.requireHuman("只有人能修改项目的默认验收方式");
+      tx.requireHuman(
+        tr(
+          "只有人能修改项目的默认验收方式",
+          "Only a human can change the default review mode of a project",
+        ),
+      );
     }
     const lead =
       args.lead === undefined
@@ -199,9 +217,13 @@ export const projectOps: Handlers<
       .where("name", "=", args.name)
       .executeTakeFirst();
     if (existing)
-      throw new SignalError("invalid_input", `标签组「${args.name}」已存在`, {
-        refs: [existing.id],
-      });
+      throw new SignalError(
+        "invalid_input",
+        tr(`标签组「${args.name}」已存在`, `Label group “${args.name}” already exists`),
+        {
+          refs: [existing.id],
+        },
+      );
     const group = { id: newId("lgr"), name: args.name, exclusive: args.exclusive };
     await tx.db
       .insertInto("label_group")
@@ -218,7 +240,10 @@ export const projectOps: Handlers<
         .select("id")
         .where("id", "=", args.group)
         .executeTakeFirst();
-      if (!group) throw new SignalError("not_found", "标签组不存在", { ref: args.group });
+      if (!group)
+        throw new SignalError("not_found", tr("标签组不存在", "Label group not found"), {
+          ref: args.group,
+        });
     }
     const existing = await tx.db
       .selectFrom("label")
@@ -227,9 +252,13 @@ export const projectOps: Handlers<
       .where("group_id", args.group ? "=" : "is", args.group ?? null)
       .executeTakeFirst();
     if (existing)
-      throw new SignalError("invalid_input", `标签「${args.name}」已存在`, {
-        refs: [existing.id],
-      });
+      throw new SignalError(
+        "invalid_input",
+        tr(`标签「${args.name}」已存在`, `Label “${args.name}” already exists`),
+        {
+          refs: [existing.id],
+        },
+      );
     const id = newId("lbl");
     await tx.db
       .insertInto("label")

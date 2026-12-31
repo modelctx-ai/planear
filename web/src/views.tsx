@@ -2,6 +2,7 @@ import { Star, Trash2 } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import type { MemberRef, View } from "../../src/contract/index.ts";
 import { read } from "./api.ts";
+import { tr } from "./i18n.ts";
 import { attempt, Dialog, IconButton, type MenuItem, openDialog, openMenu, textOf } from "./ui.tsx";
 
 /** 任务视图与项目视图共用的收藏、删除和保存。 */
@@ -14,7 +15,7 @@ export const FavoriteButton = ({
   save: (favorite: boolean) => Promise<unknown>;
 }) => (
   <IconButton
-    label={favorite ? "取消收藏" : "收藏"}
+    label={favorite ? tr("取消收藏", "Remove from favorites") : tr("收藏", "Favorites")}
     pressed={favorite}
     onClick={() => void attempt(() => save(!favorite))}
   >
@@ -30,15 +31,15 @@ export const DeleteViewButton = ({
   remove: () => Promise<unknown>;
 }) => (
   <IconButton
-    label="删除视图"
+    label={tr("删除视图", "Delete view")}
     onClick={(event) =>
       openMenu({
         anchor: event.currentTarget,
-        placeholder: "删除视图",
+        placeholder: tr("删除视图", "Delete view"),
         items: [
           {
             key: "delete",
-            label: `删除“${name}”`,
+            label: tr(`删除“${name}”`, `Delete “${name}”`),
             run: () =>
               void attempt(async () => {
                 navigate("/views");
@@ -68,12 +69,12 @@ export function openSaveViewMenu({
   const items: MenuItem[] = [
     {
       key: "new",
-      label: view ? "另存为新视图" : "保存为视图",
+      label: view ? tr("另存为新视图", "Save as new view") : tr("保存为视图", "Save as view"),
       run: () =>
         openDialog(
           <Dialog
-            title="保存视图"
-            submit="保存"
+            title={tr("保存视图", "Save view")}
+            submit={tr("保存", "Save")}
             onSubmit={(form) =>
               create({
                 name: textOf(form, "name"),
@@ -81,9 +82,15 @@ export function openSaveViewMenu({
               })
             }
           >
-            <input name="name" required data-focus aria-label="名称" placeholder="名称" />
+            <input
+              name="name"
+              required
+              data-focus
+              aria-label={tr("名称", "Name")}
+              placeholder={tr("名称", "Name")}
+            />
             <label className="check">
-              <input type="checkbox" name="shared" /> 共享
+              <input type="checkbox" name="shared" /> {tr("共享", "Shared")}
             </label>
           </Dialog>,
         ),
@@ -94,10 +101,10 @@ export function openSaveViewMenu({
     if (view?.owner?.id === me.id) {
       items.unshift({
         key: "update",
-        label: `更新“${view.name}”`,
+        label: tr(`更新“${view.name}”`, `Update “${view.name}”`),
         run: () => void attempt(update),
       });
     }
-    openMenu({ anchor, placeholder: "保存视图", items });
+    openMenu({ anchor, placeholder: tr("保存视图", "Save view"), items });
   });
 }

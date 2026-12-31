@@ -6,6 +6,7 @@ import {
   type documentQueries,
   SignalError,
 } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import { decodeCursor, encodeCursor } from "../cursor.ts";
 import { loadIssueRefs, sessionsById } from "../read.ts";
@@ -15,7 +16,10 @@ import type { Row } from "../tx.ts";
 
 export async function findDocument(db: Db, id: string): Promise<Row<"document">> {
   const row = await db.selectFrom("document").selectAll().where("id", "=", id).executeTakeFirst();
-  if (!row) throw new SignalError("not_found", `文档不存在：${id}`, { ref: id });
+  if (!row)
+    throw new SignalError("not_found", tr(`文档不存在：${id}`, `Document not found: ${id}`), {
+      ref: id,
+    });
   return row;
 }
 
@@ -48,7 +52,7 @@ async function toSummaries(
 export async function loadDocument(db: Db, id: string): Promise<Document> {
   const row = await findDocument(db, id);
   const [summary] = await toSummaries(db, [row]);
-  if (!summary) throw new Error(`文档不存在：${id}`);
+  if (!summary) throw new Error(tr(`文档不存在：${id}`, `Document not found: ${id}`));
   return { ...summary, body: row.body };
 }
 
@@ -60,7 +64,10 @@ export async function findDraft(db: Db, memberId: string, id: string): Promise<R
     .where("id", "=", id)
     .where("member_id", "=", memberId)
     .executeTakeFirst();
-  if (!row) throw new SignalError("not_found", `草稿不存在：${id}`, { ref: id });
+  if (!row)
+    throw new SignalError("not_found", tr(`草稿不存在：${id}`, `Draft not found: ${id}`), {
+      ref: id,
+    });
   return row;
 }
 

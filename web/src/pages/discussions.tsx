@@ -5,6 +5,7 @@ import type { Draft } from "../../../src/contract/index.ts";
 import { saveDraft, useRead, write } from "../api.ts";
 import { Avatar, Markdown, sessionName, Time } from "../bits.tsx";
 import { Composer } from "../composer.tsx";
+import { tr } from "../i18n.ts";
 import { attempt, Dialog, Empty, Failed, openDialog, textOf, toast } from "../ui.tsx";
 import { CommentBody } from "./issue.tsx";
 import { ProjectHeader } from "./project.tsx";
@@ -23,11 +24,11 @@ export const createDiscussion = (project: string, draft?: Draft) =>
             title,
             body,
           });
-          toast("已存为草稿");
+          toast(tr("已存为草稿", "Saved as draft"));
         });
       }}
-      title="新建讨论"
-      submit="发起"
+      title={tr("新建讨论", "New discussion")}
+      submit={tr("发起", "Post")}
       onSubmit={async (form) => {
         const { discussion } = await write("discussion.create", {
           project,
@@ -43,16 +44,16 @@ export const createDiscussion = (project: string, draft?: Draft) =>
         className="title"
         required
         data-focus
-        aria-label="标题"
-        placeholder="标题"
+        aria-label={tr("标题", "Title")}
+        placeholder={tr("标题", "Title")}
         defaultValue={draft?.title}
       />
       <textarea
         name="body"
         required
         rows={6}
-        aria-label="正文"
-        placeholder="正文"
+        aria-label={tr("正文", "Body")}
+        placeholder={tr("正文", "Body")}
         defaultValue={draft?.body}
       />
     </Dialog>,
@@ -72,12 +73,12 @@ export function Discussions({
         project={project}
         actions={
           <button type="button" className="quiet" onClick={() => createDiscussion(project)}>
-            <Plus /> 新建讨论
+            <Plus /> {tr("新建讨论", "New discussion")}
           </button>
         }
       />
       <Failed error={error} />
-      {data?.items.length === 0 && <Empty>还没有讨论</Empty>}
+      {data?.items.length === 0 && <Empty>{tr("还没有讨论", "No discussions yet")}</Empty>}
       <div className={selected ? "split chosen" : "split"}>
         <div className="split-list">
           {data?.items.map((d) => (
@@ -119,7 +120,7 @@ export function Thread({ id }: { id: string }) {
         <CommentBody key={comment.id} comment={comment} />
       ))}
       <Composer
-        label="回复"
+        label={tr("回复", "Reply")}
         draftOf={{ kind: "reply", discussion: id }}
         send={(body, draft) =>
           write("discussion.reply", { discussion: id, body, ...(draft && { draft }) })

@@ -1,22 +1,32 @@
 import { z } from "zod";
+import { relativeDays } from "./day.ts";
+import { tr } from "./locale.ts";
 import { MemberKind, Phase, Priority } from "./types.ts";
 
 const ids = z.array(z.string()).min(1);
-const members = ids.describe('成员 ID、@handle，或 "me"');
-const labels = ids.describe("标签 ID、标签组/标签名，或未分组的标签名");
-const RELATIVE_DAY = /^today(?:([+-]\d{1,4}))?$/;
-/** 相对今天的天数，固定日期返回 null。 */
-export function relativeDays(day: string): number | null {
-  const match = RELATIVE_DAY.exec(day);
-  return match && Number(match[1] ?? 0);
-}
+const members = ids.describe(tr('成员 ID、@handle，或 "me"', 'Member ID, @handle, or "me"'));
+const labels = ids.describe(
+  tr(
+    "标签 ID、标签组/标签名，或未分组的标签名",
+    "Label ID, group/label name, or the name of an ungrouped label",
+  ),
+);
 const day = z
   .string()
   .refine((value) => relativeDays(value) !== null || z.iso.date().safeParse(value).success, {
-    error: "日期须写成 YYYY-MM-DD、today、today-7 或 today+7",
+    error: () =>
+      tr(
+        "日期须写成 YYYY-MM-DD、today、today-7 或 today+7",
+        "Write dates as YYYY-MM-DD, today, today-7 or today+7",
+      ),
   })
   .optional()
-  .describe("含当日。YYYY-MM-DD，或 today、today-7、today+7，查询时按当天代入");
+  .describe(
+    tr(
+      "含当日。YYYY-MM-DD，或 today、today-7、today+7，查询时按当天代入",
+      "Inclusive. YYYY-MM-DD, or today, today-7, today+7, resolved on the day of the query",
+    ),
+  );
 const dateRange = { from: day, to: day };
 
 /** 单个条件。语义见 docs/views.md 第 2 节。引用可用 ID，也可用项目短码、@handle、Issue 编号、
@@ -25,7 +35,7 @@ export const FilterCondition = z.union([
   z.strictObject({
     field: z.literal("project"),
     op: z.enum(["in", "not_in"]),
-    values: ids.describe("项目 ID 或短码，如 WEB"),
+    values: ids.describe(tr("项目 ID 或短码，如 WEB", "Project ID or key, e.g. WEB")),
   }),
   z.strictObject({
     field: z.literal("phase"),
@@ -35,21 +45,31 @@ export const FilterCondition = z.union([
   z.strictObject({
     field: z.enum(["status", "team"]),
     op: z.enum(["in", "not_in"]),
-    values: ids.describe("ID；状态也可写 WEB/状态名，团队也可写短码"),
+    values: ids.describe(
+      tr(
+        "ID；状态也可写 WEB/状态名，团队也可写短码",
+        "ID. A status can also be WEB/status name, and a team can be its key",
+      ),
+    ),
   }),
   z.strictObject({
     field: z.literal("cycle"),
     op: z.enum(["in", "not_in"]),
-    values: ids.describe('周期 ID、FE/编号，或 "current"（各团队的当前周期）'),
+    values: ids.describe(
+      tr(
+        '周期 ID、FE/编号，或 "current"（各团队的当前周期）',
+        'Cycle ID, FE/number, or "current" (the current cycle of each team)',
+      ),
+    ),
   }),
   z.strictObject({
     field: z.literal("milestone"),
     op: z.enum(["in", "not_in"]),
-    values: ids.describe("里程碑 ID 或 WEB/里程碑名"),
+    values: ids.describe(tr("里程碑 ID 或 WEB/里程碑名", "Milestone ID or WEB/milestone name")),
   }),
   z.strictObject({ field: z.enum(["cycle", "milestone"]), op: z.literal("empty") }),
   z.strictObject({
-    field: z.literal("project_label").describe("所属项目的标签"),
+    field: z.literal("project_label").describe(tr("所属项目的标签", "Label of the project")),
     op: z.enum(["any", "none"]),
     values: labels,
   }),
@@ -67,7 +87,7 @@ export const FilterCondition = z.union([
   z.strictObject({
     field: z.literal("claimant_session"),
     op: z.literal("in"),
-    values: ids.describe("会话 ID 或 @handle/会话标识"),
+    values: ids.describe(tr("会话 ID 或 @handle/会话标识", "Session ID or @handle/session key")),
   }),
   z.strictObject({
     field: z.enum(["creator_kind", "assignee_kind"]),
@@ -80,12 +100,12 @@ export const FilterCondition = z.union([
   z.strictObject({
     field: z.literal("label_group"),
     op: z.literal("empty"),
-    value: z.string().describe("标签组 ID 或名称"),
+    value: z.string().describe(tr("标签组 ID 或名称", "Label group ID or name")),
   }),
   z.strictObject({
     field: z.literal("parent"),
     op: z.literal("in"),
-    values: ids.describe("Issue 编号"),
+    values: ids.describe(tr("Issue 编号", "Issue identifier")),
   }),
   z.strictObject({
     field: z.enum([
@@ -107,16 +127,30 @@ export const FilterCondition = z.union([
   z.strictObject({
     field: z.literal("question_addressee"),
     op: z.literal("in"),
-    values: ids.describe('有未答复提问且答复对象为其中之一，"me" 为当前用户'),
+    values: ids.describe(
+      tr(
+        '有未答复提问且答复对象为其中之一，"me" 为当前用户',
+        'Has an open question addressed to one of these. "me" is the current user',
+      ),
+    ),
   }),
   z.strictObject({
     field: z.literal("question_addressee"),
-    op: z.literal("empty").describe("有未答复提问且未指定答复对象，任何人都可答复"),
+    op: z
+      .literal("empty")
+      .describe(
+        tr(
+          "有未答复提问且未指定答复对象，任何人都可答复",
+          "Has an open question with no addressee, so anyone can answer",
+        ),
+      ),
   }),
   z.strictObject({
     field: z
       .enum(["created", "updated", "ended", "due"])
-      .describe("ended 为进入已完成或已取消的日期"),
+      .describe(
+        tr("ended 为进入已完成或已取消的日期", "ended is the date the issue was done or canceled"),
+      ),
     op: z.literal("between"),
     ...dateRange,
   }),
@@ -129,7 +163,12 @@ export const FilterCondition = z.union([
   z.strictObject({
     field: z
       .enum(["text", "comment"])
-      .describe("text 搜索编号、标题和描述；comment 搜索评论，各词须出现在同一条评论中"),
+      .describe(
+        tr(
+          "text 搜索编号、标题和描述；comment 搜索评论，各词须出现在同一条评论中",
+          "text searches the identifier, title and description. comment searches comments, and all words must appear in the same comment",
+        ),
+      ),
     op: z.literal("matches"),
     value: z.string().min(1),
   }),
@@ -150,7 +189,12 @@ export const Filter: z.ZodType<Filter> = z.lazy(() =>
 export const Sort = z.object({
   field: z
     .enum(["priority", "updated", "created", "due", "identifier"])
-    .describe("priority 降序为紧急在前；空截止日总在最后"),
+    .describe(
+      tr(
+        "priority 降序为紧急在前；空截止日总在最后",
+        "priority desc puts urgent first. Issues without a due date always come last",
+      ),
+    ),
   direction: z.enum(["asc", "desc"]),
 });
 export type Sort = z.infer<typeof Sort>;

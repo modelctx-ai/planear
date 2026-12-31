@@ -6,15 +6,16 @@ import type { Filter, View, ViewDisplay } from "../../src/contract/index.ts";
 import { useIssues, useRead, write } from "./api.ts";
 import { DISPLAY, hidingFilter, IssueDisplayPanel } from "./display.tsx";
 import { FilterBar, FilterButton, openFilterMenu } from "./filter.tsx";
+import { plural, tr } from "./i18n.ts";
 import { Results } from "./results.tsx";
 import { Empty, Failed, IconButton, PageHeader, useKeys } from "./ui.tsx";
 import { openSaveViewMenu } from "./views.tsx";
 
 type Layout = ViewDisplay["layout"];
 const LAYOUTS: Record<Layout, [string, ReactNode]> = {
-  list: ["列表", <List key="list" />],
-  board: ["看板", <Columns3 key="board" />],
-  table: ["表格", <Table2 key="table" />],
+  list: [tr("列表", "List"), <List key="list" />],
+  board: [tr("看板", "Board"), <Columns3 key="board" />],
+  table: [tr("表格", "Table"), <Table2 key="table" />],
 };
 
 export interface Query {
@@ -91,7 +92,7 @@ export function Browser({
           <>
             {changed && (
               <IconButton
-                label="保存视图"
+                label={tr("保存视图", "Save view")}
                 onClick={(e) =>
                   openSaveMenu({ filter, display }, e.currentTarget, view, scope && project)
                 }
@@ -108,19 +109,21 @@ export function Browser({
       />
       <FilterBar filter={filter} edit={edit} />
       <Failed error={error} />
-      {!error && total === 0 && !hidden && display.layout !== "board" && <Empty>没有任务</Empty>}
+      {!error && total === 0 && !hidden && display.layout !== "board" && (
+        <Empty>{tr("没有任务", "No issues")}</Empty>
+      )}
       {!error && (total !== undefined || items.length > 0) && (
         <Results items={items} filter={visible} display={display} project={project} />
       )}
       {hidden ? (
         <p className="hidden-count">
-          {hidden} 条被显示选项隐藏
+          {tr(`${hidden} 条被显示选项隐藏`, `${plural(hidden, "issue")} hidden by display options`)}
           <button
             type="button"
             className="quiet"
             onClick={() => update({ ended: "all", subIssues: true })}
           >
-            显示
+            {tr("显示", "Show")}
           </button>
         </p>
       ) : null}

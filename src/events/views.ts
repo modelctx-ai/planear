@@ -5,6 +5,7 @@ import {
   SignalError,
   type ViewChange,
 } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import { changesWithoutEvents, compileFilter, conditions } from "../core/filter/index.ts";
 import { loadIssues, toHistory } from "../core/index.ts";
 import { latestSeq, newId, type Row } from "../core/tx.ts";
@@ -231,13 +232,20 @@ export async function viewSnapshot(
       const [start = "", lastId = ""] = input.page.split("~");
       const parsed = parseCursor(start);
       if (!parsed || parsed.seq > position) {
-        throw new SignalError("invalid_input", "页码无效");
+        throw new SignalError("invalid_input", tr("页码无效", "Invalid page"));
       }
       if (parsed.version !== version || parsed.seq < watch.since_seq) {
-        throw new SignalError("version_conflict", "视图条件已变，请从头读取快照", {
-          version,
-          current: null,
-        });
+        throw new SignalError(
+          "version_conflict",
+          tr(
+            "视图条件已变，请从头读取快照",
+            "The view's conditions changed. Read the snapshot again from the start",
+          ),
+          {
+            version,
+            current: null,
+          },
+        );
       }
       cursor = start;
       after = lastId;
@@ -271,7 +279,7 @@ export async function viewChanges(
       return { data: { events: [], cursor: now, hasMore: false, resync: false }, position };
     }
     const from = parseCursor(input.cursor);
-    if (!from) throw new SignalError("invalid_input", "游标无效");
+    if (!from) throw new SignalError("invalid_input", tr("游标无效", "Invalid cursor"));
     if (from.version !== version || from.seq < watch.since_seq || from.seq > position) {
       return { data: { events: [], cursor: now, hasMore: false, resync: true }, position };
     }
@@ -310,7 +318,13 @@ async function withWatch<T>(
   const find = async (tx: Db) => {
     const view = await readView(tx, ref, actor.memberId);
     if (changesWithoutEvents(view.filter)) {
-      throw new SignalError("invalid_input", "含「停滞」「关注者」或相对日期条件的视图不能订阅");
+      throw new SignalError(
+        "invalid_input",
+        tr(
+          "含「停滞」「关注者」或相对日期条件的视图不能订阅",
+          "A view with stalled, follower or relative date conditions cannot be subscribed to",
+        ),
+      );
     }
     const key = { view_id: view.id, viewer_id: isPersonal(view) ? actor.memberId : "" };
     const watch = await tx

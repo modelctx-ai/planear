@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { OperationOutput } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { issueCredential } from "../credentials.ts";
 import { toCredential } from "../people.ts";
 import { toMemberProfile } from "../read.ts";
@@ -8,7 +9,8 @@ import { findActiveMember, findMember } from "../refs.ts";
 import type { Tx } from "../tx.ts";
 import { diff, emitSettings, type Handlers } from "./shared.ts";
 
-const requireHuman = (tx: Tx) => tx.requireHuman("只有人能管理成员和凭据");
+const requireHuman = (tx: Tx) =>
+  tx.requireHuman(tr("只有人能管理成员和凭据", "Only a human can manage members and credentials"));
 
 const memberOf = async (tx: Tx, id: string) =>
   toMemberProfile(
@@ -29,7 +31,11 @@ export const peopleOps: Handlers<
       .where("handle", "=", args.handle)
       .executeTakeFirst();
     if (existing) {
-      throw new SignalError("invalid_input", `@${args.handle} 已存在`, { refs: [existing.id] });
+      throw new SignalError(
+        "invalid_input",
+        tr(`@${args.handle} 已存在`, `@${args.handle} already exists`),
+        { refs: [existing.id] },
+      );
     }
     const id = randomUUID();
     await tx.db
@@ -59,7 +65,7 @@ export const peopleOps: Handlers<
     requireHuman(tx);
     const member = await findMember(tx.db, args.member, tx.member);
     if (args.disabled && member.id === tx.member.id) {
-      throw new SignalError("not_allowed", "不能停用自己");
+      throw new SignalError("not_allowed", tr("不能停用自己", "You cannot disable yourself"));
     }
     const disabled = args.disabled ?? member.disabled_at !== null;
     const before = {
@@ -113,7 +119,10 @@ export const peopleOps: Handlers<
       .select("member.handle")
       .where("credential.id", "=", args.credential)
       .executeTakeFirst();
-    if (!row) throw new SignalError("not_found", "凭据不存在", { ref: args.credential });
+    if (!row)
+      throw new SignalError("not_found", tr("凭据不存在", "Credential not found"), {
+        ref: args.credential,
+      });
     if (!row.revoked_at) {
       row.revoked_at = tx.at;
       await tx.db

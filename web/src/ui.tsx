@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Link, useLocation } from "wouter";
+import { tr } from "./i18n.ts";
 
 /** 浮层由模块级状态管理，操作函数不必是组件也能打开菜单、对话框和提示。 */
 
@@ -277,7 +278,7 @@ export function Dialog({
       >
         <header>
           <h2 id={titleId}>{title}</h2>
-          <IconButton label="关闭" onClick={dismiss}>
+          <IconButton label={tr("关闭", "Close")} onClick={dismiss}>
             <X />
           </IconButton>
         </header>

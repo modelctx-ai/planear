@@ -1,4 +1,5 @@
 import { type Phase, type ReviewMode, SignalError } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import type { Db } from "../db/open.ts";
 import type { Row } from "./tx.ts";
 
@@ -11,7 +12,7 @@ export interface IssueRow extends Row<"issue"> {
 }
 
 const missing = (kind: string, ref: string) =>
-  new SignalError("not_found", `${kind}不存在：${ref}`, { ref });
+  new SignalError("not_found", tr(`${kind}不存在：${ref}`, `${kind} not found: ${ref}`), { ref });
 
 export async function findIssue(db: Db, ref: string): Promise<IssueRow> {
   const numbered = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/.exec(ref);
@@ -41,7 +42,7 @@ export async function findProject(db: Db, ref: string): Promise<Row<"project">> 
     .selectAll()
     .where((eb) => eb.or([eb("id", "=", ref), eb("key", "=", ref.toUpperCase())]))
     .executeTakeFirst();
-  if (!row) throw missing("项目", ref);
+  if (!row) throw missing(tr("项目", "Project"), ref);
   return row;
 }
 
@@ -52,7 +53,7 @@ export async function findMember(db: Db, ref: string, me: Row<"member">): Promis
     .selectAll()
     .where((eb) => eb.or([eb("id", "=", ref), eb("handle", "=", ref.replace(/^@/, ""))]))
     .executeTakeFirst();
-  if (!row) throw missing("成员", ref);
+  if (!row) throw missing(tr("成员", "Member"), ref);
   return row;
 }
 
@@ -60,7 +61,11 @@ export async function findMember(db: Db, ref: string, me: Row<"member">): Promis
 export async function findActiveMember(db: Db, ref: string, me: Row<"member">) {
   const member = await findMember(db, ref, me);
   if (member.disabled_at) {
-    throw new SignalError("invalid_input", `@${member.handle} 已停用`, { refs: [member.id] });
+    throw new SignalError(
+      "invalid_input",
+      tr(`@${member.handle} 已停用`, `@${member.handle} is disabled`),
+      { refs: [member.id] },
+    );
   }
   return member;
 }
@@ -71,7 +76,7 @@ export async function findTeam(db: Db, ref: string): Promise<Row<"team">> {
     .selectAll()
     .where((eb) => eb.or([eb("id", "=", ref), eb("key", "=", ref.toUpperCase())]))
     .executeTakeFirst();
-  if (!row) throw missing("团队", ref);
+  if (!row) throw missing(tr("团队", "Team"), ref);
   return row;
 }
 
@@ -86,7 +91,7 @@ export async function findMilestone(
     .where("project_id", "=", projectId)
     .where((eb) => eb.or([eb("id", "=", ref), eb("name", "=", ref)]))
     .executeTakeFirst();
-  if (!row) throw missing("里程碑", ref);
+  if (!row) throw missing(tr("里程碑", "Milestone"), ref);
   return row;
 }
 
@@ -105,7 +110,13 @@ export async function currentCycle(db: Db, teamId: string): Promise<Row<"cycle">
 /** 编号和 current 只在给定团队内有意义，未给出团队时只认 ID。 */
 export async function findCycle(db: Db, teamId: string | null, ref: string): Promise<Row<"cycle">> {
   if (!teamId && (ref === "current" || /^\d+$/.test(ref))) {
-    throw new SignalError("invalid_input", "用编号或 current 指定周期时须说明团队");
+    throw new SignalError(
+      "invalid_input",
+      tr(
+        "用编号或 current 指定周期时须说明团队",
+        "Give the team when identifying a cycle by number or as current",
+      ),
+    );
   }
   const row =
     teamId && ref === "current"
@@ -118,7 +129,7 @@ export async function findCycle(db: Db, teamId: string | null, ref: string): Pro
             /^\d{1,9}$/.test(ref) ? eb("number", "=", Number(ref)) : eb("id", "=", ref),
           )
           .executeTakeFirst();
-  if (!row) throw missing("周期", ref);
+  if (!row) throw missing(tr("周期", "Cycle"), ref);
   return row;
 }
 
@@ -129,7 +140,7 @@ export async function findStatus(db: Db, projectId: string, ref: string): Promis
     .where("project_id", "=", projectId)
     .where((eb) => eb.or([eb("id", "=", ref), eb("name", "=", ref)]))
     .executeTakeFirst();
-  if (!row) throw missing("状态", ref);
+  if (!row) throw missing(tr("状态", "Status"), ref);
   return row;
 }
 

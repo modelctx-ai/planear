@@ -18,6 +18,7 @@ import {
 import { z } from "zod";
 import type { Actor } from "../contract/index.ts";
 import * as contract from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 
 /** describe 会复制 schema，但共用同一个 def，因此以 def 识别契约导出的类型。 */
 const exportedNames = new Map<unknown, string>(
@@ -163,7 +164,11 @@ export class TypeBuilder {
       return remember(
         this.#scalars,
         name,
-        () => new GraphQLScalarType({ name, description: schema.description ?? "JSON 值" }),
+        () =>
+          new GraphQLScalarType({
+            name,
+            description: schema.description ?? tr("JSON 值", "JSON value"),
+          }),
       );
     }
     throw new Error(`${path} 的类型 ${schema.def.type} 无法转成 GraphQL`);

@@ -1,4 +1,5 @@
 import { type Phase, SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { conditions, usesField } from "../filter/index.ts";
 import { loadIssueRefs, loadVocabulary } from "../read.ts";
 import { findIssue, findProject, findStatus } from "../refs.ts";
@@ -7,13 +8,19 @@ import { allViews, readWorkspace } from "../views/index.ts";
 import { diff, emitSettings, type Handlers, patchIssue, target } from "./shared.ts";
 
 const duplicate = (what: string, name: string) =>
-  new SignalError("invalid_input", `${what}「${name}」已存在`);
+  new SignalError(
+    "invalid_input",
+    tr(`${what}「${name}」已存在`, `${what} “${name}” already exists`),
+  );
 
 function requireTimeZone(timeZone: string) {
   try {
     new Intl.DateTimeFormat("en-US", { timeZone });
   } catch {
-    throw new SignalError("invalid_input", `无效的时区：${timeZone}`);
+    throw new SignalError(
+      "invalid_input",
+      tr(`无效的时区：${timeZone}`, `Invalid time zone: ${timeZone}`),
+    );
   }
 }
 
@@ -74,9 +81,16 @@ async function requireSingleLabel(tx: Tx, group: Row<"label_group">, label?: str
     tx.db,
     issues.map((row) => row.issue_id),
   );
-  throw new SignalError("invalid_input", `有任务或项目挂了「${group.name}」中的多个标签`, {
-    refs: [...projects.map((row) => row.key), ...refs.map((issue) => issue.identifier)],
-  });
+  throw new SignalError(
+    "invalid_input",
+    tr(
+      `有任务或项目挂了「${group.name}」中的多个标签`,
+      `Some issues or projects have more than one label from “${group.name}”`,
+    ),
+    {
+      refs: [...projects.map((row) => row.key), ...refs.map((issue) => issue.identifier)],
+    },
+  );
 }
 
 export const vocabularyOps: Handlers<
@@ -119,14 +133,17 @@ export const vocabularyOps: Handlers<
       .selectAll()
       .where("id", "=", args.group)
       .executeTakeFirst();
-    if (!group) throw new SignalError("not_found", "标签组不存在", { ref: args.group });
+    if (!group)
+      throw new SignalError("not_found", tr("标签组不存在", "Label group not found"), {
+        ref: args.group,
+      });
     if (args.name && args.name !== group.name) {
       const existing = await tx.db
         .selectFrom("label_group")
         .select("id")
         .where("name", "=", args.name)
         .executeTakeFirst();
-      if (existing) throw duplicate("标签组", args.name);
+      if (existing) throw duplicate(tr("标签组", "List label groups"), args.name);
     }
     if (args.exclusive && !group.exclusive) await requireSingleLabel(tx, group);
     const name = args.name ?? group.name;
@@ -148,7 +165,8 @@ export const vocabularyOps: Handlers<
       .selectAll()
       .where("id", "=", args.label)
       .executeTakeFirst();
-    if (!label) throw new SignalError("not_found", "标签不存在", { ref: args.label });
+    if (!label)
+      throw new SignalError("not_found", tr("标签不存在", "Label not found"), { ref: args.label });
     const name = args.name ?? label.name;
     const groupId = args.group === undefined ? label.group_id : args.group;
     if (name !== label.name || groupId !== label.group_id) {
@@ -158,7 +176,7 @@ export const vocabularyOps: Handlers<
         .where("name", "=", name)
         .where("group_id", groupId ? "=" : "is", groupId)
         .executeTakeFirst();
-      if (existing) throw duplicate("标签", name);
+      if (existing) throw duplicate(tr("标签", "Label"), name);
     }
     if (groupId && groupId !== label.group_id) {
       const group = await tx.db
@@ -166,7 +184,10 @@ export const vocabularyOps: Handlers<
         .selectAll()
         .where("id", "=", groupId)
         .executeTakeFirst();
-      if (!group) throw new SignalError("not_found", "标签组不存在", { ref: groupId });
+      if (!group)
+        throw new SignalError("not_found", tr("标签组不存在", "Label group not found"), {
+          ref: groupId,
+        });
       if (group.exclusive) await requireSingleLabel(tx, group, label.id);
     }
     const before = {
@@ -202,7 +223,8 @@ export const vocabularyOps: Handlers<
   async "status.create"(tx, args) {
     const project = await findProject(tx.db, args.project);
     const existing = await statusesOf(tx, project.id);
-    if (existing.some((s) => s.name === args.name)) throw duplicate("状态", args.name);
+    if (existing.some((s) => s.name === args.name))
+      throw duplicate(tr("状态", "Status"), args.name);
     const id = newId("sts");
     await tx.db
       .insertInto("status")
@@ -225,7 +247,7 @@ export const vocabularyOps: Handlers<
     const status = await findStatus(tx.db, project.id, args.status);
     const existing = await statusesOf(tx, project.id);
     if (args.name && existing.some((s) => s.name === args.name && s.id !== status.id)) {
-      throw duplicate("状态", args.name);
+      throw duplicate(tr("状态", "Status"), args.name);
     }
     if (args.name) {
       await tx.db
@@ -251,7 +273,10 @@ export const vocabularyOps: Handlers<
     const remaining = (await statusesOf(tx, project.id)).filter((s) => s.id !== status.id);
     const samePhase = remaining.filter((s) => s.phase === status.phase);
     if (!samePhase.length) {
-      throw new SignalError("invalid_input", "每个阶段至少保留一个状态");
+      throw new SignalError(
+        "invalid_input",
+        tr("每个阶段至少保留一个状态", "Every phase must keep at least one status"),
+      );
     }
     const issues = await tx.db
       .selectFrom("issue")
@@ -261,14 +286,25 @@ export const vocabularyOps: Handlers<
       .execute();
     const destination = args.moveTo ? await findStatus(tx.db, project.id, args.moveTo) : null;
     if (issues.length && !destination) {
-      throw new SignalError("invalid_input", "仍有 Issue 使用该状态，请指定 moveTo", {
-        candidates: samePhase.map((s) => s.name),
-      });
+      throw new SignalError(
+        "invalid_input",
+        tr(
+          "仍有 Issue 使用该状态，请指定 moveTo",
+          "Some issues still use this status. Specify moveTo",
+        ),
+        {
+          candidates: samePhase.map((s) => s.name),
+        },
+      );
     }
     if (destination && !samePhase.some((s) => s.id === destination.id)) {
-      throw new SignalError("invalid_input", "迁移目标须为同一阶段的其他状态", {
-        candidates: samePhase.map((s) => s.name),
-      });
+      throw new SignalError(
+        "invalid_input",
+        tr("迁移目标须为同一阶段的其他状态", "moveTo must be another status in the same phase"),
+        {
+          candidates: samePhase.map((s) => s.name),
+        },
+      );
     }
     for (const { id } of issues) {
       const issue = await findIssue(tx.db, id);

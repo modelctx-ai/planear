@@ -6,6 +6,7 @@ import { useRead, write } from "../api.ts";
 import { Avatar } from "../bits.tsx";
 import { Browser, type Query } from "../browser.tsx";
 import { DISPLAY, groupByOf } from "../display.tsx";
+import { tr } from "../i18n.ts";
 import { UNFINISHED } from "../names.ts";
 import { Empty, Failed, PageHeader, Tabs } from "../ui.tsx";
 import { DeleteViewButton, FavoriteButton } from "../views.tsx";
@@ -15,16 +16,18 @@ const ALL: Query = {
   filter: { all: [UNFINISHED] },
   display: { ...DISPLAY, groupBy: { field: "phase" } },
 };
-export const AllIssues = () => <Browser title={<h1>所有任务</h1>} defaults={ALL} />;
+export const AllIssues = () => (
+  <Browser title={<h1>{tr("所有任务", "All issues")}</h1>} defaults={ALL} />
+);
 
 const MINE: Query = {
   filter: { all: [] },
   display: { ...DISPLAY, groupBy: { field: "phase" }, ended: "week" },
 };
 const MY_TABS = [
-  { path: "assigned", name: "指派给我", field: "assignee" },
-  { path: "created", name: "我创建的", field: "creator" },
-  { path: "following", name: "我关注的", field: "follower" },
+  { path: "assigned", name: tr("指派给我", "Assigned"), field: "assignee" },
+  { path: "created", name: tr("我创建的", "Created"), field: "creator" },
+  { path: "following", name: tr("我关注的", "Subscribed"), field: "follower" },
 ] as const;
 
 export function MyIssues({ tab = "assigned" }: { tab?: string | undefined }) {
@@ -32,10 +35,10 @@ export function MyIssues({ tab = "assigned" }: { tab?: string | undefined }) {
   const scope = useMemo<Filter>(() => ({ field, op: "in", values: ["me"] }), [field]);
   return (
     <Browser
-      title={<h1>我的任务</h1>}
+      title={<h1>{tr("我的任务", "My issues")}</h1>}
       tabs={
         <Tabs
-          label="我的任务"
+          label={tr("我的任务", "My issues")}
           items={MY_TABS.map(({ path, name }) => ({ href: `/my/${path}`, name }))}
         />
       }
@@ -52,13 +55,13 @@ export function ViewsPage({ tab }: { tab?: string | undefined }) {
   return (
     <>
       <PageHeader
-        title={<h1>视图</h1>}
+        title={<h1>{tr("视图", "Views")}</h1>}
         tabs={
           <Tabs
-            label="视图"
+            label={tr("视图", "Views")}
             items={[
-              { href: "/views", name: "任务", exact: true },
-              { href: "/views/projects", name: "项目" },
+              { href: "/views", name: tr("任务", "Issues"), exact: true },
+              { href: "/views/projects", name: tr("项目", "Projects") },
             ]}
           />
         }
@@ -80,7 +83,7 @@ export function ViewsPage({ tab }: { tab?: string | undefined }) {
               <Favorite view={view} />
             </ViewRow>
           ))}
-      {tab === "projects" && !projectViews.length && <Empty>没有视图</Empty>}
+      {tab === "projects" && !projectViews.length && <Empty>{tr("没有视图", "No views")}</Empty>}
     </>
   );
 }

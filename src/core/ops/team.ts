@@ -1,4 +1,5 @@
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { findActiveMember, findMember, findTeam } from "../refs.ts";
 import { loadTeams } from "../teams/team.ts";
 import { newId, type Tx } from "../tx.ts";
@@ -26,7 +27,11 @@ async function requireFreeKey(tx: Tx, key: string) {
     .where("key", "=", key)
     .executeTakeFirst();
   if (existing) {
-    throw new SignalError("invalid_input", `短码 ${key} 已被使用`, { refs: [existing.id] });
+    throw new SignalError(
+      "invalid_input",
+      tr(`短码 ${key} 已被使用`, `Key ${key} is already in use`),
+      { refs: [existing.id] },
+    );
   }
 }
 
@@ -101,16 +106,24 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
       .where("team_id", "=", team.id)
       .execute();
     if (projects.length) {
-      throw new SignalError("invalid_input", "团队仍有项目，请先移走", {
-        refs: projects.map((p) => p.key),
-      });
+      throw new SignalError(
+        "invalid_input",
+        tr("团队仍有项目，请先移走", "The team still has projects. Move them out first"),
+        {
+          refs: projects.map((p) => p.key),
+        },
+      );
     }
     const cycle = await tx.db
       .selectFrom("cycle")
       .select("id")
       .where("team_id", "=", team.id)
       .executeTakeFirst();
-    if (cycle) throw new SignalError("invalid_input", "团队已有周期，不能删除");
+    if (cycle)
+      throw new SignalError(
+        "invalid_input",
+        tr("团队已有周期，不能删除", "The team has cycles and cannot be deleted"),
+      );
     await tx.db.deleteFrom("team_member").where("team_id", "=", team.id).execute();
     await tx.db.deleteFrom("team").where("id", "=", team.id).execute();
     await emitSettings(tx, "team", team, "deleted");

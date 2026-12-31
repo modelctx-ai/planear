@@ -10,6 +10,7 @@ import type {
 } from "../../src/contract/index.ts";
 import { useRead } from "./api.ts";
 import { dateOf } from "./bits.tsx";
+import { tr } from "./i18n.ts";
 import { ENDED, GROUPS, PROPERTIES, SORTS } from "./names.ts";
 import { IconButton } from "./ui.tsx";
 
@@ -81,14 +82,14 @@ export function DisplayPanel({ children }: { children: ReactNode }) {
   }, [open]);
   return (
     <div ref={root}>
-      <IconButton label="显示" pressed={open} onClick={() => setOpen(true)}>
+      <IconButton label={tr("显示", "Display")} pressed={open} onClick={() => setOpen(true)}>
         <SlidersHorizontal />
       </IconButton>
       {open && (
         <dialog
           ref={box}
           className="menu anchored panel"
-          aria-label="显示"
+          aria-label={tr("显示", "Display")}
           onClose={() => setOpen(false)}
           onKeyDown={(event) => event.stopPropagation()}
           onClick={(event) => event.target === event.currentTarget && setOpen(false)}
@@ -182,7 +183,7 @@ export function Chips<K extends string>({
 }) {
   const keys = Object.keys(names) as K[];
   return (
-    <fieldset className="chips" aria-label="显示属性">
+    <fieldset className="chips" aria-label={tr("显示属性", "Display properties")}>
       {keys.map((key) => (
         <button
           key={key}
@@ -222,7 +223,7 @@ export function IssueDisplayPanel({
     "team",
   ] as const;
   const groups: [string, string][] = [
-    ["", "不分组"],
+    ["", tr("不分组", "No grouping")],
     ...fields.map((field): [string, string] => [field, GROUPS[field]]),
     ...labelGroups.map((g): [string, string] => [g.id, g.name]),
   ];
@@ -241,7 +242,7 @@ export function IssueDisplayPanel({
         onChange={(layout) => update({ layout })}
       />
       <Choice
-        label={board ? "列" : "分组"}
+        label={board ? tr("列", "Columns") : tr("分组", "Grouping")}
         value={groupKey(display.groupBy) || (board ? "phase" : "")}
         options={board ? groups.slice(1) : groups}
         onChange={(key) => {
@@ -252,7 +253,7 @@ export function IssueDisplayPanel({
       />
       {!board && display.groupBy && (
         <Choice
-          label="子分组"
+          label={tr("子分组", "Sub-grouping")}
           value={groupKey(display.subGroupBy)}
           options={groups.filter(([key]) => !key || key !== groupKey(display.groupBy))}
           onChange={(key) => update({ subGroupBy: groupOf(key) })}
@@ -266,26 +267,26 @@ export function IssueDisplayPanel({
       />
       <hr />
       <Choice
-        label="已结束的任务"
+        label={tr("已结束的任务", "Completed issues")}
         value={display.ended}
         options={Object.entries(ENDED)}
         onChange={(ended) => update({ ended: ended as EndedRange })}
       />
       <Switch
-        label="子任务"
+        label={tr("子任务", "Sub-issues")}
         checked={display.subIssues}
         onChange={(subIssues) => update({ subIssues })}
       />
       {display.layout === "list" && display.subIssues && (
         <Switch
-          label="嵌套子任务"
+          label={tr("嵌套子任务", "Nested sub-issues")}
           checked={display.nested}
           onChange={(nested) => update({ nested })}
         />
       )}
       {(display.groupBy || board) && (
         <Switch
-          label="空分组"
+          label={tr("空分组", "Empty groups")}
           checked={display.emptyGroups}
           onChange={(emptyGroups) => update({ emptyGroups })}
         />
@@ -315,9 +316,9 @@ export function SortChoice<F extends string>({
 }) {
   return (
     <Choice
-      label="排序"
+      label={tr("排序", "Ordering")}
       value={sort?.field ?? ""}
-      options={[["", "默认"], ...(Object.entries(names) as [string, string][])]}
+      options={[["", tr("默认", "Default")], ...(Object.entries(names) as [string, string][])]}
       onChange={(key) => {
         const field = key as F;
         const direction = ascending.includes(field) ? "asc" : "desc";
@@ -332,7 +333,7 @@ export function SortChoice<F extends string>({
             onChange({ ...sort, direction: sort.direction === "asc" ? "desc" : "asc" })
           }
         >
-          {sort.direction === "asc" ? "升序" : "降序"}
+          {sort.direction === "asc" ? tr("升序", "Ascending") : tr("降序", "Descending")}
         </button>
       )}
     </Choice>

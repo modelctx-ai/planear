@@ -12,6 +12,7 @@ import { ApiError, useRead, write } from "../api.ts";
 import { labelColor, PhaseIcon } from "../bits.tsx";
 import { Choice, Segments, Switch } from "../display.tsx";
 import { updateProject } from "../fields.tsx";
+import { LANGUAGES, type Language, language, list, setLanguage, tr } from "../i18n.ts";
 import { PHASES, REVIEW_MODES } from "../names.ts";
 import { applyTheme, currentTheme, THEMES, type Theme } from "../theme.ts";
 import { attempt, Failed, IconButton, openMenu, PageHeader, toast } from "../ui.tsx";
@@ -112,21 +113,21 @@ export function WorkspaceSettings() {
   const [theme, setTheme] = useState(currentTheme);
   if (!workspace) return <Failed error={error} />;
   return (
-    <Page title="工作空间">
+    <Page title={tr("工作空间", "Workspace")}>
       <div className="card">
         <div className="setting">
-          <span className="grow">名称</span>
+          <span className="grow">{tr("名称", "Name")}</span>
           <Inline
-            label="名称"
+            label={tr("名称", "Name")}
             value={workspace.name}
             required
             save={(name) => write("workspace.update", { name })}
           />
         </div>
         <div className="setting">
-          <span className="grow">时区</span>
+          <span className="grow">{tr("时区", "Time zone")}</span>
           <Inline
-            label="时区"
+            label={tr("时区", "Time zone")}
             value={workspace.timeZone}
             required
             list="time-zones"
@@ -139,7 +140,7 @@ export function WorkspaceSettings() {
           </datalist>
         </div>
       </div>
-      <h2>主题</h2>
+      <h2>{tr("主题", "Theme")}</h2>
       <Segments
         options={
           Object.fromEntries(
@@ -152,6 +153,16 @@ export function WorkspaceSettings() {
           setTheme(next);
         }}
       />
+      <h2>{tr("语言", "Language")}</h2>
+      <Segments
+        options={
+          Object.fromEntries(
+            Object.entries(LANGUAGES).map(([key, name]) => [key, [name, null] as const]),
+          ) as Record<Language, readonly [string, ReactNode]>
+        }
+        value={language}
+        onChange={setLanguage}
+      />
     </Page>
   );
 }
@@ -160,7 +171,7 @@ export function LabelSettings() {
   const { data: groups = [], error } = useRead("label_group.list", {});
   const { data: labels = [] } = useRead("label.list", {});
   return (
-    <Page title="标签">
+    <Page title={tr("标签", "Labels")}>
       <Failed error={error} />
       {groups.map((group) => (
         <section key={group.id}>
@@ -173,10 +184,13 @@ export function LabelSettings() {
         </section>
       ))}
       <section>
-        <h2>未分组</h2>
+        <h2>{tr("未分组", "Ungrouped")}</h2>
         <LabelList labels={labels.filter((l) => !l.group)} groups={groups} />
       </section>
-      <AddLine label="新标签组" add={(name) => write("label_group.create", { name })} />
+      <AddLine
+        label={tr("新标签组", "New label group")}
+        add={(name) => write("label_group.create", { name })}
+      />
     </Page>
   );
 }
@@ -184,14 +198,14 @@ export function LabelSettings() {
 const GroupLine = ({ group }: { group: LabelGroup }) => (
   <div className="line heading">
     <Inline
-      label="标签组名称"
+      label={tr("标签组名称", "Label group name")}
       value={group.name}
       required
       save={(name) => write("label_group.update", { group: group.id, name })}
     />
     <span className="grow" />
     <Switch
-      label="单选"
+      label={tr("单选", "Single choice")}
       checked={group.exclusive}
       onChange={(exclusive) =>
         void attempt(() => write("label_group.update", { group: group.id, exclusive }))
@@ -204,8 +218,8 @@ const GroupLine = ({ group }: { group: LabelGroup }) => (
 const moveLabel = (label: Label, groups: LabelGroup[], anchor: Element) =>
   openMenu({
     anchor,
-    placeholder: `把“${label.name}”移到`,
-    items: [...groups, { id: null, name: "未分组" }]
+    placeholder: tr(`把“${label.name}”移到`, `Move “${label.name}” to`),
+    items: [...groups, { id: null, name: tr("未分组", "Ungrouped") }]
       .filter(({ id }) => id !== (label.group?.id ?? null))
       .map(({ id, name }) => ({
         key: id ?? "",
@@ -234,7 +248,7 @@ const LabelList = ({
             <input
               key={labelColor(label)}
               type="color"
-              aria-label={`${label.name}的颜色`}
+              aria-label={tr(`${label.name}的颜色`, `${label.name} color`)}
               defaultValue={labelColor(label)}
               // 选色过程中不断变化，关闭后才保存。
               onBlur={(event) => {
@@ -243,20 +257,20 @@ const LabelList = ({
               }}
             />
             <Inline
-              label="标签名称"
+              label={tr("标签名称", "Label name")}
               value={label.name}
               required
               save={(name) => update({ name })}
             />
             <Inline
-              label={`${label.name}的说明`}
+              label={tr(`${label.name}的说明`, `${label.name} description`)}
               value={label.description}
-              placeholder="说明"
+              placeholder={tr("说明", "Description")}
               save={(description) => update({ description })}
             />
             {groups.length > 0 && (
               <IconButton
-                label={`移动${label.name}`}
+                label={tr(`移动${label.name}`, `Move ${label.name}`)}
                 onClick={(event) => moveLabel(label, groups, event.currentTarget)}
               >
                 <FolderInput />
@@ -271,13 +285,13 @@ const LabelList = ({
                 )
               }
             >
-              {label.disabled ? "启用" : "停用"}
+              {label.disabled ? tr("启用", "Enable") : tr("停用", "Disable")}
             </button>
           </div>
         );
       })}
     <AddLine
-      label="新标签"
+      label={tr("新标签", "New label")}
       add={(name) => write("label.create", { name, ...(group && { group }) })}
     />
   </div>
@@ -288,19 +302,21 @@ export function ProjectSettings({ project: key }: { project: string }) {
   if (!project) return <Failed error={error} />;
   return (
     <Page title={project.name}>
-      <h2>任务状态</h2>
+      <h2>{tr("任务状态", "Issue statuses")}</h2>
       <Statuses project={project} />
       <div className="card">
         <Choice
-          label="默认验收方式"
+          label={tr("默认验收方式", "Default review mode")}
           value={project.reviewMode}
           options={Object.entries(REVIEW_MODES)}
           onChange={(mode) => void updateProject(project, { reviewMode: mode as ReviewMode })}
         />
         <div className="setting">
-          <span className="grow">多少分钟没有动静算停滞</span>
+          <span className="grow">
+            {tr("多少分钟没有动静算停滞", "Minutes of inactivity before an issue is stalled")}
+          </span>
           <Inline
-            label="停滞分钟"
+            label={tr("停滞分钟", "Stall minutes")}
             value={String(project.stallMinutes)}
             type="number"
             min={1}
@@ -342,7 +358,10 @@ function Statuses({ project }: { project: Project }) {
           <section key={phase}>
             <h3 className="sub-group">
               {PHASES[phase]}
-              <IconButton label={`在${PHASES[phase]}阶段新增状态`} onClick={() => setAdding(phase)}>
+              <IconButton
+                label={tr(`在${PHASES[phase]}阶段新增状态`, `Add status to ${PHASES[phase]}`)}
+                onClick={() => setAdding(phase)}
+              >
                 <Plus />
               </IconButton>
             </h3>
@@ -368,7 +387,7 @@ function Statuses({ project }: { project: Project }) {
                 {own.length > 1 && <GripVertical className="muted grip" />}
                 <PhaseIcon phase={phase} />
                 <Inline
-                  label="状态名称"
+                  label={tr("状态名称", "Status name")}
                   value={status.name}
                   required
                   save={(name) =>
@@ -377,7 +396,7 @@ function Statuses({ project }: { project: Project }) {
                 />
                 {own.length > 1 && (
                   <IconButton
-                    label={`${status.name}的操作`}
+                    label={tr(`${status.name}的操作`, `${status.name} actions`)}
                     onClick={(event) => {
                       const anchor = event.currentTarget;
                       openMenu({
@@ -388,7 +407,7 @@ function Statuses({ project }: { project: Project }) {
                             ? [
                                 {
                                   key: "up",
-                                  label: "上移",
+                                  label: tr("上移", "Move up"),
                                   run: () => moveTo(status, own[index - 1]),
                                 },
                               ]
@@ -397,14 +416,14 @@ function Statuses({ project }: { project: Project }) {
                             ? [
                                 {
                                   key: "down",
-                                  label: "下移",
+                                  label: tr("下移", "Move down"),
                                   run: () => moveTo(status, own[index + 1]),
                                 },
                               ]
                             : []),
                           {
                             key: "delete",
-                            label: "删除",
+                            label: tr("删除", "Delete"),
                             run: () => void removeStatus(project, status, anchor),
                           },
                         ],
@@ -418,7 +437,7 @@ function Statuses({ project }: { project: Project }) {
             ))}
             {adding === phase && (
               <AddLine
-                label="状态名称"
+                label={tr("状态名称", "Status name")}
                 autoFocus
                 onLeave={() => setAdding(null)}
                 add={async (name) => {
@@ -449,7 +468,14 @@ async function removeStatus(project: Project, status: StatusRef, anchor: Element
       ...(moveTo && { moveTo }),
     });
     if (affectedViews.length) {
-      toast(`需要修改引用它的视图：${affectedViews.map((v) => v.name).join("、")}`, true);
+      const names = list(affectedViews.map((v) => v.name));
+      toast(
+        tr(
+          `需要修改引用它的视图：${names}`,
+          `These views use the deleted status and need editing: ${names}`,
+        ),
+        true,
+      );
     }
   } catch (error) {
     const candidates =
@@ -459,7 +485,7 @@ async function removeStatus(project: Project, status: StatusRef, anchor: Element
     if (moveTo || !candidates?.length) return attempt(() => Promise.reject(error));
     openMenu({
       anchor,
-      placeholder: `把“${status.name}”的任务移到`,
+      placeholder: tr(`把“${status.name}”的任务移到`, `Move “${status.name}” issues to`),
       items: candidates.map((name) => ({
         key: name,
         label: name,

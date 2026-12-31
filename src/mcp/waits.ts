@@ -12,14 +12,23 @@ import {
 } from "@modelcontextprotocol/server/ext/tasks";
 import type { SignalService } from "../contract/index.ts";
 import { SignalError } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import type { Caller } from "./tools.ts";
 
 const POLL_MS = 10_000;
 
 /** 可以等待的对象。任务编号为「查询名:ID」，状态每次从数据库读取，因此不需要另存。 */
 export const WAITABLE = {
-  "question.get": { argument: "question", pending: "open", message: "等待人答复" },
-  "delivery.get": { argument: "delivery", pending: "pending", message: "等待验收" },
+  "question.get": {
+    argument: "question",
+    pending: "open",
+    message: tr("等待人答复", "Waiting for a human to answer"),
+  },
+  "delivery.get": {
+    argument: "delivery",
+    pending: "pending",
+    message: tr("等待验收", "Waiting for review"),
+  },
 } as const;
 type WaitableQuery = keyof typeof WAITABLE;
 
@@ -43,7 +52,11 @@ class WaitStore implements TaskStore {
 
   async create({ context, principal }: Parameters<TaskStore["create"]>[0]) {
     const task = await this.get(String(context?.taskId), principal ? { principal } : {});
-    if (!task) throw new ProtocolError(ProtocolErrorCode.InternalError, "无法建立等待");
+    if (!task)
+      throw new ProtocolError(
+        ProtocolErrorCode.InternalError,
+        tr("无法建立等待", "Could not start waiting"),
+      );
     const { taskId, createdAt, lastUpdatedAt, ttlMs, pollIntervalMs, statusMessage } = task;
     return {
       taskId,

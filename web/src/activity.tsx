@@ -16,6 +16,7 @@ import type {
 } from "../../src/contract/index.ts";
 import { read, useRead } from "./api.ts";
 import { Avatar, sessionLabel, sessionName, Time } from "./bits.tsx";
+import { list, tr } from "./i18n.ts";
 import { CLAIM_ENDS, PHASES, PRIORITIES, REVIEW_MODES } from "./names.ts";
 import { Empty, Failed } from "./ui.tsx";
 
@@ -45,128 +46,178 @@ export const TIMELINE: ListedEventType[] = [
 /** 单独列出操作的页面，没有正文可看，因此也显示评论。 */
 export const ACTIONS: ListedEventType[] = [...TIMELINE, "comment.created", "cycle.updated"];
 
+const clauses = (parts: string[]) => parts.join(tr("，", ", "));
+const because = (text: string, reason: string | null | undefined) =>
+  reason ? `${text}${tr("：", ": ")}${reason}` : text;
+
 function changesText(changes: Changes, memberName: (id: unknown) => string): string[] {
   const after = (field: string) => changes[field]?.[1];
   const parts: string[] = [];
-  if (changes.title) parts.push(`把标题改为“${after("title")}”`);
-  if (changes.phase) parts.push(`移到${PHASES[after("phase") as Phase]}`);
-  else if (changes.status) parts.push("修改了状态");
-  if (changes.priority) parts.push(`把优先级改为${PRIORITIES[after("priority") as Priority]}`);
+  if (changes.title)
+    parts.push(tr(`把标题改为“${after("title")}”`, `renamed it to “${after("title")}”`));
+  if (changes.phase)
+    parts.push(
+      tr(
+        `移到${PHASES[after("phase") as Phase]}`,
+        `moved it to ${PHASES[after("phase") as Phase]}`,
+      ),
+    );
+  else if (changes.status) parts.push(tr("修改了状态", "changed the status"));
+  if (changes.priority)
+    parts.push(
+      tr(
+        `把优先级改为${PRIORITIES[after("priority") as Priority]}`,
+        `set priority to ${PRIORITIES[after("priority") as Priority]}`,
+      ),
+    );
   if (changes.assignee) {
     const id = after("assignee");
-    parts.push(id ? `指派给 ${memberName(id)}` : "清空了经办人");
+    parts.push(
+      id
+        ? tr(`指派给 ${memberName(id)}`, `assigned it to ${memberName(id)}`)
+        : tr("清空了经办人", "removed the assignee"),
+    );
   }
   if (changes.dueDate) {
-    parts.push(after("dueDate") ? `把截止日期改为 ${after("dueDate")}` : "清空了截止日期");
+    parts.push(
+      after("dueDate")
+        ? tr(`把截止日期改为 ${after("dueDate")}`, `set the due date to ${after("dueDate")}`)
+        : tr("清空了截止日期", "removed the due date"),
+    );
   }
   if (changes.reviewMode) {
     const mode = after("reviewMode") as ReviewMode | null;
-    parts.push(mode ? `把验收方式改为${REVIEW_MODES[mode]}` : "验收方式改为沿用项目");
+    parts.push(
+      mode
+        ? tr(`把验收方式改为${REVIEW_MODES[mode]}`, `set review mode to ${REVIEW_MODES[mode]}`)
+        : tr("验收方式改为沿用项目", "reset review mode to the project default"),
+    );
   }
-  if (changes.archived) parts.push(after("archived") ? "归档" : "恢复");
+  if (changes.archived)
+    parts.push(after("archived") ? tr("归档", "archived it") : tr("恢复", "restored it"));
   const edited = {
-    description: "描述",
-    acceptance: "验收标准",
-    labels: "标签",
-    parent: "父任务",
-    related: "相关任务",
-    dependencies: "依赖",
-    name: "名称",
-    goal: "目标",
-    links: "链接",
-    state: "项目状态",
-    health: "健康度",
-    startDate: "开始日期",
-    targetDate: "目标日期",
-    lead: "负责人",
-    milestone: "里程碑",
-    cycle: "周期",
-    team: "团队",
-    stallMinutes: "停滞时限",
+    description: tr("描述", "description"),
+    acceptance: tr("验收标准", "acceptance criteria"),
+    labels: tr("标签", "labels"),
+    parent: tr("父任务", "parent issue"),
+    related: tr("相关任务", "related issues"),
+    dependencies: tr("依赖", "dependencies"),
+    name: tr("名称", "name"),
+    goal: tr("目标", "goal"),
+    links: tr("链接", "links"),
+    state: tr("项目状态", "project status"),
+    health: tr("健康度", "health"),
+    startDate: tr("开始日期", "start date"),
+    targetDate: tr("目标日期", "target date"),
+    lead: tr("负责人", "lead"),
+    milestone: tr("里程碑", "milestone"),
+    cycle: tr("周期", "cycle"),
+    team: tr("团队", "team"),
+    stallMinutes: tr("停滞时限", "stall limit"),
   };
   const names = Object.entries(edited).flatMap(([field, name]) => (changes[field] ? [name] : []));
-  if (names.length) parts.push(`修改了${names.join("、")}`);
-  if (changes.progress) parts.push(`更新现状：${after("progress") ?? "无"}`);
+  if (names.length) parts.push(tr(`修改了${list(names)}`, `edited ${list(names)}`));
+  if (changes.progress)
+    parts.push(
+      tr(
+        `更新现状：${after("progress") ?? "无"}`,
+        `posted an update: ${after("progress") ?? "none"}`,
+      ),
+    );
   return parts;
 }
 
+const VERBS = {
+  created: tr("新建了", "created"),
+  edited: tr("修改了", "edited"),
+  closed: tr("结束了", "completed"),
+  deleted: tr("删除了", "deleted"),
+  revoked: tr("撤销了", "revoked"),
+};
 const SETTINGS: Record<SettingsObject, string> = {
-  workspace: "工作空间",
-  member: "成员",
-  credential: "令牌",
-  team: "团队",
-  label: "标签",
-  label_group: "标签组",
-  status: "状态",
-  view: "视图",
-  project_view: "项目视图",
+  workspace: tr("工作空间", "workspace"),
+  member: tr("成员", "member"),
+  credential: tr("令牌", "token"),
+  team: tr("团队", "team"),
+  label: tr("标签", "label"),
+  label_group: tr("标签组", "label group"),
+  status: tr("状态", "status"),
+  view: tr("视图", "view"),
+  project_view: tr("项目视图", "project view"),
 };
 const FIELDS: Record<string, string> = {
-  timeZone: "时区",
-  scope: "工作范围",
-  key: "短码",
-  description: "说明",
-  group: "分组",
-  color: "颜色",
-  exclusive: "单选",
-  position: "顺序",
-  projects: "范围",
-  filter: "筛选",
-  display: "显示选项",
+  timeZone: tr("时区", "time zone"),
+  scope: tr("工作范围", "scope"),
+  key: tr("短码", "identifier"),
+  description: tr("说明", "description"),
+  group: tr("分组", "group"),
+  color: tr("颜色", "color"),
+  exclusive: tr("单选", "single choice"),
+  position: tr("顺序", "order"),
+  projects: tr("范围", "scope"),
+  filter: tr("筛选", "filter"),
+  display: tr("显示选项", "display options"),
 };
 
 function settingsText(
   { object, name, action, changes }: EventPayloads["settings.updated"],
   memberName: (id: unknown) => string,
 ): string {
-  const verb = { created: "新建了", edited: "修改了", deleted: "删除了", revoked: "撤销了" };
-  if (object === "credential") return `${verb[action]} @${name} 的令牌`;
-  const what = `${SETTINGS[object]}“${name}”`;
-  if (action !== "edited") return `${verb[action]}${what}`;
+  if (object === "credential")
+    return tr(`${VERBS[action]} @${name} 的令牌`, `${VERBS[action]} a token of @${name}`);
+  const what = tr(
+    `${VERBS[action]}${SETTINGS[object]}“${name}”`,
+    `${VERBS[action]} ${SETTINGS[object]} “${name}”`,
+  );
+  if (action !== "edited") return what;
   const parts: string[] = [];
-  if (changes.name) parts.push(`名称原为“${changes.name[0]}”`);
-  if (changes.disabled) parts.push(changes.disabled[1] ? "停用" : "启用");
-  if (changes.visibility) parts.push(changes.visibility[1] === "shared" ? "改为共享" : "改为私有");
+  if (changes.name)
+    parts.push(tr(`名称原为“${changes.name[0]}”`, `renamed from “${changes.name[0]}”`));
+  if (changes.disabled)
+    parts.push(changes.disabled[1] ? tr("停用", "disabled") : tr("启用", "enabled"));
+  if (changes.visibility)
+    parts.push(
+      changes.visibility[1] === "shared"
+        ? tr("改为共享", "shared")
+        : tr("改为私有", "made private"),
+    );
   if (changes.members) {
     const [before, after] = changes.members as [string[], string[]];
     const names = (ids: string[], other: string[]) =>
-      ids
-        .filter((id) => !other.includes(id))
-        .map(memberName)
-        .join("、");
+      list(ids.filter((id) => !other.includes(id)).map(memberName));
     const added = names(after, before);
     const removed = names(before, after);
-    if (added) parts.push(`加入 ${added}`);
-    if (removed) parts.push(`移出 ${removed}`);
+    if (added) parts.push(tr(`加入 ${added}`, `added ${added}`));
+    if (removed) parts.push(tr(`移出 ${removed}`, `removed ${removed}`));
   }
   const fields = Object.keys(changes).flatMap((field) => FIELDS[field] ?? []);
-  if (fields.length) parts.push(fields.join("、"));
-  return `${verb.edited}${what}：${parts.join("，")}`;
+  if (fields.length) parts.push(list(fields));
+  return because(what, clauses(parts));
 }
 
 /** 事件的一句话说明。返回空表示不必显示。 */
 function describe(event: HistoryEntry, memberName: (id: unknown) => string): string | null {
-  const because = (text: string, reason: string | null | undefined) =>
-    reason ? `${text}：${reason}` : text;
   switch (event.type) {
     case "project.created":
-      return "新建了项目";
+      return tr("新建了项目", "created the project");
     case "issue.created":
-      return "新建了任务";
+      return tr("新建了任务", "created the issue");
     case "project.updated":
-      return changesText(event.payload.changes, memberName).join("，") || null;
+      return clauses(changesText(event.payload.changes, memberName)) || null;
     case "issue.updated":
       return (
-        because(changesText(event.payload.changes, memberName).join("，"), event.payload.reason) ||
+        because(clauses(changesText(event.payload.changes, memberName)), event.payload.reason) ||
         null
       );
     case "issue.assigned":
-      return changesText(event.payload.changes, memberName).join("，") || null;
+      return clauses(changesText(event.payload.changes, memberName)) || null;
     case "issue.dependencies_changed":
       if (event.payload.before.satisfied === event.payload.after.satisfied) return null;
-      return event.payload.after.satisfied ? "依赖已满足" : "依赖不再满足";
+      return event.payload.after.satisfied
+        ? tr("依赖已满足", "dependencies met")
+        : tr("依赖不再满足", "dependencies no longer met");
     case "claim.created":
-      return because("领取了任务", event.payload.blockedReason);
+      return because(tr("领取了任务", "claimed the issue"), event.payload.blockedReason);
     case "claim.ended":
       return event.payload.reason === "delivered"
         ? null
@@ -174,40 +225,55 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
     case "progress.reported":
       return event.payload.text;
     case "question.opened":
-      return "提出了问题";
+      return tr("提出了问题", "asked a question");
     case "question.answered":
-      return event.payload.version > 1 ? "改了答复" : "答复了问题";
+      return event.payload.version > 1
+        ? tr("改了答复", "changed the answer")
+        : tr("答复了问题", "answered the question");
     case "question.withdrawn":
-      return "撤回了问题";
+      return tr("撤回了问题", "withdrew the question");
     case "delivery.submitted":
-      return `提交了第 ${event.payload.number} 次交付`;
+      return tr(
+        `提交了第 ${event.payload.number} 次交付`,
+        `submitted delivery ${event.payload.number}`,
+      );
     case "delivery.withdrawn":
-      return "撤回了交付";
+      return tr("撤回了交付", "withdrew the delivery");
     case "delivery.accepted":
-      return event.payload.exempt ? "免验收，已完成" : because("通过了交付", event.payload.note);
+      return event.payload.exempt
+        ? tr("免验收，已完成", "completed without review")
+        : because(tr("通过了交付", "accepted the delivery"), event.payload.note);
     case "delivery.rejected":
-      return because("退回了交付", event.payload.reason);
+      return because(tr("退回了交付", "rejected the delivery"), event.payload.reason);
     case "discussion.updated":
-      return { created: "发起了讨论", edited: "编辑了讨论", replied: "回复了讨论" }[
-        event.payload.action
-      ];
+      return {
+        created: tr("发起了讨论", "started the discussion"),
+        edited: tr("编辑了讨论", "edited the discussion"),
+        replied: tr("回复了讨论", "replied to the discussion"),
+      }[event.payload.action];
     case "document.updated":
       return {
-        created: "新建了文档",
-        edited: "编辑了文档",
-        archived: "归档了文档",
-        restored: "恢复了文档",
+        created: tr("新建了文档", "created the document"),
+        edited: tr("编辑了文档", "edited the document"),
+        archived: tr("归档了文档", "archived the document"),
+        restored: tr("恢复了文档", "restored the document"),
       }[event.payload.action];
     case "milestone.updated":
-      return `${{ created: "新建了", edited: "修改了", deleted: "删除了" }[event.payload.action]}里程碑“${event.payload.name}”`;
+      return tr(
+        `${VERBS[event.payload.action]}里程碑“${event.payload.name}”`,
+        `${VERBS[event.payload.action]} milestone “${event.payload.name}”`,
+      );
     case "cycle.updated":
-      return `${{ created: "新建了", edited: "修改了", closed: "结束了", deleted: "删除了" }[event.payload.action]}周期 ${event.payload.number}`;
+      return tr(
+        `${VERBS[event.payload.action]}周期 ${event.payload.number}`,
+        `${VERBS[event.payload.action]} cycle ${event.payload.number}`,
+      );
     case "settings.updated":
       return settingsText(event.payload, memberName);
     case "comment.created":
-      return "发表了评论";
+      return tr("发表了评论", "commented");
     case "comment.updated":
-      return "编辑了评论";
+      return tr("编辑了评论", "edited a comment");
     case "mention.created":
     case "reply.created":
       return null;
@@ -232,7 +298,10 @@ export function EventLine({
   own?: boolean;
   members: Member[];
 }): ReactNode {
-  const text = describe(event, (id) => members.find((m) => m.id === id)?.name ?? "未知成员");
+  const text = describe(
+    event,
+    (id) => members.find((m) => m.id === id)?.name ?? tr("未知成员", "Unknown member"),
+  );
   if (!text) return null;
   let subject: ReactNode = showIssue && event.identifier && (
     <Link href={`/issue/${event.identifier}`}>{event.identifier}</Link>
@@ -293,7 +362,7 @@ export function EventFeed(scope: { project?: string; member?: string }) {
   return (
     <>
       <Failed error={error} />
-      {events?.length === 0 && <Empty>还没有操作</Empty>}
+      {events?.length === 0 && <Empty>{tr("还没有操作", "No activity yet")}</Empty>}
       <ol className="activity page">
         {events?.map((event) => (
           <EventLine
@@ -309,7 +378,7 @@ export function EventFeed(scope: { project?: string; member?: string }) {
       </ol>
       {hasNextPage && (
         <button type="button" className="quiet more" onClick={() => void fetchNextPage()}>
-          更早
+          {tr("更早", "Show earlier")}
         </button>
       )}
     </>

@@ -15,6 +15,7 @@ import {
   type WriteOptions,
   type WriteResult,
 } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import { type Db, readOnly } from "../db/open.ts";
 import { documentReaders } from "./documents/readers.ts";
 import { countUnread, readIssueInbox } from "./exchange/inbox.ts";
@@ -128,12 +129,18 @@ const readers: Readers<Exclude<QueryName, EventQuery>> = {
     loadHistory(db, (await findIssue(db, args.issue)).id, args.after, args.limit),
   "question.get": async ({ db }, args) => {
     const [question] = await loadQuestions(db, { questionId: args.question });
-    if (!question) throw new SignalError("not_found", "提问不存在", { ref: args.question });
+    if (!question)
+      throw new SignalError("not_found", tr("提问不存在", "Question not found"), {
+        ref: args.question,
+      });
     return question;
   },
   "delivery.get": async ({ db }, args) => {
     const [delivery] = await loadDeliveries(db, { deliveryId: args.delivery });
-    if (!delivery) throw new SignalError("not_found", "交付不存在", { ref: args.delivery });
+    if (!delivery)
+      throw new SignalError("not_found", tr("交付不存在", "Delivery not found"), {
+        ref: args.delivery,
+      });
     return delivery;
   },
   "comment.list": async ({ db }, args) =>
@@ -165,7 +172,9 @@ export function parse<T>(schema: { safeParse: (input: unknown) => unknown }, inp
     | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
   if (parsed.success) return parsed.data;
   const issues = parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
-  const message = issues.map((i) => (i.path ? `${i.path}：${i.message}` : i.message)).join("；");
+  const message = issues
+    .map((i) => (i.path ? `${i.path}${tr("：", ": ")}${i.message}` : i.message))
+    .join(tr("；", "; "));
   throw new SignalError("invalid_input", message, { issues });
 }
 
@@ -204,14 +213,25 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
             unread: await countUnread(trx, tx.member.id),
           };
         }
-        throw new SignalError("idempotency_conflict", "该幂等键已用于不同的请求", {
-          key: idempotencyKey,
-        });
+        throw new SignalError(
+          "idempotency_conflict",
+          tr(
+            "该幂等键已用于不同的请求",
+            "This idempotency key was already used for a different request",
+          ),
+          {
+            key: idempotencyKey,
+          },
+        );
       }
     }
     const acknowledged = (args as { readUpTo?: number }).readUpTo ?? readUpTo;
     if (acknowledged !== undefined && acknowledged > tx.startSeq) {
-      throw new SignalError("invalid_input", "readUpTo 超过了最新位置", { position: tx.startSeq });
+      throw new SignalError(
+        "invalid_input",
+        tr("readUpTo 超过了最新位置", "readUpTo is beyond the latest position"),
+        { position: tx.startSeq },
+      );
     }
 
     const handler = handlers[name] as (tx: Tx, args: unknown) => Promise<Outcome<unknown>>;

@@ -1,5 +1,6 @@
 import type { QueryArgs, QueryOutput, ReadResult } from "../contract/index.ts";
 import { SignalError } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import { toHistory } from "../core/index.ts";
 import { findIssue, findMember, findProject } from "../core/refs.ts";
 import { latestSeq, requireMember } from "../core/tx.ts";
@@ -20,13 +21,20 @@ export async function listEvents(
   const position = await latestSeq(db);
   const { after, before } = input;
   if (after !== undefined && before !== undefined) {
-    throw new SignalError("invalid_input", "after 与 before 只能给出一个");
+    throw new SignalError(
+      "invalid_input",
+      tr("after 与 before 只能给出一个", "Give either after or before, not both"),
+    );
   }
   if (after === undefined && before === undefined) {
     return { data: { events: [], position, hasMore: false }, position };
   }
   if (after !== undefined && after > position) {
-    throw new SignalError("invalid_input", "位置晚于最新事件", { position });
+    throw new SignalError(
+      "invalid_input",
+      tr("位置晚于最新事件", "The position is later than the latest event"),
+      { position },
+    );
   }
 
   let query = db

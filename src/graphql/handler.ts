@@ -1,6 +1,7 @@
 import { GraphQLError } from "graphql";
 import { createHandler } from "graphql-http";
 import type { Actor, SignalService } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import { createGraphqlSchema } from "./schema.ts";
 
 type GraphqlContext = Actor & Record<PropertyKey, unknown>;
@@ -22,7 +23,7 @@ function formatError(error: Readonly<GraphQLError | Error>): GraphQLError | Erro
   if (error.extensions.code) return error;
   const { nodes, source, positions, path } = error;
   if (path) console.error(error);
-  return new GraphQLError(path ? "服务内部错误" : error.message, {
+  return new GraphQLError(path ? tr("服务内部错误", "Internal server error") : error.message, {
     nodes,
     source,
     positions,

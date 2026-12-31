@@ -47,37 +47,38 @@ import {
   type ProjectField,
   setField,
 } from "../fields.tsx";
+import { plural, REGION, tr } from "../i18n.ts";
 import { ENDED, HEALTH, PRIORITIES, PROJECT_STATES } from "../names.ts";
 import { attempt, Empty, Failed, IconButton, type MenuItem, openMenu, PageHeader } from "../ui.tsx";
 import { DeleteViewButton, FavoriteButton, openSaveViewMenu } from "../views.tsx";
 
 const LAYOUTS = {
-  list: ["列表", <List key="list" />],
-  board: ["看板", <Columns3 key="board" />],
-  timeline: ["时间线", <ChartGantt key="timeline" />],
+  list: [tr("列表", "List"), <List key="list" />],
+  board: [tr("看板", "Board"), <Columns3 key="board" />],
+  timeline: [tr("时间线", "Timeline"), <ChartGantt key="timeline" />],
 } as const;
 const SORTS = {
-  name: "名称",
-  priority: "优先级",
-  targetDate: "目标日期",
-  startDate: "开始日期",
-  updatedAt: "最近修改",
-  createdAt: "创建时间",
-  completion: "完成率",
+  name: tr("名称", "Name"),
+  priority: tr("优先级", "Priority"),
+  targetDate: tr("目标日期", "Target date"),
+  startDate: tr("开始日期", "Start date"),
+  updatedAt: tr("最近修改", "Updated"),
+  createdAt: tr("创建时间", "Created"),
+  completion: tr("完成率", "Progress"),
 } as const satisfies Record<NonNullable<ProjectDisplay["sort"]>["field"], string>;
 const PROPERTIES = {
-  identifier: "短码",
-  progress: "现状",
-  health: "健康度",
-  priority: "优先级",
-  lead: "负责人",
-  team: "团队",
-  labels: "标签",
-  startDate: "开始日期",
-  targetDate: "目标日期",
-  issues: "任务",
-  state: "状态",
-  updated: "最近修改",
+  identifier: tr("短码", "Identifier"),
+  progress: tr("现状", "Latest update"),
+  health: tr("健康度", "Health"),
+  priority: tr("优先级", "Priority"),
+  lead: tr("负责人", "Lead"),
+  team: tr("团队", "Team"),
+  labels: tr("标签", "Labels"),
+  startDate: tr("开始日期", "Start date"),
+  targetDate: tr("目标日期", "Target date"),
+  issues: tr("任务", "Issues"),
+  state: tr("状态", "Status"),
+  updated: tr("最近修改", "Updated"),
 } as const satisfies Record<ProjectProperty, string>;
 type Property = ProjectProperty;
 
@@ -131,7 +132,7 @@ const STATES = ["active", "planned", "paused", "completed", "canceled"];
 const ratio = ({ completion: { done, total } }: Project) => (total ? done / total : 0);
 
 function compare(a: Project, b: Project, sort: Display["sort"]): number {
-  const byName = a.name.localeCompare(b.name, "zh-CN");
+  const byName = a.name.localeCompare(b.name, REGION);
   if (!sort) return STATES.indexOf(a.state) - STATES.indexOf(b.state) || byName;
   const sign = sort.direction === "asc" ? 1 : -1;
   if (sort.field === "name") return byName * sign;
@@ -172,7 +173,7 @@ export function ProjectsPage() {
   const [query, setQuery] = useState(stored);
   return (
     <ProjectBrowser
-      title={<h1>项目</h1>}
+      title={<h1>{tr("项目", "Projects")}</h1>}
       query={query}
       changed={JSON.stringify(query) !== JSON.stringify({ filter: NO_FILTER, display: DEFAULT })}
       setQuery={(next) => {
@@ -198,7 +199,8 @@ export function TeamProjects({
 export function ProjectViewPage({ id }: { id: string }) {
   const { data: views, error } = useRead("project_view.list", {});
   const view = views?.find((v) => v.id === id);
-  if (!view) return views ? <Empty>没有这个视图</Empty> : <Failed error={error} />;
+  if (!view)
+    return views ? <Empty>{tr("没有这个视图", "View not found")}</Empty> : <Failed error={error} />;
   return <SavedView key={view.version} view={view} />;
 }
 
@@ -296,7 +298,7 @@ function ProjectBrowser({
         actions={
           actions ?? (
             <button type="button" className="quiet" onClick={() => createProject(team)}>
-              <Plus /> 新建项目
+              <Plus /> {tr("新建项目", "New project")}
             </button>
           )
         }
@@ -304,14 +306,14 @@ function ProjectBrowser({
           <>
             {changed && (
               <IconButton
-                label="保存视图"
+                label={tr("保存视图", "Save view")}
                 onClick={(event) => openSaveMenu(query, view, event.currentTarget)}
               >
                 <Save />
               </IconButton>
             )}
             <IconButton
-              label="筛选"
+              label={tr("筛选", "Filter")}
               onClick={(event) => openFilter(filter, update, event.currentTarget)}
             >
               <ListFilter />
@@ -323,10 +325,10 @@ function ProjectBrowser({
                 onChange={(layout) => update({ layout })}
               />
               <Choice
-                label={board ? "列" : "分组"}
+                label={board ? tr("列", "Columns") : tr("分组", "Grouping")}
                 value={groupBy ?? ""}
                 options={[
-                  ...(board ? [] : [["", "不分组"] as [string, string]]),
+                  ...(board ? [] : [["", tr("不分组", "No grouping")] as [string, string]]),
                   ...Object.entries(PROJECT_FIELDS),
                 ]}
                 onChange={(key) => update({ groupBy: (key || null) as ProjectField | null })}
@@ -339,14 +341,14 @@ function ProjectBrowser({
               />
               <hr />
               <Choice
-                label="已结束的项目"
+                label={tr("已结束的项目", "Completed projects")}
                 value={display.ended}
                 options={Object.entries(ENDED)}
                 onChange={(ended) => update({ ended: ended as EndedRange })}
               />
               {groupBy && !board && (
                 <Switch
-                  label="空分组"
+                  label={tr("空分组", "Empty groups")}
                   checked={display.emptyGroups}
                   onChange={(emptyGroups) => update({ emptyGroups })}
                 />
@@ -363,7 +365,7 @@ function ProjectBrowser({
       />
       <ProjectFilters filter={filter} update={update} />
       <Failed error={error} />
-      {projects?.length === 0 && <Empty>没有项目</Empty>}
+      {projects?.length === 0 && <Empty>{tr("没有项目", "No projects")}</Empty>}
       {items.length > 0 && display.layout === "list" && (
         <ProjectTable groups={groups} groupBy={groupBy} shown={shown} />
       )}
@@ -375,9 +377,9 @@ function ProjectBrowser({
       )}
       {hidden > 0 && (
         <p className="hidden-count">
-          {hidden} 个项目未显示
+          {tr(`${hidden} 个项目未显示`, `${plural(hidden, "project")} hidden`)}
           <button type="button" className="quiet" onClick={() => update({ ended: "all" })}>
-            显示
+            {tr("显示", "Show")}
           </button>
         </p>
       )}
@@ -385,13 +387,13 @@ function ProjectBrowser({
   );
 }
 
-const FILTERS = { ...PROJECT_FIELDS, label: "标签" } as const;
+const FILTERS = { ...PROJECT_FIELDS, label: tr("标签", "Labels") } as const;
 type FilterField = keyof typeof FILTERS;
 
 const openFilter = (filter: ProjectFilter, update: Update, anchor: Element) =>
   openMenu({
     anchor,
-    placeholder: "筛选",
+    placeholder: tr("筛选", "Filter"),
     items: (Object.keys(FILTERS) as FilterField[]).map((field) => ({
       key: field,
       label: FILTERS[field],
@@ -410,7 +412,7 @@ async function filterItems(field: FilterField): Promise<Omit<MenuItem, "run">[]>
   }
   const labels = await read("label.list", {});
   return [
-    { key: "none", label: "无标签" },
+    { key: "none", label: tr("无标签", "No labels") },
     ...labels.map((label) => ({
       key: label.id,
       label: label.group ? `${label.group.name} / ${label.name}` : label.name,
@@ -458,13 +460,13 @@ function ProjectFilters({ filter, update }: { filter: ProjectFilter; update: Upd
   if (!chosen.length) return null;
   const nameOf = (field: FilterField, key: string) => {
     const own = { lead: members, team: teams, label: labels }[field as "lead"];
-    if (key === "me") return "我";
+    if (key === "me") return tr("我", "Me");
     if (!own) return valueName(field as Fixed, key);
-    return key === "none" ? "无" : (own.find((item) => item.id === key)?.name ?? key);
+    return key === "none" ? tr("无", "None") : (own.find((item) => item.id === key)?.name ?? key);
   };
   return (
     <div className="filters">
-      <ul aria-label="筛选条件">
+      <ul aria-label={tr("筛选条件", "Filters")}>
         {chosen.map((field) => (
           <li key={field}>
             <div className="condition">
@@ -476,10 +478,10 @@ function ProjectFilters({ filter, update }: { filter: ProjectFilter; update: Upd
                   void openFilterValues(field, filter, update, event.currentTarget)
                 }
               >
-                {filter[field].map((key) => nameOf(field, key)).join("、")}
+                {filter[field].map((key) => nameOf(field, key)).join(tr("、", ", "))}
               </button>
               <IconButton
-                label="移除条件"
+                label={tr("移除条件", "Remove condition")}
                 onClick={() => update({ filter: { ...filter, [field]: [] } })}
               >
                 <X />
@@ -496,7 +498,7 @@ type Fixed = "state" | "health" | "priority";
 function valueName(field: Fixed, key: string) {
   if (field === "state") return PROJECT_STATES[key as ProjectState];
   if (field === "priority") return PRIORITIES[key as Priority];
-  return HEALTH[key as ProjectHealth] ?? "未填写";
+  return HEALTH[key as ProjectHealth] ?? tr("未填写", "Not set");
 }
 
 function GroupTitle({ group, field }: { group: Group; field: ProjectField }) {
@@ -511,9 +513,9 @@ function GroupTitle({ group, field }: { group: Group; field: ProjectField }) {
   >;
   const name =
     field === "lead"
-      ? (lead?.name ?? "无负责人")
+      ? (lead?.name ?? tr("无负责人", "No lead"))
       : field === "team"
-        ? (team?.name ?? "无团队")
+        ? (team?.name ?? tr("无团队", "No team"))
         : valueName(field, group.key);
   return (
     <>
@@ -602,7 +604,7 @@ function ProjectTable({
       <table>
         <thead>
           <tr>
-            {["名称", ...columns.map((name) => PROPERTIES[name])].map((name) => (
+            {[tr("名称", "Name"), ...columns.map((name) => PROPERTIES[name])].map((name) => (
               <th key={name} scope="col">
                 {name}
               </th>
@@ -766,7 +768,10 @@ function Timeline({ groups, groupBy }: { groups: Group[]; groupBy: ProjectField 
           <div className="track">
             {months.map((month) => (
               <span key={month.getTime()} style={{ left: x(month.getTime()) }}>
-                {month.getMonth() === 0 ? `${month.getFullYear()}年` : `${month.getMonth() + 1}月`}
+                {month.toLocaleDateString(
+                  REGION,
+                  month.getMonth() === 0 ? { year: "numeric" } : { month: tr("long", "short") },
+                )}
               </span>
             ))}
             <i className="today" style={{ left: x(today) }} />
@@ -793,7 +798,10 @@ function Timeline({ groups, groupBy }: { groups: Group[]; groupBy: ProjectField 
                       href={`/project/${project.key}`}
                       className={project.targetDate || project.endedAt ? "span" : "span open"}
                       style={{ left: x(from), width: Math.max(DAY_WIDTH * 2, x(to) - x(from)) }}
-                      title={`${dateOf(new Date(from))} 至 ${project.targetDate ?? (project.endedAt ? dateOf(new Date(project.endedAt)) : "未定")}`}
+                      title={tr(
+                        `${dateOf(new Date(from))} 至 ${project.targetDate ?? (project.endedAt ? dateOf(new Date(project.endedAt)) : "未定")}`,
+                        `${dateOf(new Date(from))} to ${project.targetDate ?? (project.endedAt ? dateOf(new Date(project.endedAt)) : "TBD")}`,
+                      )}
                     >
                       <span style={{ width: `${ratio(project) * 100}%` }} />
                     </Link>

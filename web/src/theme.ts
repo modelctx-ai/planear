@@ -1,4 +1,9 @@
-export const THEMES = { system: "跟随系统", light: "浅色", dark: "深色" } as const;
+import { tr } from "./i18n.ts";
+export const THEMES = {
+  system: tr("跟随系统", "System"),
+  light: tr("浅色", "Light"),
+  dark: tr("深色", "Dark"),
+} as const;
 export type Theme = keyof typeof THEMES;
 
 export const currentTheme = (): Theme => {

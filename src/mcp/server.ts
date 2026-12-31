@@ -10,6 +10,7 @@ import {
   type TasksExtension,
 } from "@modelcontextprotocol/server/ext/tasks";
 import { SignalError, type SignalService } from "../contract/index.ts";
+import { tr } from "../contract/locale.ts";
 import { registerResources } from "./resources.ts";
 import { type Caller, listTools, resolveActor, tools } from "./tools.ts";
 import { isWaitable, toolResult, WAITABLE } from "./waits.ts";
@@ -25,7 +26,8 @@ export interface McpOptions {
 }
 
 /** 开头 512 个字符须能独立说明主流程，部分客户端只显示这一段。 */
-export const INSTRUCTIONS = `Signal 管理项目与 Issue：领取任务、汇报、提问、交付、验收，以及建项目和拆任务。做一条 Issue 的顺序：
+export const INSTRUCTIONS = tr(
+  `Signal 管理项目与 Issue：领取任务、汇报、提问、交付、验收，以及建项目和拆任务。做一条 Issue 的顺序：
 1. claim_mine 查看本会话已领取的任务；没有则用 issue_claim 领取指定编号，或 issue_claim_next 领取下一条。领取成功后再动手，响应已含任务和项目说明。
 2. 用 progress_report 汇报现状。需要人拍板时用 question_ask，不要代答；没有别的可做时用 question_get 并设 wait 等答复。
 3. 完成后用 delivery_submit 提交说明和证据，dependents.awaits 列出的字段填进 result。不能继续时用 claim_release 写明交接说明。
@@ -33,7 +35,17 @@ export const INSTRUCTIONS = `Signal 管理项目与 Issue：领取任务、汇�
 出错时返回 code、message、facts。claim_lost 表示领取已结束，停止工作。already_claimed、assigned_to_other、blocked 表示换一条，不要自动接管。human_required 表示停下等人，不要绕过。
 新建前先用 issue_list 搜索，避免重复。做事时发现的新工作用 issue_create 记录，并填 discoveredFrom。
 工具按用途分域，说明以域名开头，按需搜索：执行（领取、汇报、提问、交付）、规划（项目、Issue、依赖）、把关（验收）、归类（标签、状态、视图）、交流（评论、讨论、收件箱）、观察（总览、历史、事件）。
-完整做法见 Skills：work 领取到交付、plan 拆分任务、review 验收，也可读取资源 skill://work/SKILL.md 等。issue://WEB-42、project://WEB、view://<ID>、document://<ID> 可直接读取。`;
+完整做法见 Skills：work 领取到交付、plan 拆分任务、review 验收，也可读取资源 skill://work/SKILL.md 等。issue://WEB-42、project://WEB、view://<ID>、document://<ID> 可直接读取。`,
+  `Signal manages projects and issues: claiming work, reporting, asking questions, delivering and reviewing, as well as creating projects and breaking work down. How to work on an issue:
+1. Call claim_mine to see what this session has already claimed. If nothing, claim a given issue with issue_claim, or the next one with issue_claim_next. Start only after the claim succeeds. The response already includes the issue and its project description.
+2. Report progress with progress_report. When a human has to decide, use question_ask and do not answer for them. If there is nothing else to do, call question_get with wait to wait for the answer.
+3. When done, submit a note and evidence with delivery_submit, and fill in result with the fields listed in dependents.awaits. If you cannot continue, use claim_release and leave a handoff note.
+notices.unseen in write responses is new input from humans. Handle it first, then pass the response's position as the next readUpTo. Queries have no notices. When there is unread input, position stops before it. unread in every response is the number of unread inbox items. When it is above 0, use inbox_list to see assignments, mentions, replies and questions, and mark them with inbox_mark_read once handled.
+Errors return code, message and facts. claim_lost means the claim has ended: stop working. already_claimed, assigned_to_other and blocked mean pick another issue: do not take over on your own. human_required means stop and wait for a human: do not work around it.
+Search with issue_list before creating anything, to avoid duplicates. Record new work you discover along the way with issue_create, and fill in discoveredFrom.
+Tools are grouped by domain, and each description starts with its domain, so search as needed: Work (claim, report, ask, deliver), Plan (projects, issues, dependencies), Review (accept, reject), Organize (labels, statuses, views), Exchange (comments, discussions, inbox), Observe (overview, history, events).
+See the Skills for the full procedures: work from claim to delivery, plan to break work down, review to check deliveries. They can also be read as resources such as skill://work/SKILL.md. issue://WEB-42, project://WEB, view://<ID> and document://<ID> can be read directly.`,
+);
 
 const LIST_TTL_MS = 300_000;
 
@@ -59,7 +71,11 @@ export function createMcpServer(options: McpOptions, caller: Caller): McpServer 
   mcp.server.setRequestHandler("tools/call", async (request, ctx): Promise<CallToolResult> => {
     const { name, arguments: args = {} } = request.params;
     const tool = tools.get(name);
-    if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `没有工具 ${name}`);
+    if (!tool)
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
+        tr(`没有工具 ${name}`, `No tool named ${name}`),
+      );
     try {
       const actor = resolveActor(caller, ctx.mcpReq._meta, args);
       const result = await tool.call(service, actor, args);
@@ -75,7 +91,10 @@ export function createMcpServer(options: McpOptions, caller: Caller): McpServer 
         return { content: [{ type: "text", text: JSON.stringify(error) }], isError: true };
       }
       onerror(error);
-      throw new ProtocolError(ProtocolErrorCode.InternalError, "服务内部错误");
+      throw new ProtocolError(
+        ProtocolErrorCode.InternalError,
+        tr("服务内部错误", "Internal server error"),
+      );
     }
   });
   registerResources(mcp, service, caller);

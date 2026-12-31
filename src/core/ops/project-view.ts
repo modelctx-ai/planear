@@ -1,4 +1,5 @@
 import { SignalError } from "../../contract/index.ts";
+import { tr } from "../../contract/locale.ts";
 import { loadProjectViews, readProjectView, resolveProjectFilter } from "../teams/project-views.ts";
 import { newId, type Tx } from "../tx.ts";
 import { emitView, type Handlers } from "./shared.ts";
@@ -13,9 +14,16 @@ const viewOutcome = (tx: Tx, id: string) => ({ data: async () => ({ view: await 
 async function requireOwned(tx: Tx, id: string) {
   const view = await readProjectView(tx.db, id, tx.member.id);
   if (view.owner_id !== tx.member.id) {
-    throw new SignalError("not_allowed", "只有创建者能修改项目视图，可另存为新视图", {
-      ownerId: view.owner_id,
-    });
+    throw new SignalError(
+      "not_allowed",
+      tr(
+        "只有创建者能修改项目视图，可另存为新视图",
+        "Only the creator can edit this project view. Save it as a new view instead",
+      ),
+      {
+        ownerId: view.owner_id,
+      },
+    );
   }
   return view;
 }
@@ -46,10 +54,14 @@ export const projectViewOps: Handlers<
   async "project_view.update"(tx, args) {
     const view = await requireOwned(tx, args.view);
     if (view.version !== args.version) {
-      throw new SignalError("version_conflict", "项目视图已被修改", {
-        version: view.version,
-        current: await load(tx, view.id),
-      });
+      throw new SignalError(
+        "version_conflict",
+        tr("项目视图已被修改", "The project view has been changed"),
+        {
+          version: view.version,
+          current: await load(tx, view.id),
+        },
+      );
     }
     const before = await load(tx, view.id);
     await tx.db

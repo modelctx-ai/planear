@@ -8,6 +8,7 @@ import { CycleDates, CycleIcon, Progress } from "../bits.tsx";
 import { Browser, type Query } from "../browser.tsx";
 import { canClose, closeCycle, createCycle, cyclePath, openCycleActions } from "../cycles.tsx";
 import { DISPLAY } from "../display.tsx";
+import { tr } from "../i18n.ts";
 import { cycleName } from "../names.ts";
 import { Empty, Failed, IconButton, PageHeader, Tabs } from "../ui.tsx";
 import { TeamProjects } from "./projects.tsx";
@@ -21,23 +22,29 @@ export function TeamPage({ team: key, tab }: { team: string; tab?: string | unde
   const { data: teams, error } = useRead("team.list", {});
   const team = teams?.find((t) => t.key === key);
   const scope = useMemo<Filter>(() => ({ field: "team", op: "in", values: [key] }), [key]);
-  if (!team) return teams ? <Empty>没有这个团队</Empty> : <Failed error={error} />;
+  if (!team)
+    return teams ? <Empty>{tr("没有这个团队", "Team not found")}</Empty> : <Failed error={error} />;
   const header = {
     title: (
       <Crumbs>
         <h1>{team.name}</h1>
-        <Link href="/settings/teams" aria-label="团队设置" title="团队设置">
+        <Link
+          className="crumb-settings"
+          href="/settings/teams"
+          aria-label={tr("团队设置", "Team settings")}
+          title={tr("团队设置", "Team settings")}
+        >
           <Settings />
         </Link>
       </Crumbs>
     ),
     tabs: (
       <Tabs
-        label="团队"
+        label={tr("团队", "Team")}
         items={[
-          { href: `/team/${key}`, name: "任务", exact: true },
-          { href: `/team/${key}/cycles`, name: "周期" },
-          { href: `/team/${key}/projects`, name: "项目" },
+          { href: `/team/${key}`, name: tr("任务", "Issues"), exact: true },
+          { href: `/team/${key}/cycles`, name: tr("周期", "Cycles") },
+          { href: `/team/${key}/projects`, name: tr("项目", "Projects") },
         ]}
       />
     ),
@@ -48,7 +55,7 @@ export function TeamPage({ team: key, tab }: { team: string; tab?: string | unde
 }
 
 const Crumbs = ({ children }: { children: ReactNode }) => (
-  <nav className="crumbs" aria-label="位置">
+  <nav className="crumbs" aria-label={tr("位置", "Breadcrumb")}>
     {children}
   </nav>
 );
@@ -64,12 +71,12 @@ function Cycles({ team, header }: { team: Team; header: { title: ReactNode; tabs
         {...header}
         actions={
           <button type="button" className="quiet" onClick={() => void createCycle(team.id)}>
-            <Plus /> 新建周期
+            <Plus /> {tr("新建周期", "New cycle")}
           </button>
         }
       />
       <Failed error={error} />
-      {cycles?.length === 0 && <Empty>没有周期</Empty>}
+      {cycles?.length === 0 && <Empty>{tr("没有周期", "No cycles")}</Empty>}
       {[...open, ...closed].map((cycle) => (
         <div key={cycle.id} className="row cycle" data-cycle={cycle.number}>
           <CycleIcon cycle={cycle} />
@@ -100,7 +107,7 @@ const CycleActions = ({ cycle, onDelete }: { cycle: Cycle; onDelete?: () => void
     <span className="icon-gap" />
   ) : (
     <IconButton
-      label={`${cycleName(cycle)}的操作`}
+      label={tr(`${cycleName(cycle)}的操作`, `${cycleName(cycle)} actions`)}
       onClick={(event) => openCycleActions(cycle, event.currentTarget, onDelete)}
     >
       <Ellipsis />
@@ -132,7 +139,7 @@ export function CyclePage({ team, number }: { team: string; number: string }) {
           <CycleProgress cycle={cycle} />
           {canClose(cycle) && (
             <button type="button" onClick={() => void closeCycle(cycle)}>
-              结束周期
+              {tr("结束周期", "Complete cycle")}
             </button>
           )}
           {!cycle.closedAt && (

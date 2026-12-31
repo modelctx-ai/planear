@@ -1,15 +1,11 @@
 import { ListFilter, Plus, X } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
-import {
-  type Filter,
-  type FilterCondition,
-  type Phase,
-  type Priority,
-  relativeDays,
-} from "../../src/contract/index.ts";
+import { relativeDays } from "../../src/contract/day.ts";
+import type { Filter, FilterCondition, Phase, Priority } from "../../src/contract/index.ts";
 import { searchIssues } from "./actions.tsx";
 import { read, useRead } from "./api.ts";
 import { Avatar, Dot, labelColor, PhaseIcon, PriorityIcon, sessionName, Time } from "./bits.tsx";
+import { plural, tr } from "./i18n.ts";
 import { cycleName, FACTS, PHASES, PRIORITIES } from "./names.ts";
 import { attempt, Dialog, IconButton, type MenuItem, openDialog, openMenu, textOf } from "./ui.tsx";
 
@@ -18,7 +14,7 @@ interface Group {
   mode: "all" | "any";
   items: Filter[];
 }
-const JOINERS = { all: "且", any: "或" } as const;
+const JOINERS = { all: tr("且", "and"), any: tr("或", "or") } as const;
 const OTHER = { all: "any", any: "all" } as const;
 
 const isGroup = (filter: Filter): filter is Exclude<Filter, FilterCondition> =>
@@ -42,40 +38,49 @@ const slot =
   };
 
 const PICKS = {
-  phase: "状态",
-  status: "具体状态",
-  priority: "优先级",
-  label: "标签",
-  assignee: "经办人",
-  creator: "创建者",
-  claimant: "领取者",
-  claimant_session: "会话",
-  follower: "关注者",
-  question_addressee: "答复对象",
-  project: "项目",
-  team: "团队",
-  cycle: "周期",
-  milestone: "里程碑",
-  project_label: "项目标签",
-  parent: "父任务",
-  assignee_kind: "经办人类型",
-  creator_kind: "创建者类型",
-  archived: "归档",
+  phase: tr("状态", "Status"),
+  status: tr("具体状态", "Exact status"),
+  priority: tr("优先级", "Priority"),
+  label: tr("标签", "Label"),
+  assignee: tr("经办人", "Assignee"),
+  creator: tr("创建者", "Creator"),
+  claimant: tr("领取者", "Claimant"),
+  claimant_session: tr("会话", "Session"),
+  follower: tr("关注者", "Subscriber"),
+  question_addressee: tr("答复对象", "Question for"),
+  project: tr("项目", "Project"),
+  team: tr("团队", "Team"),
+  cycle: tr("周期", "Cycle"),
+  milestone: tr("里程碑", "Milestone"),
+  project_label: tr("项目标签", "Project label"),
+  parent: tr("父任务", "Parent issue"),
+  assignee_kind: tr("经办人类型", "Assignee type"),
+  creator_kind: tr("创建者类型", "Creator type"),
+  archived: tr("归档", "Archived"),
 } as const;
 type Pick = keyof typeof PICKS;
 
 const DATES = {
-  due: "截止日期",
-  created: "创建日期",
-  updated: "最近活动",
-  ended: "结束日期",
+  due: tr("截止日期", "Due date"),
+  created: tr("创建日期", "Created date"),
+  updated: tr("最近活动", "Updated date"),
+  ended: tr("结束日期", "Completed date"),
 } as const;
 type DateField = keyof typeof DATES;
 type DateCondition = Extract<FilterCondition, { op: "between" }>;
 
-const WORDS = { text: "包含", comment: "评论包含" } as const;
+const WORDS = {
+  text: tr("包含", "Contains"),
+  comment: tr("评论包含", "Comments contain"),
+} as const;
 
-const OPERATORS = { in: "是", not_in: "不是", any: "含任一", all: "全含", none: "不含" } as const;
+const OPERATORS = {
+  in: tr("是", "is"),
+  not_in: tr("不是", "is not"),
+  any: tr("含任一", "includes any of"),
+  all: tr("全含", "includes all of"),
+  none: tr("不含", "includes none of"),
+} as const;
 type Operator = keyof typeof OPERATORS;
 /** 其余字段只能是「属于其中之一」。 */
 const operatorsOf = (field: string): Operator[] => {
@@ -121,8 +126,8 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
       const teams = await read("team.list", {});
       const cycles = await Promise.all(teams.map((t) => read("cycle.list", { team: t.id })));
       return [
-        { key: "current", label: "当前周期" },
-        { key: "empty", label: "无周期", condition: { field, op: "empty" } },
+        { key: "current", label: tr("当前周期", "Current cycle") },
+        { key: "empty", label: tr("无周期", "No cycle"), condition: { field, op: "empty" } },
         ...cycles
           .flatMap((own) => own.toReversed())
           .map((c) => ({ key: c.id, label: `${c.teamKey} ${cycleName(c)}` })),
@@ -130,7 +135,7 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
     }
     case "milestone":
       return [
-        { key: "empty", label: "无里程碑", condition: { field, op: "empty" } },
+        { key: "empty", label: tr("无里程碑", "No milestone"), condition: { field, op: "empty" } },
         ...(await read("project.list", {})).flatMap((p) =>
           p.milestones.map((m) => ({ key: m.id, label: `${p.key} ${m.name}` })),
         ),
@@ -146,11 +151,11 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
       if (field === "project_label") return options;
       const groups = new Map(labels.flatMap((l) => (l.group ? [[l.group.id, l.group.name]] : [])));
       return [
-        { key: "empty", label: "无标签", condition: { field, op: "empty" } },
+        { key: "empty", label: tr("无标签", "No labels"), condition: { field, op: "empty" } },
         ...options,
         ...[...groups].map(([value, name]) => ({
           key: `empty ${value}`,
-          label: `${name} / 无`,
+          label: tr(`${name} / 无`, `${name} / None`),
           condition: { field: "label_group", op: "empty", value } as const,
         })),
       ];
@@ -192,20 +197,29 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
       const members = await read("member.list", {});
       const nobody: Option[] =
         field === "assignee"
-          ? [{ key: "empty", label: "无经办人", condition: { field, op: "empty" } }]
+          ? [
+              {
+                key: "empty",
+                label: tr("无经办人", "No assignee"),
+                condition: { field, op: "empty" },
+              },
+            ]
           : field === "question_addressee"
-            ? [{ key: "empty", label: "未指定", condition: { field, op: "empty" } }]
+            ? [{ key: "empty", label: tr("未指定", "Anyone"), condition: { field, op: "empty" } }]
             : [];
       return [
-        { key: "me", label: "我" },
+        { key: "me", label: tr("我", "Me") },
         ...nobody,
         ...members.map((m) => ({ key: m.id, label: m.name, icon: <Avatar member={m} /> })),
       ];
     }
   }
 }
-const KINDS = { human: "人", agent: "Agent" } as const;
-const ARCHIVED = { only: "仅归档", all: "含归档" } as const;
+const KINDS = { human: tr("人", "Human"), agent: "Agent" } as const;
+const ARCHIVED = {
+  only: tr("仅归档", "Archived only"),
+  all: tr("含归档", "Including archived"),
+} as const;
 
 const valuesOf = (condition: Filter | null): string[] =>
   condition && "values" in condition ? condition.values : [];
@@ -248,10 +262,14 @@ const openValues = (field: Pick, condition: Filter | null, put: Put, anchor: Anc
 const OFFSETS = { past: [0, -1, -3, -7, -14, -30, -90], due: [-1, 0, 1, 3, 7, 14, 30] };
 const relative = (days: number) => (days ? `today${days > 0 ? "+" : ""}${days}` : "today");
 function daysName(days: number): string {
-  const named = { "-1": "昨天", 0: "今天", 1: "明天" }[days];
+  const named = {
+    "-1": tr("昨天", "yesterday"),
+    0: tr("今天", "today"),
+    1: tr("明天", "tomorrow"),
+  }[days];
   if (named) return named;
   const count = Math.abs(days);
-  return `${count % 7 ? `${count} 天` : `${count / 7} 周`}${days < 0 ? "前" : "后"}`;
+  return `${count % 7 ? tr(`${count} 天`, `${plural(count, "day")}`) : tr(`${count / 7} 周`, `${plural(count / 7, "week")}`)}${days < 0 ? tr("前", " ago") : tr("后", " from now")}`;
 }
 function Day({ day }: { day: string }) {
   const days = relativeDays(day);
@@ -277,19 +295,19 @@ function openDays(
       ...OFFSETS[field === "due" ? "due" : "past"].map(item),
       {
         key: "date",
-        label: "指定日期…",
+        label: tr("指定日期…", "Custom date…"),
         selected: value !== undefined && relativeDays(value) === null,
         run: () =>
           openDialog(
             <Dialog
               title={placeholder}
-              submit="确定"
+              submit={tr("确定", "Apply")}
               onSubmit={async (form) => choose(textOf(form, "date"))}
             >
               <input
                 type="date"
                 name="date"
-                aria-label="日期"
+                aria-label={tr("日期", "Date")}
                 required
                 data-focus
                 defaultValue={value && relativeDays(value) === null ? value : undefined}
@@ -314,11 +332,22 @@ const openNewDate = (field: DateField, put: Put, anchor: Anchor) =>
     (day) => put({ field, op: "between", ...(field === "due" ? { to: day } : { from: day }) }),
     anchor,
     field === "due"
-      ? [{ key: "empty", label: "无截止日期", run: () => put({ field, op: "empty" }) }]
+      ? [
+          {
+            key: "empty",
+            label: tr("无截止日期", "No due date"),
+            run: () => put({ field, op: "empty" }),
+          },
+        ]
       : [],
   );
 
-const RANGES = { from: "不早于", to: "不晚于", on: "是", between: "介于" } as const;
+const RANGES = {
+  from: tr("不早于", "on or after"),
+  to: tr("不晚于", "on or before"),
+  on: tr("是", "is"),
+  between: tr("介于", "between"),
+} as const;
 type Range = keyof typeof RANGES;
 const rangeOf = ({ from, to }: DateCondition): Range => {
   if (!to) return "from";
@@ -337,9 +366,13 @@ function openRanges(condition: DateCondition, put: Put, anchor: Anchor) {
     // 只有一端时接着选另一端。
     between: () =>
       from
-        ? openDays({ placeholder: "至", field }, (day) => put({ field, op, from, to: day }), anchor)
+        ? openDays(
+            { placeholder: tr("至", "To"), field },
+            (day) => put({ field, op, from, to: day }),
+            anchor,
+          )
         : openDays(
-            { placeholder: "从", field },
+            { placeholder: tr("从", "From"), field },
             (day) => put({ field, op, from: day, to: known }),
             anchor,
           ),
@@ -360,10 +393,10 @@ const askWords = (field: keyof typeof WORDS, value: string, put: Put) =>
   openDialog(
     <Dialog
       title={WORDS[field]}
-      submit="确定"
+      submit={tr("确定", "Apply")}
       onSubmit={async (form) => put({ field, op: "matches", value: textOf(form, "text") })}
     >
-      <input name="text" aria-label="文字" required data-focus defaultValue={value} />
+      <input name="text" aria-label={tr("文字", "Text")} required data-focus defaultValue={value} />
     </Dialog>,
   );
 
@@ -371,7 +404,7 @@ function openAddMenu(
   group: Group,
   change: (items: Filter[]) => void,
   anchor: Anchor,
-  placeholder = "筛选",
+  placeholder = tr("筛选", "Filter"),
 ) {
   const add = slot(group, -1, change);
   /** 单值字段再次选择时接着改已有的条件，标签可以有多条。 */
@@ -402,11 +435,11 @@ function openAddMenu(
       })),
       {
         key: "group",
-        label: "条件组",
+        label: tr("条件组", "Condition group"),
         run: () => {
           const mode = OTHER[group.mode];
           const nested = (items: Filter[]) => add(items.length ? filterOf({ mode, items }) : null);
-          openAddMenu({ mode, items: [] }, nested, anchor, "条件组");
+          openAddMenu({ mode, items: [] }, nested, anchor, tr("条件组", "Condition group"));
         },
       },
     ],
@@ -434,7 +467,10 @@ export function openFilterMenu(filter: Filter, edit: Edit, anchor: Anchor) {
 }
 
 export const FilterButton = ({ filter, edit }: { filter: Filter; edit: Edit }) => (
-  <IconButton label="筛选 F" onClick={(event) => openFilterMenu(filter, edit, event.currentTarget)}>
+  <IconButton
+    label={tr("筛选 F", "Filter F")}
+    onClick={(event) => openFilterMenu(filter, edit, event.currentTarget)}
+  >
     <ListFilter />
   </IconButton>
 );
@@ -444,7 +480,7 @@ export function FilterBar({ filter, edit }: { filter: Filter; edit: Edit }) {
   if (!group.items.length) return null;
   return (
     <div className="filters">
-      <Conditions label="筛选条件" group={group} change={change} />
+      <Conditions label={tr("筛选条件", "Filters")} group={group} change={change} />
     </div>
   );
 }
@@ -478,7 +514,7 @@ function Conditions({
             )}
             <div className={isGroup(item) ? "condition nested" : "condition"}>
               {isGroup(item) ? <Nested filter={item} put={put} /> : <Parts of={item} put={put} />}
-              <IconButton label="移除条件" onClick={() => put(null)}>
+              <IconButton label={tr("移除条件", "Remove condition")} onClick={() => put(null)}>
                 <X />
               </IconButton>
             </div>
@@ -494,9 +530,9 @@ function Nested({ filter, put }: { filter: Filter; put: Put }) {
   const change = (next: Group) => put(next.items.length ? filterOf(next) : null);
   return (
     <>
-      <Conditions label="条件组" group={group} change={change} />
+      <Conditions label={tr("条件组", "Condition group")} group={group} change={change} />
       <IconButton
-        label="添加条件"
+        label={tr("添加条件", "Add condition")}
         onClick={(event) =>
           openAddMenu(group, (items) => change({ ...group, items }), event.currentTarget)
         }
@@ -541,8 +577,8 @@ function Parts({ of: condition, put }: { of: FilterCondition; put: Put }) {
     return (
       <>
         <Part>{DATES.due}</Part>
-        <Part>是</Part>
-        <Part open={(anchor) => openNewDate("due", put, anchor)}>无</Part>
+        <Part>{tr("是", "is")}</Part>
+        <Part open={(anchor) => openNewDate("due", put, anchor)}>{tr("无", "not set")}</Part>
       </>
     );
   }
@@ -569,11 +605,11 @@ function OperatorPart({ condition, put }: { condition: FilterCondition; put: Put
     const empty = op === "empty";
     return (
       <Part open={() => put({ field, op: empty ? "not_empty" : "empty" })}>
-        {empty ? "是" : "不是"}
+        {empty ? tr("是", "is") : tr("不是", "is not")}
       </Part>
     );
   }
-  if (!("values" in condition)) return <Part>是</Part>;
+  if (!("values" in condition)) return <Part>{tr("是", "is")}</Part>;
   const operators = operatorsOf(condition.field);
   const open: Open = (anchor) =>
     openMenu({
@@ -620,10 +656,10 @@ function Values({ of: condition }: { of: FilterCondition }): ReactNode {
   if (condition.field === "label_group") {
     const { value } = condition;
     const group = labels.find((l) => l.group && [l.group.id, l.group.name].includes(value))?.group;
-    return `${group?.name ?? value} / 无`;
+    return tr(`${group?.name ?? value} / 无`, `${group?.name ?? value} / none`);
   }
   if (condition.op === "empty" || condition.op === "not_empty") {
-    return condition.field === "question_addressee" ? "未指定" : "无";
+    return condition.field === "question_addressee" ? tr("未指定", "Anyone") : tr("无", "none");
   }
   if (condition.field === "creator_kind" || condition.field === "assignee_kind") {
     return KINDS[condition.value];
@@ -631,14 +667,14 @@ function Values({ of: condition }: { of: FilterCondition }): ReactNode {
   if (!("values" in condition)) return null;
 
   const nameOf = (value: string): ReactNode => {
-    if (value === "me") return "我";
+    if (value === "me") return tr("我", "Me");
     switch (condition.field) {
       case "phase":
         return PHASES[value as Phase];
       case "priority":
         return PRIORITIES[value as Priority];
       case "cycle":
-        return value === "current" ? "当前周期" : <CycleName id={value} />;
+        return value === "current" ? tr("当前周期", "Current cycle") : <CycleName id={value} />;
       case "parent":
         return <IssueName id={value} />;
       case "claimant_session":
@@ -666,7 +702,7 @@ function Values({ of: condition }: { of: FilterCondition }): ReactNode {
     <span>
       {condition.values.map((value, index) => (
         <Fragment key={value}>
-          {index > 0 && "、"}
+          {index > 0 && tr("、", ", ")}
           {nameOf(value)}
         </Fragment>
       ))}

@@ -1,6 +1,7 @@
 import type { Cycle, TeamRef } from "../../src/contract/index.ts";
 import { read, write } from "./api.ts";
 import { today } from "./bits.tsx";
+import { plural, tr } from "./i18n.ts";
 import { cycleName } from "./names.ts";
 import { attempt, Dialog, type MenuItem, openDialog, openMenu, textOf } from "./ui.tsx";
 
@@ -14,8 +15,8 @@ export const createCycle = (team: string) => attempt(() => write("cycle.create",
 export const createTeam = (done: (team: TeamRef) => void) =>
   openDialog(
     <Dialog
-      title="新建团队"
-      submit="新建"
+      title={tr("新建团队", "New team")}
+      submit={tr("新建", "Create")}
       onSubmit={async (form) => {
         const { team } = await write("team.create", {
           key: textOf(form, "key").toUpperCase(),
@@ -25,14 +26,20 @@ export const createTeam = (done: (team: TeamRef) => void) =>
       }}
     >
       <div className="pair">
-        <input name="name" required data-focus aria-label="名称" placeholder="名称" />
+        <input
+          name="name"
+          required
+          data-focus
+          aria-label={tr("名称", "Name")}
+          placeholder={tr("名称", "Name")}
+        />
         <input
           name="key"
           required
           maxLength={10}
           pattern="[A-Za-z][A-Za-z0-9]*"
-          aria-label="短码"
-          placeholder="短码，如 FE"
+          aria-label={tr("短码", "Identifier")}
+          placeholder={tr("短码，如 FE", "Identifier, e.g. FE")}
         />
       </div>
     </Dialog>,
@@ -59,8 +66,8 @@ export const closeCycle = (cycle: Cycle) =>
     );
     openDialog(
       <Dialog
-        title={`结束${cycleName(cycle)}`}
-        submit="结束"
+        title={tr(`结束${cycleName(cycle)}`, `Complete ${cycleName(cycle)}`)}
+        submit={tr("结束", "Complete")}
         onSubmit={async (form) => {
           let moveTo = textOf(form, "moveTo") || null;
           if (moveTo === NEW) {
@@ -71,15 +78,20 @@ export const closeCycle = (cycle: Cycle) =>
       >
         {unfinished.total > 0 && (
           <label className="setting">
-            <span className="grow">{unfinished.total} 条未完成的任务移到</span>
+            <span className="grow">
+              {tr(
+                `${unfinished.total} 条未完成的任务移到`,
+                `Move ${plural(unfinished.total, "open issue")} to`,
+              )}
+            </span>
             <select name="moveTo" data-focus>
               {next.map((c) => (
                 <option key={c.id} value={c.id}>
                   {cycleName(c)}
                 </option>
               ))}
-              {next.length === 0 && <option value={NEW}>新的周期</option>}
-              <option value="">不放入周期</option>
+              {next.length === 0 && <option value={NEW}>{tr("新的周期", "New cycle")}</option>}
+              <option value="">{tr("不放入周期", "No cycle")}</option>
             </select>
           </label>
         )}
@@ -91,8 +103,8 @@ const NEW = "new";
 const editCycle = (cycle: Cycle) =>
   openDialog(
     <Dialog
-      title={`修改${cycleName(cycle)}`}
-      submit="保存"
+      title={tr(`修改${cycleName(cycle)}`, `Edit ${cycleName(cycle)}`)}
+      submit={tr("保存", "Save")}
       onSubmit={(form) =>
         write("cycle.update", {
           cycle: cycle.id,
@@ -105,8 +117,8 @@ const editCycle = (cycle: Cycle) =>
       <input
         name="name"
         data-focus
-        aria-label="名称"
-        placeholder={`周期 ${cycle.number}`}
+        aria-label={tr("名称", "Name")}
+        placeholder={tr(`周期 ${cycle.number}`, `Cycle ${cycle.number}`)}
         defaultValue={cycle.name ?? ""}
       />
       <div className="pair">
@@ -114,14 +126,14 @@ const editCycle = (cycle: Cycle) =>
           name="startsOn"
           type="date"
           required
-          aria-label="开始日期"
+          aria-label={tr("开始日期", "Start date")}
           defaultValue={cycle.startsOn}
         />
         <input
           name="endsOn"
           type="date"
           required
-          aria-label="结束日期"
+          aria-label={tr("结束日期", "End date")}
           defaultValue={cycle.endsOn}
         />
       </div>
@@ -130,11 +142,15 @@ const editCycle = (cycle: Cycle) =>
 
 export function openCycleActions(cycle: Cycle, anchor: Element, onDelete?: () => void) {
   const items: (MenuItem | false)[] = [
-    canClose(cycle) && { key: "close", label: "结束周期", run: () => void closeCycle(cycle) },
-    { key: "edit", label: "修改", run: () => editCycle(cycle) },
+    canClose(cycle) && {
+      key: "close",
+      label: tr("结束周期", "Complete cycle"),
+      run: () => void closeCycle(cycle),
+    },
+    { key: "edit", label: tr("修改", "Edit"), run: () => editCycle(cycle) },
     {
       key: "delete",
-      label: "删除",
+      label: tr("删除", "Delete"),
       run: () =>
         void attempt(async () => {
           onDelete?.();

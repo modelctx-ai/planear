@@ -162,6 +162,19 @@ test("入参都可省略或有默认值时，整个 input 可省略", async () =
   assert.equal(calls.length, 5);
 });
 
+test("报错按 Accept-Language 选语言，其他语言用默认的中文", async () => {
+  const messageIn = async (language: string) => {
+    const response = await fetch(`${base}/graphql`, {
+      method: "POST",
+      headers: { "accept-language": language },
+    });
+    return ((await response.json()) as Body).errors[0].message;
+  };
+  assert.match(await messageIn("en-US,en;q=0.9,zh;q=0.8"), /^The token is missing/);
+  assert.match(await messageIn("zh-CN"), /^令牌缺失/);
+  assert.match(await messageIn("fr"), /^令牌缺失/);
+});
+
 test("业务拒绝保留错误码与事实，内部错误不外泄", async () => {
   const error = mock.method(console, "error", () => {});
   respond = () => {

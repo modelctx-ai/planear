@@ -1,0 +1,41 @@
+:root {
+  color-scheme: light dark;
+  --side: light-dark(#f4f3f1, #0e0e0f);
+  --page: light-dark(#fdfcfb, #151516);
+  --raised: light-dark(#ffffff, #1c1c1e);
+  --hover: light-dark(#f1f0ed, #1f1f21);
+  --active: light-dark(#e9e7e4, #29292c);
+  --line: light-dark(#e7e5e1, #262628);
+  --text: light-dark(#23211f, #e8e6e3);
+  --muted: light-dark(#6d6a66, #918f8b);
+  --accent: light-dark(#4d57b8, #6d77d6);
+  --on-accent: light-dark(#fff, #0d0e1a);
+  --working: light-dark(#cf8b0f, #e3ab42);
+  --danger: light-dark(#b93a32, #ec7168);
+  --warn: light-dark(#a96a06, #dfa23c);
+  --good: light-dark(#2f7f52, #52ad79);
+  --shadow: 0 8px 30px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 55%));
+  --text-small: 12px;
+  --radius-dialog: 10px;
+  --radius-panel: 8px;
+  --radius-card: 7px;
+  --radius-control: 6px;
+  --radius-option: 5px;
+  /* 页头一栏的高度，吸顶的组名接在它下面。 */
+  --bar: 44px;
+  font:
+    13px / 1.5 Inter,
+    system-ui,
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans CJK SC",
+    sans-serif;
+  color: var(--text);
+  background: var(--side);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

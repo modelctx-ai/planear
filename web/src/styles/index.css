@@ -1,0 +1,16 @@
+/* 顺序即优先级，后面的覆盖前面的。 */
+@import "./tokens.css";
+@import "./base.css";
+@import "./shell.css";
+@import "./bits.css";
+@import "./list.css";
+@import "./board.css";
+@import "./table.css";
+@import "./timeline.css";
+@import "./settings.css";
+@import "./detail.css";
+@import "./text.css";
+@import "./inbox.css";
+@import "./overlay.css";
+@import "./responsive.css";
+@import "./team.css";

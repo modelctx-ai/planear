@@ -1,0 +1,59 @@
+import { Settings } from "lucide-react";
+import type { ReactNode } from "react";
+import { Link } from "wouter";
+import { useRead } from "../lib/api.ts";
+import { tr } from "../lib/i18n.ts";
+import { Crumbs, PageHeader, Tabs } from "../ui/page.tsx";
+
+export function ProjectHeader({
+  project,
+  actions,
+  tools,
+}: {
+  project: string;
+  actions?: ReactNode;
+  tools?: ReactNode;
+}) {
+  return (
+    <PageHeader
+      title={<ProjectTitle project={project} />}
+      actions={actions}
+      tabs={<ProjectTabs project={project} />}
+      tools={tools}
+    />
+  );
+}
+
+export function ProjectTitle({ project }: { project: string }) {
+  const { data } = useRead("project.get", { project });
+  return (
+    <Crumbs>
+      <Link href="/projects">{tr("项目", "Projects")}</Link>
+      <h1>{data?.name ?? project}</h1>
+      <Link
+        className="crumb-settings"
+        href={`/settings/project/${project}`}
+        aria-label={tr("项目设置", "Project settings")}
+        title={tr("项目设置", "Project settings")}
+      >
+        <Settings />
+      </Link>
+    </Crumbs>
+  );
+}
+
+export function ProjectTabs({ project }: { project: string }) {
+  const base = `/project/${project}`;
+  return (
+    <Tabs
+      label={tr("项目", "Project")}
+      items={[
+        { href: base, name: tr("概览", "Overview"), exact: true },
+        { href: `${base}/issues`, name: tr("任务", "Issues") },
+        { href: `${base}/documents`, name: tr("文档", "Documents") },
+        { href: `${base}/discussions`, name: tr("讨论", "Discussions") },
+        { href: `${base}/activity`, name: tr("活动", "Activity") },
+      ]}
+    />
+  );
+}

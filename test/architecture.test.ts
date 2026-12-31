@@ -32,6 +32,8 @@ const LOWER: Record<string, string[]> = {
   "src/graphql": ["src/core", "src/contract"],
   "src/mcp": ["src/events", "src/core", "src/contract"],
 };
+/** 网页各目录由低到高，只能引用排在前面的。 */
+const WEB = ["lib", "ui", "common", "team", "project", "issue", "pages", "app"];
 
 test("各层只引用下层，core 只从 index.ts 引用", async () => {
   const wrong: string[] = [];
@@ -47,8 +49,18 @@ test("各层只引用下层，core 只从 index.ts 引用", async () => {
   assert.deepEqual(wrong, []);
 });
 
+test("网页的共用部分不引用具体对象，具体对象不引用页面", async () => {
+  const level = (file: string) => WEB.indexOf(file.split("/")[2] ?? "");
+  const wrong = [...(await importsOf("web/src"))].flatMap(([file, targets]) =>
+    targets
+      .filter((to) => to.startsWith("web/src/") && level(file) >= 0 && level(to) > level(file))
+      .map((to) => `${file} → ${to}`),
+  );
+  assert.deepEqual(wrong, []);
+});
+
 test("模块之间没有循环引用", async () => {
-  const graph = await importsOf("src");
+  const graph = new Map([...(await importsOf("src")), ...(await importsOf("web/src"))]);
   const done = new Set<string>();
   const visit = (file: string, path: string[]) => {
     assert.ok(!path.includes(file), [...path.slice(path.indexOf(file)), file].join(" → "));

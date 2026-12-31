@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
-import { signIn } from "../api.ts";
-import { tr } from "../i18n.ts";
+import { signIn } from "../lib/api.ts";
+import { tr } from "../lib/i18n.ts";
 
 export function Login() {
   const [error, setError] = useState("");

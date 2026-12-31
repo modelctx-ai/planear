@@ -1,0 +1,75 @@
+/* 收件箱与讨论 */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.split.chosen {
+  grid-template-columns: 340px minmax(0, 1fr);
+}
+.split.inbox {
+  height: 100%;
+}
+.split.chosen .split-list {
+  border-right: 1px solid var(--line);
+}
+.inbox .split-list,
+.split-detail {
+  min-width: 0;
+  overflow-y: auto;
+}
+.topic {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+.topic-line {
+  position: relative;
+}
+.topic-actions {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+}
+@media (hover: hover) {
+  /* 让出右侧给操作按钮 */
+  .topic-line:is(:hover, :has(.topic-actions :focus-visible)) :is(time, .phase, .health) {
+    visibility: hidden;
+  }
+}
+.topic-line:hover .topic-actions,
+.topic-actions:focus-within {
+  opacity: 1;
+}
+.topic-tools {
+  display: none;
+}
+.topic[aria-current] {
+  background: var(--active);
+}
+.topic-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topic.unread .topic-title:first-child {
+  font-weight: 600;
+}
+.topic.unread .topic-title:first-child::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}

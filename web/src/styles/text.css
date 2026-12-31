@@ -1,0 +1,83 @@
+/* 正文 */
+.markdown {
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.markdown > * + * {
+  margin-top: 0.7em;
+}
+.markdown h1 {
+  font-size: 18px;
+}
+.markdown h2 {
+  font-size: 16px;
+}
+.markdown h3 {
+  font-size: 14px;
+}
+.markdown ul {
+  padding-left: 1.4em;
+  list-style: disc;
+}
+.markdown ol {
+  padding-left: 1.6em;
+  list-style: decimal;
+}
+.markdown ul:has(> .task-list-item) {
+  padding-left: 0;
+  list-style: none;
+}
+.markdown .task-list-item input {
+  width: auto;
+  margin: 0 6px 0 0;
+}
+.markdown code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--hover);
+  font:
+    12.5px ui-monospace,
+    monospace;
+}
+.markdown pre {
+  padding: 10px 12px;
+  overflow-x: auto;
+  border-radius: var(--radius-card);
+  background: var(--hover);
+}
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+.markdown blockquote {
+  margin-left: 0;
+  margin-right: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+.markdown table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.markdown th,
+.markdown td {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.markdown img {
+  display: block;
+  max-width: 100%;
+  max-height: 480px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.markdown .file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}

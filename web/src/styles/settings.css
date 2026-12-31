@@ -1,0 +1,121 @@
+/* 设置 */
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 28px 24px 60px;
+}
+.settings .card {
+  padding: 4px 0;
+}
+.settings section .card {
+  margin-top: 6px;
+}
+.settings h2 {
+  margin-top: 10px;
+}
+.settings .sub-group {
+  justify-content: space-between;
+  padding: 0 12px;
+  border: 0;
+}
+.settings section + section > .sub-group {
+  border-top: 1px solid var(--line);
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  padding: 0 12px;
+}
+.line.heading {
+  padding: 0;
+}
+.line.heading .inline {
+  margin-left: -8px;
+  font-weight: 600;
+}
+.line.disabled > :not(button) {
+  opacity: 0.5;
+}
+.line .grip {
+  cursor: grab;
+}
+.line input[type="color"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 50%;
+}
+.line input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.line input[type="color"]::-webkit-color-swatch {
+  border: 0;
+}
+.inline {
+  padding: 4px 8px;
+  border-color: transparent;
+  background: none;
+}
+.inline:hover {
+  border-color: var(--line);
+}
+.settings .setting {
+  min-height: 42px;
+  padding: 0 12px;
+}
+.settings .setting .inline {
+  width: 220px;
+  border-color: var(--line);
+}
+.table .sub-group {
+  border: 0;
+}
+.table button.bare {
+  vertical-align: middle;
+}
+.setting {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+.setting select {
+  width: auto;
+  max-width: 170px;
+  padding: 4px 6px;
+}
+input[role="switch"] {
+  flex: none;
+  appearance: none;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--muted);
+  cursor: pointer;
+}
+input[role="switch"]::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: translate 0.1s;
+}
+input[role="switch"]:checked {
+  background: var(--accent);
+}
+input[role="switch"]:checked::before {
+  translate: 12px;
+}

@@ -1,86 +1,27 @@
-import { Plus, Settings } from "lucide-react";
-import { Fragment, type ReactNode, useMemo } from "react";
-import { Link } from "wouter";
+import { Plus } from "lucide-react";
+import { Fragment, useMemo } from "react";
 import type { Filter, Project } from "../../../src/contract/index.ts";
-import { EventFeed } from "../activity.tsx";
-import { useRead, write } from "../api.ts";
-import {
-  Avatar,
-  HealthIcon,
-  LabelChip,
-  PriorityIcon,
-  Progress,
-  StateIcon,
-  TeamIcon,
-} from "../bits.tsx";
-import { Browser, type Query } from "../browser.tsx";
-import { DISPLAY } from "../display.tsx";
-import { Editable } from "../editable.tsx";
+import { EventFeed } from "../common/activity.tsx";
+import { Editable } from "../common/editable.tsx";
+import { Browser, type Query } from "../issue/browser.tsx";
+import { DISPLAY } from "../issue/display.tsx";
+import { useRead, write } from "../lib/api.ts";
+import { tr } from "../lib/i18n.ts";
+import { HEALTH, PRIORITIES, PROJECT_STATES } from "../lib/names.ts";
 import {
   openFieldMenu,
   openProjectLabelMenu,
   PROJECT_FIELDS,
   type ProjectField,
   updateProject,
-} from "../fields.tsx";
-import { tr } from "../i18n.ts";
-import { Milestones } from "../milestones.tsx";
-import { HEALTH, PRIORITIES, PROJECT_STATES } from "../names.ts";
-import { Failed, IconButton, PageHeader, Tabs } from "../ui.tsx";
-import { ProjectUpdates, writeUpdate } from "../updates.tsx";
-
-export function ProjectHeader({
-  project,
-  actions,
-  tools,
-}: {
-  project: string;
-  actions?: ReactNode;
-  tools?: ReactNode;
-}) {
-  return (
-    <PageHeader
-      title={<ProjectTitle project={project} />}
-      actions={actions}
-      tabs={<ProjectTabs project={project} />}
-      tools={tools}
-    />
-  );
-}
-
-function ProjectTitle({ project }: { project: string }) {
-  const { data } = useRead("project.get", { project });
-  return (
-    <nav className="crumbs" aria-label={tr("位置", "Breadcrumb")}>
-      <Link href="/projects">{tr("项目", "Projects")}</Link>
-      <h1>{data?.name ?? project}</h1>
-      <Link
-        className="crumb-settings"
-        href={`/settings/project/${project}`}
-        aria-label={tr("项目设置", "Project settings")}
-        title={tr("项目设置", "Project settings")}
-      >
-        <Settings />
-      </Link>
-    </nav>
-  );
-}
-
-function ProjectTabs({ project }: { project: string }) {
-  const base = `/project/${project}`;
-  return (
-    <Tabs
-      label={tr("项目", "Project")}
-      items={[
-        { href: base, name: tr("概览", "Overview"), exact: true },
-        { href: `${base}/issues`, name: tr("任务", "Issues") },
-        { href: `${base}/documents`, name: tr("文档", "Documents") },
-        { href: `${base}/discussions`, name: tr("讨论", "Discussions") },
-        { href: `${base}/activity`, name: tr("活动", "Activity") },
-      ]}
-    />
-  );
-}
+} from "../project/fields.tsx";
+import { ProjectHeader, ProjectTabs, ProjectTitle } from "../project/header.tsx";
+import { Milestones } from "../project/milestones.tsx";
+import { ProjectUpdates, writeUpdate } from "../project/updates.tsx";
+import { Avatar, LabelChip, Progress } from "../ui/bits.tsx";
+import { IconButton } from "../ui/controls.tsx";
+import { HealthIcon, PriorityIcon, StateIcon, TeamIcon } from "../ui/icons.tsx";
+import { Failed } from "../ui/page.tsx";
 
 const BOARD: Query = {
   filter: { all: [] },

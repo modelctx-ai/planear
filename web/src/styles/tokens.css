@@ -4,19 +4,43 @@
   --page: light-dark(#f9f9fa, #121213);
   --raised: light-dark(#ffffff, #1b1b1c);
   /* 浮在页面之上的菜单、对话框和面板 */
-  --over: light-dark(#ffffff, #202022);
+  --over: light-dark(#ffffff, #212122);
   /* 主面板外框 */
-  --edge: light-dark(#e8e8ea, #1a1b1d);
+  --edge: light-dark(#ebebed, #1a1b1d);
   --pill: light-dark(#ffffff, #1c1c1d);
-  --pill-on: light-dark(#e6e6e8, #29292b);
+  --pill-on: light-dark(#ececed, #29292b);
   --thumb: light-dark(#ffffff, #3a3a3d);
-  --hover: light-dark(#f1f1f2, #1a1a1b);
+  --hover: light-dark(#efeff0, #1a1a1b);
   --active: light-dark(#e6e6e8, #29292b);
-  --line: light-dark(#e6e6e8, #252628);
+  /* 侧栏条目悬停与当前、菜单当前项、选中的行 */
+  --side-hover: light-dark(#e7e7e8, #18181a);
+  --side-on: light-dark(#e1e1e2, #232325);
+  --option: light-dark(#f1f1f1, #313234);
+  --picked: light-dark(#dddeea, #242641);
+  /* 新建弹窗的外框与内层 */
+  --frame: light-dark(#f5f5f5, #141415);
+  --sheet: light-dark(#ffffff, #1a1a1b);
+  /* 分隔线与卡片的边。半透明，压在页面、卡片和浮层上深浅一致 */
+  --line: light-dark(rgb(0 0 0 / 6%), rgb(255 255 255 / 7.5%));
+  /* 按钮、输入框、复选框的边，比分隔线清楚一级 */
+  --control: light-dark(rgb(0 0 0 / 13%), rgb(255 255 255 / 10%));
+  /* 浮层的边 */
+  --rim: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 8%));
+  /* 标题和当前项 */
+  --strong: light-dark(#1b1b1b, #ffffff);
   --text: light-dark(#2f2f31, #e3e4e6);
   --muted: light-dark(#5c5c5e, #959597);
+  /* 日期、计数、按键、占位文字 */
+  --faint: light-dark(#717175, #818185);
+  /* 线条图标，不与旁边的文字争 */
+  --icon: light-dark(#6c6c70, #8a8a8e);
+  /* 折叠箭头这类只作提示的图形 */
+  --weak: light-dark(#969799, #626265);
   --accent: light-dark(#5e6ad2, #7a86e0);
-  --on-accent: light-dark(#fff, #0d0e1a);
+  /* 主按钮和其他靛蓝底色，两种主题都配白字 */
+  --primary: #5e6ad2;
+  --primary-hover: light-dark(#5560c2, #6975e2);
+  --on-primary: #fffeff;
   --working: light-dark(#cf8b0f, #e3ab42);
   --danger: light-dark(#b93a32, #ec7168);
   --urgent: light-dark(#e0602a, #f2784b);
@@ -33,7 +57,20 @@
   --tint-red: light-dark(#cc453c, #ef7a70);
   --tint-pink: light-dark(#c5488f, #ec80b9);
   --tint-purple: light-dark(#8a50c7, #b98bea);
-  --shadow: 0 8px 30px light-dark(rgb(0 0 0 / 14%), rgb(0 0 0 / 55%));
+  /* 三级高度：主面板、卡片和按钮；菜单和面板；对话框。浅色靠边线，深色靠叠加 */
+  --shadow-low:
+    0 3px 6px -2px light-dark(rgb(0 0 0 / 2%), transparent),
+    0 1px 1px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 30%));
+  --shadow:
+    0 6px 18px light-dark(rgb(0 0 0 / 3%), transparent),
+    0 3px 8px light-dark(rgb(0 0 0 / 5%), rgb(0 0 0 / 16%)),
+    0 2px 5px light-dark(transparent, rgb(0 0 0 / 14%)),
+    0 1px 1px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 14%));
+  --shadow-dialog:
+    0 9px 48px light-dark(rgb(0 0 0 / 8%), rgb(0 0 0 / 14%)),
+    0 6px 24px light-dark(rgb(0 0 0 / 10%), rgb(0 0 0 / 14%)),
+    0 3px 12px light-dark(transparent, rgb(0 0 0 / 14%)),
+    0 1px 1px light-dark(rgb(0 0 0 / 4%), rgb(0 0 0 / 14%));
   --code: light-dark(#f1f1f2, #1c1c1e);
   --code-keyword: light-dark(#8d4bb5, #c394e0);
   --code-string: light-dark(#2f7f52, #7cc49a);

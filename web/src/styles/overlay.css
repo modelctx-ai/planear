@@ -2,11 +2,37 @@
 dialog,
 .candidates {
   padding: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rim);
   border-radius: var(--radius-dialog);
   background: var(--over);
   color: var(--text);
   box-shadow: var(--shadow);
+}
+/* 出现时从略小处放大并淡入，不移动位置；消失不做动画 */
+:is(.menu, .candidates, .tip):is([open], :popover-open),
+:is(.menu-panel.child, .link-bar, .peek, .shortcuts, .toast, .selection) {
+  animation:
+    grow 0.15s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+    fade 0.05s linear;
+}
+.dialog[open] {
+  --from: 0.95;
+  animation:
+    grow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    fade 0.1s linear;
+}
+.dialog[open]::backdrop {
+  animation: fade 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+@keyframes grow {
+  from {
+    transform: scale(var(--from, 0.98));
+  }
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
 }
 .menu::backdrop {
   background: none;
@@ -48,6 +74,7 @@ dialog,
   border: 0;
   border-radius: var(--radius-pill);
   background: none;
+  box-shadow: none;
   color: var(--muted);
 }
 .segments button:hover {
@@ -55,7 +82,7 @@ dialog,
 }
 .segments button[aria-pressed="true"] {
   background: var(--thumb);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
   color: var(--text);
 }
 .settings .segments {
@@ -78,6 +105,7 @@ dialog,
   color: var(--text);
 }
 .menu.palette {
+  box-shadow: var(--shadow-dialog);
   width: min(720px, calc(100vw - 24px));
   margin: 15vh auto auto;
 }
@@ -104,7 +132,7 @@ dialog,
 .menu-panel.child {
   position: fixed;
   width: 260px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rim);
   border-radius: var(--radius-dialog);
   background: var(--over);
   box-shadow: var(--shadow);
@@ -147,13 +175,13 @@ dialog,
 }
 .menu-panel [role="menu"] {
   max-height: calc(100dvh - 16px);
-  padding: 4px;
+  padding: 6px;
   overflow-y: auto;
   outline: none;
 }
 .menu-panel hr {
   height: 1px;
-  margin: 4px -4px;
+  margin: 6px -6px;
   border: 0;
   background: var(--line);
 }
@@ -221,8 +249,8 @@ dialog,
   font-weight: 600;
 }
 .days [aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 .candidates {
   position: fixed;
@@ -234,7 +262,7 @@ dialog,
 .candidates,
 .menu [role="listbox"] {
   max-height: min(340px, 55vh);
-  padding: 4px;
+  padding: 6px;
   overflow-y: auto;
 }
 .option {
@@ -253,11 +281,10 @@ dialog,
   justify-content: center;
   min-width: 18px;
 }
-.option-icon svg:not(.tinted) {
-  color: var(--muted);
+.option-icon svg:not(.tinted, .phase) {
+  color: var(--icon);
 }
-.option-icon :is(.phase, .priority, .health) svg,
-.option-icon svg.phase {
+.option-icon :is(.priority, .health) svg {
   color: inherit;
 }
 .menu:has(.option-icon .project-key) .option-icon {
@@ -274,10 +301,10 @@ dialog,
 }
 .option.active,
 .candidates .option[aria-selected="true"] {
-  background: var(--active);
+  background: var(--option);
 }
 kbd {
-  color: var(--muted);
+  color: var(--faint);
   font: inherit;
   font-size: var(--text-small);
 }
@@ -285,9 +312,10 @@ kbd {
   width: min(640px, calc(100vw - 24px));
   max-height: 84dvh;
   margin: 9vh auto auto;
+  box-shadow: var(--shadow-dialog);
 }
 .dialog::backdrop {
-  background: rgb(0 0 0 / 32%);
+  background: light-dark(rgb(0 0 0 / 25%), rgb(0 0 0 / 40%));
 }
 .dialog form {
   display: flex;
@@ -341,6 +369,9 @@ kbd {
   width: min(750px, calc(100vw - 24px));
   max-height: calc(100dvh - 134px - 24px);
   margin-top: 134px;
+  padding: 5px;
+  border-radius: 21px;
+  background: var(--frame);
 }
 .dialog.compose.full {
   width: calc(100vw - 96px);
@@ -350,7 +381,15 @@ kbd {
 }
 .compose form {
   height: 100%;
-  max-height: inherit;
+  /* 减去外框的留白和边 */
+  max-height: calc(100dvh - 134px - 24px - 12px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--sheet);
+}
+.compose.full form {
+  max-height: none;
 }
 .compose header h2 {
   font-weight: 500;
@@ -372,7 +411,9 @@ kbd {
 }
 .compose input.title {
   height: 32px;
+  color: var(--strong);
   font-size: 18px;
+  letter-spacing: -0.12px;
 }
 .compose .title ~ textarea {
   min-height: 72px;
@@ -479,7 +520,7 @@ kbd {
   width: min(360px, calc(100vw - 16px));
   padding: 0 16px 16px;
   overflow-y: auto;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rim);
   border-radius: var(--radius-dialog);
   background: var(--over);
   box-shadow: var(--shadow);
@@ -524,9 +565,10 @@ kbd {
 .shortcuts kbd {
   min-width: 20px;
   padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  color: var(--text);
+  border: 1px solid var(--control);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  color: var(--muted);
   text-align: center;
 }
 .toasts {
@@ -546,7 +588,7 @@ kbd {
   gap: 8px;
   max-width: min(420px, calc(100vw - 32px));
   padding: 9px 13px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rim);
   border-radius: 8px;
   background: var(--raised);
   box-shadow: var(--shadow);
@@ -598,7 +640,7 @@ kbd {
   gap: 2px;
   max-width: calc(100vw - 16px);
   padding: 4px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rim);
   border-radius: var(--radius-panel);
   background: var(--raised);
   box-shadow: var(--shadow);
@@ -648,6 +690,7 @@ kbd {
   width: 100%;
   border: 0;
   background: none;
+  box-shadow: none;
   text-align: left;
 }
 .versions-list .option:is(:hover, [aria-pressed="true"]) {
@@ -697,11 +740,11 @@ kbd {
   max-width: 320px;
   margin: 0;
   padding: 4px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--rim);
   border-radius: var(--radius-control);
   background: var(--over);
   color: var(--text);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-low);
   font-size: 12px;
   line-height: 18px;
   white-space: pre-line;

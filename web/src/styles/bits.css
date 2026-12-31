@@ -47,6 +47,7 @@
   padding: 0;
   border: 0;
   background: none;
+  box-shadow: none;
   color: var(--warn);
   font-size: var(--text-small);
 }
@@ -75,10 +76,11 @@
   width: 13px;
   height: 13px;
   fill: none;
-  stroke: var(--line);
+  stroke: var(--control);
   stroke-width: 2;
 }
 .ring .filled {
+  transition: stroke-dasharray 0.6s;
   stroke: var(--accent);
 }
 .avatar {
@@ -134,12 +136,16 @@
   gap: 6px;
   min-height: 24px;
   padding: 0 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control);
   border-radius: var(--radius-pill);
   font-weight: 500;
   background: none;
+  box-shadow: none;
   font-size: var(--text-small);
   white-space: nowrap;
+}
+.chip > svg:not(.phase, .tinted) {
+  color: var(--icon);
 }
 button.chip[aria-pressed="true"] {
   border-color: var(--accent);

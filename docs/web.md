@@ -1,6 +1,6 @@
 # 网页
 
-[返回首页](../README.md) · [契约](design/web-and-agent-surface.md) · [团队与周期](design/teams-and-cycles.md) · [应用流程](workflows.md) · [代码结构](architecture.md)
+[返回首页](../README.md) · [界面设计](ui/README.md) · [契约](design/web-and-agent-surface.md) · [团队与周期](design/teams-and-cycles.md) · [应用流程](workflows.md) · [代码结构](architecture.md)
 
 React 与 Vite，只经 GraphQL 读写。`src/contract` 的类型直接用于网页，查询语句由 `web/documents.ts` 在构建时按服务端 schema 生成，接口改了而网页没跟上时类型检查会失败。
 

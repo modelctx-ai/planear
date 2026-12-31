@@ -80,6 +80,7 @@ const GROUPS: { name: string; at?: RegExp; lines: Line[] }[] = [
       [["["], tr("左侧栏", "Left sidebar")],
       [["]"], tr("右侧栏", "Right sidebar")],
       [["mod+Enter"], tr("提交", "Submit")],
+      [["mod+z"], tr("撤销", "Undo")],
     ],
   },
   {

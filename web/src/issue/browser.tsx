@@ -1,4 +1,14 @@
-import { Columns3, List, PanelRight, Save, Table2 } from "lucide-react";
+import {
+  Archive,
+  Columns3,
+  Download,
+  Ellipsis,
+  Link2,
+  List,
+  PanelRight,
+  Save,
+  Table2,
+} from "lucide-react";
 import { type ReactNode, useMemo, useRef } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { navigate } from "wouter/use-browser-location";
@@ -9,10 +19,11 @@ import { plural, tr } from "../lib/i18n.ts";
 import { useStored } from "../lib/stored.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { useKeys } from "../ui/keys.ts";
-import type { Anchor } from "../ui/overlay.tsx";
+import { type Anchor, copy, type MenuItem, openMenu } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 import { useCreateDefaults } from "./create.tsx";
-import { hidingFilter, IssueDisplayPanel } from "./display.tsx";
+import { DISPLAY, hidingFilter, IssueDisplayPanel } from "./display.tsx";
+import { exportIssues } from "./export.ts";
 import { Facets } from "./facets.tsx";
 import { FilterBar, FilterButton, openFilterMenu } from "./filter/bar.tsx";
 import { filterOf, groupOf } from "./filter/model.ts";
@@ -79,6 +90,8 @@ export function Browser({
   view,
   project,
   actions,
+  panel,
+  more = [],
 }: {
   title: ReactNode;
   tabs?: ReactNode;
@@ -88,6 +101,10 @@ export function Browser({
   view?: View;
   project?: string;
   actions?: ReactNode;
+  /** 放在统计栏上方的内容。有时统计栏默认打开。 */
+  panel?: ReactNode;
+  /** 「⋯」中排在最前的操作。 */
+  more?: MenuItem[];
 }) {
   const { filter, display, update, changed, reset } = useQueryState(defaults, !view);
   const edit = (next: Filter) => update({ filter: next });
@@ -98,9 +115,9 @@ export function Browser({
   const { items, total, error } = useIssues(visible, display.sort);
   const { data: everything } = useRead("issue.list", { filter: full, limit: 1 }, hiding.length > 0);
   const hidden = hiding.length > 0 && everything && total !== undefined && everything.total - total;
-  const [facets, setFacets] = useStored<boolean>("facets");
-
-  const toggleFacets = () => setFacets(facets ? null : true);
+  const [stored, setFacets] = useStored<boolean>(panel ? "facets panel" : "facets");
+  const facets = stored ?? Boolean(panel);
+  const toggleFacets = () => setFacets(!facets);
 
   const filterButton = useRef<HTMLSpanElement>(null);
   const saveButton = useRef<HTMLSpanElement>(null);
@@ -118,11 +135,56 @@ export function Browser({
     "]": toggleFacets,
   });
 
+  const openMore = (anchor: Element) => {
+    const inProject = project && JSON.stringify({ filter: full, display: DISPLAY });
+    openMenu({
+      anchor,
+      placeholder: tr("更多操作", "More actions"),
+      plain: true,
+      items: [
+        ...more,
+        {
+          key: "copy",
+          label: tr("复制链接", "Copy link"),
+          icon: <Link2 />,
+          section: 1,
+          run: () => void copy(location.href),
+        },
+        {
+          key: "export",
+          label: tr("导出 CSV", "Export CSV"),
+          icon: <Download />,
+          section: 1,
+          run: () =>
+            void exportIssues(visible, display.sort, view?.name ?? project ?? tr("任务", "Issues")),
+        },
+        {
+          key: "archive",
+          label: tr("已归档的任务", "Archived issues"),
+          icon: <Archive />,
+          section: 1,
+          run: () =>
+            navigate(inProject ? `/archive?q=${encodeURIComponent(inProject)}` : "/archive"),
+        },
+      ],
+    });
+  };
+
   return (
     <>
       <PageHeader
         title={title}
-        actions={actions}
+        actions={
+          <>
+            {actions}
+            <IconButton
+              label={tr("更多操作", "More actions")}
+              onClick={(event) => openMore(event.currentTarget)}
+            >
+              <Ellipsis />
+            </IconButton>
+          </>
+        }
         tabs={tabs}
         tools={
           <>
@@ -143,7 +205,7 @@ export function Browser({
             <IconButton
               label={tr("统计 ]", "Breakdown ]")}
               className="facets-toggle"
-              pressed={facets === true}
+              pressed={facets}
               onClick={toggleFacets}
             >
               <PanelRight />
@@ -183,7 +245,11 @@ export function Browser({
             </p>
           ) : null}
         </div>
-        {facets && <Facets scope={visible} filter={filter} edit={edit} project={project} />}
+        {facets && (
+          <Facets scope={visible} filter={filter} edit={edit} project={project}>
+            {panel}
+          </Facets>
+        )}
       </div>
     </>
   );

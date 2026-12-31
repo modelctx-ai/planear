@@ -5,7 +5,7 @@ import { plural, tr } from "../lib/i18n.ts";
 import { cycleName } from "../lib/names.ts";
 import { DateInput } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
-import { attempt, type MenuItem, openDialog, openMenu } from "../ui/overlay.tsx";
+import { attempt, type MenuItem, openDialog } from "../ui/overlay.tsx";
 
 /** 周期的操作，团队的周期列表和周期页共用。 */
 
@@ -106,7 +106,8 @@ const editCycle = (cycle: Cycle) =>
     </Dialog>,
   );
 
-export function openCycleActions(cycle: Cycle, anchor: Element, onDelete?: () => void) {
+export function cycleActions(cycle: Cycle, onDelete?: () => void): MenuItem[] {
+  if (cycle.closedAt) return [];
   const items: (MenuItem | false)[] = [
     canClose(cycle) && {
       key: "close",
@@ -124,5 +125,5 @@ export function openCycleActions(cycle: Cycle, anchor: Element, onDelete?: () =>
         }),
     },
   ];
-  openMenu({ anchor, placeholder: cycleName(cycle), items: items.filter((i) => i !== false) });
+  return items.filter((item) => item !== false);
 }

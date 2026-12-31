@@ -18,6 +18,7 @@ import { issueGroupReaders } from "./issue-group.ts";
 import { labelReaders } from "./label.ts";
 import { memberReaders } from "./member.ts";
 import { overviewReaders } from "./overview.ts";
+import { progressReaders } from "./progress.ts";
 import { projectReaders } from "./project.ts";
 import { projectUpdateReaders } from "./project-update.ts";
 import { projectViewReaders } from "./project-view.ts";
@@ -55,6 +56,7 @@ export const readers: Readers<Exclude<QueryName, OuterQuery>> = {
   ...overviewReaders,
   ...projectUpdateReaders,
   ...projectViewReaders,
+  ...progressReaders,
   ...projectReaders,
   ...questionReaders,
   ...recurrenceReaders,

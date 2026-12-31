@@ -21,8 +21,16 @@ main {
     margin-left: var(--gutter);
     margin-right: var(--gutter);
   }
-  .detail > .content > :is(h1, textarea.title) {
+  .detail > .content > :is(.look, h1, textarea.title) {
     order: 0;
+  }
+  .detail > .content > .look {
+    align-self: flex-start;
+    width: 28px;
+    margin: 16px 0 0 calc(var(--gutter) - 4px);
+  }
+  .detail > .content > .look + h1 {
+    margin-top: 0;
   }
   .detail > .content > :is(h1, textarea.title) {
     margin-top: 20px;

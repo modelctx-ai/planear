@@ -4,7 +4,7 @@ import { DiscussionRef } from "./discussion.ts";
 import { DocumentRef } from "./document.ts";
 import { tr } from "./locale.ts";
 import { ProjectUpdateRef } from "./project-update.ts";
-import { IssueRef, Timestamp } from "./types.ts";
+import { IssueRef, SessionRef, Timestamp } from "./types.ts";
 
 /** 正文出现在哪里。issue 指描述与验收标准。 */
 export const TextSource = z.object({
@@ -29,6 +29,7 @@ export const TextRevision = z.object({
   title: z.string().nullable(),
   body: z.string(),
   replacedAt: Timestamp,
+  by: SessionRef.nullable().describe(tr("改掉它的人", "Who replaced it")),
 });
 export type TextRevision = z.infer<typeof TextRevision>;
 
@@ -133,12 +134,15 @@ export const textOperations = {
 export const textQueries = {
   "text.revisions": define(
     tr(
-      "评论、讨论、回复或文档编辑前的原文，最近的在前",
-      "List earlier versions of a comment, discussion, reply or document, most recent first",
+      "任务描述、评论、讨论、回复或文档编辑前的原文，最近的在前",
+      "List earlier versions of an issue description, comment, discussion, reply or document, most recent first",
     ),
     z.object({
       id: text.describe(
-        tr("评论、讨论、回复或文档的 ID", "ID of the comment, discussion, reply or document"),
+        tr(
+          "任务的编号或 ID，评论、讨论、回复或文档的 ID",
+          "Issue identifier or ID, or the ID of a comment, discussion, reply or document",
+        ),
       ),
     }),
     z.array(TextRevision),

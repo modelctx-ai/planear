@@ -127,3 +127,22 @@ test("收藏：各类对象都能收藏，次序只属于自己，归档的不�
   await lead.do("issue.restore", { issue: issue.id });
   assert.deepEqual(await list(), ["说明", issue.identifier, "PT", "前端"]);
 });
+
+test("描述的历史版本从修改记录中取，写明是谁改的", async () => {
+  const world = await World.sample();
+  const edit = async (who: string, description: string) => {
+    const { version } = await world.issue("WEB-45");
+    await world.as(who).do("issue.update", { issue: "WEB-45", version, description });
+  };
+  assert.deepEqual(await world.as("lead").read("text.revisions", { id: "WEB-45" }), []);
+  await edit("lead", "第一版");
+  await edit("frontend", "第二版");
+  const revisions = await world.as("lead").read("text.revisions", { id: "WEB-45" });
+  assert.deepEqual(
+    revisions.map(({ body, by }) => [body, by?.member.handle]),
+    [
+      ["第一版", "frontend"],
+      ["", "lead"],
+    ],
+  );
+});

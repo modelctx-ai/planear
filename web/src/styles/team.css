@@ -35,3 +35,99 @@ div.cycle:not(.row) {
     display: none;
   }
 }
+/* 进度图 */
+.curve-numbers {
+  display: flex;
+  gap: 16px;
+  color: var(--muted);
+}
+.curve-numbers a::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 2px;
+  margin-right: 6px;
+  border-radius: 1px;
+  background: var(--series);
+  vertical-align: middle;
+}
+.curve-numbers b {
+  margin-left: 6px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.curve-numbers a:hover {
+  color: var(--text);
+}
+.curve :is(.total, .cursor) {
+  --series: color-mix(in srgb, var(--muted) 60%, transparent);
+}
+.curve .started {
+  --series: var(--working);
+}
+.curve .done {
+  --series: var(--accent);
+}
+.curve-plot {
+  position: relative;
+  height: 112px;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--line);
+  touch-action: pan-y;
+}
+.curve-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.curve-plot :is(polyline, line) {
+  fill: none;
+  stroke: var(--series, var(--muted));
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.curve-plot polygon {
+  fill: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.curve-plot :is(.pace, .target) {
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 4;
+}
+.curve-plot .cursor {
+  stroke-width: 1px;
+}
+.curve-end {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  outline: 2px solid var(--pill);
+  background: var(--series);
+  pointer-events: none;
+}
+.curve-end.total {
+  background: var(--muted);
+}
+.curve-days {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+.row.cycle + .curve {
+  max-width: 560px;
+  padding: 12px var(--gutter) 20px 40px;
+}
+.facets > .curve {
+  padding: 4px 0 18px;
+}
+.progress-card .curve {
+  padding: 4px 8px 10px;
+}
+.progress-card .tabs {
+  margin: 0 2px 4px;
+}

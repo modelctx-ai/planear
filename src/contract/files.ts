@@ -35,11 +35,9 @@ export const fileOperations = {
     ),
     z.object({
       name: text.max(200).describe(tr("带扩展名的文件名", "File name with its extension")),
-      type: z
-        .string()
-        .regex(/^[\w.+-]+\/[\w.+-]+$/, {
-          error: () => tr("类型须写成 image/png 的形式", "The type must look like image/png"),
-        }),
+      type: z.string().regex(/^[\w.+-]+\/[\w.+-]+$/, {
+        error: () => tr("类型须写成 image/png 的形式", "The type must look like image/png"),
+      }),
       data: z.string().min(1).describe("base64"),
     }),
     z.object({ file: File }),

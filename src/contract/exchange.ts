@@ -214,11 +214,9 @@ export const exchangeOperations = {
           "Issue identifier, or the ID of a comment, discussion, reply or project update",
         ),
       ),
-      emoji: z
-        .string()
-        .refine((value) => EMOJI.test(value), {
-          error: () => tr("须为一个表情字符", "Must be a single emoji"),
-        }),
+      emoji: z.string().refine((value) => EMOJI.test(value), {
+        error: () => tr("须为一个表情字符", "Must be a single emoji"),
+      }),
       on: z.boolean().default(true),
     }),
     z.object({ reactions: z.array(Reaction) }),

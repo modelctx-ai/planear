@@ -25,6 +25,8 @@ test("清单固定为查找加读、写、删除", () => {
     listTools(agent).map((tool) => tool.name),
     ["signal_find", "signal_read", "signal_write", "signal_delete"],
   );
+  // 标了就会让没用到 Signal 的会话也载入全部说明。
+  assert.doesNotMatch(JSON.stringify(listTools(agent)), /alwaysLoad/);
 });
 
 test("清单和服务说明占用的上下文有上限，中英文相同", async () => {

@@ -109,8 +109,6 @@ test("只有人能用的操作不介绍给 Agent，直接调用仍被拒绝", as
     .as("codex/a")
     .do("question.ask", { issue: "WEB-1", body: "用哪版？" });
   const { client } = await connect(t, w, agent("frontend", "f"));
-  const { tools } = await client.listTools();
-  assert.ok(tools.every((tool) => tool._meta?.["anthropic/alwaysLoad"]));
   const listed = await client.callTool({ name: "signal_find", arguments: {} });
   assert.doesNotMatch(JSON.stringify(listed.content), /question\.answer|claim\.revoke/);
   const refused = await client.callTool({

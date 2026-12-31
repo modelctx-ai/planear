@@ -67,7 +67,8 @@ export function prepare(caller: Caller, gate: Gate, steps: Step[]): Ready[] {
       refers = true;
       return `$${name}.${pathsOf(source, [path])[0]}`;
     }) as Record<string, unknown>;
-    if (select && readsWhole(entry.output)) {
+    const whole = readsWhole(entry.output);
+    if (select && whole && !select.includes("*")) {
       throw invalid(
         tr(
           `${entry.name} 的返回要完整阅读，不能用 select`,
@@ -82,7 +83,7 @@ export function prepare(caller: Caller, gate: Gate, steps: Step[]): Ready[] {
     if (!refers) check(entry, input);
     if (as) named.set(as, entry);
     const { fields, ...rest } = input as { fields?: string[] };
-    const chosen = select ?? fields?.map((field) => `items.${field}`);
+    const chosen = whole ? undefined : (select ?? fields?.map((field) => `items.${field}`));
     return { entry, input: fields ? rest : input, as, paths: chosen && pathsOf(entry, chosen) };
   });
 }

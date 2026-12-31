@@ -160,11 +160,7 @@ function toolsFor(caller: Caller): Tool[] {
     inputSchema: inputSchema(findInput) as Tool["inputSchema"],
     annotations: { readOnlyHint: true, openWorldHint: false },
   };
-  // 只有四个工具，Claude Code 直接载入，不必先搜索。
-  return [find, ...GATES.map((gate) => gateTool(caller, gate))].map((tool) => ({
-    ...tool,
-    _meta: { "anthropic/alwaysLoad": true },
-  }));
+  return [find, ...GATES.map((gate) => gateTool(caller, gate))];
 }
 
 const known = new Map<string, Tool[]>();

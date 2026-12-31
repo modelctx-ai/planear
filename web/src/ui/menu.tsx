@@ -120,9 +120,17 @@ function Panel({
   push?: (item: MenuItem, menu: Menu) => void;
   place?: Child;
 }) {
-  const { placeholder, plain = false, typed, search, head, footer, hint, grid } = menu;
+  const { placeholder, plain = false, typed, search, head, footer, hint, grid, loading } = menu;
   const [text, setText] = useState("");
   const [, refresh] = useReducer((n: number) => n + 1, 0);
+  const [ready, setReady] = useState(!loading);
+  useEffect(() => {
+    let current = true;
+    void loading?.then(() => current && setReady(true));
+    return () => {
+      current = false;
+    };
+  }, [loading]);
   const all = typeof menu.items === "function" ? menu.items() : menu.items;
   const [active, setActive] = useState(() =>
     plain
@@ -145,11 +153,9 @@ function Panel({
   });
   const listed = new Set(local.flatMap((item) => item.href ?? []));
   const unlisted = found.filter((item) => !item.href || !listed.has(item.href));
-  const shown = [
-    ...(words.length ? (typed?.(text.trim(), local) ?? []) : []),
-    ...local,
-    ...unlisted,
-  ];
+  const shown = ready
+    ? [...(words.length ? (typed?.(text.trim(), local) ?? []) : []), ...local, ...unlisted]
+    : [];
 
   useEffect(() => {
     if (!search || !text.trim()) {
@@ -372,7 +378,7 @@ function Panel({
               </Fragment>
             );
           })}
-          {shown.length === 0 && !footer && words.length > 0 && (
+          {ready && shown.length === 0 && !footer && words.length > 0 && (
             <p className="menu-none">{tr("没有结果", "No results")}</p>
           )}
         </div>

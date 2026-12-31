@@ -104,7 +104,7 @@ function Workspace() {
     const listen = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
       event.preventDefault();
-      if (!hasOverlay()) void openPalette(project);
+      if (!hasOverlay()) openPalette(project);
     };
     window.addEventListener("keydown", listen);
     return () => window.removeEventListener("keydown", listen);

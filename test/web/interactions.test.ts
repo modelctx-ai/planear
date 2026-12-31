@@ -231,12 +231,6 @@ test("项目动态、模板、全局搜索、链接与快捷键帮助", async (t
   await shortcuts.getByText("归档").first().waitFor();
   await page.keyboard.press("Escape");
   await shortcuts.waitFor({ state: "detached" });
-  // 网络慢时，打开后马上输入的字也不能丢。
-  await page.route("**/graphql", async (route) => {
-    if (route.request().postData()?.includes("projectViewList"))
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-    await route.continue();
-  });
   await page.keyboard.press("Control+k");
   await page.keyboard.type("还没定");
   await option(page, "字段还没定").click();
@@ -356,6 +350,20 @@ test("清单直接勾选：连点都保存，保留他人同时改的内容，�
   await box("新增").click();
   await page.getByText("清单里没有这一项").waitFor();
   assert.equal((await world.issue("WEB-45")).description, "- [ ] 只剩这条");
+});
+
+test("网络慢时，按下 ⌘K 后马上输入的字不丢", async (t) => {
+  const { app, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.getByRole("heading", { name: "修复移动端菜单" }).waitFor();
+  await page.route("**/graphql", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("优先级");
+  await option(page, "优先级").first().waitFor();
+  assert.equal(await page.getByRole("combobox").last().inputValue(), "优先级");
 });
 
 test("命令菜单针对当前任务，数字键选优先级，标签连续选；搜索页", async (t) => {

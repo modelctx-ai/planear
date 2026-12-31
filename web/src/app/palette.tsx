@@ -83,57 +83,64 @@ async function objects(): Promise<MenuItem[]> {
   ];
 }
 
-export const openPalette = (project: string | undefined) =>
-  attempt(async () => {
-    // 不等项目和视图读完，否则打开前输入的字会丢。
-    let named: MenuItem[] = [];
-    const loading = attempt(async () => {
-      named = await objects();
-    });
-    const [target, me] = await Promise.all([currentCommands(), readCached("member.me", {})]);
-    const itemsOf = (commands: Command[], section: string): MenuItem[] =>
-      commands.map(({ name, icon, keys, run }) => ({
-        key: name,
-        label: name,
-        icon,
-        section,
-        hint: keys?.[0] && keyText(keys[0]),
-        run: () => void run(project),
-      }));
-    const everywhere = [
+export function openPalette(project: string | undefined) {
+  const target = currentCommands();
+  let own: MenuItem[] = [];
+  let named: MenuItem[] = [];
+  let others: MenuItem[] = [];
+  const itemsOf = (commands: Command[], section: string): MenuItem[] =>
+    commands.map(({ name, icon, keys, run }) => ({
+      key: name,
+      label: name,
+      icon,
+      section,
+      hint: keys?.[0] && keyText(keys[0]),
+      run: () => void run(project),
+    }));
+  const loading = attempt(async () => {
+    const [commands, found, me] = await Promise.all([
+      target?.load() ?? [],
+      objects(),
+      readCached("member.me", {}),
+    ]);
+    own = commands;
+    named = found;
+    others = accountItems(me);
+  });
+  const menu = (first: () => MenuItem[]): Menu => ({
+    placeholder: tr("输入命令或搜索", "Type a command or search"),
+    loading,
+    items: () => [
+      ...first(),
+      ...recentItems(tr("最近", "Recent")),
       ...itemsOf(CREATE, tr("新建", "Create")),
       ...itemsOf(PLACES, tr("前往", "Go to")),
-      ...accountItems(me),
-    ];
-    const menu = (own: MenuItem[]): Menu => ({
-      placeholder: tr("输入命令或搜索", "Type a command or search"),
-      items: [...own, ...recentItems(tr("最近", "Recent")), ...everywhere],
-      typed: (text) => {
-        const words = text.toLowerCase().split(/\s+/);
-        const seen = new Map<string, number>();
-        return named.filter(({ label, section }) => {
-          if (!words.every((word) => label.toLowerCase().includes(word))) return false;
-          const count = (seen.get(String(section)) ?? 0) + 1;
-          seen.set(String(section), count);
-          return count <= 5;
-        });
+      ...others,
+    ],
+    typed: (text) => {
+      const words = text.toLowerCase().split(/\s+/);
+      const seen = new Map<string, number>();
+      return named.filter(({ label, section }) => {
+        if (!words.every((word) => label.toLowerCase().includes(word))) return false;
+        const count = (seen.get(String(section)) ?? 0) + 1;
+        seen.set(String(section), count);
+        return count <= 5;
+      });
+    },
+    search: async (text) => [
+      ...(await searchAll(text)),
+      {
+        key: "search",
+        label: tr(`搜索“${text}”`, `Search for “${text}”`),
+        icon: <Search />,
+        section: 0,
+        run: () => navigate(`/search?q=${encodeURIComponent(text)}`),
       },
-      search: async (text) => {
-        const [hits] = await Promise.all([searchAll(text), loading]);
-        const all = {
-          key: "search",
-          label: tr(`搜索“${text}”`, `Search for “${text}”`),
-          icon: <Search />,
-          section: 0,
-          run: () => navigate(`/search?q=${encodeURIComponent(text)}`),
-        };
-        return [...hits, all];
-      },
-    });
-    openMenu(
-      target ? { ...menu(target.items), target: { name: target.name, clear: menu([]) } } : menu([]),
-    );
+    ],
   });
+  const clear = menu(() => []);
+  openMenu(target ? { ...menu(() => own), target: { name: target.name, clear } } : clear);
+}
 
 const accountItems = (me: Me): MenuItem[] => {
   const section = tr("其他", "Other");

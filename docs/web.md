@@ -24,6 +24,8 @@ web/src/pages/        各页面
 
 `npm run dev` 启动开发服务器，把请求转给 `SIGNAL_URL`（默认 `http://127.0.0.1:4000`）。
 
+改界面前先读 [ui-craft](../.agents/skills/ui-craft/SKILL.md)，其中有判断标准和截图核对的步骤。
+
 ## 快捷键
 
 | 键 | 动作 |

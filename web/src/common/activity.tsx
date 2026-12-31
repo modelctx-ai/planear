@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Link } from "wouter";
 import type {
   Changes,
@@ -353,9 +353,12 @@ export function EventLine({
   projects = [],
   teams = [],
   own = false,
+  earlier = [],
   members,
 }: {
   event: HistoryEntry;
+  /** 合在同一行的更早几次改动。 */
+  earlier?: HistoryEntry[];
   /** 不在任务页中时标出所属任务。 */
   subject?: boolean;
   /** 不限于一个项目时，标出不属于任务的操作在哪个项目。 */
@@ -365,11 +368,23 @@ export function EventLine({
   own?: boolean;
   members: Member[];
 }): ReactNode {
-  const text = describe(
-    event,
-    (id) => members.find((m) => m.id === id)?.name ?? tr("未知成员", "Unknown member"),
-  );
-  if (!text) return null;
+  const texts = [...earlier, event]
+    .map((each) =>
+      describe(
+        each,
+        (id) => members.find((m) => m.id === id)?.name ?? tr("未知成员", "Unknown member"),
+      ),
+    )
+    .filter(Boolean)
+    // 反复改同一项时，说明相同的只写一次。
+    .filter((each, index, all) => typeof each !== "string" || all.lastIndexOf(each) === index);
+  if (!texts.length) return null;
+  const text = texts.map((each, index) => (
+    <Fragment key={index}>
+      {index > 0 && tr("，", ", ")}
+      {each}
+    </Fragment>
+  ));
   let subject: ReactNode = showIssue && event.identifier && (
     <Link href={`/issue/${event.identifier}`}>{event.identifier}</Link>
   );

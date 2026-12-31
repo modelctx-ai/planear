@@ -17,7 +17,9 @@ export type Count = z.infer<typeof Count>;
 
 const attention = {
   awaitingAnswer: Count.describe(tr("等你答复", "Awaiting your answer")),
-  pendingReview: Count.describe(tr("待验收", "Awaiting review")),
+  pendingReview: Count.describe(
+    tr("待验收，提问都已答复", "Awaiting review, with every question answered"),
+  ),
   unattended: Count.describe(tr("未接手", "Unattended")),
   stalled: Count.describe(tr("停滞", "Stalled")),
   blocked: Count.describe(tr("被阻塞", "Blocked")),

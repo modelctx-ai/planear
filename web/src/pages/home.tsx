@@ -1,4 +1,4 @@
-import { Clipboard } from "lucide-react";
+import { Box, Clipboard } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import type { Count, Issue, ProjectOverview } from "../../../src/contract/index.ts";
@@ -113,7 +113,9 @@ function PendingDelivery({ issue }: { issue: Issue }) {
   const { data } = useRead("issue.get", { issue: issue.id });
   return data?.deliveries
     .filter((d) => d.state === "pending")
-    .map((d) => <DeliveryCard key={d.id} issue={issue} delivery={d} />);
+    .map((d) => (
+      <DeliveryCard key={d.id} issue={issue} delivery={d} acceptance={data.acceptance} />
+    ));
 }
 
 function ProjectRow({ item }: { item: ProjectOverview }) {
@@ -123,7 +125,7 @@ function ProjectRow({ item }: { item: ProjectOverview }) {
   });
   return (
     <div className="row project-row">
-      <span className="project-key">{project.key}</span>
+      <Box className="muted" />
       <Link href={`/project/${project.key}`} className="row-title">
         {project.name}
       </Link>

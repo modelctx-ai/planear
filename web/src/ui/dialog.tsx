@@ -2,6 +2,7 @@ import { X } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { tr } from "../lib/i18n.ts";
 import { IconButton } from "./controls.tsx";
+import { keyName, keyText } from "./keys.ts";
 import { attempt, closeDialog, openDialog } from "./overlay.tsx";
 
 export function Dialog({
@@ -9,15 +10,32 @@ export function Dialog({
   submit,
   onSubmit,
   onDismiss,
+  className = "",
+  heading,
+  tools,
+  extra,
+  ready = true,
+  keys = {},
   children,
 }: {
   title: string;
   /** 只供查看的对话框没有提交按钮。 */
   submit?: string;
-  /** 抛出错误时对话框保持打开。 */
+  /** 抛出错误或得到 false 时对话框保持打开。 */
   onSubmit?: (form: FormData) => Promise<unknown>;
   /** 未提交就关闭时调用。 */
   onDismiss?: (form: FormData) => void;
+  className?: string;
+  /** 排在标题之前，如所属项目。 */
+  heading?: ReactNode;
+  /** 关闭按钮之前的按钮。 */
+  tools?: ReactNode;
+  /** 提交按钮左侧的内容。 */
+  extra?: ReactNode;
+  /** 必填的还没填时不能提交。 */
+  ready?: boolean;
+  /** 只在对话框内有效的快捷键，名称见 keyName。 */
+  keys?: Record<string, () => void>;
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
@@ -38,22 +56,40 @@ export function Dialog({
     if (busy || !onSubmit) return;
     const form = new FormData(event.currentTarget);
     setBusy(true);
-    if (await attempt(() => onSubmit(form))) closeDialog();
+    let stay = false;
+    const sent = await attempt(async () => {
+      stay = (await onSubmit(form)) === false;
+    });
+    if (sent && !stay) closeDialog();
     else setBusy(false);
   };
   return (
-    <dialog ref={box} className="dialog" tabIndex={-1} aria-labelledby={titleId} onClose={dismiss}>
+    <dialog
+      ref={box}
+      className={`dialog ${className}`}
+      tabIndex={-1}
+      aria-labelledby={titleId}
+      onClose={dismiss}
+    >
       <form
         onSubmit={send}
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
-            event.currentTarget.requestSubmit();
+            if (ready) event.currentTarget.requestSubmit();
+            return;
           }
+          const run = keys[keyName(event.nativeEvent)];
+          if (!run) return;
+          event.preventDefault();
+          run();
         }}
       >
         <header>
+          {heading}
           <h2 id={titleId}>{title}</h2>
+          <span className="grow" />
+          {tools}
           <IconButton label={tr("关闭", "Close")} onClick={dismiss}>
             <X />
           </IconButton>
@@ -61,7 +97,13 @@ export function Dialog({
         {children}
         {submit && (
           <footer>
-            <button type="submit" className="primary" disabled={busy}>
+            {extra}
+            <button
+              type="submit"
+              className="primary"
+              title={`${submit} ${keyText("mod+Enter")}`}
+              disabled={busy || !ready}
+            >
               {submit}
             </button>
           </footer>

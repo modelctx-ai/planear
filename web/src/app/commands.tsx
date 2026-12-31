@@ -8,6 +8,7 @@ import {
   Layers,
   LayoutTemplate,
   List,
+  Maximize2,
   PencilLine,
   SquarePen,
   Users,
@@ -36,6 +37,12 @@ export const CREATE: Command[] = [
     icon: <SquarePen />,
     keys: ["c"],
     run: (project) => createIssue({ project }),
+  },
+  {
+    name: tr("全屏新建任务", "New issue in full screen"),
+    icon: <Maximize2 />,
+    keys: ["v"],
+    run: (project) => createIssue({ project }, true),
   },
   {
     name: tr("从模板新建任务", "New issue from template"),

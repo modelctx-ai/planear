@@ -1,30 +1,28 @@
-import { Plus, UsersRound } from "lucide-react";
-import { Fragment, useMemo } from "react";
+import { Calendar, CalendarCheck, Plus, Tag, UsersRound } from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { Link } from "wouter";
 import type { Filter, Project } from "../../../src/contract/index.ts";
 import { EventFeed } from "../common/activity.tsx";
+import { dateMenu } from "../common/dates.tsx";
 import { Editable } from "../common/editable.tsx";
 import { ItemLink } from "../common/links.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
 import { DISPLAY } from "../issue/display.tsx";
 import { useRead, write } from "../lib/api.ts";
+import { shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { HEALTH, PRIORITIES, PROJECT_STATES } from "../lib/names.ts";
 import { useVisited } from "../lib/recent.ts";
-import {
-  openFieldMenu,
-  openProjectLabelMenu,
-  PROJECT_FIELDS,
-  type ProjectField,
-  updateProject,
-} from "../project/fields.tsx";
+import { fieldMenu, PROJECT_FIELDS, projectLabelMenu, updateProject } from "../project/fields.tsx";
 import { ProjectHeader, ProjectTabs, ProjectTitle } from "../project/header.tsx";
 import { Milestones } from "../project/milestones.tsx";
 import { Repositories } from "../project/repositories.tsx";
 import { ProjectUpdates, writeUpdate } from "../project/updates.tsx";
-import { Avatar, LabelChip, None, Progress } from "../ui/bits.tsx";
-import { DateInput, IconButton } from "../ui/controls.tsx";
+import { Avatar, LabelChip, Progress } from "../ui/bits.tsx";
+import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon, PriorityIcon, StateIcon } from "../ui/icons.tsx";
 import { Failed } from "../ui/page.tsx";
+import { Value } from "../ui/value.tsx";
 
 const BOARD: Query = {
   filter: { all: [] },
@@ -57,6 +55,9 @@ export function ProjectOverview({ project: key }: { project: string }) {
       href: `/project/${project.key}`,
     },
   );
+  const { data: updates } = useRead("project_update.list", { project: key, limit: 50 });
+  /** 还没有内容、刚点开来写的部分。 */
+  const [adding, setAdding] = useState<"goal" | "description" | null>(null);
   if (!project) return <Failed error={error} />;
   const save =
     (field: "name" | "goal" | "description" | "progress") => (value: string, version: number) =>
@@ -65,6 +66,11 @@ export function ProjectOverview({ project: key }: { project: string }) {
         version,
         [field]: field === "progress" ? value || null : value,
       });
+  const named = { goal: tr("目标", "Goal"), description: tr("说明", "Description") };
+  const texts = ["goal", "description"] as const;
+  const missing = texts.filter((field) => !project[field] && adding !== field);
+  const silent = updates?.items.length === 0;
+  const { health } = project;
   return (
     <>
       <ProjectHeader project={key} />
@@ -84,29 +90,53 @@ export function ProjectOverview({ project: key }: { project: string }) {
             save={save("progress")}
             place={{ target: project.id, field: "progress" }}
           />
-          <h2>
-            {tr("动态", "Updates")}
-            <IconButton label={tr("发布动态", "Post update")} onClick={() => writeUpdate(project)}>
-              <Plus />
-            </IconButton>
-          </h2>
+          {!silent && (
+            <h2>
+              {tr("动态", "Updates")}
+              <IconButton
+                label={tr("发布动态", "Post update")}
+                onClick={() => writeUpdate(project)}
+              >
+                <Plus />
+              </IconButton>
+            </h2>
+          )}
           <ProjectUpdates project={project} />
-          <h2>{tr("目标", "Goal")}</h2>
-          <Editable
-            label={tr("目标", "Goal")}
-            value={project.goal}
-            version={project.version}
-            save={save("goal")}
-            place={{ target: project.id, field: "goal" }}
-          />
-          <h2>{tr("说明", "Description")}</h2>
-          <Editable
-            label={tr("说明", "Description")}
-            value={project.description}
-            version={project.version}
-            save={save("description")}
-            place={{ target: project.id, field: "description" }}
-          />
+          {texts
+            .filter((field) => !missing.includes(field))
+            .map((field) => (
+              <Fragment key={field}>
+                <h2>{named[field]}</h2>
+                <Editable
+                  label={named[field]}
+                  value={project[field]}
+                  version={project.version}
+                  save={save(field)}
+                  place={{ target: project.id, field }}
+                  writing={adding === field}
+                  onClose={() => setAdding(null)}
+                />
+              </Fragment>
+            ))}
+          {(silent || missing.length > 0) && (
+            <div className="add-parts">
+              {silent && (
+                <button type="button" className="quiet" onClick={() => writeUpdate(project)}>
+                  {tr("发布动态", "Post update")}
+                </button>
+              )}
+              {missing.map((field) => (
+                <button
+                  key={field}
+                  type="button"
+                  className="quiet"
+                  onClick={() => setAdding(field)}
+                >
+                  {named[field]}
+                </button>
+              ))}
+            </div>
+          )}
           {project.links.length > 0 && (
             <ul className="links">
               {project.links.map((link) => (
@@ -118,99 +148,97 @@ export function ProjectOverview({ project: key }: { project: string }) {
           )}
         </article>
         <aside className="properties">
-          <div className="ratio-line">
-            <Progress {...project.completion} />
-            {project.completion.done}/{project.completion.total}
-          </div>
-          <dl>
-            {(Object.keys(PROJECT_FIELDS) as ProjectField[]).map((field) => (
-              <Fragment key={field}>
-                <dt>{PROJECT_FIELDS[field]}</dt>
-                <dd>
-                  <button
-                    type="button"
-                    aria-label={PROJECT_FIELDS[field]}
-                    onClick={(event) => void openFieldMenu(project, field, event.currentTarget)}
-                  >
-                    <FieldValue project={project} field={field} />
-                  </button>
-                </dd>
-              </Fragment>
-            ))}
-            <dt>{tr("标签", "Labels")}</dt>
-            <dd>
-              <button
-                type="button"
-                aria-label={tr("标签", "Labels")}
-                onClick={(event) => void openProjectLabelMenu(project, event.currentTarget)}
-              >
-                {project.labels.map((label) => (
-                  <LabelChip key={label.id} label={label} />
-                ))}
-                {project.labels.length === 0 && <None />}
-              </button>
-            </dd>
-            <dt>{tr("开始日期", "Start date")}</dt>
-            <dd>
-              <DateInput
-                label={tr("开始日期", "Start date")}
-                empty={tr("无", "None")}
-                value={project.startDate ?? ""}
-                onChange={(date) => void updateProject(project, { startDate: date || null })}
-              />
-            </dd>
-            <dt>{tr("目标日期", "Target date")}</dt>
-            <dd>
-              <DateInput
-                label={tr("目标日期", "Target date")}
-                empty={tr("无", "None")}
-                value={project.targetDate ?? ""}
-                onChange={(date) => void updateProject(project, { targetDate: date || null })}
-              />
-            </dd>
-          </dl>
-          <Repositories project={project} />
-          <Milestones project={project} />
+          <section className="values">
+            <Value
+              name={PROJECT_FIELDS.state}
+              value={PROJECT_STATES[project.state]}
+              icon={<StateIcon state={project.state} />}
+              menu={() => fieldMenu(project, "state")}
+            />
+            <Value
+              name={PROJECT_FIELDS.health}
+              value={health && HEALTH[health]}
+              icon={<HealthIcon health={health} />}
+              menu={() => fieldMenu(project, "health")}
+            />
+            <Value
+              name={PROJECT_FIELDS.priority}
+              value={project.priority === "none" ? null : PRIORITIES[project.priority]}
+              icon={<PriorityIcon priority={project.priority} />}
+              menu={() => fieldMenu(project, "priority")}
+            />
+            <Value
+              name={PROJECT_FIELDS.lead}
+              value={project.lead?.name}
+              icon={<Avatar member={project.lead} />}
+              menu={() => fieldMenu(project, "lead")}
+            />
+            <Value
+              name={PROJECT_FIELDS.team}
+              value={project.team?.name}
+              icon={<UsersRound />}
+              menu={() => fieldMenu(project, "team")}
+            />
+            <ProjectDate project={project} field="startDate" name={tr("开始日期", "Start date")} />
+            <ProjectDate
+              project={project}
+              field="targetDate"
+              name={tr("目标日期", "Target date")}
+            />
+            <Value
+              name={tr("标签", "Labels")}
+              value={project.labels.map((label) => label.name).join(tr("、", ", ")) || null}
+              icon={<Tag />}
+              menu={() => projectLabelMenu(project)}
+            >
+              {project.labels.length > 0 &&
+                project.labels.map((label) => <LabelChip key={label.id} label={label} />)}
+            </Value>
+          </section>
+          <section className="values">
+            <Link href={`/project/${key}/issues`} className="completion">
+              <Progress {...project.completion} />
+              <span className="ratio">
+                {project.completion.done}/{project.completion.total}
+              </span>
+            </Link>
+            <Milestones project={project} />
+          </section>
+          <section className="values">
+            <Repositories project={project} />
+          </section>
         </aside>
       </div>
     </>
   );
 }
 
-function FieldValue({ project, field }: { project: Project; field: ProjectField }) {
-  switch (field) {
-    case "state":
-      return (
+function ProjectDate({
+  project,
+  field,
+  name,
+}: {
+  project: Project;
+  field: "startDate" | "targetDate";
+  name: string;
+}) {
+  const day = project[field];
+  const text = day && shortDate(new Date(`${day}T00:00:00`));
+  return (
+    <Value
+      name={name}
+      value={day}
+      icon={field === "startDate" ? <Calendar /> : <CalendarCheck />}
+      menu={() => dateMenu(name, day, (date) => void updateProject(project, { [field]: date }))}
+    >
+      {text && (
         <>
-          <StateIcon state={project.state} /> {PROJECT_STATES[project.state]}
+          {field === "startDate" ? <Calendar /> : <CalendarCheck />}
+          <span title={name}>{text}</span>
         </>
-      );
-    case "health":
-      return (
-        <>
-          <HealthIcon health={project.health} />{" "}
-          {project.health ? HEALTH[project.health] : <None />}
-        </>
-      );
-    case "priority":
-      return (
-        <>
-          <PriorityIcon priority={project.priority} /> {PRIORITIES[project.priority]}
-        </>
-      );
-    case "lead":
-      return (
-        <>
-          <Avatar member={project.lead} /> {project.lead?.name ?? <None />}
-        </>
-      );
-    case "team":
-      return (
-        <>
-          <UsersRound className="muted" /> {project.team?.name ?? <None />}
-        </>
-      );
-  }
+      )}
+    </Value>
+  );
 }
 
 export function ActivityPage({ project }: { project: string }) {

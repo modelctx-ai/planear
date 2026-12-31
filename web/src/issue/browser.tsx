@@ -11,6 +11,7 @@ import { IconButton } from "../ui/controls.tsx";
 import { useKeys } from "../ui/keys.ts";
 import type { Anchor } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
+import { useCreateDefaults } from "./create.tsx";
 import { hidingFilter, IssueDisplayPanel } from "./display.tsx";
 import { Facets } from "./facets.tsx";
 import { FilterBar, FilterButton, openFilterMenu } from "./filter/bar.tsx";
@@ -91,6 +92,7 @@ export function Browser({
   const { filter, display, update, changed, reset } = useQueryState(defaults, !view);
   const edit = (next: Filter) => update({ filter: next });
   const full: Filter = scope ? { all: [scope, filter] } : filter;
+  useCreateDefaults(full);
   const hiding = hidingFilter(display);
   const visible: Filter = hiding.length ? { all: [full, ...hiding] } : full;
   const { items, total, error } = useIssues(visible, display.sort);

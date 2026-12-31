@@ -84,7 +84,18 @@ export const uploads = {
   },
 };
 
-export function AttachButton({ field }: { field: () => HTMLTextAreaElement | null }) {
+/** 上传后得到各文件的 Markdown，每个一行。 */
+export const uploadAll = async (files: File[]) => (await Promise.all(files.map(upload))).join("\n");
+
+export function AttachButton({
+  field,
+  take,
+}: {
+  /** 写进这个输入框的光标处。 */
+  field?: () => HTMLTextAreaElement | null;
+  /** 不在编辑时由调用者决定写到哪里。 */
+  take?: (files: File[]) => void;
+}) {
   return (
     <label className="attach" title={tr("添加图片或附件", "Attach files")}>
       <Paperclip />
@@ -93,10 +104,12 @@ export function AttachButton({ field }: { field: () => HTMLTextAreaElement | nul
         multiple
         aria-label={tr("添加图片或附件", "Attach files")}
         onChange={(event) => {
-          const target = field();
+          const target = field?.();
           const files = [...(event.target.files ?? [])];
           event.target.value = "";
-          if (target && files.length) void insertFiles(target, files);
+          if (!files.length) return;
+          if (target) void insertFiles(target, files);
+          else take?.(files);
         }}
       />
     </label>

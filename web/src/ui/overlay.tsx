@@ -143,9 +143,9 @@ export const confirmMenu = (
 
 export const hasOverlay = () => Boolean(state.menu || state.dialog);
 
-export async function copy(text: string, done = tr("已复制", "Copied")) {
-  await attempt(async () => {
+export async function copy(text: string, done: string | null = tr("已复制", "Copied")) {
+  return attempt(async () => {
     await navigator.clipboard.writeText(text);
-    toast(done);
+    if (done) toast(done);
   });
 }

@@ -76,7 +76,9 @@ export interface Action {
   /** 能否对多条一起做，project 为须在同一项目。 */
   many?: true | "project";
   /** 只在可用时出现。 */
-  when?: (issues: Issue[], context: Context) => boolean;
+  when?: (issues: Issue[]) => boolean;
+  /** 可用与否还要看任务之外的事实。 */
+  given?: (issues: Issue[], context: Context) => boolean;
   /** 展开的选择菜单，与 run 二选一。 */
   menu?: (issues: Issue[]) => Menu | Promise<Menu>;
   /** 返回 false 时按键照常起作用。 */
@@ -227,37 +229,37 @@ export const ACTIONS = {
   deliver: {
     name: tr("交付…", "Deliver…"),
     icon: <SendHorizontal />,
-    when: ([issue], context) => issue?.phase === "in_progress" && holds(issue, context),
+    given: ([issue], context) => issue?.phase === "in_progress" && holds(issue, context),
     run: one(deliver),
   },
   release: {
     name: tr("释放…", "Release…"),
     icon: <Undo2 />,
-    when: ([issue], context) => Boolean(issue?.claim && holds(issue, context)),
+    given: ([issue], context) => Boolean(issue?.claim && holds(issue, context)),
     run: one(endClaim),
   },
   revoke: {
     name: tr("收回…", "Revoke…"),
     icon: <Undo2 />,
-    when: ([issue], context) => Boolean(issue?.claim && !holds(issue, context)),
+    given: ([issue], context) => Boolean(issue?.claim && !holds(issue, context)),
     run: one(endClaim),
   },
   accept: {
     name: tr("通过…", "Accept…"),
     icon: <Check />,
-    when: (_, context) => ![undefined, context.me.id].includes(pendingBy(context)),
+    given: (_, context) => ![undefined, context.me.id].includes(pendingBy(context)),
     run: one(acceptDelivery),
   },
   reject: {
     name: tr("退回…", "Reject…"),
     icon: <CornerUpLeft />,
-    when: (_, context) => ![undefined, context.me.id].includes(pendingBy(context)),
+    given: (_, context) => ![undefined, context.me.id].includes(pendingBy(context)),
     run: one(rejectDelivery),
   },
   withdraw: {
     name: tr("撤回交付", "Withdraw delivery"),
     icon: <Undo2 />,
-    when: (_, context) => pendingBy(context) === context.me.id,
+    given: (_, context) => pendingBy(context) === context.me.id,
     run: one(withdrawDelivery),
   },
 
@@ -318,7 +320,7 @@ export const ACTIONS = {
     icon: <RefreshCw />,
     keys: ["shift+c"],
     many: "project",
-    when: (issues, { project }) =>
+    given: (issues, { project }) =>
       live(issues) && Boolean(project?.team || issues.some((issue) => issue.cycle)),
     menu: cycleMenu,
   },
@@ -327,7 +329,7 @@ export const ACTIONS = {
     icon: <Milestone />,
     keys: ["shift+m"],
     many: "project",
-    when: (issues, { project }) => live(issues) && Boolean(project?.milestones.length),
+    given: (issues, { project }) => live(issues) && Boolean(project?.milestones.length),
     menu: milestoneMenu,
   },
   project: {
@@ -515,8 +517,10 @@ export const ACTIONS = {
     when: all((issue) => !issue.deletedAt && !issue.claim && issue.phase !== "in_review"),
     run: (issues) =>
       attempt(async () => {
-        await write("issue.delete", { issues: issues.map((issue) => issue.id) });
-        undoTo(issues, tr(`已删除 ${countOf(issues)}`, `Deleted ${countOf(issues)}`));
+        const deleted = await write("issue.delete", { issues: issues.map((issue) => issue.id) });
+        const below = deleted.issues.length - issues.length;
+        const rest = below ? tr(` 和 ${below} 条子任务`, ` and ${plural(below, "sub-issue")}`) : "";
+        undoTo(issues, tr("已删除 ", "Deleted ") + countOf(issues) + rest);
       }),
   },
 } as const satisfies Record<string, Action>;
@@ -526,5 +530,5 @@ export const actionOf = (id: ActionId): Action => ACTIONS[id];
 export function isAvailable(action: Action, issues: Issue[], context: Context) {
   if (issues.length > 1 && !action.many) return false;
   if (action.many === "project" && !context.project) return false;
-  return action.when?.(issues, context) ?? true;
+  return (action.when?.(issues) ?? true) && (action.given?.(issues, context) ?? true);
 }

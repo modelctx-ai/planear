@@ -1,29 +1,64 @@
-import { useState } from "react";
+import {
+  Calendar,
+  ChevronRight,
+  Ellipsis,
+  LayoutTemplate,
+  ListTree,
+  Maximize2,
+  Milestone,
+  Minimize2,
+  RefreshCw,
+  Tag,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type {
   Draft,
+  Filter,
+  Issue,
+  IssueRef,
   IssueTemplate,
+  LabelRef,
+  Member,
   Phase,
   Priority,
   Project,
   StatusRef,
 } from "../../../src/contract/index.ts";
-import { LabelChips } from "../common/choices.tsx";
+import { labelMenu, memberItems, priorityItems } from "../common/choices.tsx";
+import { dateMenu } from "../common/dates.tsx";
 import { MarkdownField } from "../common/field.tsx";
+import { AttachButton } from "../common/uploads.tsx";
 import { read, saveDraft, useRead, write } from "../lib/api.ts";
+import { shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES } from "../lib/names.ts";
+import { issuePath } from "../lib/paths.ts";
 import { createProject } from "../project/create.tsx";
-import { DateInput } from "../ui/controls.tsx";
+import { Avatar, Dot, labelColor } from "../ui/bits.tsx";
+import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
-import { attempt, openDialog, toast } from "../ui/overlay.tsx";
+import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
+import { keyText } from "../ui/keys.ts";
+import {
+  type Anchor,
+  attempt,
+  type Menu,
+  type MenuItem,
+  openDialog,
+  showMenu,
+  toast,
+} from "../ui/overlay.tsx";
 import { isOpen } from "./change.ts";
 import type { Content } from "./content-fields.tsx";
+import { issueMenu } from "./pick.tsx";
+import { chooseCycle, chooseMilestone } from "./property-menus.tsx";
+import { copyPrompt } from "./start.tsx";
 
 export interface IssueDefaults {
   project?: string | undefined;
   parent?: string;
-  status?: StatusRef;
+  status?: Pick<StatusRef, "id" | "phase">;
   phase?: Phase;
   priority?: Priority;
   assignee?: string;
@@ -36,251 +71,531 @@ export interface IssueDefaults {
   content?: Content;
 }
 
-export async function createIssue(defaults: IssueDefaults = {}) {
+/** 当前列表的条件，新建时照着预填，建好的任务就在这个列表里。 */
+let page: IssueDefaults = {};
+export function useCreateDefaults(filter: Filter) {
+  useEffect(() => {
+    page = defaultsOf(filter);
+    return () => {
+      page = {};
+    };
+  });
+}
+function defaultsOf(filter: Filter): IssueDefaults {
+  if ("all" in filter) return Object.assign({}, ...filter.all.map(defaultsOf));
+  if (!("values" in filter) || filter.values.length !== 1) return {};
+  const { field, op, values } = filter;
+  const [value] = values as [string];
+  if (field === "label" && op !== "none") return { labels: [value] };
+  if (op !== "in") return {};
+  if (field === "phase") return isOpen(value as Phase) ? { phase: value as Phase } : {};
+  if (field === "priority") return { priority: value as Priority };
+  if (field === "project" || field === "assignee" || field === "milestone" || field === "cycle")
+    return { [field]: value };
+  return {};
+}
+
+const LAST = "signal.project";
+
+export async function createIssue(own: IssueDefaults = {}, full = false) {
   await attempt(async () => {
-    const [projects, labels, members, templates] = await Promise.all([
+    const settled = own.parent || own.draft || own.template || own.content;
+    const defaults = settled ? own : { ...page, ...own, project: own.project ?? page.project };
+    const { draft, template } = defaults;
+    const content = template ?? defaults.content;
+    // GraphQL 把草稿中没填的属性返回为 null。
+    const saved = draft?.fields ?? {};
+    const [projects, labels, members, me] = await Promise.all([
       read("project.list", {}),
       read("label.list", {}),
       read("member.list", {}),
-      read("template.list", {}),
+      read("member.me", {}),
     ]);
-    if (!projects.length) return createProject();
+    const parentKey = defaults.parent ?? saved.parent;
+    const parent = parentKey ? await read("issue.get", { issue: parentKey }) : null;
+    const wanted = [
+      parent?.projectId,
+      draft?.projectId,
+      defaults.project,
+      localStorage.getItem(LAST),
+    ];
+    const project =
+      wanted
+        .filter(Boolean)
+        .map((key) => projects.find((p) => p.id === key || p.key === key))
+        .find(Boolean) ?? projects[0];
+    if (!project) return createProject();
+    const assignee = saved.assignee ?? defaults.assignee ?? content?.assignee?.id;
+    const chosen = saved.labels ?? defaults.labels ?? content?.labels?.map((l) => l.id) ?? [];
+    const milestone = saved.milestone ?? defaults.milestone;
+    const status = saved.status ?? defaults.status?.id;
     openDialog(
       <CreateIssue
         projects={projects}
-        labels={labels.filter((l) => !l.disabled)}
-        members={members.filter((m) => !m.disabled)}
-        templates={templates}
-        defaults={defaults}
+        content={{
+          title: draft?.title ?? content?.title ?? "",
+          description: draft?.body ?? content?.description ?? "",
+          acceptance: saved.acceptance ?? content?.acceptance ?? "",
+        }}
+        initial={{
+          project,
+          parent,
+          status: openStatus(project, defaults.phase, status),
+          priority: saved.priority ?? defaults.priority ?? content?.priority ?? "none",
+          assignee:
+            members.find((m) =>
+              assignee === "me" ? m.id === me.id : [m.id, `@${m.handle}`].includes(assignee ?? ""),
+            ) ?? null,
+          labels: labels.filter((l) => !l.disabled && chosen.includes(l.id)),
+          dueDate: saved.dueDate ?? null,
+          milestone: project.milestones.some((m) => m.id === milestone) ? milestone : undefined,
+          cycle: saved.cycle ?? defaults.cycle,
+        }}
+        draft={draft?.id}
+        startFull={full}
       />,
     );
   });
 }
 
+/** 该项目中可以直接新建到的状态。 */
+function openStatus({ statuses }: Project, phase: Phase = "todo", id?: string): StatusRef {
+  const open = statuses.filter((status) => isOpen(status.phase));
+  return (open.find((status) => status.id === id) ??
+    open.find((status) => status.phase === phase) ??
+    open[0]) as StatusRef;
+}
+
+interface Fields {
+  project: Project;
+  parent: IssueRef | null;
+  status: StatusRef;
+  priority: Priority;
+  assignee: Pick<Member, "id" | "name" | "handle" | "kind"> | null;
+  labels: LabelRef[];
+  dueDate: string | null;
+  milestone: string | undefined;
+  cycle: string | undefined;
+}
+
 function CreateIssue({
   projects,
-  labels,
-  members,
-  templates,
-  defaults,
+  initial,
+  content,
+  draft,
+  startFull,
 }: {
   projects: Project[];
-  labels: Awaited<ReturnType<typeof read<"label.list">>>;
-  members: Awaited<ReturnType<typeof read<"member.list">>>;
-  templates: IssueTemplate[];
-  defaults: IssueDefaults;
+  initial: Fields;
+  content: { title: string; description: string; acceptance: string };
+  draft: string | undefined;
+  startFull: boolean;
 }) {
-  const { draft, template } = defaults;
-  const content = template ?? defaults.content;
-  // GraphQL 把草稿中没填的属性返回为 null。
-  const fields = draft?.fields ?? {};
-  const parent = defaults.parent ?? fields.parent ?? undefined;
-  const wanted = draft?.projectId ?? defaults.project;
-  const [projectId, setProject] = useState(
-    projects.find((p) => p.id === wanted || p.key === wanted)?.id ?? projects[0]?.id ?? "",
-  );
-  const [chosen, setChosen] = useState<string[]>(
-    fields.labels ?? defaults.labels ?? content?.labels?.map((l) => l.id) ?? [],
-  );
-  const project = projects.find((p) => p.id === projectId);
-  const usable = templates.filter((t) => !t.project || t.project.id === projectId);
-  /** 模板中填了的才覆盖，已写的内容不清空。 */
-  const apply = (form: HTMLFormElement, id: string) => {
-    const chosenTemplate = usable.find((t) => t.id === id);
-    if (!chosenTemplate) return;
-    const { title, description, acceptance, priority, assignee } = chosenTemplate;
-    const values = { title, description, acceptance, priority, assignee: assignee?.id };
-    for (const [name, value] of Object.entries(values)) {
-      const field = form.elements.namedItem(name);
-      if (value && field && "value" in field) field.value = value;
-    }
-    if (chosenTemplate.labels.length) setChosen(chosenTemplate.labels.map((l) => l.id));
-  };
-  const statuses = project?.statuses.filter((s) => isOpen(s.phase));
-  const team = project?.team?.id;
+  const [fields, setFields] = useState(initial);
+  const patch = (next: Partial<Fields>) => setFields((now) => ({ ...now, ...next }));
+  const { project, parent, status, priority, assignee, labels, dueDate, milestone, cycle } = fields;
+  const [titled, setTitled] = useState(Boolean(content.title.trim()));
+  const [criteria, setCriteria] = useState(content.acceptance);
+  const [writing, setWriting] = useState(Boolean(content.acceptance));
+  const [full, setFull] = useState(startFull);
+  const [another, setAnother] = useState(false);
+  const from = useRef(draft);
+  const title = useRef<HTMLInputElement>(null);
+  const description = useRef<HTMLTextAreaElement>(null);
+  const properties = useRef<HTMLDivElement>(null);
+
+  const team = project.team?.id;
   const { data: cycles = [] } = useRead("cycle.list", { team: team ?? "" }, Boolean(team));
-  const openCycles = team ? cycles.filter((c) => !c.closedAt) : [];
-  const initial = isOpen(defaults.status?.phase ?? "done")
-    ? defaults.status
-    : (statuses?.find((s) => s.id === fields.status) ??
-      statuses?.find((s) => s.phase === (defaults.phase ?? "todo")));
-  const contentOf = (form: FormData) => {
-    const assignee = textOf(form, "assignee");
-    const milestone = textOf(form, "milestone");
-    const cycle = textOf(form, "cycle");
-    const dueDate = textOf(form, "dueDate");
-    return {
-      acceptance: textOf(form, "acceptance"),
-      status: textOf(form, "status"),
-      priority: textOf(form, "priority") as Priority,
-      labels: chosen,
-      ...(assignee && { assignee }),
-      ...(milestone && { milestone }),
-      ...(cycle && { cycle }),
-      ...(dueDate && { dueDate }),
-      ...(parent && { parent }),
-    };
+  const { data: templates = [] } = useRead("template.list", { project: project.id });
+  const chosenCycle = cycles.find((c) => c.id === cycle);
+
+  /** 换项目后，属于原项目或原团队的属性不再适用。 */
+  const moveTo = (next: Project) =>
+    patch({
+      project: next,
+      status: openStatus(next, status.phase),
+      milestone: undefined,
+      ...(next.team?.id !== team && { cycle: undefined }),
+    });
+  /** 模板中填了的才覆盖，已写的内容不清空。 */
+  const apply = async (template: IssueTemplate) => {
+    if (template.title && title.current) title.current.value = template.title;
+    if (template.description && description.current)
+      description.current.value = template.description;
+    if (template.title) setTitled(true);
+    if (template.acceptance) {
+      setCriteria(template.acceptance);
+      setWriting(true);
+    }
+    patch({
+      ...(template.priority && { priority: template.priority }),
+      ...(template.assignee && { assignee: template.assignee }),
+      ...(template.labels.length && { labels: template.labels }),
+    });
   };
+
+  const menus = {
+    project: (): Menu => ({
+      placeholder: tr("项目", "Project"),
+      items: projects.map((p) => ({
+        key: p.id,
+        label: p.name,
+        words: p.key,
+        hint: p.key,
+        selected: p.id === project.id,
+        run: () => p.id !== project.id && moveTo(p),
+      })),
+    }),
+    status: (): Menu => ({
+      placeholder: tr("状态", "Status"),
+      hint: keyText("alt+s"),
+      items: project.statuses
+        .filter((s) => isOpen(s.phase))
+        .map((s, index) => ({
+          key: s.id,
+          label: s.name,
+          icon: <PhaseIcon phase={s.phase} />,
+          digit: index + 1,
+          selected: s.id === status.id,
+          run: () => patch({ status: s }),
+        })),
+    }),
+    priority: (): Menu => ({
+      placeholder: tr("优先级", "Priority"),
+      hint: keyText("alt+p"),
+      items: priorityItems(priority, (next) => patch({ priority: next })),
+    }),
+    assignee: async (): Promise<Menu> => {
+      const members = await read("member.list", {});
+      return {
+        placeholder: tr("指派给", "Assign to"),
+        hint: keyText("alt+a"),
+        items: await memberItems(assignee?.id ?? null, (id) =>
+          patch({ assignee: members.find((m) => m.id === id) ?? null }),
+        ),
+      };
+    },
+    labels: () =>
+      labelMenu(
+        labels,
+        async (change) => {
+          const all = await read("label.list", {});
+          const added = "addLabels" in change ? change.addLabels : [];
+          const dropped = "removeLabels" in change ? change.removeLabels : [];
+          setFields((now) => ({ ...now, labels: relabel(now.labels, all, added, dropped) }));
+        },
+        keyText("alt+l"),
+      ),
+    due: () =>
+      dateMenu(
+        tr("截止日期", "Due date"),
+        dueDate,
+        (day) => patch({ dueDate: day }),
+        keyText("alt+shift+d"),
+      ),
+    milestone: async () => ({
+      ...(await chooseMilestone(project.id, milestone ?? null, (id) =>
+        patch({ milestone: id ?? undefined }),
+      )),
+      hint: undefined,
+    }),
+    cycle: async () => ({
+      ...(await chooseCycle(project.id, cycle ?? null, (id) => patch({ cycle: id ?? undefined }))),
+      hint: undefined,
+    }),
+    parent: () =>
+      issueMenu(
+        tr("设父任务", "Set parent issue"),
+        async (issue: Issue) => {
+          const home = projects.find((p) => p.id === issue.projectId);
+          if (home && home.id !== project.id) moveTo(home);
+          patch({ parent: issue });
+        },
+        parent
+          ? {
+              none: {
+                label: tr("无父任务", "No parent issue"),
+                run: () => patch({ parent: null }),
+              },
+            }
+          : {},
+      ),
+    template: (): Menu => ({
+      placeholder: tr("模板", "Template"),
+      items: templates.map((template) => ({
+        key: template.id,
+        label: template.name,
+        icon: <LayoutTemplate />,
+        run: () => void apply(template),
+      })),
+    }),
+  };
+  type Property = keyof typeof menus;
+  const open = (of: Property, anchor?: Anchor) => void showMenu(menus[of](), anchor);
+  const byKey = (of: Property) => () =>
+    open(of, properties.current?.querySelector(`[data-property="${of}"]`) ?? properties.current);
+
+  /** 没有值的属性收在「⋯」里，选过后排到外面。 */
+  const rest: [Property, string, ReactNode, unknown][] = [
+    ["due", tr("截止日期", "Due date"), <Calendar key="due" />, dueDate],
+    ["cycle", tr("周期", "Cycle"), <RefreshCw key="cycle" />, !team || cycle],
+    [
+      "milestone",
+      tr("里程碑", "Milestone"),
+      <Milestone key="milestone" />,
+      !project.milestones.length || milestone,
+    ],
+    ["parent", tr("父任务", "Parent issue"), <ListTree key="parent" />, parent],
+    ["template", tr("模板", "Template"), <LayoutTemplate key="template" />, !templates.length],
+  ];
+  const more: MenuItem[] = rest
+    .filter(([, , , settled]) => !settled)
+    .map(([key, label, icon]) => ({ key, label, icon, menu: menus[key] }));
+
+  const values = () => ({
+    acceptance: criteria.trim(),
+    status: status.id,
+    priority,
+    labels: labels.map((label) => label.id),
+    ...(assignee && { assignee: assignee.id }),
+    ...(milestone && { milestone }),
+    ...(cycle && { cycle }),
+    ...(dueDate && { dueDate }),
+    ...(parent && { parent: parent.id }),
+  });
   /** 关掉时写过的内容存为草稿。 */
   const keep = (form: FormData) => {
-    const [title, body] = [textOf(form, "title"), textOf(form, "description")];
-    const own = contentOf(form);
-    if (!title && !body && !own.acceptance) return;
+    const [name, body] = [textOf(form, "title"), textOf(form, "description")];
+    if (!name && !body && !criteria.trim()) return;
     void attempt(async () => {
       await saveDraft({
-        ...(draft && { draft: draft.id }),
+        ...(from.current && { draft: from.current }),
         kind: "issue",
-        project: projectId,
-        title,
+        project: project.id,
+        title: name,
         body,
-        fields: own,
+        fields: values(),
       });
       toast(tr("已存为草稿", "Saved as draft"));
     });
   };
+  const send = async (form: FormData) => {
+    const { issue } = await write("issue.create", {
+      project: project.id,
+      title: textOf(form, "title"),
+      description: textOf(form, "description"),
+      ...values(),
+      ...(from.current && { draft: from.current }),
+    });
+    localStorage.setItem(LAST, project.id);
+    toast(
+      tr(`已新建 ${issue.identifier}`, `Created ${issue.identifier}`),
+      false,
+      { label: tr("打开", "Open"), run: () => navigate(issuePath(issue)) },
+      ...(issue.phase === "todo"
+        ? [{ label: tr("复制开工指令", "Copy prompt"), run: () => copyPrompt(issue) }]
+        : []),
+    );
+    if (!another) return;
+    from.current = undefined;
+    if (title.current) title.current.value = "";
+    if (description.current) description.current.value = "";
+    setCriteria("");
+    setWriting(false);
+    setTitled(false);
+    title.current?.focus();
+    return false;
+  };
+
+  const chip = (of: Property, name: string, icon: ReactNode, value?: string) => (
+    <button
+      type="button"
+      className={value ? "chip" : "chip unset"}
+      data-property={of}
+      aria-label={value ? tr(`${name}：${value}`, `${name}: ${value}`) : name}
+      onClick={(event) => open(of, event.currentTarget)}
+    >
+      {icon}
+      {value ?? name}
+    </button>
+  );
   return (
     <Dialog
+      className={full ? "compose full" : "compose"}
       onDismiss={keep}
       title={parent ? tr("新建子任务", "New sub-issue") : tr("新建任务", "New issue")}
-      submit={tr("新建", "Create")}
-      onSubmit={async (form) => {
-        const { issue } = await write("issue.create", {
-          project: projectId,
-          title: textOf(form, "title"),
-          description: textOf(form, "description"),
-          ...contentOf(form),
-          ...(draft && { draft: draft.id }),
-        });
-        toast(tr(`已新建 ${issue.identifier}`, `Created ${issue.identifier}`));
-        if (!parent) navigate(`/issue/${issue.identifier}`);
+      heading={
+        <>
+          <button
+            type="button"
+            className="chip"
+            data-property="project"
+            aria-label={tr(`项目：${project.name}`, `Project: ${project.name}`)}
+            disabled={Boolean(parent)}
+            onClick={(event) => open("project", event.currentTarget)}
+          >
+            {project.name}
+          </button>
+          <ChevronRight className="muted" />
+          {parent && (
+            <>
+              <button
+                type="button"
+                className="chip"
+                data-property="parent"
+                title={parent.title}
+                onClick={(event) => open("parent", event.currentTarget)}
+              >
+                {parent.identifier}
+              </button>
+              <ChevronRight className="muted" />
+            </>
+          )}
+        </>
+      }
+      tools={
+        <IconButton
+          label={full ? tr("还原", "Restore size") : tr("全屏", "Full screen")}
+          onClick={() => setFull(!full)}
+        >
+          {full ? <Minimize2 /> : <Maximize2 />}
+        </IconButton>
+      }
+      extra={
+        <>
+          <AttachButton field={() => description.current} />
+          <span className="grow" />
+          <label className="check">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-checked={another}
+              checked={another}
+              onChange={(event) => setAnother(event.target.checked)}
+            />
+            {tr("继续新建", "Create another")}
+          </label>
+        </>
+      }
+      submit={tr("新建任务", "Create issue")}
+      ready={titled}
+      onSubmit={send}
+      keys={{
+        "alt+s": byKey("status"),
+        "alt+p": byKey("priority"),
+        "alt+a": byKey("assignee"),
+        "alt+l": byKey("labels"),
+        "alt+shift+d": byKey("due"),
+        "alt+shift+p": byKey("project"),
       }}
     >
-      <input
-        name="title"
-        className="title"
-        required
-        data-focus
-        aria-label={tr("标题", "Title")}
-        placeholder={tr("标题", "Title")}
-        defaultValue={draft?.title ?? content?.title}
-      />
-      <MarkdownField
-        name="description"
-        rows={5}
-        aria-label={tr("描述", "Description")}
-        placeholder={tr("描述", "Description")}
-        defaultValue={draft?.body ?? content?.description}
-      />
-      <MarkdownField
-        name="acceptance"
-        rows={3}
-        aria-label={tr("验收标准", "Acceptance criteria")}
-        placeholder={tr("验收标准", "Acceptance criteria")}
-        defaultValue={fields.acceptance ?? content?.acceptance ?? ""}
-      />
-      <div className="properties-row">
-        {usable.length > 0 && (
-          <select
-            aria-label={tr("模板", "Template")}
-            defaultValue={template?.id ?? ""}
-            onChange={(event) => {
-              const { form, value } = event.target;
-              if (form) apply(form, value);
-            }}
-          >
-            <option value="">{tr("不用模板", "No template")}</option>
-            {usable.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <select
-          aria-label={tr("项目", "Project")}
-          value={projectId}
-          disabled={Boolean(parent)}
-          onChange={(event) => setProject(event.target.value)}
-        >
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.key} {p.name}
-            </option>
-          ))}
-        </select>
-        <select
-          key={projectId}
-          name="status"
-          aria-label={tr("状态", "Status")}
-          defaultValue={initial?.id}
-        >
-          {statuses?.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        <select
-          name="priority"
-          aria-label={tr("优先级", "Priority")}
-          defaultValue={fields.priority ?? defaults.priority ?? content?.priority ?? "none"}
-        >
-          {(Object.keys(PRIORITIES) as Priority[]).map((p) => (
-            <option key={p} value={p}>
-              {PRIORITIES[p]}
-            </option>
-          ))}
-        </select>
-        <select
-          name="assignee"
-          aria-label={tr("经办人", "Assignee")}
-          defaultValue={fields.assignee ?? defaults.assignee ?? content?.assignee?.id ?? ""}
-        >
-          <option value="">{tr("无经办人", "No assignee")}</option>
-          {members.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-        {project && project.milestones.length > 0 && (
-          <select
-            key={`milestone ${projectId}`}
-            name="milestone"
-            aria-label={tr("里程碑", "Milestone")}
-            defaultValue={fields.milestone ?? defaults.milestone ?? ""}
-          >
-            <option value="">{tr("无里程碑", "No milestone")}</option>
-            {project.milestones.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        )}
-        {openCycles.length > 0 && (
-          <select
-            key={`cycle ${team}`}
-            name="cycle"
-            aria-label={tr("周期", "Cycle")}
-            defaultValue={defaults.cycle ?? fields.cycle ?? ""}
-          >
-            <option value="">{tr("无周期", "No cycle")}</option>
-            {openCycles.map((c) => (
-              <option key={c.id} value={c.id}>
-                {cycleName(c)}
-              </option>
-            ))}
-          </select>
-        )}
-        <DateInput
-          name="dueDate"
-          label={tr("截止日期", "Due date")}
-          empty={tr("截止日期", "Due date")}
-          defaultValue={fields.dueDate ?? ""}
+      <div className="paper">
+        <input
+          ref={title}
+          name="title"
+          className="title"
+          required
+          data-focus
+          autoComplete="off"
+          aria-label={tr("标题", "Title")}
+          placeholder={tr("标题", "Title")}
+          defaultValue={content.title}
+          onChange={(event) => setTitled(Boolean(event.target.value.trim()))}
+          onKeyDown={(event) => {
+            const plain = !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing;
+            if (event.key !== "Enter" || !plain) return;
+            event.preventDefault();
+            description.current?.focus();
+          }}
         />
+        <MarkdownField
+          ref={description}
+          name="description"
+          rows={3}
+          aria-label={tr("描述", "Description")}
+          placeholder={tr("描述", "Description")}
+          defaultValue={content.description}
+        />
+        {writing ? (
+          <MarkdownField
+            name="acceptance"
+            rows={2}
+            autoFocus={!criteria}
+            aria-label={tr("验收标准", "Acceptance criteria")}
+            placeholder={tr("验收标准", "Acceptance criteria")}
+            value={criteria}
+            onChange={(event) => setCriteria(event.target.value)}
+          />
+        ) : (
+          <button type="button" className="bare muted" onClick={() => setWriting(true)}>
+            {tr("验收标准", "Acceptance criteria")}
+          </button>
+        )}
       </div>
-      <LabelChips labels={labels} chosen={chosen} onChange={setChosen} />
+      <div className="properties-row" ref={properties}>
+        {chip("status", tr("状态", "Status"), <PhaseIcon phase={status.phase} />, status.name)}
+        {chip(
+          "priority",
+          tr("优先级", "Priority"),
+          <PriorityIcon priority={priority} />,
+          priority === "none" ? undefined : PRIORITIES[priority],
+        )}
+        {chip("assignee", tr("经办人", "Assignee"), <Avatar member={assignee} />, assignee?.name)}
+        {chip(
+          "labels",
+          tr("标签", "Labels"),
+          labels.length ? (
+            labels.map((label) => <Dot key={label.id} color={labelColor(label)} />)
+          ) : (
+            <Tag />
+          ),
+          labels.map((label) => label.name).join(tr("、", ", ")) || undefined,
+        )}
+        {dueDate &&
+          chip(
+            "due",
+            tr("截止日期", "Due date"),
+            <Calendar />,
+            shortDate(new Date(`${dueDate}T00:00:00`)),
+          )}
+        {chosenCycle && chip("cycle", tr("周期", "Cycle"), <RefreshCw />, cycleName(chosenCycle))}
+        {milestone &&
+          chip(
+            "milestone",
+            tr("里程碑", "Milestone"),
+            <Milestone />,
+            project.milestones.find((m) => m.id === milestone)?.name,
+          )}
+        {more.length > 0 && (
+          <IconButton
+            label={tr("更多属性", "More properties")}
+            onClick={(event) =>
+              void showMenu(
+                { placeholder: tr("更多属性", "More properties"), plain: true, items: more },
+                event.currentTarget,
+              )
+            }
+          >
+            <Ellipsis />
+          </IconButton>
+        )}
+      </div>
     </Dialog>
   );
+}
+
+/** 单选组内换选时，去掉同组的其他标签。 */
+function relabel(
+  now: LabelRef[],
+  all: Awaited<ReturnType<typeof read<"label.list">>>,
+  added: string[],
+  dropped: string[],
+): LabelRef[] {
+  const fresh = all.filter((label) => added.includes(label.id));
+  const groups = fresh.flatMap((label) => (label.group?.exclusive ? label.group.id : []));
+  const groupOf = (id: string) => all.find((label) => label.id === id)?.group?.id ?? "";
+  const kept = now.filter(
+    ({ id }) => !dropped.includes(id) && !added.includes(id) && !groups.includes(groupOf(id)),
+  );
+  return [...kept, ...fresh];
 }

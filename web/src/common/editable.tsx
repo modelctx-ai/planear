@@ -17,6 +17,8 @@ export function Editable({
   save,
   title = false,
   place,
+  writing = false,
+  onClose,
 }: {
   label: string;
   value: string;
@@ -24,18 +26,28 @@ export function Editable({
   save: (value: string, version: number) => Promise<unknown>;
   title?: boolean;
   place?: TextPlace;
+  /** 一出现就在编辑。 */
+  writing?: boolean;
+  /** 编辑结束，不论是否保存。 */
+  onClose?: () => void;
 }) {
-  const [draft, setDraft] = useState<{ text: string; version: number } | null>(null);
+  const [draft, setDraft] = useState<{ text: string; version: number } | null>(
+    writing ? { text: value, version } : null,
+  );
+  const close = () => {
+    setDraft(null);
+    onClose?.();
+  };
   const saving = useRef(false);
 
   const finish = async () => {
     if (!draft || saving.current) return;
     const text = draft.text.trim();
-    if (text === value.trim() || (title && !text)) return setDraft(null);
+    if (text === value.trim() || (title && !text)) return close();
     saving.current = true;
     try {
       await save(text, draft.version);
-      setDraft(null);
+      close();
     } catch (error) {
       if (error instanceof ApiError && error.failure.code === "version_conflict") {
         const latest = error.failure.facts.version ?? version;
@@ -68,7 +80,7 @@ export function Editable({
         }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === "Escape") setDraft(null);
+          if (event.key === "Escape") close();
           const submit = event.key === "Enter" && (title || event.metaKey || event.ctrlKey);
           if (submit) {
             event.preventDefault();

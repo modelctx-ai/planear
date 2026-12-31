@@ -11,7 +11,7 @@ import { read, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { HEALTH, PROJECT_STATES } from "../lib/names.ts";
 import { HealthIcon, StateIcon, TeamIcon } from "../ui/icons.tsx";
-import { attempt, type MenuItem, openMenu, showMenu } from "../ui/overlay.tsx";
+import { attempt, type Menu, type MenuItem } from "../ui/overlay.tsx";
 
 /** 项目属性的修改与菜单，概览、项目列表和看板共用。 */
 
@@ -104,22 +104,18 @@ export function setField(project: Project, field: ProjectField, key: string) {
   }
 }
 
-export const openFieldMenu = (project: Project, field: ProjectField, anchor: Element) =>
-  attempt(async () => {
-    const items = await fieldItems(
-      field,
-      (key) => key === fieldKey(project, field),
-      (key) => void setField(project, field, key),
-    );
-    openMenu({ anchor, placeholder: PROJECT_FIELDS[field], items });
-  });
+export const fieldMenu = async (project: Project, field: ProjectField): Promise<Menu> => ({
+  placeholder: PROJECT_FIELDS[field],
+  items: await fieldItems(
+    field,
+    (key) => key === fieldKey(project, field),
+    (key) => void setField(project, field, key),
+  ),
+});
 
-export const openProjectLabelMenu = (project: Project, anchor: Element) =>
-  showMenu(
-    labelMenu(project.labels, async (change) => {
-      // 连续选时每次都改了版本。
-      const { version } = await read("project.get", { project: project.id });
-      await write("project.update", { project: project.id, version, ...change });
-    }),
-    anchor,
-  );
+export const projectLabelMenu = (project: Project) =>
+  labelMenu(project.labels, async (change) => {
+    // 连续选时每次都改了版本。
+    const { version } = await read("project.get", { project: project.id });
+    await write("project.update", { project: project.id, version, ...change });
+  });

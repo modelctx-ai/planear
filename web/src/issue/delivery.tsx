@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type {
   Delivery,
@@ -12,11 +12,12 @@ import { ItemLink } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { pasteLink } from "../common/pasted.ts";
 import { read, readWithPosition, useRead, write } from "../lib/api.ts";
-import { tr } from "../lib/i18n.ts";
+import { list, tr } from "../lib/i18n.ts";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { askText, Dialog, textOf } from "../ui/dialog.tsx";
-import { attempt, openDialog, openMenu } from "../ui/overlay.tsx";
+import { MOD } from "../ui/keys.ts";
+import { attempt, openDialog, openMenu, toast } from "../ui/overlay.tsx";
 import type { Target } from "./change.ts";
 
 const pendingDelivery = async (issue: Target) =>
@@ -108,6 +109,34 @@ export async function review(issue: Target) {
   });
 }
 
+/** 通过后说明哪些任务因此可以开始。 */
+async function submitAccept(
+  issue: Target,
+  input: Pick<OperationInput<"review.accept">, "delivery" | "result" | "note">,
+) {
+  await write("review.accept", input);
+  const { dependents } = await read("issue.get", { issue: issue.id });
+  const values = dependents.map((d) => d.id);
+  const free = values.length
+    ? await read("issue.list", {
+        filter: {
+          all: [
+            { field: "issue", op: "in", values },
+            { field: "claimable", op: "is", value: true },
+          ],
+        },
+        limit: 5,
+      })
+    : null;
+  const next = free?.total
+    ? tr(
+        `，${list(free.items.map((i) => i.identifier))} 可以开始`,
+        `. ${list(free.items.map((i) => i.identifier))} can start`,
+      )
+    : "";
+  toast(tr(`${issue.identifier} 已完成${next}`, `${issue.identifier} is done${next}`));
+}
+
 const accept = (issue: Target, delivery: string) =>
   openDialog(
     <Dialog
@@ -115,11 +144,7 @@ const accept = (issue: Target, delivery: string) =>
       submit={tr("通过", "Accept")}
       onSubmit={(form) => {
         const note = textOf(form, "note");
-        return write("review.accept", {
-          delivery,
-          result: resultOf(form),
-          ...(note && { note }),
-        });
+        return submitAccept(issue, { delivery, result: resultOf(form), ...(note && { note }) });
       }}
     >
       <MarkdownField
@@ -205,7 +230,54 @@ const STATES: Record<Delivery["state"], string> = {
   withdrawn: tr("已撤回", "Withdrawn"),
 };
 
-export function DeliveryCard({ issue, delivery }: { issue: Issue; delivery: Delivery }) {
+/** 在卡片内写明退回原因，⌘↵ 提交。 */
+function RejectForm({ delivery, close }: { delivery: string; close: () => void }) {
+  return (
+    <form
+      className="reject"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const reason = textOf(new FormData(event.currentTarget), "reason");
+        if (reason) void attempt(() => write("review.reject", { delivery, reason }));
+      }}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") close();
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
+          event.currentTarget.requestSubmit();
+      }}
+    >
+      <MarkdownField
+        name="reason"
+        required
+        autoFocus
+        rows={3}
+        aria-label={tr("退回原因", "Reason for rejecting")}
+        placeholder={tr("哪里不符，怎样算通过", "What falls short, and what would pass")}
+      />
+      <div className="buttons">
+        <button type="submit" className="primary" title={`${tr("退回", "Reject")} ${MOD}↵`}>
+          {tr("退回", "Reject")}
+        </button>
+        <button type="button" onClick={close}>
+          {tr("取消", "Cancel")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function DeliveryCard({
+  issue,
+  delivery,
+  acceptance = "",
+}: {
+  issue: Issue;
+  delivery: Delivery;
+  /** 待验收时列在卡片中，便于逐条对照。 */
+  acceptance?: string;
+}) {
+  const [rejecting, setRejecting] = useState(false);
   const { data: me } = useRead("member.me", {});
   const mine = me?.id === delivery.by.member.id;
   const { review } = delivery;
@@ -243,7 +315,15 @@ export function DeliveryCard({ issue, delivery }: { issue: Issue; delivery: Deli
           ))}
         </dl>
       )}
-      {delivery.state === "pending" ? (
+      {delivery.state === "pending" && acceptance && (
+        <div className="criteria">
+          <h3>{tr("验收标准", "Acceptance criteria")}</h3>
+          <Markdown text={acceptance} />
+        </div>
+      )}
+      {rejecting ? (
+        <RejectForm delivery={delivery.id} close={() => setRejecting(false)} />
+      ) : delivery.state === "pending" ? (
         <div className="buttons">
           {mine ? (
             <button
@@ -256,10 +336,36 @@ export function DeliveryCard({ issue, delivery }: { issue: Issue; delivery: Deli
             </button>
           ) : (
             <>
-              <button type="button" className="primary" onClick={() => accept(issue, delivery.id)}>
-                {tr("通过", "Accept")}
-              </button>
-              <button type="button" onClick={() => reject(issue, delivery.id)}>
+              <span
+                className="split-button"
+                title={
+                  issue.openQuestions
+                    ? tr("还有提问没有答复", "There are unanswered questions")
+                    : undefined
+                }
+              >
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={issue.openQuestions > 0}
+                  onClick={() =>
+                    void attempt(() => submitAccept(issue, { delivery: delivery.id, result: {} }))
+                  }
+                >
+                  {tr("通过", "Accept")}
+                </button>
+                <button
+                  type="button"
+                  className="primary icon"
+                  aria-label={tr("附说明通过…", "Accept with a note…")}
+                  title={tr("附说明通过…", "Accept with a note…")}
+                  disabled={issue.openQuestions > 0}
+                  onClick={() => accept(issue, delivery.id)}
+                >
+                  <ChevronDown />
+                </button>
+              </span>
+              <button type="button" onClick={() => setRejecting(true)}>
                 {tr("退回", "Reject")}
               </button>
             </>

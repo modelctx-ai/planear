@@ -7,9 +7,9 @@ import type {
   LinkItem,
   OperationInput,
 } from "../../../src/contract/index.ts";
+import { MarkdownField } from "../common/field.tsx";
 import { TextLink } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
-import { uploads } from "../common/uploads.tsx";
 import { read, readWithPosition, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
@@ -61,12 +61,11 @@ function DeliverDialog({
         send({ note: textOf(form, "note"), evidence: linksOf(form), result: resultOf(form) })
       }
     >
-      <textarea
+      <MarkdownField
         name="note"
         required
         data-focus
         rows={5}
-        {...uploads}
         placeholder={tr("做了什么，如何验证", "What was done, and how to verify it")}
       />
       <Pairs
@@ -114,7 +113,7 @@ const accept = (issue: Target, delivery: string) =>
         });
       }}
     >
-      <textarea
+      <MarkdownField
         name="note"
         data-focus
         rows={3}

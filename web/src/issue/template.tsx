@@ -2,7 +2,7 @@ import { LayoutTemplate } from "lucide-react";
 import { useState } from "react";
 import type { IssueTemplate, Label, Priority, Project } from "../../../src/contract/index.ts";
 import { LabelChips } from "../common/choices.tsx";
-import { uploads } from "../common/uploads.tsx";
+import { MarkdownField } from "../common/field.tsx";
 import { read, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { PRIORITIES } from "../lib/names.ts";
@@ -91,21 +91,19 @@ function TemplateDialog({
         placeholder={tr("标题", "Title")}
         defaultValue={initial.title}
       />
-      <textarea
+      <MarkdownField
         name="description"
         rows={5}
         aria-label={tr("描述", "Description")}
         placeholder={tr("描述", "Description")}
         defaultValue={initial.description}
-        {...uploads}
       />
-      <textarea
+      <MarkdownField
         name="acceptance"
         rows={3}
         aria-label={tr("验收标准", "Acceptance criteria")}
         placeholder={tr("验收标准", "Acceptance criteria")}
         defaultValue={initial.acceptance}
-        {...uploads}
       />
       <div className="properties-row">
         <select

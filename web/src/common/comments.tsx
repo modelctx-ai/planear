@@ -15,8 +15,8 @@ import {
   openMenu,
 } from "../ui/overlay.tsx";
 import { Composer } from "./composer.tsx";
+import { MarkdownField } from "./field.tsx";
 import { Markdown, MarkdownLine } from "./markdown.tsx";
-import { uploads } from "./uploads.tsx";
 
 /** 评论、讨论回复和项目动态共用的正文、表情与操作。 */
 
@@ -196,12 +196,12 @@ export function Post({
       </header>
       {draft === null ? (
         <>
-          <Markdown text={post.body} />
+          <Markdown text={post.body} checks={own ? { target: post.id } : undefined} />
           <Reactions target={post.id} reactions={post.reactions} />
         </>
       ) : (
         <>
-          <textarea
+          <MarkdownField
             autoFocus
             className="editing"
             aria-label={tr("编辑评论", "Edit comment")}
@@ -212,7 +212,6 @@ export function Post({
               if (event.key === "Escape") setDraft(null);
               if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit();
             }}
-            {...uploads}
           />
           <div className="buttons">
             <button type="button" className="primary" onClick={() => void submit()}>

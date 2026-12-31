@@ -229,3 +229,117 @@ test("项目动态、模板、全局搜索、链接与快捷键帮助", async (t
   await page.waitForURL(/\/project\/WEB#/);
   await page.locator(".comment-body.aimed").waitFor();
 });
+
+test("输入 @ 选择成员、项目、任务和文档；Esc 只收起候选，不丢正在写的内容", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  const { document } = await lead.do("document.create", { title: "高亮[规范]", body: "" });
+  await lead.do("member.create", { handle: "old", name: "老张", kind: "agent" });
+  await lead.do("member.update", { member: "@old", disabled: true });
+  await page.goto(`${app.url}/issue/WEB-45`);
+  const list = page.getByRole("listbox");
+  const field = page.getByRole("combobox", { name: "评论" }).or(page.getByLabel("评论"));
+
+  await field.click();
+  // 还没输入时四类都有，停用的成员不在其中。
+  await page.keyboard.type("请@");
+  await option(page, "高亮[规范]").waitFor();
+  await page
+    .getByRole("option", { name: /(WEB|API)-\d/ })
+    .first()
+    .waitFor();
+  assert.equal(await option(page, "老张").count(), 0);
+  // 中文紧接 @ 也认，回车写入登录名。
+  await page.keyboard.type("cod");
+  await page.keyboard.press("Enter");
+  await list.waitFor({ state: "detached" });
+  assert.equal(await field.inputValue(), "请@codex ");
+
+  // 按编号、按标题里的中文，方向键与点选。
+  await page.keyboard.type("看 @web-42");
+  await option(page, "WEB-42").waitFor();
+  await page.keyboard.press("Tab");
+  await page.keyboard.type("和@规范");
+  await option(page, "高亮[规范]").click();
+  await page.keyboard.type("@web");
+  await list.waitFor();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "detached" });
+  await page.keyboard.press("Control+Enter");
+  const body = `请@codex 看 WEB-42 和[高亮\\[规范\\]](/document/${document.id}) @web`;
+  await page.locator(".comment-body", { hasText: "高亮[规范]" }).waitFor();
+  const comments = await lead.read("comment.list", { issue: "WEB-45" });
+  assert.equal(comments.at(-1)?.body, body);
+  await page.locator(".comment-body").getByRole("link", { name: "高亮[规范]" }).click();
+  await page.waitForURL(`**/document/${document.id}`);
+
+  // 在描述里，Esc 先收起候选，仍在编辑；再按才放弃。
+  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.getByRole("button", { name: "编辑描述" }).or(page.getByText("添加描述")).click();
+  const editor = page.locator("textarea.editing");
+  await editor.press("End");
+  await page.keyboard.type(" @");
+  await list.waitFor();
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "detached" });
+  assert.equal(await editor.count(), 1);
+  // 可以撤销刚选中的。
+  await page.keyboard.type(" @code");
+  await page.keyboard.press("Enter");
+  assert.match(await editor.inputValue(), / @codex $/);
+  await page.keyboard.press("Control+z");
+  assert.match(await editor.inputValue(), / @code$/);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await editor.waitFor({ state: "detached" });
+
+  // 对话框里：Esc 不关掉对话框。
+  await page.keyboard.press("c");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("描述").pressSequentially("@fro");
+  await list.waitFor();
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "detached" });
+  assert.equal(await dialog.count(), 1);
+});
+
+test("清单直接勾选：连点都保存，保留他人同时改的内容，他人的评论不能勾", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  const write = async (description: string) => {
+    const { version } = await world.issue("WEB-45");
+    await lead.do("issue.update", { issue: "WEB-45", version, description });
+  };
+  await write("- [ ] 甲\n- [ ] 乙 @codex\n- [ ] 丙");
+  await world.as("codex/a").do("comment.create", { issue: "WEB-45", body: "- [ ] 他人的" });
+  await page.goto(`${app.url}/issue/WEB-45`);
+  const box = (name: string) => page.getByRole("checkbox", { name });
+  await box("他人的").waitFor();
+  assert.equal(await box("他人的").isDisabled(), true);
+
+  // 停住页面的定时刷新，勾选时看到的还是旧内容。
+  await box("甲").waitFor();
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await write("开头加一句\n\n- [ ] 新增\n- [ ] 甲\n- [ ] 乙 @codex\n- [x] 丙");
+  await box("甲").check();
+  await box("乙").check();
+  await box("甲").uncheck();
+  await box("甲").check();
+  await page.clock.resume();
+  await box("新增").waitFor();
+  const expected = "开头加一句\n\n- [ ] 新增\n- [x] 甲\n- [x] 乙 @codex\n- [x] 丙";
+  for (let i = 0; i < 40 && (await world.issue("WEB-45")).description !== expected; i++)
+    await page.waitForTimeout(50);
+  assert.equal((await world.issue("WEB-45")).description, expected);
+  assert.equal(await page.locator("textarea.editing").count(), 0);
+  for (const name of ["甲", "乙", "丙"]) assert.equal(await box(name).isChecked(), true);
+
+  // 这一项刚被删掉：恢复原样并说明，不改动其他内容。
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await write("- [ ] 只剩这条");
+  await box("新增").click();
+  await page.getByText("清单里没有这一项").waitFor();
+  assert.equal((await world.issue("WEB-45")).description, "- [ ] 只剩这条");
+});

@@ -110,6 +110,14 @@ export function Overlays() {
   );
 }
 
+/** 把浮层放在某处下方，放不下时改到上方或左移。 */
+export function placeBy(element: HTMLElement, at: DOMRect) {
+  const { offsetWidth: width, offsetHeight: height } = element;
+  const below = at.bottom + 4 + height <= innerHeight - 8;
+  element.style.left = `${Math.max(8, Math.min(at.left, innerWidth - width - 8))}px`;
+  element.style.top = `${below ? at.bottom + 4 : Math.max(8, at.top - height - 4)}px`;
+}
+
 function Menu({ anchor, placeholder, items, search }: MenuState) {
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
@@ -152,16 +160,12 @@ function Menu({ anchor, placeholder, items, search }: MenuState) {
     };
   }, []);
 
-  // 菜单贴着触发它的元素，放不下时改到上方或左移。
+  // 菜单贴着触发它的元素。
   useLayoutEffect(() => {
     const element = box.current;
     // 触发它的元素已移除时留在原处。
     if (!element || !anchor?.isConnected) return;
-    const at = anchor.getBoundingClientRect();
-    const { offsetWidth: width, offsetHeight: height } = element;
-    const below = at.bottom + 4 + height <= innerHeight - 8;
-    element.style.left = `${Math.max(8, Math.min(at.left, innerWidth - width - 8))}px`;
-    element.style.top = `${below ? at.bottom + 4 : Math.max(8, at.top - height - 4)}px`;
+    placeBy(element, anchor.getBoundingClientRect());
   });
 
   const close = () => set({ menu: null });

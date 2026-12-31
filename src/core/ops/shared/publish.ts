@@ -102,6 +102,7 @@ export async function publish(tx: Tx, publication: Publication) {
       .select("id")
       .where("handle", "in", added)
       .where("id", "<>", tx.member.id)
+      .where("disabled_at", "is", null)
       .orderBy("handle")
       .execute();
     for (const { id: memberId } of members) {

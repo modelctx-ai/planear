@@ -11,6 +11,7 @@ import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { copy } from "../ui/overlay.tsx";
+import { Checkbox, Checklist, type ChecklistTarget, ListItem, useChecklist } from "./checklist.tsx";
 import { TextLink } from "./links.tsx";
 
 /** 图表库较大，正文里有图时才加载。 */
@@ -81,6 +82,8 @@ const components: Components = {
     ) : (
       <span className="muted">{alt}</span>
     ),
+  li: ListItem,
+  input: Checkbox,
   table: ({ children }) => (
     <div className="table-scroll">
       <table>{children}</table>
@@ -132,19 +135,23 @@ function useReferences() {
 
 const REHYPE: Options["rehypePlugins"] = [[rehypeHighlight, { plainText: ["mermaid"] }]];
 
-export function Markdown({ text }: { text: string }) {
+/** checks 指出正文属于哪里，给出时清单可勾选。 */
+export function Markdown({ text, checks }: { text: string; checks?: ChecklistTarget | undefined }) {
   const references = useReferences();
   const plugins = useMemo(() => [remarkGfm, remarkBreaks, references], [references]);
+  const { shown, list } = useChecklist(text, checks);
   return (
     <div className="markdown">
-      <ReactMarkdown
-        remarkPlugins={plugins}
-        rehypePlugins={REHYPE}
-        remarkRehypeOptions={{ footnoteLabel: tr("脚注", "Footnotes") }}
-        components={components}
-      >
-        {text}
-      </ReactMarkdown>
+      <Checklist value={list}>
+        <ReactMarkdown
+          remarkPlugins={plugins}
+          rehypePlugins={REHYPE}
+          remarkRehypeOptions={{ footnoteLabel: tr("脚注", "Footnotes") }}
+          components={components}
+        >
+          {shown}
+        </ReactMarkdown>
+      </Checklist>
     </div>
   );
 }

@@ -23,6 +23,7 @@ import type { Handlers } from "./shared/handlers.ts";
 import { statusOps } from "./status.ts";
 import { teamOps } from "./team.ts";
 import { templateOps } from "./template.ts";
+import { textOps } from "./text.ts";
 import { viewOps } from "./view.ts";
 import { workspaceOps } from "./workspace.ts";
 
@@ -50,6 +51,7 @@ export const handlers: Handlers<OperationName> = {
   ...statusOps,
   ...teamOps,
   ...templateOps,
+  ...textOps,
   ...viewOps,
   ...workspaceOps,
 };

@@ -1,6 +1,6 @@
 import type { Project, ProjectHealth } from "../../../src/contract/index.ts";
 import { Post } from "../common/comments.tsx";
-import { uploads } from "../common/uploads.tsx";
+import { MarkdownField } from "../common/field.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { HEALTH } from "../lib/names.ts";
@@ -45,14 +45,13 @@ export const writeUpdate = (project: Project) =>
         placeholder={tr("一句话现状", "Status in one sentence")}
         defaultValue={project.progress ?? ""}
       />
-      <textarea
+      <MarkdownField
         name="body"
         required
         data-focus
         rows={6}
         aria-label={tr("进展、风险和接下来要做的", "Progress, risks and what comes next")}
         placeholder={tr("进展、风险和接下来要做的", "Progress, risks and what comes next")}
-        {...uploads}
       />
     </Dialog>,
   );

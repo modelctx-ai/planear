@@ -5,8 +5,6 @@ import {
   type OperationName,
   type OperationOutput,
   operations,
-  type ProjectFilter,
-  type QueryName,
   type QueryOutput,
   queries,
   type ReadResult,
@@ -17,61 +15,16 @@ import {
 } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
 import { type Db, readOnly } from "../db/open.ts";
-import { documentReaders } from "./documents/readers.ts";
-import { countUnread, readIssueInbox } from "./exchange/inbox.ts";
-import { projectUpdateReaders } from "./exchange/project-updates.ts";
-import { exchangeReaders } from "./exchange/readers.ts";
-import { pageIssues } from "./filter/index.ts";
-import { claimOps } from "./ops/claim.ts";
-import { commentOps } from "./ops/comment.ts";
-import { cycleOps } from "./ops/cycle.ts";
-import { deliveryOps } from "./ops/delivery.ts";
-import { documentOps } from "./ops/document.ts";
-import { exchangeOps } from "./ops/exchange.ts";
-import { fileOps, fileReaders } from "./ops/file.ts";
-import { inboxOps } from "./ops/inbox.ts";
-import { issueOps } from "./ops/issue.ts";
-import { issueActionOps } from "./ops/issue-actions.ts";
-import { milestoneOps } from "./ops/milestone.ts";
-import { peopleOps } from "./ops/people.ts";
-import { projectOps } from "./ops/project.ts";
-import { projectUpdateOps } from "./ops/project-update.ts";
-import { projectViewOps } from "./ops/project-view.ts";
-import { questionOps } from "./ops/question.ts";
-import type { Handlers, Outcome } from "./ops/shared.ts";
-import { teamOps } from "./ops/team.ts";
-import { templateOps, templateReaders } from "./ops/template.ts";
-import { viewOps } from "./ops/view.ts";
-import { vocabularyOps } from "./ops/vocabulary.ts";
-import { peopleReaders } from "./people.ts";
-import {
-  activeClaim,
-  loadClaim,
-  loadComments,
-  loadDeliveries,
-  loadHistory,
-  loadIssue,
-  loadIssueDetail,
-  loadIssues,
-  loadNotices,
-  loadProjects,
-  loadQuestions,
-  loadVocabulary,
-  readablePosition,
-  toMemberProfile,
-} from "./read.ts";
-import type { QueryContext, Readers } from "./readers.ts";
-import { findIssue, findProject } from "./refs.ts";
-import { searchReaders } from "./search.ts";
-import {
-  filterOf,
-  matchesProject,
-  readProjectView,
-  resolveProjectFilter,
-} from "./teams/project-views.ts";
-import { teamReaders } from "./teams/readers.ts";
+import { parse } from "./input.ts";
+import { handlers } from "./ops/index.ts";
+import type { Outcome } from "./ops/shared/handlers.ts";
+import { readIssueInbox } from "./ops/shared/inbox.ts";
+import { activeClaim } from "./read/claim.ts";
+import type { QueryContext } from "./read/context.ts";
+import { countUnread } from "./read/inbox.ts";
+import { readers } from "./read/index.ts";
+import { loadNotices, readerState } from "./read/notice.ts";
 import { latestSeq, type Row, requireMember, sessionKey, Tx } from "./tx.ts";
-import { organizeReaders } from "./views/readers.ts";
 
 export interface CoreOptions {
   db: Db;
@@ -82,118 +35,6 @@ export interface CoreOptions {
    * 没有事件的操作不调用。
    */
   onCommit?: (tx: Db, commit: { commitId: string; events: Row<"event">[] }) => Promise<void>;
-}
-
-const handlers: Handlers<OperationName> = {
-  ...projectOps,
-  ...issueOps,
-  ...issueActionOps,
-  ...templateOps,
-  ...claimOps,
-  ...questionOps,
-  ...deliveryOps,
-  ...vocabularyOps,
-  ...viewOps,
-  ...exchangeOps,
-  ...commentOps,
-  ...inboxOps,
-  ...projectUpdateOps,
-  ...fileOps,
-  ...documentOps,
-  ...teamOps,
-  ...cycleOps,
-  ...milestoneOps,
-  ...projectViewOps,
-  ...peopleOps,
-};
-
-/** 由 src/events 的 withEvents 处理。 */
-type EventQuery = "event.list" | "view.snapshot" | "view.changes";
-
-const readers: Readers<Exclude<QueryName, EventQuery>> = {
-  ...organizeReaders,
-  ...exchangeReaders,
-  ...projectUpdateReaders,
-  ...fileReaders,
-  ...searchReaders,
-  ...documentReaders,
-  ...teamReaders,
-  ...peopleReaders,
-  ...templateReaders,
-  "member.me": async ({ me }) => toMemberProfile(me),
-  "member.list": async ({ db }) =>
-    (await db.selectFrom("member").selectAll().orderBy("handle").execute()).map(toMemberProfile),
-  "project.list": async ({ db, me }, args) => {
-    const filters: ProjectFilter[] = [];
-    if (args.view) filters.push(filterOf(await readProjectView(db, args.view, me.id)));
-    if (args.filter) filters.push(await resolveProjectFilter(db, args.filter, me));
-    return (await loadProjects(db)).filter((project) =>
-      filters.every((filter) => matchesProject(project, filter, me.id)),
-    );
-  },
-  "project.get": async ({ db }, args) => {
-    const [project] = await loadProjects(db, (await findProject(db, args.project)).id);
-    if (!project) throw new Error("项目不存在");
-    return project;
-  },
-  "label.list": ({ db }) => loadVocabulary(db),
-  "issue.get": async ({ db, now }, args) =>
-    loadIssueDetail(db, (await findIssue(db, args.issue)).id, now),
-  "issue.list": async ({ db, me, now }, args) => {
-    const { ids, total, nextCursor } = await pageIssues(db, args, { memberId: me.id, now });
-    return { items: await loadIssues(db, ids, now), total, nextCursor };
-  },
-  "issue.history": async ({ db }, args) =>
-    loadHistory(db, (await findIssue(db, args.issue)).id, args.after, args.limit),
-  "question.get": async ({ db }, args) => {
-    const [question] = await loadQuestions(db, { questionId: args.question });
-    if (!question)
-      throw new SignalError("not_found", tr("提问不存在", "Question not found"), {
-        ref: args.question,
-      });
-    return question;
-  },
-  "delivery.get": async ({ db }, args) => {
-    const [delivery] = await loadDeliveries(db, { deliveryId: args.delivery });
-    if (!delivery)
-      throw new SignalError("not_found", tr("交付不存在", "Delivery not found"), {
-        ref: args.delivery,
-      });
-    return delivery;
-  },
-  "comment.list": async ({ db }, args) =>
-    loadComments(db, { issueId: (await findIssue(db, args.issue)).id, after: args.after }),
-  "claim.mine": async ({ db, me, sessionKey: key, now }, args) => {
-    const rows = await db
-      .selectFrom("claim")
-      .innerJoin("session", "session.id", "claim.session_id")
-      .select(["claim.id", "claim.issue_id"])
-      .where("claim.ended_at", "is", null)
-      .where("session.member_id", "=", me.id)
-      .$if(args.scope === "session", (q) => q.where("session.key", "=", key))
-      .orderBy("claim.started_at")
-      .execute();
-    const result = [];
-    for (const row of rows) {
-      result.push({
-        claim: await loadClaim(db, row.id),
-        issue: await loadIssue(db, row.issue_id, now),
-      });
-    }
-    return result;
-  },
-};
-
-export function parse<T>(schema: { safeParse: (input: unknown) => unknown }, input: unknown): T {
-  const parsed = schema.safeParse(input) as
-    | { success: true; data: T }
-    | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
-  if (parsed.success) return parsed.data;
-  const issues = parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
-  const message = issues
-    .map((i) => (i.path ? `${i.path}${tr("：", ": ")}${i.message}` : i.message))
-    .join(tr("；", "; "));
-  throw new SignalError("invalid_input", message, { issues });
 }
 
 /** 键顺序无关的序列化，用来判断两次请求内容是否相同。 */
@@ -281,17 +122,18 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
         .execute();
     }
     const data = await outcome.data();
+    const { position, unread } = await readerState(
+      trx,
+      { memberId: tx.member.id, sessionKey: tx.session.key, at: tx.at },
+      await latestSeq(trx),
+      { issueId: claim?.issue_id },
+    );
     const result: WriteResult<unknown> = {
       data,
       commitId: changed ? tx.commitId : null,
-      position: await readablePosition(
-        trx,
-        { memberId: tx.member.id, sessionKey: tx.session.key },
-        await latestSeq(trx),
-        { issueId: claim?.issue_id },
-      ),
+      position,
       notices: claim ? await loadNotices(trx, claim) : null,
-      unread: await countUnread(trx, tx.member.id, tx.at),
+      unread,
     };
     if (idempotencyKey) {
       await trx
@@ -334,16 +176,15 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
         const { id } = (data ?? {}) as { id?: string };
         const result = {
           data,
-          position: await readablePosition(
+          ...(await readerState(
             connection,
-            { memberId: me.id, sessionKey: context.sessionKey },
+            { memberId: me.id, sessionKey: context.sessionKey, at: context.now.toISOString() },
             await latestSeq(connection),
             {
               issueId: name === "issue.get" ? id : undefined,
               questionId: name === "question.get" ? id : undefined,
             },
-          ),
-          unread: await countUnread(connection, me.id, context.now.toISOString()),
+          )),
         };
         return result as ReadResult<QueryOutput<typeof name>>;
       });

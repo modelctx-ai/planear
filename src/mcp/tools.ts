@@ -2,12 +2,13 @@ import type { ServerContext, Tool } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
   type Actor,
+  type Caller,
   type Definition,
   DOMAINS,
   domainOf,
   HUMAN_ONLY,
   Issue,
-  type MemberKind,
+  invalidInput,
   Notices,
   type OperationName,
   operations,
@@ -20,16 +21,6 @@ import { tr } from "../contract/locale.ts";
 import { readLocalFile } from "./files.ts";
 import { describeIssues } from "./issues.ts";
 import { isWaitable } from "./waits.ts";
-
-/** 已通过认证的调用者。session 为空表示客户端没有提供会话标识。 */
-export interface Caller {
-  memberId: string;
-  session: Actor["session"] | null;
-  /** 决定列出哪些工具。为空时全部列出。 */
-  kind?: MemberKind | undefined;
-  /** 供业务层在长期连接中复核，见 Actor。 */
-  credentialId?: string | undefined;
-}
 
 type Args = Record<string, unknown>;
 
@@ -125,20 +116,15 @@ const jsonSchema = (schema: z.ZodType, io: "input" | "output") =>
 function parse(schema: z.ZodObject, args: Args): Args {
   const parsed = schema.safeParse(args);
   if (!parsed.success) {
-    const issues = describeIssues(parsed.error.issues);
-    const parts = issues.map((i) =>
-      i.path ? `${i.path}${tr("：", ": ")}${i.message}` : i.message,
-    );
-    if (parsed.error.issues.some((i) => i.code === "unrecognized_keys" && !i.path.length)) {
-      parts.push(
-        tr(
-          `可用参数：${Object.keys(schema.shape).join("、")}`,
-          `Available parameters: ${Object.keys(schema.shape).join(", ")}`,
-        ),
-      );
-    }
-    const message = parts.join(tr("；", "; "));
-    throw new SignalError("invalid_input", message, { issues });
+    const hints = parsed.error.issues.some((i) => i.code === "unrecognized_keys" && !i.path.length)
+      ? [
+          tr(
+            `可用参数：${Object.keys(schema.shape).join("、")}`,
+            `Available parameters: ${Object.keys(schema.shape).join(", ")}`,
+          ),
+        ]
+      : [];
+    throw invalidInput(describeIssues(parsed.error.issues), hints);
   }
   return parsed.data as Args;
 }

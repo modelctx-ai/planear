@@ -6,12 +6,11 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import { createService } from "../src/core/index.ts";
+import { createMember, createService } from "../src/core/index.ts";
 import { type Db, openDatabase } from "../src/db/open.ts";
 import { readLocalFile } from "../src/mcp/files.ts";
 import { serveMcpStdio } from "../src/mcp/index.ts";
 import { tools } from "../src/mcp/tools.ts";
-import { createMember } from "../src/server/auth.ts";
 import { createHttpServer } from "../src/server/http.ts";
 
 const PNG = Buffer.from(

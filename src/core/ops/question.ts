@@ -1,11 +1,12 @@
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import { publish, type ReplyTo } from "../exchange/publish.ts";
-import { loadComments, loadIssue, loadQuestions } from "../read.ts";
+import { loadIssue } from "../read/issue.ts";
+import { loadQuestions } from "../read/question.ts";
 import { findActiveMember, findIssue, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
-import { reopenThread } from "./comment.ts";
-import { type Handlers, requirePhase, spendDraft, target, touch, UNFINISHED } from "./shared.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { requirePhase, target, touch, UNFINISHED } from "./shared/issue.ts";
+import { publish } from "./shared/publish.ts";
 
 const questionOutcome = (tx: Tx, issue: IssueRow, id: string) => ({
   issueId: issue.id,
@@ -27,9 +28,7 @@ async function findQuestion(tx: Tx, id: string): Promise<Row<"question">> {
   return question;
 }
 
-export const questionOps: Handlers<
-  "question.ask" | "question.answer" | "question.withdraw" | "comment.create"
-> = {
+export const questionOps: Handlers<"question.ask" | "question.answer" | "question.withdraw"> = {
   async "question.ask"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
     requirePhase(
@@ -172,59 +171,5 @@ export const questionOps: Handlers<
     });
     await touch(tx, issue);
     return questionOutcome(tx, issue, question.id);
-  },
-
-  async "comment.create"(tx, args) {
-    const issue = await findIssue(tx.db, args.issue);
-    await spendDraft(tx, args.draft);
-    let replyTo: ReplyTo | null = null;
-    if (args.parent) {
-      const parent = await tx.db
-        .selectFrom("comment")
-        .innerJoin("session", "session.id", "comment.session_id")
-        .select(["comment.id", "comment.issue_id", "comment.deleted_at", "session.member_id"])
-        .where("comment.id", "=", args.parent)
-        .executeTakeFirst();
-      if (parent?.issue_id !== issue.id) {
-        throw new SignalError(
-          "not_found",
-          tr("被回复的评论不存在", "The comment being replied to does not exist"),
-          { ref: args.parent },
-        );
-      }
-      if (!parent.deleted_at) replyTo = { commentId: parent.id, memberId: parent.member_id };
-    }
-    const id = newId("cmm");
-    const parentId = args.parent ?? null;
-    const seq = await tx.emit("comment.created", target(issue), { commentId: id, parentId });
-    await tx.db
-      .insertInto("comment")
-      .values({
-        id,
-        issue_id: issue.id,
-        parent_id: parentId,
-        session_id: tx.session.id,
-        body: args.body,
-        seq,
-        created_at: tx.at,
-      })
-      .execute();
-    if (parentId) await reopenThread(tx, "comment", parentId);
-    await touch(tx, issue);
-    await publish(tx, {
-      source: { kind: "comment", id, issue },
-      after: [args.body],
-      seq,
-      replyTo,
-      notifyFollowers: true,
-    });
-    return {
-      issueId: issue.id,
-      data: async () => {
-        const [comment] = await loadComments(tx.db, { commentIds: [id] });
-        if (!comment) throw new Error(`评论不存在：${id}`);
-        return { comment, issue: await loadIssue(tx.db, issue.id, tx.now) };
-      },
-    };
   },
 };

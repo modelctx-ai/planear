@@ -5,10 +5,7 @@ import {
   type ReadResult,
   type SignalService,
 } from "../contract/index.ts";
-import { countUnread } from "../core/exchange/inbox.ts";
-import { readablePosition } from "../core/read.ts";
-import { parse } from "../core/service.ts";
-import { requireMember, sessionKey } from "../core/tx.ts";
+import { parse, readerState, requireMember, sessionKey } from "../core/index.ts";
 import { type Db, readOnly } from "../db/open.ts";
 import { listEvents } from "./feed.ts";
 import { viewChanges, viewSnapshot } from "./views.ts";
@@ -26,12 +23,9 @@ export function withEvents(db: Db, service: SignalService): SignalService {
       const reader = {
         memberId: actor.memberId,
         sessionKey: sessionKey(await requireMember(db, actor.memberId), actor),
+        at: new Date().toISOString(),
       };
-      return {
-        ...result,
-        position: await readablePosition(db, reader, result.position),
-        unread: await countUnread(db, actor.memberId, new Date().toISOString()),
-      };
+      return { ...result, ...(await readerState(db, reader, result.position)) };
     };
     switch (name) {
       case "event.list":

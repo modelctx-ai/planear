@@ -118,3 +118,15 @@ export class SignalError<C extends ErrorCode = ErrorCode> extends Error {
     return (this.code as ErrorCode) === code;
   }
 }
+
+export type InputIssue = z.infer<typeof InputIssue>;
+/** 参数未通过校验。hints 接在各项问题之后。 */
+export const invalidInput = (issues: InputIssue[], hints: string[] = []) =>
+  new SignalError(
+    "invalid_input",
+    [
+      ...issues.map((i) => (i.path ? `${i.path}${tr("：", ": ")}${i.message}` : i.message)),
+      ...hints,
+    ].join(tr("；", "; ")),
+    { issues },
+  );

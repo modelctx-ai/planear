@@ -9,11 +9,12 @@ import {
   declaresTasksExtension,
   type TasksExtension,
 } from "@modelcontextprotocol/server/ext/tasks";
+import type { Caller } from "../contract/index.ts";
 import { SignalError, type SignalService } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
 import { fileResult } from "./files.ts";
 import { registerResources } from "./resources.ts";
-import { type Caller, listTools, resolveActor, tools } from "./tools.ts";
+import { listTools, resolveActor, tools } from "./tools.ts";
 import { isWaitable, toolResult, WAITABLE } from "./waits.ts";
 
 export interface McpOptions {

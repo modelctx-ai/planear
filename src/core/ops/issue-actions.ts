@@ -1,53 +1,20 @@
 import { type Changes, SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import { effectiveReviewMode, isLooser, loadIssueRefs } from "../read.ts";
+import { loadIssueRefs } from "../read/issue-ref.ts";
 import { findCycle, findIssue, findProject, firstStatus, type IssueRow } from "../refs.ts";
+import { effectiveReviewMode, isLooser } from "../review-mode.ts";
 import type { Row, Tx } from "../tx.ts";
 import { cancelIssue } from "./issue.ts";
+import type { Handlers } from "./shared/handlers.ts";
 import {
-  type Handlers,
   issueOutcome,
   patchIssue,
   requireActive,
   requirePhase,
   target,
   UNFINISHED,
-} from "./shared.ts";
-
-/** 新任务排在最后。 */
-export async function lastPosition(tx: Tx): Promise<number> {
-  const row = await tx.db
-    .selectFrom("issue")
-    .select((eb) => eb.fn.max("position").as("position"))
-    .executeTakeFirst();
-  return Number(row?.position ?? 0) + 1;
-}
-
-async function neighborOf(tx: Tx, anchor: IssueRow, side: "before" | "after", movingId: string) {
-  const [operator, direction] =
-    side === "before" ? (["<", "desc"] as const) : ([">", "asc"] as const);
-  const row = await tx.db
-    .selectFrom("issue")
-    .select("position")
-    .where("position", operator, anchor.position)
-    .where("id", "<>", movingId)
-    .orderBy("position", direction)
-    .limit(1)
-    .executeTakeFirst();
-  return row?.position ?? anchor.position + (side === "before" ? -2 : 2);
-}
-
-/** 相邻两条之间已容不下新的浮点数时，全部重新编号。 */
-async function spreadPositions(tx: Tx) {
-  const rows = await tx.db.selectFrom("issue").select("id").orderBy("position").execute();
-  for (const [index, { id }] of rows.entries()) {
-    await tx.db
-      .updateTable("issue")
-      .set({ position: index + 1 })
-      .where("id", "=", id)
-      .execute();
-  }
-}
+} from "./shared/issue.ts";
+import { neighborOf, spreadPositions } from "./shared/position.ts";
 
 /** 任务和它的全部下级，上级在前。 */
 async function subtree(tx: Tx, rootId: string): Promise<string[]> {

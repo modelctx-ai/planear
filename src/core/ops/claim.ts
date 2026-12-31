@@ -1,25 +1,21 @@
 import { SignalError, type Sort } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import { orderIssues, pageWhere } from "../filter/index.ts";
-import { loadUnmet } from "../read.ts";
+import { loadUnmet } from "../read/dependency.ts";
+import { readView } from "../read/view.ts";
 import { findIssue, findProject } from "../refs.ts";
 import { newId } from "../tx.ts";
-import { readView } from "../views/index.ts";
 import {
   alreadyClaimed,
   claimOutcome,
   endClaim,
   findActiveClaim,
-  type Handlers,
-  issueOutcome,
-  moveTo,
   openBlockingQuestions,
   requireHeldClaim,
-  requirePhase,
   startClaim,
-  target,
-  touch,
-} from "./shared.ts";
+} from "./shared/claim.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { issueOutcome, moveTo, requirePhase, target, touch } from "./shared/issue.ts";
 
 /** 视图未规定次序时，同一优先级内按手动排序领取。 */
 const QUEUE: Sort[] = [

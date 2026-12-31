@@ -8,12 +8,11 @@ import {
 } from "@modelcontextprotocol/server";
 import { loadSkills } from "@modelcontextprotocol/server/ext/skills/node";
 import { type StdioServerHandle, serveStdio } from "@modelcontextprotocol/server/stdio";
+import type { Caller } from "../contract/index.ts";
 import { DEFAULT_LOCALE } from "../contract/locale.ts";
 import { createMcpServer, type McpOptions } from "./server.ts";
-import type { Caller } from "./tools.ts";
 
 export type { McpOptions } from "./server.ts";
-export type { Caller } from "./tools.ts";
 export { createWaits } from "./waits.ts";
 
 /** 随服务下发的工作方法，每种语言各有一份。 */
@@ -23,11 +22,7 @@ export const loadSignalSkills = () =>
     cacheHint: { ttlMs: 300_000, cacheScope: "public" },
   });
 
-export type McpHandler = (
-  req: IncomingMessage,
-  res: ServerResponse,
-  caller: Caller,
-) => Promise<void>;
+type McpHandler = (req: IncomingMessage, res: ServerResponse, caller: Caller) => Promise<void>;
 
 /** HTTP 入口。凭据由调用方校验，身份经 authInfo.extra.caller 传到每次请求。 */
 export function createMcpHandler(options: McpOptions): McpHandler {

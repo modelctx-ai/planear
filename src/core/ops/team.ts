@@ -1,9 +1,10 @@
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
+import { loadTeams } from "../read/team.ts";
 import { findActiveMember, findMember, findTeam } from "../refs.ts";
-import { loadTeams } from "../teams/team.ts";
 import { newId, type Tx } from "../tx.ts";
-import { diff, emitSettings, type Handlers } from "./shared.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { diff, emitSettings } from "./shared/settings.ts";
 
 const teamOutcome = (tx: Tx, id: string) => ({
   data: async () => {

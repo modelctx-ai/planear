@@ -1,0 +1,90 @@
+import { z } from "zod";
+import {
+  type Definition,
+  date,
+  define,
+  MemberKey,
+  ProjectKey,
+  ShortKey,
+  TeamKey,
+  text,
+} from "./define.ts";
+import { tr } from "./locale.ts";
+import { ProjectFilter } from "./project-view.ts";
+import { LinkInput, Priority, Project, ProjectHealth, ProjectState, ReviewMode } from "./types.ts";
+
+export const projectOperations = {
+  "project.create": define(
+    tr("新建项目，附带默认状态", "Create a project with default statuses"),
+    z.object({
+      key: ShortKey,
+      name: text,
+      goal: z.string().default(""),
+      description: z.string().default(""),
+      links: z.array(LinkInput).default([]),
+      state: ProjectState.default("active"),
+      priority: Priority.default("none"),
+      startDate: date.nullable().default(null),
+      targetDate: date.nullable().default(null),
+      lead: MemberKey.optional().describe(tr("项目负责人", "Project lead")),
+      team: TeamKey.optional(),
+      labels: z.array(z.string()).default([]).describe(tr("标签 ID", "Label ID")),
+      reviewMode: ReviewMode.default("peer"),
+      stallMinutes: z.number().int().positive().default(120),
+    }),
+    z.object({ project: Project }),
+  ),
+
+  "project.update": define(
+    tr(
+      "修改项目属性、团队、标签、健康度或一句话现状。换团队会让任务移出原团队未结束的周期。只有人能修改默认验收方式",
+      "Update a project's properties, team, labels, health or one-line progress. Changing the team moves issues out of the old team's open cycles. Only a human can change the default review mode",
+    ),
+    z.object({
+      project: ProjectKey,
+      version: z.number().int(),
+      name: text.optional(),
+      goal: z.string().optional(),
+      description: z.string().optional(),
+      links: z.array(LinkInput).optional(),
+      state: ProjectState.optional(),
+      priority: Priority.optional(),
+      health: ProjectHealth.nullable().optional(),
+      startDate: date.nullable().optional(),
+      targetDate: date.nullable().optional(),
+      lead: MemberKey.nullable().optional(),
+      team: TeamKey.nullable().optional(),
+      addLabels: z
+        .array(z.string())
+        .optional()
+        .describe(
+          tr(
+            "标签 ID。单选组会替换原标签",
+            "Label IDs. In a single-choice group, the new label replaces the old one",
+          ),
+        ),
+      removeLabels: z.array(z.string()).optional(),
+      reviewMode: ReviewMode.optional(),
+      stallMinutes: z.number().int().positive().optional(),
+      progress: text.nullable().optional(),
+    }),
+    z.object({ project: Project }),
+  ),
+} as const satisfies Record<string, Definition>;
+
+export const projectQueries = {
+  "project.list": define(
+    tr("项目目录", "List projects"),
+    z.object({
+      view: text.optional().describe(tr("项目视图 ID", "Project view ID")),
+      filter: ProjectFilter.optional().describe(tr("进一步收窄范围", "Narrows the scope further")),
+    }),
+    z.array(Project),
+  ),
+
+  "project.get": define(
+    tr("项目详情", "Get project details"),
+    z.object({ project: ProjectKey }),
+    Project,
+  ),
+} as const satisfies Record<string, Definition>;

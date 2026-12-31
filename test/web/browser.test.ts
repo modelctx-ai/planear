@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { TasksClientExtension } from "@modelcontextprotocol/client/ext/tasks";
 import type { Browser, Page } from "playwright-core";
-import { revokeCredential } from "../../src/server/auth.ts";
+import { revokeCredential } from "../../src/core/index.ts";
 import { type App, launch, openApp, startApp } from "./app.ts";
 
 let browser: Browser;

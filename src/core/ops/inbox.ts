@@ -1,6 +1,6 @@
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import type { Handlers } from "./shared.ts";
+import type { Handlers } from "./shared/handlers.ts";
 
 /** 只改本人的收件箱，不写事件。 */
 export const inboxOps: Handlers<

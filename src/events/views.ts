@@ -6,10 +6,19 @@ import {
   type ViewChange,
 } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
-import { changesWithoutEvents, compileFilter, conditions } from "../core/filter/index.ts";
-import { loadIssues, toHistory } from "../core/index.ts";
-import { latestSeq, newId, type Row } from "../core/tx.ts";
-import { findView, readView, type SavedView } from "../core/views/index.ts";
+import {
+  changesWithoutEvents,
+  compileFilter,
+  conditions,
+  findView,
+  latestSeq,
+  loadIssues,
+  newId,
+  type Row,
+  readView,
+  type SavedView,
+  toHistory,
+} from "../core/index.ts";
 import { type Db, readOnly } from "../db/open.ts";
 import type { Database } from "../db/schema.ts";
 
@@ -79,11 +88,7 @@ export async function projectViews(tx: Db, commit: Commit): Promise<void> {
 }
 
 /** 每条 Issue 在同一视图中最多一种变化。 */
-export function transition(
-  before: boolean,
-  after: boolean,
-  touched: boolean,
-): ViewEventType | undefined {
+function transition(before: boolean, after: boolean, touched: boolean): ViewEventType | undefined {
   if (before !== after) return after ? "view.entered" : "view.left";
   return after && touched ? "view.changed" : undefined;
 }

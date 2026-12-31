@@ -10,10 +10,8 @@ import {
   type TaskStore,
   TasksExtension,
 } from "@modelcontextprotocol/server/ext/tasks";
-import type { SignalService } from "../contract/index.ts";
-import { SignalError } from "../contract/index.ts";
+import { type Caller, SignalError, type SignalService } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
-import type { Caller } from "./tools.ts";
 
 const POLL_MS = 10_000;
 

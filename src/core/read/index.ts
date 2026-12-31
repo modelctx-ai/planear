@@ -1,0 +1,60 @@
+import type { QueryName } from "../../contract/index.ts";
+import { commentReaders } from "./comment.ts";
+import type { Readers } from "./context.ts";
+import { cycleReaders } from "./cycle.ts";
+import { deliveryReaders } from "./delivery.ts";
+import { discussionReaders } from "./discussion.ts";
+import { documentReaders } from "./document.ts";
+import { draftReaders } from "./draft.ts";
+import { fileReaders } from "./file.ts";
+import { followReaders } from "./follow.ts";
+import { historyReaders } from "./history.ts";
+import { inboxReaders } from "./inbox.ts";
+import { issueReaders } from "./issue.ts";
+import { issueDetailReaders } from "./issue-detail.ts";
+import { issueGroupReaders } from "./issue-group.ts";
+import { labelReaders } from "./label.ts";
+import { memberReaders } from "./member.ts";
+import { overviewReaders } from "./overview.ts";
+import { projectReaders } from "./project.ts";
+import { projectUpdateReaders } from "./project-update.ts";
+import { projectViewReaders } from "./project-view.ts";
+import { questionReaders } from "./question.ts";
+import { searchReaders } from "./search.ts";
+import { teamReaders } from "./team.ts";
+import { templateReaders } from "./template.ts";
+import { textReaders } from "./text.ts";
+import { viewReaders } from "./view.ts";
+import { workspaceReaders } from "./workspace.ts";
+
+/** 由 src/events 的 withEvents 处理。 */
+type EventQuery = "event.list" | "view.snapshot" | "view.changes";
+
+export const readers: Readers<Exclude<QueryName, EventQuery>> = {
+  ...commentReaders,
+  ...cycleReaders,
+  ...deliveryReaders,
+  ...discussionReaders,
+  ...documentReaders,
+  ...draftReaders,
+  ...fileReaders,
+  ...followReaders,
+  ...historyReaders,
+  ...inboxReaders,
+  ...issueDetailReaders,
+  ...issueGroupReaders,
+  ...issueReaders,
+  ...labelReaders,
+  ...memberReaders,
+  ...overviewReaders,
+  ...projectUpdateReaders,
+  ...projectViewReaders,
+  ...projectReaders,
+  ...questionReaders,
+  ...searchReaders,
+  ...teamReaders,
+  ...templateReaders,
+  ...textReaders,
+  ...viewReaders,
+  ...workspaceReaders,
+};

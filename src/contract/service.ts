@@ -6,7 +6,7 @@ import type {
   QueryName,
   QueryOutput,
 } from "./operations.ts";
-import type { Notices } from "./types.ts";
+import type { MemberKind, Notices } from "./types.ts";
 
 /** 由认证层给出，不能取自操作参数。人的 session.key 固定为 web。 */
 export interface Actor {
@@ -14,6 +14,13 @@ export interface Actor {
   session: { key: string; name?: string };
   /** 长期连接附上所用凭据，撤销后随即失效。每次请求都重新认证的入口不必给。 */
   credentialId?: string | undefined;
+}
+
+/** 已通过认证的调用者。session 为空表示客户端没有声明会话，由接口层补充或拒绝。 */
+export interface Caller extends Omit<Actor, "session"> {
+  session: Actor["session"] | null;
+  /** 决定向其列出哪些工具。为空时全部列出。 */
+  kind?: MemberKind | undefined;
 }
 
 export interface WriteOptions {

@@ -1,21 +1,24 @@
 import type { ResultFields } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import { notifyAssignee } from "../exchange/inbox.ts";
-import { effectiveReviewMode, loadDeliveries, loadIssue, loadUnmet, loadUnseen } from "../read.ts";
+import { loadDeliveries } from "../read/delivery.ts";
+import { loadUnmet } from "../read/dependency.ts";
+import { loadIssue } from "../read/issue.ts";
+import { loadUnseen } from "../read/notice.ts";
 import { findActiveMember, findIssue, type IssueRow } from "../refs.ts";
+import { effectiveReviewMode } from "../review-mode.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
 import {
   claimOutcome,
   endClaim,
-  type Handlers,
-  moveTo,
   openBlockingQuestions,
   requireHeldClaim,
   startClaim,
-  target,
-  withDownstream,
-} from "./shared.ts";
+} from "./shared/claim.ts";
+import { withDownstream } from "./shared/downstream.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { notifyAssignee } from "./shared/inbox.ts";
+import { moveTo, target } from "./shared/issue.ts";
 
 async function loadDelivery(tx: Tx, id: string) {
   const [delivery] = await loadDeliveries(tx.db, { deliveryId: id });

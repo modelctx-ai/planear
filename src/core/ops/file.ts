@@ -1,38 +1,9 @@
-import { type File, type fileQueries, MAX_FILE_BYTES, SignalError } from "../../contract/index.ts";
+import { MAX_FILE_BYTES, SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import type { Db } from "../../db/open.ts";
-import { sessionsById } from "../read.ts";
-import type { Readers } from "../readers.ts";
+import { findFile, loadFile } from "../read/file.ts";
 import { newId, type Tx } from "../tx.ts";
-import { type Handlers, requireAuthor } from "./shared.ts";
-
-async function findFile(db: Db, id: string) {
-  const row = await db
-    .selectFrom("file")
-    .select(["id", "name", "type", "size", "session_id", "created_at"])
-    .where("id", "=", id)
-    .executeTakeFirst();
-  if (!row)
-    throw new SignalError("not_found", tr(`文件不存在：${id}`, `File not found: ${id}`), {
-      ref: id,
-    });
-  return row;
-}
-
-async function loadFile(db: Db, id: string): Promise<File> {
-  const row = await findFile(db, id);
-  const by = (await sessionsById(db, [row.session_id])).get(row.session_id);
-  if (!by) throw new Error(`缺少引用的记录：${row.session_id}`);
-  return {
-    id: row.id,
-    name: row.name,
-    type: row.type,
-    size: row.size,
-    url: `/files/${row.id}`,
-    by,
-    createdAt: row.created_at,
-  };
-}
+import type { Handlers } from "./shared/handlers.ts";
+import { requireAuthor } from "./shared/text.ts";
 
 export const fileOps: Handlers<"file.create" | "file.delete"> = {
   async "file.create"(tx: Tx, args) {
@@ -65,17 +36,5 @@ export const fileOps: Handlers<"file.create" | "file.delete"> = {
     await requireAuthor(tx, file.session_id);
     await tx.db.deleteFrom("file").where("id", "=", file.id).execute();
     return { data: async () => ({ id: file.id }) };
-  },
-};
-
-export const fileReaders: Readers<keyof typeof fileQueries> = {
-  "file.get": async ({ db }, args) => {
-    const file = await loadFile(db, args.file);
-    const { data } = await db
-      .selectFrom("file")
-      .select("data")
-      .where("id", "=", file.id)
-      .executeTakeFirstOrThrow();
-    return { file, data: Buffer.from(data).toString("base64") };
   },
 };

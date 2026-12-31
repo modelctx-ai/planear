@@ -5,12 +5,8 @@ import { type TestContext, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { SkillsClient } from "@modelcontextprotocol/client/ext/skills";
 import { TasksClientExtension } from "@modelcontextprotocol/client/ext/tasks";
-import {
-  type Caller,
-  createMcpHandler,
-  createWaits,
-  loadSignalSkills,
-} from "../../src/mcp/index.ts";
+import type { Caller } from "../../src/contract/index.ts";
+import { createMcpHandler, createWaits, loadSignalSkills } from "../../src/mcp/index.ts";
 import { World } from "../core/world.ts";
 
 /** Tasks、Skills、资源和工具清单，对真实业务服务验证。 */

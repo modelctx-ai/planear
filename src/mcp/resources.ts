@@ -4,6 +4,7 @@ import {
   ProtocolErrorCode,
   ResourceTemplate,
 } from "@modelcontextprotocol/server";
+import type { Caller } from "../contract/index.ts";
 import {
   type Actor,
   type DocumentRef,
@@ -17,7 +18,6 @@ import {
   type View,
 } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
-import type { Caller } from "./tools.ts";
 
 const MARKDOWN = "text/markdown";
 const LISTED = 50;

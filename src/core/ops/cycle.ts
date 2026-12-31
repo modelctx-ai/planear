@@ -2,12 +2,13 @@ import type { EventPayloads } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import { addDays, dayOf, inOrder } from "../filter/day.ts";
-import { countMembers } from "../read.ts";
+import { countMembers } from "../read/completion.ts";
+import { loadCycle } from "../read/cycle.ts";
+import { readWorkspace } from "../read/workspace.ts";
 import { currentCycle, findCycle, findTeam } from "../refs.ts";
-import { loadCycle } from "../teams/cycles.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
-import { readWorkspace } from "../views/index.ts";
-import { type Handlers, patchEach, UNFINISHED } from "./shared.ts";
+import type { Handlers } from "./shared/handlers.ts";
+import { patchEach, UNFINISHED } from "./shared/issue.ts";
 
 const DEFAULT_DAYS = 14;
 

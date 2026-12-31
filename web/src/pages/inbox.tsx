@@ -1,25 +1,23 @@
 import { AlarmClock, Archive, CheckCheck, ChevronLeft, CircleDot, Ellipsis } from "lucide-react";
 import { useState } from "react";
 import type { InboxReason, InboxTopic, Project } from "../../../src/contract/index.ts";
-import { useRead, write } from "../api.ts";
-import { Avatar, HealthIcon, PhaseIcon, sessionName, Time } from "../bits.tsx";
-import { REGION, tr } from "../i18n.ts";
+import { useRead, write } from "../lib/api.ts";
+import { REGION, tr } from "../lib/i18n.ts";
+import { Thread } from "../project/discussion.tsx";
+import { Avatar, sessionName, Time } from "../ui/bits.tsx";
+import { IconButton } from "../ui/controls.tsx";
+import { Dialog, textOf } from "../ui/dialog.tsx";
+import { HealthIcon, PhaseIcon } from "../ui/icons.tsx";
+import { useKeys } from "../ui/keys.ts";
 import {
   type Anchor,
   attempt,
-  Dialog,
-  Empty,
-  Failed,
-  IconButton,
   type MenuItem,
   openDialog,
   openMenu,
-  PageHeader,
   pointOf,
-  textOf,
-  useKeys,
-} from "../ui.tsx";
-import { Thread } from "./discussions.tsx";
+} from "../ui/overlay.tsx";
+import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 import { DocumentPage } from "./documents.tsx";
 import { IssuePage } from "./issue.tsx";
 import { ProjectOverview } from "./project.tsx";

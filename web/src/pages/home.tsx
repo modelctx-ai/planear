@@ -2,15 +2,17 @@ import { Clipboard } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import type { Count, Issue, ProjectOverview } from "../../../src/contract/index.ts";
-import { openStartMenu } from "../actions.tsx";
-import { useIssues, useRead } from "../api.ts";
-import { HealthIcon, Progress, sessionName, Time } from "../bits.tsx";
-import { DeliveryCard } from "../delivery.tsx";
-import { tr } from "../i18n.ts";
-import { PROJECT_STATES } from "../names.ts";
-import { QuestionCard } from "../question.tsx";
-import { IssueRow } from "../row.tsx";
-import { Empty, Failed, IconButton, PageHeader } from "../ui.tsx";
+import { DeliveryCard } from "../issue/delivery.tsx";
+import { QuestionCard } from "../issue/question.tsx";
+import { IssueRow } from "../issue/row.tsx";
+import { openStartMenu } from "../issue/start.tsx";
+import { useIssues, useRead } from "../lib/api.ts";
+import { tr } from "../lib/i18n.ts";
+import { PROJECT_STATES } from "../lib/names.ts";
+import { Progress, sessionName, Time } from "../ui/bits.tsx";
+import { IconButton } from "../ui/controls.tsx";
+import { HealthIcon } from "../ui/icons.tsx";
+import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 
 export function Home() {
   const { data, error } = useRead("overview", {});

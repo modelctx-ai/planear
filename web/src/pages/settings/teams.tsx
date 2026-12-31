@@ -1,0 +1,107 @@
+import { Ellipsis, Plus, X } from "lucide-react";
+import type { Team } from "../../../../src/contract/index.ts";
+import { memberItems } from "../../common/choices.tsx";
+import { useRead, write } from "../../lib/api.ts";
+import { tr } from "../../lib/i18n.ts";
+import { createTeam } from "../../team/create.tsx";
+import { Avatar } from "../../ui/bits.tsx";
+import { IconButton, Inline } from "../../ui/controls.tsx";
+import { attempt, openMenu } from "../../ui/overlay.tsx";
+import { Failed, Page } from "../../ui/page.tsx";
+
+export function TeamSettings() {
+  const { data: teams, error } = useRead("team.list", {});
+  return (
+    <Page
+      title={tr("团队", "Teams")}
+      actions={
+        <button type="button" className="quiet" onClick={() => createTeam(() => {})}>
+          <Plus /> {tr("新建团队", "New team")}
+        </button>
+      }
+    >
+      <Failed error={error} />
+      {teams?.map((team) => (
+        <TeamCard key={team.id} team={team} />
+      ))}
+    </Page>
+  );
+}
+
+function TeamCard({ team }: { team: Team }) {
+  const update = (change: {
+    key?: string;
+    name?: string;
+    addMembers?: string[];
+    removeMembers?: string[];
+  }) => write("team.update", { team: team.id, ...change });
+  const addMember = (anchor: Element) =>
+    attempt(async () => {
+      const items = await memberItems(undefined, (id) => {
+        if (id) void attempt(() => update({ addMembers: [id] }));
+      });
+      const joined = new Set(team.members.map((m) => m.id));
+      openMenu({
+        anchor,
+        placeholder: tr("添加成员", "Add member"),
+        items: items.filter(({ key }) => key && !joined.has(key)),
+      });
+    });
+  return (
+    <section aria-label={team.name}>
+      <div className="line heading">
+        <Inline
+          label={tr("团队名称", "Team name")}
+          value={team.name}
+          required
+          save={(name) => update({ name })}
+        />
+        <span className="grow" />
+        <Inline
+          label={tr("团队短码", "Team identifier")}
+          value={team.key}
+          required
+          save={(key) => update({ key: key.toUpperCase() })}
+        />
+        <IconButton
+          label={tr("添加成员", "Add member")}
+          onClick={(event) => void addMember(event.currentTarget)}
+        >
+          <Plus />
+        </IconButton>
+        <IconButton
+          label={tr(`${team.name}的操作`, `${team.name} actions`)}
+          onClick={(event) =>
+            openMenu({
+              anchor: event.currentTarget,
+              placeholder: team.name,
+              items: [
+                {
+                  key: "delete",
+                  label: tr("删除团队", "Delete team"),
+                  run: () => void attempt(() => write("team.delete", { team: team.id })),
+                },
+              ],
+            })
+          }
+        >
+          <Ellipsis />
+        </IconButton>
+      </div>
+      <div className="card">
+        {team.members.map((member) => (
+          <div key={member.id} className="line">
+            <Avatar member={member} />
+            <span className="grow truncate">{member.name}</span>
+            <IconButton
+              label={tr(`移出${member.name}`, `Remove ${member.name}`)}
+              onClick={() => void attempt(() => update({ removeMembers: [member.id] }))}
+            >
+              <X />
+            </IconButton>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

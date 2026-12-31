@@ -1,0 +1,65 @@
+/* 表格 */
+.table {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th,
+.table td {
+  height: 36px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+.table th {
+  color: var(--muted);
+  font-weight: 450;
+}
+.table th:first-child,
+.table td:first-child {
+  padding-left: 16px;
+}
+.table.issues :is(th, td):first-child {
+  position: relative;
+  padding-left: 36px;
+}
+.table.issues .group-row th:first-child {
+  padding-left: 0;
+}
+.table td:nth-child(2) {
+  width: 100%;
+  max-width: 0;
+  min-width: 240px;
+}
+.table tr.active {
+  background: var(--hover);
+}
+.table.projects td:nth-child(n) {
+  width: auto;
+  max-width: none;
+  min-width: 0;
+}
+.table.projects td:first-child {
+  width: 100%;
+  max-width: 0;
+  min-width: 200px;
+}
+.cell-title {
+  display: block;
+  font-weight: 500;
+}
+.table .group-row th {
+  padding: 0;
+  color: var(--text);
+}
+.cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cell .truncate {
+  font-weight: 500;
+}

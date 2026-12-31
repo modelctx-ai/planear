@@ -5,32 +5,24 @@
 React 与 Vite，只经 GraphQL 读写。`src/contract` 的类型直接用于网页，查询语句由 `web/documents.ts` 在构建时按服务端 schema 生成，接口改了而网页没跟上时类型检查会失败。
 
 ```text
-web/src/api.ts        读写、错误、登录、每秒检查新事件
-web/src/i18n.ts       界面语言，tr(中文, 英文)
-web/src/app.tsx       路由、左侧导航、命令面板
-web/src/browser.tsx   任务浏览页：地址中的临时修改、筛选、显示选项与保存视图
-web/src/results.tsx   任务列表、看板、表格
-web/src/sections.ts   分组、子分组与子任务嵌套
-web/src/display.tsx   显示选项面板，任务与项目共用
-web/src/fields.tsx    项目属性的菜单与修改
-web/src/filter.tsx    筛选条件
-web/src/views.tsx     任务视图与项目视图共用的收藏、保存和删除
-web/src/cycles.tsx    周期的新建、修改与结束
-web/src/milestones.tsx 项目概览中的里程碑
-web/src/actions.tsx   改状态、领取、交付、验收、新建等操作
-web/src/issue-menu.tsx 任务的全部操作，右键菜单、批量操作与快捷键共用
-web/src/selection.tsx 行首复选框与批量操作条
-web/src/drag.ts       列表与看板的拖动、手动排序
-web/src/peek.tsx      空格预览
-web/src/comments.tsx  评论、讨论与项目动态共用的正文、表情、解决与删除
-web/src/updates.tsx   项目动态
-web/src/templates.tsx 任务模板
-web/src/search.tsx    命令面板中的全局搜索
-web/src/uploads.tsx   粘贴、拖入与选择文件
-web/src/shortcuts.tsx 快捷键一览，按 ? 打开
-web/src/ui.tsx        菜单、对话框、提示、快捷键
-web/src/pages/        各页面
+web/src/
+  main.tsx     入口
+  lib/         读写与登录、界面语言、名称、日期、地址、主题
+  ui/          不涉及具体对象的部件：浮层、对话框、快捷键、页头与空状态、表单控件、图标、头像与标签
+  common/      多个对象共用：正文、评论、附件、活动记录、属性选项、视图的收藏与保存
+  team/        团队与周期的操作
+  project/     项目：浏览页的列表、看板、时间线与筛选，属性、里程碑、动态、讨论
+  issue/       任务：浏览页的列表、看板、表格与筛选，状态、交付、属性菜单、右键菜单、预览
+  pages/       各页面，由上面的部件拼成
+  app/         路由、侧栏、命令面板、快捷键一览
+  styles/      样式，index.css 按顺序引入，后面的覆盖前面的
 ```
+
+目录由低到高排列，只引用排在前面的，`test/architecture.test.ts` 会检查。
+
+- 颜色、圆角、次要字号和页头高度是 `styles/tokens.css` 中的变量，改一处即全部生效。
+- 找部件先看 `ui/`，再看 `common/`。只有一处用到的留在使用它的文件里，第二处要用时再移过去。
+- 按钮、输入框等元素的基础样式在 `styles/base.css`，窄屏与触屏的调整集中在 `styles/responsive.css`。
 
 `npm run dev` 启动开发服务器，把请求转给 `SIGNAL_URL`（默认 `http://127.0.0.1:4000`）。
 
@@ -71,7 +63,7 @@ Windows 和 Linux 上 `⌘` 为 Ctrl，`⌥` 为 Alt。快捷键参照 Linear，
 
 ## 改状态对应的操作
 
-菜单与看板拖动使用同一规则，写在 `actions.tsx` 的 `moveTo`。
+菜单与看板拖动使用同一规则，写在 `issue/status.tsx` 的 `moveTo`。
 
 | 从 | 到 | 操作 |
 | --- | --- | --- |

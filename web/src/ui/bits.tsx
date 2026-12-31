@@ -1,0 +1,89 @@
+import type { Cycle, LabelRef, MemberRef, SessionRef } from "../../../src/contract/index.ts";
+import { ago, isOverdue, shortDate } from "../lib/date.ts";
+import { REGION, tr } from "../lib/i18n.ts";
+
+export const CycleDates = ({ cycle }: { cycle: Cycle }) => (
+  <span className={isOverdue(cycle) ? "dates late" : "dates"}>
+    <Time at={cycle.startsOn} date /> – <Time at={cycle.endsOn} date />
+  </span>
+);
+
+/** 人为圆形，Agent 为方形。 */
+export function Avatar({ member }: { member: MemberRef | null }) {
+  if (!member)
+    return <span className="avatar nobody" role="img" aria-label={tr("无经办人", "No assignee")} />;
+  let hue = 0;
+  for (const char of member.handle) hue = (hue * 31 + char.charCodeAt(0)) % 360;
+  return (
+    <span
+      className={`avatar ${member.kind}`}
+      style={{ "--hue": hue } as React.CSSProperties}
+      role="img"
+      aria-label={member.name}
+      title={`${member.name} @${member.handle}`}
+    >
+      {[...member.name][0]?.toUpperCase()}
+    </span>
+  );
+}
+
+export const sessionLabel = ({ name, key }: SessionRef) => name ?? key.slice(0, 8);
+export const sessionName = (by: SessionRef) =>
+  by.member.kind === "human" ? by.member.name : `${by.member.name} / ${sessionLabel(by)}`;
+
+const COLORS = ["#5b7fd6", "#4c9a6a", "#c08a2e", "#c25f5f", "#8a63c4", "#3f97a6", "#b3638f"];
+/** 没有指定颜色的标签按编号取一个固定颜色。 */
+export function labelColor({ id, color }: Pick<LabelRef, "id" | "color">): string {
+  if (color) return color;
+  let sum = 0;
+  for (const char of id) sum = (sum * 31 + char.charCodeAt(0)) >>> 0;
+  return COLORS[sum % COLORS.length] as string;
+}
+export const Dot = ({ color }: { color: string }) => (
+  <span className="dot" style={{ background: color }} aria-hidden />
+);
+export const LabelChip = ({ label }: { label: LabelRef }) => (
+  <span className="chip" title={label.group ? `${label.group.name} / ${label.name}` : label.name}>
+    <Dot color={labelColor(label)} />
+    {label.name}
+  </span>
+);
+
+export function Time({ at, date = false }: { at: string; date?: boolean }) {
+  const time = new Date(date ? `${at}T00:00:00` : at);
+  return (
+    <time dateTime={at} title={date ? at : time.toLocaleString(REGION)}>
+      {date ? shortDate(time) : ago(time)}
+    </time>
+  );
+}
+
+/** 环形进度。 */
+export function Ring({ done, total }: { done: number; total: number }) {
+  const length = 2 * Math.PI * 5;
+  return (
+    <svg className="ring" viewBox="0 0 14 14" aria-hidden>
+      <circle cx="7" cy="7" r="5" />
+      <circle
+        className="filled"
+        cx="7"
+        cy="7"
+        r="5"
+        strokeDasharray={`${total ? (length * done) / total : 0} ${length}`}
+        transform="rotate(-90 7 7)"
+      />
+    </svg>
+  );
+}
+
+export function Progress({ done, total }: { done: number; total: number }) {
+  return (
+    <span
+      className="progress"
+      role="img"
+      aria-label={tr(`完成 ${done}/${total}`, `${done} of ${total} done`)}
+    >
+      <span style={{ width: total ? `${(done / total) * 100}%` : 0 }} />
+    </span>
+  );
+}

@@ -1,0 +1,147 @@
+/* 图标 */
+.phase {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.phase.in_progress {
+  color: var(--working);
+}
+.phase.in_review {
+  color: var(--good);
+}
+.phase.done {
+  color: var(--accent);
+}
+.phase .mark {
+  fill: none;
+  stroke: var(--page);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.priority,
+.signal {
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 16px;
+  color: var(--muted);
+}
+.priority.none {
+  font-size: 10px;
+  letter-spacing: -1px;
+}
+.priority.urgent {
+  color: var(--danger);
+}
+.priority.high {
+  color: var(--text);
+}
+.signal svg {
+  width: 14px;
+  height: 14px;
+}
+.signal {
+  gap: 4px;
+  align-items: center;
+  width: auto;
+  min-width: 16px;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--warn);
+  font-size: var(--text-small);
+}
+.signal .avatar {
+  width: 14px;
+  height: 14px;
+  font-size: 8px;
+}
+.signal.urgent {
+  color: var(--danger);
+}
+.health {
+  display: inline-flex;
+  color: var(--muted);
+}
+.health.on_track {
+  color: var(--good);
+}
+.health.at_risk {
+  color: var(--warn);
+}
+.health.off_track {
+  color: var(--danger);
+}
+.ring {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+}
+.ring .filled {
+  stroke: var(--accent);
+}
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: oklch(from light-dark(#888, #777) 0.52 0.09 var(--hue, 0));
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+.avatar.agent {
+  border-radius: 5px;
+}
+.avatar.nobody {
+  border: 1px dashed var(--muted);
+  background: none;
+}
+.avatar.system {
+  background: var(--line);
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: none;
+  font-size: var(--text-small);
+  white-space: nowrap;
+}
+button.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--active);
+}
+.progress {
+  display: block;
+  flex: none;
+  width: 90px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--active);
+}
+.progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}

@@ -1,0 +1,138 @@
+/* 框架 */
+.shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  height: 100dvh;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 8px;
+  overflow-y: auto;
+}
+.sidebar header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.sidebar .account {
+  flex: 1;
+  min-width: 0;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  font-weight: 600;
+}
+.sidebar .account:hover {
+  background: var(--active);
+}
+.sidebar h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  margin-top: 14px;
+  padding-left: 8px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.nav-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: color-mix(in srgb, var(--text) 82%, transparent);
+}
+.nav-item svg {
+  color: var(--muted);
+}
+.nav-item:hover,
+.nav-item[aria-current] {
+  background: var(--active);
+  color: var(--text);
+}
+main {
+  position: relative;
+  margin: 8px 8px 8px 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--page);
+}
+.page-header {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--page);
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--bar);
+  padding: 0 16px;
+}
+.bar + .bar {
+  border-top: 1px solid var(--line);
+}
+.nav-toggle,
+.scrim {
+  display: none;
+}
+.project-key {
+  min-width: 28px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+.toolbar,
+.tabs,
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tabs {
+  gap: 6px;
+  margin-left: -4px;
+}
+.tabs a {
+  padding: 3px 11px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tabs a:hover,
+.tabs a[aria-current] {
+  background: var(--active);
+  color: var(--text);
+}
+.crumbs {
+  gap: 6px;
+  min-width: 0;
+}
+.crumbs > .crumb-settings::before {
+  content: none;
+}
+.crumbs svg {
+  display: block;
+}
+.crumbs a {
+  color: var(--muted);
+}
+.crumbs a:hover {
+  color: var(--text);
+}
+.crumbs > * + *::before {
+  content: "›";
+  margin-right: 6px;
+  color: var(--muted);
+}

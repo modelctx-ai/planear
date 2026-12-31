@@ -1,12 +1,14 @@
 import { FolderKanban, MessageSquare, MessagesSquare, SquarePen, Trash2 } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import type { Draft, DraftKind, Project } from "../../../src/contract/index.ts";
-import { createIssue } from "../actions.tsx";
-import { useRead, write } from "../api.ts";
-import { Time } from "../bits.tsx";
-import { tr } from "../i18n.ts";
-import { attempt, Empty, Failed, IconButton, PageHeader } from "../ui.tsx";
-import { createDiscussion } from "./discussions.tsx";
+import { createIssue } from "../issue/create.tsx";
+import { useRead, write } from "../lib/api.ts";
+import { tr } from "../lib/i18n.ts";
+import { createDiscussion } from "../project/discussion.tsx";
+import { Time } from "../ui/bits.tsx";
+import { IconButton } from "../ui/controls.tsx";
+import { attempt } from "../ui/overlay.tsx";
+import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 
 const KINDS: Record<DraftKind, [name: string, icon: typeof SquarePen]> = {
   issue: [tr("任务", "Issue"), SquarePen],

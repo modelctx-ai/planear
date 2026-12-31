@@ -1,34 +1,23 @@
-import { Clipboard, Ellipsis, Eye, EyeOff, FileText, Link2, Plus, X } from "lucide-react";
+import { Clipboard, Ellipsis, Eye, EyeOff, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
-import type { DependencyCondition, IssueDetail, IssueRef } from "../../../src/contract/index.ts";
-import {
-  claim,
-  createIssue,
-  deliver,
-  openAssigneeMenu,
-  openCycleMenu,
-  openIssueLabelMenu,
-  openMilestoneMenu,
-  openPriorityMenu,
-  openReviewModeMenu,
-  openStartMenu,
-  openStatusMenu,
-  pickIssue,
-  updateIssue,
-} from "../actions.tsx";
-import { EventLine, TIMELINE } from "../activity.tsx";
-import { useRead, write } from "../api.ts";
-import { Avatar, LabelChip, PhaseIcon, PriorityIcon, sessionName, Time } from "../bits.tsx";
-import { Reactions, Thread, threadsOf } from "../comments.tsx";
-import { Composer } from "../composer.tsx";
-import { DeliveryCard } from "../delivery.tsx";
-import { Editable } from "../editable.tsx";
-import { tr } from "../i18n.ts";
-import { openIssueMenu, useIssueKeys } from "../issue-menu.tsx";
-import { cycleName, PRIORITIES, REVIEW_MODES, UNMET } from "../names.ts";
-import { QuestionCard } from "../question.tsx";
-import { attempt, Dialog, Failed, IconButton, openDialog, PageHeader, textOf } from "../ui.tsx";
+import type { IssueDetail } from "../../../src/contract/index.ts";
+import { EventLine, LATEST, TIMELINE } from "../common/activity.tsx";
+import { Reactions, Thread, threadsOf } from "../common/comments.tsx";
+import { Composer } from "../common/composer.tsx";
+import { Editable } from "../common/editable.tsx";
+import { createIssue } from "../issue/create.tsx";
+import { DeliveryCard, deliver } from "../issue/delivery.tsx";
+import { openIssueMenu, useIssueKeys } from "../issue/menu.tsx";
+import { Properties, RefRow } from "../issue/properties.tsx";
+import { QuestionCard } from "../issue/question.tsx";
+import { openStartMenu } from "../issue/start.tsx";
+import { claim } from "../issue/status.tsx";
+import { useRead, write } from "../lib/api.ts";
+import { tr } from "../lib/i18n.ts";
+import { IconButton } from "../ui/controls.tsx";
+import { attempt } from "../ui/overlay.tsx";
+import { Crumbs, Failed, PageHeader } from "../ui/page.tsx";
 
 export function IssuePage({ id }: { id: string }) {
   const { data: issue, error } = useRead("issue.get", { issue: id });
@@ -54,7 +43,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
       <PageHeader
         title={
           <>
-            <nav className="crumbs" aria-label={tr("位置", "Breadcrumb")}>
+            <Crumbs>
               <Link href={`/project/${issue.projectKey}/issues`}>{issue.projectKey}</Link>
               {issue.ancestors.map((a) => (
                 <Link key={a.id} href={`/issue/${a.identifier}`} title={a.title}>
@@ -62,7 +51,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
                 </Link>
               ))}
               <span>{issue.identifier}</span>
-            </nav>
+            </Crumbs>
             {issue.archivedAt && <span className="muted">{tr("已归档", "Archived")}</span>}
           </>
         }
@@ -168,280 +157,6 @@ function Detail({ issue }: { issue: IssueDetail }) {
     </>
   );
 }
-
-const RefRow = ({ issue }: { issue: IssueRef }) => (
-  <Link href={`/issue/${issue.identifier}`} className="ref">
-    <PhaseIcon phase={issue.phase} />
-    <span className="identifier">{issue.identifier}</span>
-    <span className="truncate">{issue.title}</span>
-  </Link>
-);
-
-function Properties({ issue }: { issue: IssueDetail }) {
-  const { claim: held, progress } = issue;
-  const conditions = issue.dependencies.conditions;
-  const { data: project } = useRead("project.get", { project: issue.projectId });
-  const replace = (next: DependencyCondition[], added: { upstream: string }[] = []) =>
-    updateIssue(issue, {
-      dependencies: {
-        mode: issue.dependencies.mode,
-        conditions: [
-          ...next.map((c) => ({
-            upstream: c.upstream.id,
-            ...(c.field !== null && c.equals !== null && { field: c.field, equals: c.equals }),
-          })),
-          ...added,
-        ],
-      },
-    });
-  return (
-    <aside className="properties">
-      <dl>
-        <dt>{tr("状态", "Status")}</dt>
-        <dd>
-          <button type="button" onClick={(e) => void openStatusMenu(issue, e.currentTarget)}>
-            <PhaseIcon phase={issue.phase} /> {issue.status.name}
-          </button>
-        </dd>
-        <dt>{tr("优先级", "Priority")}</dt>
-        <dd>
-          <button type="button" onClick={(e) => openPriorityMenu(issue, e.currentTarget)}>
-            <PriorityIcon priority={issue.priority} /> {PRIORITIES[issue.priority]}
-          </button>
-        </dd>
-        <dt>{tr("经办人", "Assignee")}</dt>
-        <dd>
-          <button type="button" onClick={(e) => void openAssigneeMenu(issue, e.currentTarget)}>
-            <Avatar member={issue.assignee} /> {issue.assignee?.name ?? tr("无", "None")}
-          </button>
-        </dd>
-        <dt>{tr("标签", "Labels")}</dt>
-        <dd>
-          <button
-            type="button"
-            aria-label={tr("标签", "Labels")}
-            onClick={(e) => void openIssueLabelMenu(issue, e.currentTarget)}
-          >
-            {issue.labels.map((label) => (
-              <LabelChip key={label.id} label={label} />
-            ))}
-            {issue.labels.length === 0 && <Plus />}
-          </button>
-        </dd>
-        {Boolean(issue.milestone || project?.milestones.length) && (
-          <>
-            <dt>{tr("里程碑", "Milestone")}</dt>
-            <dd>
-              <button
-                type="button"
-                aria-label={tr("里程碑", "Milestone")}
-                onClick={(e) => void openMilestoneMenu(issue, e.currentTarget)}
-              >
-                {issue.milestone?.name ?? tr("无", "None")}
-              </button>
-            </dd>
-          </>
-        )}
-        {Boolean(issue.cycle || project?.team) && (
-          <>
-            <dt>{tr("周期", "Cycle")}</dt>
-            <dd>
-              <button
-                type="button"
-                aria-label={tr("周期", "Cycle")}
-                onClick={(e) => void openCycleMenu(issue, e.currentTarget)}
-              >
-                {issue.cycle ? cycleName(issue.cycle) : tr("无", "None")}
-              </button>
-            </dd>
-          </>
-        )}
-        <dt>{tr("截止", "Due")}</dt>
-        <dd>
-          <input
-            type="date"
-            aria-label={tr("截止日期", "Due date")}
-            className={issue.dueDate ? undefined : "unset"}
-            value={issue.dueDate ?? ""}
-            onChange={(e) => void updateIssue(issue, { dueDate: e.target.value || null })}
-          />
-        </dd>
-        <dt>{tr("验收", "Review")}</dt>
-        <dd>
-          <button type="button" onClick={(e) => openReviewModeMenu(issue, e.currentTarget)}>
-            {REVIEW_MODES[issue.reviewMode.effective]}
-          </button>
-        </dd>
-      </dl>
-      {held && (
-        <section className={issue.stalled ? "holder stalled" : "holder"}>
-          <header>
-            <Avatar member={held.session.member} />
-            <b className="truncate">{sessionName(held.session)}</b>
-            <span className="grow" />
-            <Time at={progress?.at ?? held.startedAt} />
-          </header>
-          {progress && <p>{progress.text}</p>}
-        </section>
-      )}
-      <section>
-        <h3>
-          {tr("依赖", "Dependencies")}
-          <IconButton
-            label={tr("添加依赖", "Add dependency")}
-            onClick={(e) =>
-              pickIssue(
-                tr("要等哪条任务", "Which issue must finish first"),
-                e.currentTarget,
-                (upstream) => replace(conditions, [{ upstream: upstream.id }]),
-              )
-            }
-          >
-            <Plus />
-          </IconButton>
-        </h3>
-        {conditions.map((c) => (
-          <Condition
-            key={`${c.upstream.id} ${c.field}`}
-            condition={c}
-            remove={() => void replace(conditions.filter((other) => other !== c))}
-          />
-        ))}
-      </section>
-      <section>
-        <h3>
-          {tr("链接", "Links")}
-          <IconButton label={tr("添加链接", "Add link")} onClick={() => addLink(issue)}>
-            <Plus />
-          </IconButton>
-        </h3>
-        {issue.links.map((link) => (
-          <div key={link.url} className="condition">
-            <a href={link.url} target="_blank" rel="noreferrer" className="ref" title={link.url}>
-              <Link2 className="muted" />
-              <span className="truncate">{link.title}</span>
-            </a>
-            <IconButton
-              label={tr("移除链接", "Remove link")}
-              onClick={() => void updateIssue(issue, { removeLinks: [link.url] })}
-            >
-              <X />
-            </IconButton>
-          </div>
-        ))}
-      </section>
-      {issue.documents.length > 0 && (
-        <section>
-          <h3>{tr("文档", "Documents")}</h3>
-          {issue.documents.map((d) => (
-            <Link key={d.id} href={`/document/${d.id}`} className="ref">
-              <FileText className="muted" />
-              <span className="truncate">{d.title}</span>
-            </Link>
-          ))}
-        </section>
-      )}
-      {issue.dependents.length > 0 && (
-        <section>
-          <h3>{tr("影响", "Blocking")}</h3>
-          {issue.dependents.map((d) => (
-            <RefRow key={d.id} issue={d} />
-          ))}
-        </section>
-      )}
-      {(issue.duplicateOf || issue.duplicates.length > 0) && (
-        <section>
-          <h3>
-            {issue.duplicateOf ? tr("重复，以此为准", "Duplicate of") : tr("重复", "Duplicates")}
-          </h3>
-          {issue.duplicateOf && <RefRow issue={issue.duplicateOf} />}
-          {issue.duplicates.map((d) => (
-            <RefRow key={d.id} issue={d} />
-          ))}
-        </section>
-      )}
-      <section>
-        <h3>
-          {tr("相关", "Related")}
-          <IconButton
-            label={tr("添加相关任务", "Add related issue")}
-            onClick={(e) =>
-              pickIssue(tr("相关任务", "Related issues"), e.currentTarget, (other) =>
-                updateIssue(issue, { related: [...issue.related.map((r) => r.id), other.id] }),
-              )
-            }
-          >
-            <Plus />
-          </IconButton>
-        </h3>
-        {issue.related.map((r) => (
-          <RefRow key={r.id} issue={r} />
-        ))}
-        {issue.discoveredFrom && <RefRow issue={issue.discoveredFrom} />}
-      </section>
-    </aside>
-  );
-}
-
-const addLink = (issue: IssueDetail) =>
-  openDialog(
-    <Dialog
-      title={tr("添加链接", "Add link")}
-      submit={tr("添加", "Add")}
-      onSubmit={(form) => {
-        const url = textOf(form, "url");
-        const title = textOf(form, "title") || new URL(url).host;
-        return write("issue.update", {
-          issue: issue.id,
-          version: issue.version,
-          addLinks: [{ title, url }],
-        });
-      }}
-    >
-      <input
-        type="url"
-        name="url"
-        required
-        data-focus
-        aria-label={tr("网址", "URL")}
-        placeholder="https://"
-      />
-      <input
-        name="title"
-        aria-label={tr("标题", "Title")}
-        placeholder={tr("标题（可不填）", "Title (optional)")}
-      />
-    </Dialog>,
-  );
-
-function Condition({
-  condition: c,
-  remove,
-}: {
-  condition: DependencyCondition;
-  remove: () => void;
-}) {
-  const text = c.reason && c.reason !== "not_done" ? UNMET[c.reason] : null;
-  return (
-    <div className={c.satisfied ? "condition" : "condition unmet"}>
-      <RefRow issue={c.upstream} />
-      <IconButton label={tr("移除依赖", "Remove dependency")} onClick={remove}>
-        <X />
-      </IconButton>
-      {c.field !== null && (
-        <p className="muted">
-          {c.field} = {String(c.equals)}
-          {c.actual !== null &&
-            !c.satisfied &&
-            tr(`，实际为 ${String(c.actual)}`, `, got ${String(c.actual)}`)}
-        </p>
-      )}
-      {text && !(c.actual !== null) && <p className="muted">{text}</p>}
-    </div>
-  );
-}
-
-const LATEST = 2 ** 31 - 1;
 
 /** 事件与评论按发生顺序合并。只先读最近一段事件。 */
 function Timeline({ issue }: { issue: IssueDetail }) {

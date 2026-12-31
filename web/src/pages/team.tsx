@@ -1,17 +1,29 @@
 import { Ellipsis, Plus, Settings } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Cycle, Filter, Team } from "../../../src/contract/index.ts";
-import { useRead } from "../api.ts";
-import { CycleDates, CycleIcon, Progress } from "../bits.tsx";
-import { Browser, type Query } from "../browser.tsx";
-import { canClose, closeCycle, createCycle, cyclePath, openCycleActions } from "../cycles.tsx";
-import { DISPLAY } from "../display.tsx";
-import { tr } from "../i18n.ts";
-import { cycleName } from "../names.ts";
-import { Empty, Failed, IconButton, PageHeader, Tabs } from "../ui.tsx";
-import { TeamProjects } from "./projects.tsx";
+import { Browser, type Query } from "../issue/browser.tsx";
+import { DISPLAY } from "../issue/display.tsx";
+import { useRead } from "../lib/api.ts";
+import { tr } from "../lib/i18n.ts";
+import { cycleName } from "../lib/names.ts";
+import { cyclePath } from "../lib/paths.ts";
+import { ProjectBrowser } from "../project/browser.tsx";
+import { DEFAULT_DISPLAY, NO_FILTER, type ProjectQuery } from "../project/query.ts";
+import { canClose, closeCycle, createCycle, openCycleActions } from "../team/cycles.tsx";
+import { CycleDates, Progress } from "../ui/bits.tsx";
+import { IconButton } from "../ui/controls.tsx";
+import { CycleIcon } from "../ui/icons.tsx";
+import { Crumbs, Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
+
+function TeamProjects({ team, ...header }: { team: Team; title: ReactNode; tabs: ReactNode }) {
+  const [query, setQuery] = useState<ProjectQuery>({
+    filter: NO_FILTER,
+    display: DEFAULT_DISPLAY,
+  });
+  return <ProjectBrowser {...header} query={query} setQuery={setQuery} team={team} />;
+}
 
 const QUERY: Query = {
   filter: { all: [] },
@@ -53,12 +65,6 @@ export function TeamPage({ team: key, tab }: { team: string; tab?: string | unde
   if (tab === "projects") return <TeamProjects team={team} {...header} />;
   return <Browser {...header} scope={scope} defaults={QUERY} />;
 }
-
-const Crumbs = ({ children }: { children: ReactNode }) => (
-  <nav className="crumbs" aria-label={tr("位置", "Breadcrumb")}>
-    {children}
-  </nav>
-);
 
 function Cycles({ team, header }: { team: Team; header: { title: ReactNode; tabs: ReactNode } }) {
   const { data: cycles, error } = useRead("cycle.list", { team: team.id });

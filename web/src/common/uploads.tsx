@@ -1,0 +1,96 @@
+import { Paperclip } from "lucide-react";
+import type { ClipboardEvent, DragEvent } from "react";
+import { locale, tr } from "../lib/i18n.ts";
+import { attempt } from "../ui/overlay.tsx";
+
+/** 粘贴、拖入或选择的文件上传后，以 Markdown 写进光标处。 */
+
+/** 与服务端的 MAX_FILE_BYTES 一致。先在这里拒绝，不必传完才知道。 */
+const MAX_BYTES = 20 * 1024 * 1024;
+
+async function upload(file: File): Promise<string> {
+  if (file.size > MAX_BYTES) throw new Error(tr("文件超过 20 MB", "The file is larger than 20 MB"));
+  const response = await fetch(`/files?name=${encodeURIComponent(file.name)}`, {
+    method: "POST",
+    headers: {
+      "content-type": file.type || "application/octet-stream",
+      "accept-language": locale,
+    },
+    body: file,
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.errors[0].message);
+  const { url, name } = body.file as { url: string; name: string };
+  const label = name.replaceAll(/[[\]]/g, "");
+  return file.type.startsWith("image/") ? `![${label}](${url})` : `[${label}](${url})`;
+}
+
+/** 替换一段文字，并让 React 与自动保存知道内容变了。 */
+function replace(field: HTMLTextAreaElement, from: string, to: string) {
+  const start = field.value.indexOf(from);
+  if (start < 0) return;
+  field.setRangeText(to, start, start + from.length, "end");
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+let count = 0;
+async function insertFiles(field: HTMLTextAreaElement, files: File[]) {
+  field.dataset.uploading = "";
+  await Promise.all(
+    files.map((file) =>
+      attempt(async () => {
+        const mark = `![${tr("上传中", "Uploading")} ${file.name} ${++count}]()`;
+        const before = field.value.slice(0, field.selectionStart);
+        const gap = before && !before.endsWith("\n") ? "\n" : "";
+        field.setRangeText(`${gap}${mark}\n`, field.selectionStart, field.selectionEnd, "end");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+        try {
+          replace(field, mark, await upload(file));
+        } catch (error) {
+          replace(field, `${mark}\n`, "");
+          throw error;
+        }
+      }),
+    ),
+  );
+  delete field.dataset.uploading;
+  field.focus();
+}
+
+const receive = (
+  event: ClipboardEvent<HTMLTextAreaElement> | DragEvent<HTMLTextAreaElement>,
+  data: DataTransfer,
+) => {
+  const files = [...data.files];
+  if (!files.length) return;
+  event.preventDefault();
+  void insertFiles(event.currentTarget, files);
+};
+
+/** 展开到写 Markdown 的 textarea 上。 */
+export const uploads = {
+  onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => receive(event, event.clipboardData),
+  onDrop: (event: DragEvent<HTMLTextAreaElement>) => receive(event, event.dataTransfer),
+  onDragOver: (event: DragEvent<HTMLTextAreaElement>) => {
+    if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+  },
+};
+
+export function AttachButton({ field }: { field: () => HTMLTextAreaElement | null }) {
+  return (
+    <label className="attach" title={tr("添加图片或附件", "Attach files")}>
+      <Paperclip />
+      <input
+        type="file"
+        multiple
+        aria-label={tr("添加图片或附件", "Attach files")}
+        onChange={(event) => {
+          const target = field();
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          if (target && files.length) void insertFiles(target, files);
+        }}
+      />
+    </label>
+  );
+}

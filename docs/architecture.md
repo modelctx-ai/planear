@@ -35,7 +35,7 @@ web/            网页，见 web.md
 - `Actor` 由认证层给出。成员身份来自凭据，不能来自参数。人的会话标识固定为 `web`。
 - `contract/index.ts` 导出的 zod 结构会以导出名成为 GraphQL 类型名，改名就是改接口。只在契约内部共用的放在 `contract/results.ts`，不从 `index.ts` 导出。
 - 事件的 `payload` 和错误的 `facts` 按类型写在 `src/contract/events.ts`、`errors.ts`，新增一种时先在那里定义结构。
-- 给人和 Agent 看的文字写成 `tr("中文", "English")`，服务端在 `src/contract/locale.ts`，网页在 `web/src/i18n.ts`。遗漏英文会使 `test/locale.test.ts` 失败。只进日志的 `new Error` 用中文。
+- 给人和 Agent 看的文字写成 `tr("中文", "English")`，服务端在 `src/contract/locale.ts`，网页在 `web/src/lib/i18n.ts`。遗漏英文会使 `test/locale.test.ts` 失败。只进日志的 `new Error` 用中文。
 - 报错在请求期间确定语言，不要存成模块级常量；zod 的提示写成 `{ error: () => tr(…) }`。工具与参数说明在启动时确定。
 - 网页只从 `src/contract` 引入类型。需要运行的代码放在不依赖 Node 的单独文件里直接引入，如 `day.ts`。
 - 业务拒绝抛出 `SignalError`，接口层原样返回 `code`、`message`、`facts`。

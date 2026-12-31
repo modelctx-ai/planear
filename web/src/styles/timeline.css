@@ -1,0 +1,71 @@
+/* 时间线 */
+.timeline {
+  overflow-x: auto;
+}
+.timeline-body {
+  width: calc(var(--track) + var(--name-width));
+  min-width: 100%;
+}
+.timeline-row {
+  display: flex;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+.timeline .group {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  background: none;
+}
+.timeline-name {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  display: flex;
+  flex: 0 0 var(--name-width);
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  border-right: 1px solid var(--line);
+  background: var(--page);
+  font-weight: 500;
+}
+.track {
+  position: relative;
+  flex: 1;
+}
+.timeline .head {
+  min-height: 30px;
+}
+.head .track > span {
+  position: absolute;
+  top: 5px;
+  padding-left: 6px;
+  color: var(--muted);
+}
+.today {
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  width: 1px;
+  background: var(--accent);
+}
+.span {
+  position: absolute;
+  top: 11px;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line));
+  border-radius: var(--radius-option);
+  background: color-mix(in srgb, var(--accent) 16%, var(--page));
+}
+.span.open {
+  border-right-style: dashed;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.span > span {
+  display: block;
+  height: 100%;
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}

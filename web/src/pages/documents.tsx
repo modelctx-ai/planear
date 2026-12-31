@@ -3,24 +3,16 @@ import { useDeferredValue, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Document, TextRevision } from "../../../src/contract/index.ts";
-import { copy } from "../actions.tsx";
-import { read, useRead, write } from "../api.ts";
-import { Avatar, Markdown, Time } from "../bits.tsx";
-import { Editable } from "../editable.tsx";
-import { REGION, tr } from "../i18n.ts";
-import {
-  attempt,
-  Dialog,
-  Empty,
-  Failed,
-  IconButton,
-  openDialog,
-  openMenu,
-  PageHeader,
-  textOf,
-  toast,
-} from "../ui.tsx";
-import { ProjectHeader } from "./project.tsx";
+import { Editable } from "../common/editable.tsx";
+import { Markdown } from "../common/markdown.tsx";
+import { read, useRead, write } from "../lib/api.ts";
+import { REGION, tr } from "../lib/i18n.ts";
+import { ProjectHeader } from "../project/header.tsx";
+import { Avatar, Time } from "../ui/bits.tsx";
+import { IconButton } from "../ui/controls.tsx";
+import { Dialog, textOf } from "../ui/dialog.tsx";
+import { attempt, copy, openDialog, openMenu, toast } from "../ui/overlay.tsx";
+import { Crumbs, Empty, Failed, PageHeader } from "../ui/page.tsx";
 
 /** 选项目，空字符串为工作空间。 */
 const createDocument = (project?: string) =>
@@ -142,14 +134,14 @@ export function DocumentPage({ id }: { id: string }) {
       <PageHeader
         title={
           <>
-            <nav className="crumbs" aria-label={tr("位置", "Breadcrumb")}>
+            <Crumbs>
               {project ? (
                 <Link href={`/project/${project.key}/documents`}>{project.name}</Link>
               ) : (
                 <Link href="/documents">{tr("文档", "Documents")}</Link>
               )}
               <span className="truncate">{document.title}</span>
-            </nav>
+            </Crumbs>
             {document.archivedAt && <span className="muted">{tr("已归档", "Archived")}</span>}
           </>
         }

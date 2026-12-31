@@ -305,6 +305,20 @@ export function openRanges(condition: DateCondition, put: Put, anchor: Anchor) {
   });
 }
 
+const NAMED = ["phase", "priority", "assignee", "label", "project", "cycle", "milestone"] as const;
+/** 直接按名称找值，不必先选字段。 */
+async function valuesNamed(text: string) {
+  const words = text.trim().toLowerCase();
+  const found = await Promise.all(
+    NAMED.map(async (field) =>
+      (await optionsOf(field, []))
+        .filter(({ label }) => label.toLowerCase().includes(words))
+        .map((option) => ({ field, option })),
+    ),
+  );
+  return found.flat().slice(0, 8);
+}
+
 export const askWords = (field: keyof typeof WORDS, value: string, put: Put) =>
   openDialog(
     <Dialog
@@ -359,11 +373,23 @@ export function openAddMenu(
         },
       },
     ],
-    search: async (value) =>
-      (Object.keys(WORDS) as (keyof typeof WORDS)[]).map((field) => ({
+    search: async (value) => [
+      ...(await valuesNamed(value)).map(({ field, option: { condition, ...option } }) => ({
+        ...option,
+        key: `${field} ${option.key}`,
+        label: `${PICKS[field]} ${option.label}`,
+        run: () => {
+          const [current, put] = existing(field);
+          if (condition) put(condition);
+          else if (!valuesOf(current).includes(option.key))
+            put(toggled(current, field, option.key));
+        },
+      })),
+      ...(Object.keys(WORDS) as (keyof typeof WORDS)[]).map((field) => ({
         key: field,
         label: `${WORDS[field]}“${value}”`,
         run: () => add({ field, op: "matches", value }),
       })),
+    ],
   });
 }

@@ -1,5 +1,6 @@
 import { MenuDialog } from "./menu.tsx";
 import { dismiss, useOverlays } from "./overlay.tsx";
+import { Tips } from "./tips.tsx";
 
 export function Overlays() {
   const { menu, dialog, aside, toasts } = useOverlays();
@@ -8,6 +9,7 @@ export function Overlays() {
       {aside}
       {dialog}
       {menu && <MenuDialog key={menu.id} {...menu} />}
+      <Tips />
       <div className="toasts" role="status">
         {toasts.map((t) => (
           <div key={t.id} className={t.error ? "toast error" : "toast"}>

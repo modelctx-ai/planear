@@ -8,8 +8,9 @@ import { tr } from "../lib/i18n.ts";
 import { createDiscussion } from "../project/discussion.tsx";
 import { Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
-import { attempt } from "../ui/overlay.tsx";
+import { attempt, toast } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
+import { remember } from "../ui/undo.ts";
 
 const KINDS: Record<DraftKind, [name: string, icon: typeof SquarePen]> = {
   issue: [tr("任务", "Issue"), SquarePen],
@@ -26,6 +27,29 @@ function resume(draft: Draft, projects: Project[]) {
   if (draft.issue) return navigate(`/issue/${draft.issue.identifier}`);
   if (draft.discussion) navigate(`/project/${key}/discussions/${draft.discussion.id}`);
 }
+
+const discard = (draft: Draft) =>
+  void attempt(async () => {
+    const { id, kind, title, body, projectId, issue, discussion, fields } = draft;
+    await write("draft.delete", { draft: id });
+    const undo = remember({
+      versions: new Map(),
+      revert: async () => {
+        await write("draft.save", {
+          kind,
+          title,
+          body,
+          // GraphQL 把没填的属性返回为 null。
+          fields: Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null)),
+          ...(kind !== "comment" && kind !== "reply" && projectId && { project: projectId }),
+          ...(issue && { issue: issue.id }),
+          ...(discussion && { discussion: discussion.id }),
+        });
+        return [];
+      },
+    });
+    toast(tr("已丢弃草稿", "Draft discarded"), false, { label: tr("撤销", "Undo"), run: undo });
+  });
 
 export function Drafts() {
   const { data: drafts, error } = useRead("draft.list", {});
@@ -55,10 +79,7 @@ export function Drafts() {
                 {target ?? (draft.title && <MarkdownLine text={draft.body} />)}
               </span>
             </button>
-            <IconButton
-              label={tr("丢弃草稿", "Discard draft")}
-              onClick={() => void attempt(() => write("draft.delete", { draft: draft.id }))}
-            >
+            <IconButton label={tr("丢弃草稿", "Discard draft")} onClick={() => discard(draft)}>
               <Trash2 />
             </IconButton>
             <span className="updated">

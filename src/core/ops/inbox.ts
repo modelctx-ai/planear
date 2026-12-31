@@ -4,7 +4,7 @@ import type { Handlers } from "./shared/handlers.ts";
 
 /** 只改本人的收件箱，不写事件。 */
 export const inboxOps: Handlers<
-  "inbox.mark_read" | "inbox.mark_unread" | "inbox.remove" | "inbox.snooze"
+  "inbox.mark_read" | "inbox.mark_unread" | "inbox.remove" | "inbox.restore" | "inbox.snooze"
 > = {
   async "inbox.mark_read"(tx, args) {
     const marked = await tx.db
@@ -46,7 +46,21 @@ export const inboxOps: Handlers<
       .where((eb) => (args.items ? eb("id", "in", args.items) : eb("read_at", "is not", null)))
       .returning("id")
       .execute();
-    return { data: async () => ({ removed: removed.length }) };
+    return {
+      data: async () => ({ removed: removed.length, items: removed.map(({ id }) => id) }),
+    };
+  },
+
+  async "inbox.restore"(tx, args) {
+    const restored = await tx.db
+      .updateTable("inbox_item")
+      .set({ removed_at: null })
+      .where("member_id", "=", tx.member.id)
+      .where("id", "in", args.items)
+      .where("removed_at", "is not", null)
+      .returning("id")
+      .execute();
+    return { data: async () => ({ restored: restored.length }) };
   },
 
   async "inbox.snooze"(tx, args) {

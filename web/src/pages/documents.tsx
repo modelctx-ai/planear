@@ -1,11 +1,12 @@
 import { Archive, Ellipsis, FileText, Plus, Search } from "lucide-react";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useRef, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Document } from "../../../src/contract/index.ts";
 import { Editable } from "../common/editable.tsx";
 import { FavoriteButton } from "../common/favorites.tsx";
 import { Markdown } from "../common/markdown.tsx";
+import { Outline } from "../common/outline.tsx";
 import { openVersions } from "../common/versions.tsx";
 import { read, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
@@ -128,6 +129,7 @@ export function Documents({ project }: { project?: string }) {
 
 export function DocumentPage({ id }: { id: string }) {
   const { data: document, error } = useRead("document.get", { document: id });
+  const article = useRef<HTMLElement>(null);
   const { data: projects = [] } = useRead("project.list", {});
   useVisited(document && { kind: "document", id, name: document.title, href: `/document/${id}` });
   if (!document) return <Failed error={error} />;
@@ -167,7 +169,8 @@ export function DocumentPage({ id }: { id: string }) {
           </>
         }
       />
-      <article className="content">
+      <Outline of={article} text={document.body} />
+      <article className="content" ref={article}>
         {document.archivedAt ? (
           <>
             <h1>{document.title}</h1>

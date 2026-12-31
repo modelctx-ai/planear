@@ -6,7 +6,7 @@ import {
   useInfiniteQuery,
   useQuery,
 } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type {
   Failure,
   Filter,
@@ -168,6 +168,22 @@ export function useIssues(filter: Filter, sort: Sort[] = [], enabled = true) {
   return { items, total: query.data?.pages[0]?.total, error: query.error };
 }
 
+let failures = 0;
+const listeners = new Set<() => void>();
+function connected(ok: boolean) {
+  failures = ok ? 0 : failures + 1;
+  for (const listener of listeners) listener();
+}
+/** 连续两次连不上才算断线。 */
+export const useOffline = () =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => failures > 1,
+  );
+
 /** 每秒检查一次最新事件位置，有变化才刷新。停滞、未接手只随时间变化，另外每分钟刷新一次。 */
 export function useLiveRefresh() {
   useEffect(() => {
@@ -178,13 +194,16 @@ export function useLiveRefresh() {
       busy = true;
       try {
         const { position } = await read("event.list", {});
-        const minute = Date.now() - refreshed > 60_000;
+        // 断线期间没有读到的，恢复后补读。
+        const minute = failures > 1 || Date.now() - refreshed > 60_000;
+        connected(true);
         if (position <= seen && !minute) return;
         seen = Math.max(seen, position);
         refreshed = Date.now();
         await queryClient.invalidateQueries({ predicate: isData });
-      } catch {
+      } catch (error) {
         // 断线时保留现有内容，下一秒再试。
+        if (!(error instanceof ApiError || error instanceof Unauthenticated)) connected(false);
       } finally {
         busy = false;
       }

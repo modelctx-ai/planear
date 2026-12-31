@@ -35,6 +35,6 @@
 | `comment.resolve` | 所有人 | 顶层评论，否则 `invalid_input`；指明的回复须在同一话题 |
 | `comment.delete` | 作者 | 他人为 `not_allowed`；已删除为 `not_found` |
 | `reaction.set` | 所有人 | 一个表情字符，否则 `invalid_input` |
-| `inbox.mark_unread`、`inbox.remove`、`inbox.snooze` | 本人 | 提醒时间须在将来 |
+| `inbox.mark_unread`、`inbox.remove`、`inbox.restore`、`inbox.snooze` | 本人 | 提醒时间须在将来 |
 | `project_update.create` | 所有人 | 项目存在 |
 | `project_update.update`、`project_update.delete` | 作者 | 他人为 `not_allowed`；删除不改项目的健康度 |

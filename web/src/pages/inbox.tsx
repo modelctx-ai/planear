@@ -7,20 +7,23 @@ import {
   CircleDot,
   Ellipsis,
   Inbox,
+  ListFilter,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { InboxReason, InboxTopic, Project } from "../../../src/contract/index.ts";
 import { laterMenu } from "../common/later.tsx";
 import { MarkdownLine } from "../common/markdown.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { useStored } from "../lib/stored.ts";
 import { Thread } from "../project/discussion.tsx";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon, PhaseIcon } from "../ui/icons.tsx";
 import { keyText, useKeys } from "../ui/keys.ts";
-import { type Anchor, attempt, type MenuItem, openMenu, pointOf } from "../ui/overlay.tsx";
+import { type Anchor, attempt, type MenuItem, openMenu, pointOf, toast } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
+import { remember } from "../ui/undo.ts";
 import { DocumentPage } from "./documents.tsx";
 import { IssuePage } from "./issue.tsx";
 import { ProjectOverview } from "./project.tsx";
@@ -34,6 +37,16 @@ const REASONS: Record<InboxReason, string> = {
   update: tr("发布了项目动态", "posted a project update"),
   due: tr("到了截止日", "is due"),
   reminder: tr("你设的提醒", "your reminder"),
+};
+const KINDS: Record<InboxReason, string> = {
+  question: tr("提问", "Questions"),
+  mention: tr("提及", "Mentions"),
+  reply: tr("回复", "Replies"),
+  assignment: tr("指派", "Assignments"),
+  follow: tr("关注的更新", "Followed"),
+  update: tr("项目动态", "Project updates"),
+  due: tr("到期", "Due"),
+  reminder: tr("提醒", "Reminders"),
 };
 /** 到时间自动发出的，没有人，摘要也只是任务标题。 */
 const SYSTEM: Partial<Record<InboxReason, ReactNode>> = {
@@ -50,6 +63,17 @@ function titleOf(topic: InboxTopic, projects: Project[]) {
   if (update) return projects.find((p) => p.id === update.projectId)?.name;
   return (topic.discussion ?? topic.document)?.title;
 }
+
+/** 移除后可用 ⌘Z 放回。unread 为原来未读的。 */
+const undoable = (items: string[], unread: string[] = []) =>
+  remember({
+    versions: new Map(),
+    revert: async () => {
+      await write("inbox.restore", { items });
+      if (unread.length) await write("inbox.mark_unread", { items: unread });
+      return [];
+    },
+  });
 
 const snooze = (topic: InboxTopic, until: Date | null) =>
   attempt(() =>
@@ -68,17 +92,33 @@ export function InboxPage() {
   const { data, error } = useRead("inbox.list", { unreadOnly: false, limit: 100, snoozed });
   const { data: projects = [] } = useRead("project.list", {});
   const [chosen, setChosen] = useState<string>();
-  const topics = data?.topics ?? [];
+  const [unreadOnly, setUnreadOnly] = useStored<true>("inbox unread");
+  const [reason, setReason] = useState<InboxReason | null>(null);
+  const all = data?.topics ?? [];
+  // 正在看的已标为已读，仍留在列表里。
+  const topics = all.filter(
+    (topic) =>
+      (!unreadOnly || topic.unread > 0 || keyOf(topic) === chosen) &&
+      (!reason || topic.items.some((item) => item.reason === reason)),
+  );
   const selected = topics.find((t) => keyOf(t) === chosen);
-  const open = (topic: InboxTopic | undefined) => {
+  const dwell = useRef(0);
+  useEffect(() => () => clearTimeout(dwell.current), []);
+  /** 用键盘快速经过的不算看过。 */
+  const open = (topic: InboxTopic | undefined, wait = 0) => {
+    clearTimeout(dwell.current);
     if (!topic) return;
     setChosen(keyOf(topic));
     const items = topic.items.filter((i) => !i.read).map((i) => i.id);
-    if (items.length) void attempt(() => write("inbox.mark_read", { items }));
+    if (!items.length) return;
+    dwell.current = window.setTimeout(
+      () => void attempt(() => write("inbox.mark_read", { items })),
+      wait,
+    );
   };
   const step = (by: number) => {
     const index = topics.findIndex((t) => keyOf(t) === chosen);
-    open(topics[index < 0 ? 0 : Math.max(0, Math.min(topics.length - 1, index + by))]);
+    open(topics[index < 0 ? 0 : Math.max(0, Math.min(topics.length - 1, index + by))], 500);
   };
   const toggleRead = (topic: InboxTopic) =>
     attempt(() =>
@@ -88,7 +128,12 @@ export function InboxPage() {
   const remove = (topic: InboxTopic) =>
     attempt(async () => {
       const index = topics.indexOf(topic);
-      await write("inbox.remove", { items: idsOf(topic) });
+      clearTimeout(dwell.current);
+      const { items } = await write("inbox.remove", { items: idsOf(topic) });
+      undoable(
+        items,
+        topic.items.filter((item) => !item.read).map((item) => item.id),
+      );
       if (topic === selected) open(topics[index + 1] ?? topics[index - 1]);
     });
 
@@ -141,7 +186,34 @@ export function InboxPage() {
       items: itemsOf(topic, anchor),
     });
   const markAllRead = () => void attempt(() => write("inbox.mark_read", {}));
-  const removeRead = () => void attempt(() => write("inbox.remove", { allRead: true }));
+  const removeRead = () =>
+    void attempt(async () => {
+      const { items } = await write("inbox.remove", { allRead: true });
+      if (items.length)
+        toast(tr("已移除全部已读", "Removed all read"), false, {
+          label: tr("撤销", "Undo"),
+          run: undoable(items),
+        });
+    });
+  const openReasons = (anchor: Anchor) =>
+    openMenu({
+      anchor,
+      placeholder: tr("筛选", "Filter"),
+      items: [
+        {
+          key: "",
+          label: tr("全部", "All"),
+          selected: !reason,
+          run: () => setReason(null),
+        },
+        ...(Object.keys(KINDS) as InboxReason[]).map((key) => ({
+          key,
+          label: KINDS[key],
+          selected: key === reason,
+          run: () => setReason(key),
+        })),
+      ],
+    });
   const openListMenu = (anchor: Anchor) =>
     openMenu({
       anchor,
@@ -160,6 +232,13 @@ export function InboxPage() {
           icon: <Archive />,
           run: removeRead,
           hint: keyText("shift+Backspace"),
+        },
+        {
+          key: "unread",
+          label: tr("只看未读", "Unread only"),
+          icon: <ListFilter />,
+          selected: unreadOnly === true,
+          run: () => setUnreadOnly(unreadOnly ? null : true),
         },
       ],
     });
@@ -188,6 +267,17 @@ export function InboxPage() {
           title={<h1>{snoozed ? tr("稍后提醒", "Snoozed") : tr("收件箱", "Inbox")}</h1>}
           actions={
             <>
+              <IconButton
+                label={
+                  reason
+                    ? tr(`只看${KINDS[reason]}`, `Only ${KINDS[reason]}`)
+                    : tr("筛选", "Filter")
+                }
+                pressed={reason !== null}
+                onClick={(event) => openReasons(event.currentTarget)}
+              >
+                <ListFilter />
+              </IconButton>
               <IconButton
                 label={tr("稍后提醒的消息", "Snoozed notifications")}
                 pressed={snoozed}

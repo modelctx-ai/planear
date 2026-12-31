@@ -458,3 +458,13 @@ mark {
   color: inherit;
   font-weight: 700;
 }
+
+.drag-count {
+  position: fixed;
+  top: -100px;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 500;
+}

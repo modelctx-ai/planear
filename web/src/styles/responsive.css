@@ -87,7 +87,7 @@ main {
       transform 0.15s,
       visibility 0.15s;
   }
-  .nav .fold {
+  .nav :is(.fold, .edge, .resizer) {
     display: none;
   }
   .nav-open .nav {

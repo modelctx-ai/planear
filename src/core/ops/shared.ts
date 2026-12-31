@@ -74,6 +74,7 @@ export const UNFINISHED: Phase[] = ["backlog", "todo", "in_progress", "in_review
 
 /** 对外的字段名。accepted_delivery_id 等内部字段不进入历史。 */
 const FIELD_NAMES: Partial<Record<keyof Row<"issue">, string>> = {
+  project_id: "project",
   title: "title",
   description: "description",
   acceptance: "acceptance",
@@ -85,6 +86,7 @@ const FIELD_NAMES: Partial<Record<keyof Row<"issue">, string>> = {
   milestone_id: "milestone",
   cycle_id: "cycle",
   review_mode: "reviewMode",
+  duplicate_of_id: "duplicateOf",
 };
 
 /** 更新 Issue 行、递增版本，返回字段的前后值。没有差异时不写入。 */

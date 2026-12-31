@@ -26,6 +26,7 @@ import { deliveryOps } from "./ops/delivery.ts";
 import { documentOps } from "./ops/document.ts";
 import { exchangeOps } from "./ops/exchange.ts";
 import { issueOps } from "./ops/issue.ts";
+import { issueActionOps } from "./ops/issue-actions.ts";
 import { milestoneOps } from "./ops/milestone.ts";
 import { peopleOps } from "./ops/people.ts";
 import { projectOps } from "./ops/project.ts";
@@ -33,6 +34,7 @@ import { projectViewOps } from "./ops/project-view.ts";
 import { questionOps } from "./ops/question.ts";
 import type { Handlers, Outcome } from "./ops/shared.ts";
 import { teamOps } from "./ops/team.ts";
+import { templateOps, templateReaders } from "./ops/template.ts";
 import { viewOps } from "./ops/view.ts";
 import { vocabularyOps } from "./ops/vocabulary.ts";
 import { peopleReaders } from "./people.ts";
@@ -78,6 +80,8 @@ export interface CoreOptions {
 const handlers: Handlers<OperationName> = {
   ...projectOps,
   ...issueOps,
+  ...issueActionOps,
+  ...templateOps,
   ...claimOps,
   ...questionOps,
   ...deliveryOps,
@@ -101,6 +105,7 @@ const readers: Readers<Exclude<QueryName, EventQuery>> = {
   ...documentReaders,
   ...teamReaders,
   ...peopleReaders,
+  ...templateReaders,
   "member.me": async ({ me }) => toMemberProfile(me),
   "member.list": async ({ db }) =>
     (await db.selectFrom("member").selectAll().orderBy("handle").execute()).map(toMemberProfile),

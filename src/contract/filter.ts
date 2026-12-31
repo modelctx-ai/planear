@@ -149,8 +149,8 @@ export const Filter: z.ZodType<Filter> = z.lazy(() =>
 
 export const Sort = z.object({
   field: z
-    .enum(["priority", "updated", "created", "due", "identifier"])
-    .describe("priority 降序为紧急在前；空截止日总在最后"),
+    .enum(["priority", "manual", "updated", "created", "due", "identifier"])
+    .describe("priority 降序为紧急在前；manual 升序为 issue.reorder 排定的次序；空截止日总在最后"),
   direction: z.enum(["asc", "desc"]),
 });
 export type Sort = z.infer<typeof Sort>;

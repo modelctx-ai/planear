@@ -137,6 +137,26 @@ export interface Database {
     archived_at: string | null;
     /** 进入已完成或已取消的时间，重新打开后清空。 */
     ended_at: string | null;
+    links: Defaulted<string>;
+    duplicate_of_id: string | null;
+    /** 手动排序的次序，全空间共用。 */
+    position: number;
+    version: number;
+    created_at: string;
+    updated_at: string;
+  };
+  /** 移到其他项目之前用过的编号。 */
+  issue_alias: { project_id: string; number: number; issue_id: string };
+  issue_template: {
+    id: string;
+    project_id: string | null;
+    name: string;
+    title: string;
+    description: string;
+    acceptance: string;
+    priority: Priority;
+    labels: string;
+    assignee_id: string | null;
     version: number;
     created_at: string;
     updated_at: string;

@@ -81,8 +81,10 @@ function text(value: string): Where {
   if (!key) return search;
   const project = key.toUpperCase();
   return sql`case when exists (select 1 from project p where p.key = ${project})
-    then issue.number = ${Number(number)} and exists
-      (select 1 from project p where p.id = issue.project_id and p.key = ${project})
+    then (issue.number = ${Number(number)} and exists
+      (select 1 from project p where p.id = issue.project_id and p.key = ${project}))
+      or exists (select 1 from issue_alias a join project p on p.id = a.project_id
+        where a.issue_id = issue.id and a.number = ${Number(number)} and p.key = ${project})
     else ${search} end`;
 }
 

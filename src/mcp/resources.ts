@@ -152,6 +152,7 @@ function issueText(i: IssueDetail): string {
     ...(i.cycle ? [`周期：${i.cycle.teamKey}/${i.cycle.number}`] : []),
     ...(i.dueDate ? [`截止：${i.dueDate}`] : []),
     ...(i.parent ? [`父任务：${i.parent.identifier} ${i.parent.title}`] : []),
+    ...(i.duplicateOf ? [`重复于：${i.duplicateOf.identifier} ${i.duplicateOf.title}`] : []),
   ];
   return [
     `# ${i.identifier} ${i.title}`,
@@ -165,6 +166,10 @@ function issueText(i: IssueDetail): string {
         const state = c.satisfied ? "已满足" : `未满足：${c.reason}`;
         return `- ${c.upstream.identifier} ${expected}（${state}）`;
       }),
+    ),
+    ...section(
+      "链接",
+      i.links.map((link) => `- [${link.title}](${link.url})`),
     ),
     ...section("文档", i.documents.map(documentLine)),
     ...section("子任务", i.children.map(line)),

@@ -18,3 +18,13 @@ jobs:
       - run: npm run check
       - run: npm run build
       - run: npm run test:web
+
+  deploy:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, signal-deploy]
+    timeout-minutes: 20
+    concurrency:
+      group: deploy
+    steps:
+      - run: printf '%s\n' "$GITHUB_SHA" | sudo -n /usr/local/sbin/deploy-signal

@@ -1,0 +1,7 @@
+# 只放行镜像需要的文件，文档和测试的改动不会产生新镜像
+*
+!package.json
+!package-lock.json
+!src
+!web
+**/node_modules

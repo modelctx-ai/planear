@@ -24,6 +24,10 @@ export function GroupMark({ section, groupBy }: { section: Section; groupBy: Gro
   return label ? <Dot color={labelColor(label)} /> : null;
 }
 
+/** 按进度分组时所在的进度，用来给组标题着色。 */
+export const phaseOf = ({ key, items: [first] }: Section, { field }: GroupBy) =>
+  field === "phase" ? (key as Phase) : field === "status" ? first?.phase : undefined;
+
 /** 在某组新建任务时预填的属性。不能直接新建到这一组时为空。 */
 export function presetOf(
   { key, items: [first] }: Section,
@@ -57,15 +61,19 @@ export function presetOf(
 export function AddToGroup({
   presets,
   project,
+  wide = false,
 }: {
   /** 所在的组与子组各自预填的属性。 */
   presets: (Omit<IssueDefaults, "draft"> | null)[];
   project: string | undefined;
+  /** 看板每格末尾占满一行的按钮，悬停才出现。 */
+  wide?: boolean;
 }) {
   if (presets.includes(null)) return null;
   return (
     <IconButton
       label={tr("新建任务", "New issue")}
+      {...(wide && { className: "add-card" })}
       onClick={() => void createIssue(Object.assign({ project }, ...presets))}
     >
       <Plus />

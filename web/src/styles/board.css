@@ -25,17 +25,17 @@ main:has(.board) .facets {
 .board {
   display: flex;
   flex: 1;
-  gap: 10px;
+  gap: 4px;
   min-height: 0;
-  padding: 12px var(--gutter);
+  padding: 8px;
   overflow-x: auto;
 }
 .column {
   display: flex;
-  flex: 0 0 292px;
+  flex: 0 0 344px;
   flex-direction: column;
   border-radius: var(--radius-panel);
-  background: color-mix(in srgb, var(--hover) 60%, var(--page));
+  background: color-mix(in srgb, var(--side) 45%, var(--page));
 }
 .column .column-menu {
   opacity: 0;
@@ -55,8 +55,10 @@ main:has(.board) .facets {
 .hidden-columns button {
   width: 100%;
   gap: 8px;
+  min-height: 36px;
   margin-bottom: 6px;
   padding: 0 10px;
+  border-radius: var(--radius-card);
   background: var(--raised);
 }
 .hidden-columns button > svg:last-child {
@@ -70,14 +72,15 @@ main:has(.board) .facets {
 }
 .lane-columns {
   display: flex;
-  gap: 10px;
+  gap: 4px;
   width: max-content;
+  min-width: 100%;
 }
 .lane-columns.heads {
   position: sticky;
   z-index: 1;
   top: 0;
-  padding: 12px 0 4px;
+  padding: 8px 0 0;
   background: var(--page);
 }
 .lane-columns .cards {
@@ -85,15 +88,21 @@ main:has(.board) .facets {
   padding-top: 8px;
 }
 .lane .sub-group {
+  margin: 4px 0;
+  padding: 0 12px;
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--tint, var(--muted)) 8%, var(--page));
+}
+.lane .sub-group .bare {
   position: sticky;
-  left: 0;
-  width: fit-content;
-  padding: 0;
+  left: 12px;
+  flex: none;
 }
 .lane .bare::after {
   content: none;
 }
 .column .group {
+  min-height: 40px;
   padding: 0 6px 0 12px;
   border-radius: var(--radius-panel);
   background: none;
@@ -106,15 +115,41 @@ main:has(.board) .facets {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 6px;
-  padding: 2px 8px 12px;
+  gap: 8px;
+  padding: 2px 5px 10px;
   overflow-y: auto;
 }
 .card {
-  padding: 9px 11px;
+  padding: 11px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--raised);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%);
+}
+.card.active,
+.card:hover {
+  background: light-dark(#fdfdfd, #202022);
+}
+.card-parent {
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+.card-dates {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+.cards .add-card {
+  flex: none;
+  width: 100%;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--raised) 60%, transparent);
+  opacity: 0;
+}
+.column:hover .add-card,
+.add-card:focus-visible {
+  opacity: 1;
 }
 .card.picked {
   background: color-mix(in srgb, var(--accent) 9%, var(--raised));
@@ -125,9 +160,11 @@ main:has(.board) .facets {
 .card-top,
 .card-bottom {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+}
+.card-bottom {
+  flex-wrap: wrap;
 }
 /* 与所在的列重复，悬停或键盘移到时才出现 */
 .regroup {
@@ -139,10 +176,13 @@ main:has(.board) .facets {
   opacity: 1;
 }
 .card-title {
-  display: block;
-  margin: 4px 0 8px;
+  display: -webkit-box;
+  margin: 6px 0 9px;
+  overflow: hidden;
   font-weight: 500;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .card-title > [role="img"] {
   margin-right: 5px;

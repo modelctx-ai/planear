@@ -41,6 +41,7 @@ table {
   background: var(--hover);
 }
 .table.projects td:nth-child(n) {
+  height: 48px;
   width: auto;
   max-width: none;
   min-width: 0;

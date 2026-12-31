@@ -1,13 +1,13 @@
 import { ChevronRight, Ellipsis, Eye } from "lucide-react";
 import { Link } from "wouter";
-import type { DisplayProperty, GroupBy, Issue } from "../../../src/contract/index.ts";
+import type { DisplayProperty, GroupBy, Issue, ViewDisplay } from "../../../src/contract/index.ts";
 import { tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
 import { openMenu } from "../ui/overlay.tsx";
 import type { useDrag } from "./drag.ts";
-import { AddToGroup, GroupMark, presetOf } from "./group.tsx";
+import { AddToGroup, GroupMark, phaseOf, presetOf } from "./group.tsx";
 import { classOf, type Picking, Property, pointerOf } from "./row.tsx";
 import type { Section } from "./sections.ts";
 import { Signals } from "./signals.tsx";
@@ -18,8 +18,9 @@ export function Board({
   laneItems,
   groupBy,
   subGroupBy,
-  hidden,
-  hide,
+  display,
+  update,
+  parentOf,
   collapsed,
   fold,
   project,
@@ -35,9 +36,9 @@ export function Board({
   laneItems: (section: Section, lane: Section) => Issue[];
   groupBy: GroupBy;
   subGroupBy: GroupBy | null;
-  /** 收起的列。没有取值的一组记作空字符串。 */
-  hidden: string[];
-  hide: (hidden: string[]) => void;
+  display: ViewDisplay;
+  update: (patch: Partial<ViewDisplay>) => void;
+  parentOf: (issue: Issue) => Issue | undefined;
   collapsed: ReadonlySet<string>;
   fold: (key: string) => void;
   project: string | undefined;
@@ -47,12 +48,15 @@ export function Board({
   pickingOf: (issue: Issue) => Picking;
   drag: ReturnType<typeof useDrag>;
 }) {
-  const isHidden = (section: Section) => hidden.includes(section.key ?? "");
+  const { hiddenGroups: hidden, emptyGroups } = display;
+  // 没有取值的一组记作空字符串。空列默认也收在右边。
+  const isEmpty = (section: Section) => !emptyGroups && section.count === 0;
+  const isHidden = (section: Section) => hidden.includes(section.key ?? "") || isEmpty(section);
   const columns = sections.filter((section) => !isHidden(section));
   const folded = sections.filter(isHidden);
 
   const heading = (section: Section) => (
-    <h2 className="group">
+    <h2 className="group" data-phase={phaseOf(section, groupBy)}>
       <GroupMark section={section} groupBy={groupBy} />
       <span className="truncate">{section.name}</span>
       <span className="count">{section.count}</span>
@@ -68,7 +72,7 @@ export function Board({
               {
                 key: "hide",
                 label: tr("隐藏这一列", "Hide column"),
-                run: () => hide([...hidden, section.key ?? ""]),
+                run: () => update({ hiddenGroups: [...hidden, section.key ?? ""] }),
               },
             ],
           })
@@ -91,14 +95,13 @@ export function Board({
       >
         <div className="card-top">
           {shown.has("identifier") && <Property name="identifier" issue={issue} />}
+          <ParentName issue={parentOf(issue)} />
           <Signals issue={issue} />
           <span className="grow" />
           {shown.has("assignee") && <Property name="assignee" issue={issue} />}
         </div>
         <Link href={issuePath(issue)} draggable={false} className="card-title">
-          {shown.has("status") && groupBy.field !== "phase" && (
-            <PhaseIcon phase={issue.phase} title={issue.status.name} />
-          )}
+          {shown.has("status") && <PhaseIcon phase={issue.phase} title={issue.status.name} />}
           {issue.title}
         </Link>
         <div className="card-bottom">
@@ -106,6 +109,13 @@ export function Board({
             <Property key={name} name={name} issue={issue} />
           ))}
         </div>
+        {DATES.some((name) => shown.has(name)) && (
+          <div className="card-dates">
+            {DATES.filter((name) => shown.has(name)).map((name) => (
+              <Property key={name} name={name} issue={issue} />
+            ))}
+          </div>
+        )}
       </article>
     ));
   /** 收起的列仍可作为拖放目标。 */
@@ -117,7 +127,13 @@ export function Board({
           key={section.key}
           type="button"
           title={tr("显示这一列", "Show column")}
-          onClick={() => hide(hidden.filter((key) => key !== (section.key ?? "")))}
+          onClick={() =>
+            update(
+              isEmpty(section)
+                ? { emptyGroups: true }
+                : { hiddenGroups: hidden.filter((key) => key !== (section.key ?? "")) },
+            )
+          }
           {...(!lanes && drag.group(section.key))}
         >
           <GroupMark section={section} groupBy={groupBy} />
@@ -136,7 +152,10 @@ export function Board({
         {columns.map((section) => (
           <section key={section.key} className="column" {...drag.group(section.key)}>
             {heading(section)}
-            <div className="cards">{cards(section, section.items, null)}</div>
+            <div className="cards">
+              {cards(section, section.items, null)}
+              <AddToGroup wide presets={[presetOf(section, groupBy)]} project={project} />
+            </div>
           </section>
         ))}
         {others}
@@ -158,7 +177,7 @@ export function Board({
         const open = !collapsed.has(key);
         return (
           <section key={key} className="lane" aria-label={lane.name}>
-            <h3 className="sub-group">
+            <h3 className="sub-group" data-phase={phaseOf(lane, subGroupBy)}>
               <button type="button" className="bare" aria-expanded={open} onClick={() => fold(key)}>
                 <ChevronRight className="chevron" />
                 <GroupMark section={lane} groupBy={subGroupBy} />
@@ -172,6 +191,11 @@ export function Board({
                   <div key={section.key} className="column" {...drag.group(section.key, lane.key)}>
                     <div className="cards">
                       {cards(section, laneItems(section, lane), lane.key)}
+                      <AddToGroup
+                        wide
+                        presets={[presetOf(section, groupBy), presetOf(lane, subGroupBy)]}
+                        project={project}
+                      />
                     </div>
                   </div>
                 ))}
@@ -194,5 +218,8 @@ const CARD: DisplayProperty[] = [
   "dueDate",
   "claimant",
   "creator",
-  "created",
 ];
+const DATES: DisplayProperty[] = ["created", "updated"];
+
+const ParentName = ({ issue }: { issue: Issue | undefined }) =>
+  issue ? <span className="card-parent truncate">› {issue.title}</span> : null;

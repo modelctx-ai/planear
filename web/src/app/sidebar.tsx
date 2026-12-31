@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleCheck,
+  CircleHelp,
   CircleUser,
   FileText,
   Inbox,
@@ -11,6 +12,7 @@ import {
   LayoutTemplate,
   List,
   LogOut,
+  PanelLeft,
   PencilLine,
   Plus,
   RefreshCw,
@@ -39,10 +41,10 @@ import { applyTheme, currentTheme, THEMES, type Theme } from "../lib/theme.ts";
 import { createProject } from "../project/create.tsx";
 import { createTeam } from "../team/create.tsx";
 import { invitePeople } from "../team/invite.tsx";
-import { Avatar } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon, HealthIcon } from "../ui/icons.tsx";
 import { type MenuItem, openMenu } from "../ui/overlay.tsx";
+import { openShortcuts } from "./shortcuts.tsx";
 
 function openThemeMenu() {
   openMenu({
@@ -91,21 +93,99 @@ export const account = (me: Me | undefined): MenuItem[] => [
   { key: "logout", icon: <LogOut />, label: tr("退出登录", "Log out"), run: () => void signOut() },
 ];
 
-export function Sidebar({ openPalette }: { openPalette: () => void }) {
+/** 最左侧的图标栏，在任何页面都在。 */
+export function Rail({ search }: { search: () => void }) {
   const { data: me } = useRead("member.me", {});
+  const { data: workspace } = useRead("workspace.get", {});
+  const { data: overview } = useRead("overview", {});
+  const { data: inbox } = useRead("inbox.list", { limit: 1 });
+  const waiting = overview && overview.awaitingAnswer.count + overview.pendingReview.count;
+  return (
+    <nav className="rail" aria-label={tr("主要入口", "Main")}>
+      <button
+        type="button"
+        aria-label={workspace?.name}
+        title={workspace?.name}
+        onClick={(event) =>
+          openMenu({
+            anchor: event.currentTarget,
+            placeholder: me ? `${me.name} @${me.handle}` : tr("账户", "Account"),
+            items: account(me),
+          })
+        }
+      >
+        <span className="avatar workspace">{[...(workspace?.name ?? "")][0]?.toUpperCase()}</span>
+      </button>
+      <RailLink href="/" name={tr("等我处理", "Needs attention")} count={waiting}>
+        <CircleCheck />
+      </RailLink>
+      <RailLink href="/inbox" name={tr("收件箱", "Inbox")} count={inbox?.unread}>
+        <Inbox />
+      </RailLink>
+      <button
+        type="button"
+        aria-label={tr("搜索", "Search")}
+        title={tr("搜索 /", "Search /")}
+        onClick={search}
+      >
+        <Search />
+      </button>
+      <span className="grow" />
+      <button
+        type="button"
+        aria-label={tr("快捷键", "Keyboard shortcuts")}
+        title={tr("快捷键 ?", "Keyboard shortcuts ?")}
+        onClick={openShortcuts}
+      >
+        <CircleHelp />
+      </button>
+      <RailLink href="/settings" under="/settings" name={tr("设置", "Settings")}>
+        <Settings />
+      </RailLink>
+    </nav>
+  );
+}
+
+function RailLink({
+  href,
+  under,
+  name,
+  count = 0,
+  children,
+}: {
+  href: string;
+  under?: string;
+  name: string;
+  count?: number | undefined;
+  children: ReactNode;
+}) {
+  const [location] = useLocation();
+  const current = location === href || (under !== undefined && location.startsWith(`${under}/`));
+  const label = count ? `${name} ${count}` : name;
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      title={label}
+      aria-current={current ? "page" : undefined}
+      {...(count > 0 && { "data-waiting": true })}
+    >
+      {children}
+    </Link>
+  );
+}
+
+export function Sidebar({ fold }: { fold: () => void }) {
   const { data: workspace } = useRead("workspace.get", {});
   const { data: projects } = useRead("project.list", {});
   const { data: views = [] } = useRead("view.list", {});
   const { data: projectViews = [] } = useRead("project_view.list", {});
   const { data: teams } = useRead("team.list", {});
   const { data: mine } = useRead("team.list", { mine: true });
-  const { data: overview } = useRead("overview", {});
-  const { data: inbox } = useRead("inbox.list", { limit: 1 });
   const { data: drafts } = useRead("draft.list", {});
   const [location] = useLocation();
   const viewing = /^\/team\/([^/]+)/.exec(location)?.[1];
   const other = teams?.find(({ id, key }) => key === viewing && !mine?.some((t) => t.id === id));
-  const waiting = overview && overview.awaitingAnswer.count + overview.pendingReview.count;
   const favorites = [
     ...views.map((v) => ({ ...v, href: `/view/${v.id}` })),
     ...projectViews.map((v) => ({ ...v, href: `/projects/${v.id}` })),
@@ -113,38 +193,26 @@ export function Sidebar({ openPalette }: { openPalette: () => void }) {
   return (
     <nav className="sidebar" aria-label={tr("导航", "Navigation")}>
       <header>
-        <button
-          type="button"
-          className="account"
-          onClick={(event) =>
-            openMenu({
-              anchor: event.currentTarget,
-              placeholder: me ? `${me.name} @${me.handle}` : tr("账户", "Account"),
-              items: account(me),
-            })
-          }
-        >
-          {me && <Avatar member={me} />}
-          <span className="truncate">{workspace?.name}</span>
-        </button>
-        <IconButton label={tr("搜索 ⌘K", "Search ⌘K")} onClick={openPalette}>
-          <Search />
+        <span className="workspace-name truncate">{workspace?.name}</span>
+        <IconButton label={tr("收起侧栏 [", "Collapse sidebar [")} className="fold" onClick={fold}>
+          <PanelLeft />
         </IconButton>
-        <IconButton label={tr("新建任务 C", "New issue C")} onClick={() => void createIssue()}>
+        <IconButton
+          label={tr("新建任务 C", "New issue C")}
+          className="round"
+          onClick={() => void createIssue()}
+        >
           <SquarePen />
         </IconButton>
       </header>
-      <NavItem href="/" icon={<CircleCheck />} count={waiting}>
-        {tr("等我处理", "Needs attention")}
-      </NavItem>
-      <NavItem href="/inbox" icon={<Inbox />} count={inbox?.unread}>
-        {tr("收件箱", "Inbox")}
-      </NavItem>
       <NavItem href="/my/assigned" under="/my" icon={<CircleUser />}>
         {tr("我的任务", "My issues")}
       </NavItem>
       <NavItem href="/drafts" icon={<PencilLine />} count={drafts?.length}>
         {tr("草稿", "Drafts")}
+      </NavItem>
+      <NavItem href="/documents" icon={<FileText />}>
+        {tr("文档", "Documents")}
       </NavItem>
       <Group id="workspace" name={tr("工作空间", "Workspace")}>
         <NavItem href="/projects" under="/projects" icon={<Box />}>
@@ -152,9 +220,6 @@ export function Sidebar({ openPalette }: { openPalette: () => void }) {
         </NavItem>
         <NavItem href="/issues" under="/issues" icon={<List />}>
           {tr("所有任务", "All issues")}
-        </NavItem>
-        <NavItem href="/documents" icon={<FileText />}>
-          {tr("文档", "Documents")}
         </NavItem>
         <NavItem href="/views" under="/views" icon={<Layers />}>
           {tr("视图", "Views")}

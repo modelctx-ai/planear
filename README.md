@@ -33,6 +33,7 @@ npm start
 | 人和 Agent 如何从建项目到完成交接？ | [应用流程与界面](docs/workflows.md) |
 | MCP 如何读取相同结果、订阅变化、断线恢复？ | [MCP 与事件订阅](docs/mcp-events.md) |
 | 网页如何划分，有哪些快捷键？ | [网页](docs/web.md) |
+| 页面怎样布局，每个动作之后发生什么？ | [网页设计](docs/ui/README.md) |
 | 如何启动服务、认证并调用 GraphQL？ | [GraphQL 与服务入口](docs/graphql.md) |
 | 附件存在哪里，怎样改用 S3，备份要带什么？ | [附件存储](docs/file-storage.md) |
 | 推到 main 后怎样自动部署，如何回退？ | [部署](docs/deployment.md) |

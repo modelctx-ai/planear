@@ -10,7 +10,7 @@ import {
   SendHorizontal,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { IssueDetail } from "../../../src/contract/index.ts";
 import { FavoriteButton } from "../common/favorites.tsx";
@@ -97,12 +97,16 @@ const COPIES: ActionId[] = ["copy-id", "copy-branch", "copy-title", "copy-markdo
 
 /** 从列表进入时，显示在其中的第几条。 */
 function Position({ id }: { id: string }) {
-  const place = placeOf(id);
+  const [path] = useLocation();
+  // 收件箱里也显示详情，那里的上下条是消息。
+  const place = path.startsWith("/issue/") ? placeOf(id) : null;
   const go = (issue: { identifier: string } | undefined) => () => {
     // 替换而不是新增，返回时直接回到列表。
     if (issue) navigate(issuePath(issue), { replace: true });
   };
-  useKeys(place ? { j: go(place.next), k: go(place.previous) } : {});
+  useKeys(
+    place ? { j: go(place.next), k: go(place.previous), Escape: () => window.history.back() } : {},
+  );
   if (!place || place.total < 2) return null;
   return (
     <span className="position">

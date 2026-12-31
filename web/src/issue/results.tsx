@@ -1,8 +1,9 @@
 import { ChevronRight } from "lucide-react";
-import { type HTMLAttributes, type ReactNode, useMemo, useState } from "react";
+import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { Filter, GroupBy, Issue, ViewDisplay } from "../../../src/contract/index.ts";
 import { issuePath } from "../lib/paths.ts";
+import { keepActive, lastActive } from "../lib/returning.ts";
 import { useKeys } from "../ui/keys.ts";
 import { attempt } from "../ui/overlay.tsx";
 import { Board } from "./board.tsx";
@@ -89,7 +90,8 @@ export function Results({
     return lines.flatMap((line) => (line.context ? [] : line.issue));
   });
   useSequence(order);
-  const [activeId, setActive] = useState<string | null>(null);
+  const [activeId, setActive] = useState<string | null>(lastActive);
+  useEffect(() => keepActive(activeId), [activeId]);
   const active = order.find((issue) => issue.id === activeId);
   const step = (by: number) => {
     const index = order.findIndex((issue) => issue.id === activeId);
@@ -136,7 +138,10 @@ export function Results({
 
   const [sort] = display.sort;
   const manual: Manual = sort?.field === "manual" ? sort.direction : null;
-  const drag = useDrag(groupBy, subGroupBy, nested ? null : manual);
+  const drag = useDrag(groupBy, subGroupBy, nested ? null : manual, {
+    of: (issue) => (picked.has(issue.id) ? chosen : [issue]),
+    isIn: (issue, field, key) => keysOf(issue, field).includes(key),
+  });
   /** 手动排序时在本组内上移或下移一位。 */
   const shift = (by: 1 | -1) => () => {
     if (!active || !manual) return;

@@ -704,3 +704,37 @@ test("侧栏调宽、收起后滑出；子任务拖动排序；移除的消息�
   await page.keyboard.press("Control+z");
   await topic.waitFor();
 });
+
+test("从详情按 Esc 回到列表原来的位置；已选的多条一起拖动", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  for (let i = 0; i < 40; i++)
+    await lead.do("issue.create", { project: "WEB", title: `任务 ${i}` });
+  await page.goto(`${app.url}/issues`);
+  await row(page, "WEB-50").hover();
+  const top = `document.querySelector("main").scrollTop`;
+  const before = Number(await page.evaluate(top));
+  assert.ok(before > 100);
+  await row(page, "WEB-50").getByRole("link", { name: "任务" }).click();
+  await page.locator(".detail").waitFor();
+  await page.mouse.move(1, 1);
+  await page.keyboard.press("Escape");
+  await until(page, `${top} === ${before}`);
+  await page.locator('.row.active[data-issue="WEB-50"]').waitFor();
+
+  await page.goto(`${app.url}/issues/active`);
+  await page.getByRole("button", { name: "显示", exact: true }).click();
+  await page.getByLabel("分组", { exact: true }).selectOption({ label: "优先级" });
+  await page.keyboard.press("Escape");
+  for (const id of ["WEB-84", "WEB-85"]) {
+    await row(page, id).hover();
+    await page.keyboard.press("x");
+  }
+  await row(page, "WEB-84").dragTo(row(page, "WEB-45"));
+  await until(page, `document.querySelector('[data-issue="WEB-85"] [title="紧急"]') !== null`);
+  const moved = await Promise.all(["WEB-84", "WEB-85"].map((id) => world.issue(id)));
+  assert.deepEqual(
+    moved.map(({ priority }) => priority),
+    ["urgent", "urgent"],
+  );
+});

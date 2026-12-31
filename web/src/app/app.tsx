@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Menu as MenuIcon } from "lucide-react";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { Route, Switch, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import { read, SIGNED_IN, Unauthenticated, useLiveRefresh, useOffline } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { useScrollMemory } from "../lib/returning.ts";
 import { useStored } from "../lib/stored.ts";
 import { ArchivePage } from "../pages/archive.tsx";
 import { Discussions } from "../pages/discussions.tsx";
@@ -85,6 +86,8 @@ const Offline = () =>
 function Workspace() {
   useLiveRefresh();
   const [location] = useLocation();
+  const pane = useRef<HTMLElement>(null);
+  useScrollMemory(pane, location);
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [location]);
   const [hidden, setHidden] = useStored<true>("sidebar");
@@ -141,7 +144,7 @@ function Workspace() {
         aria-label={tr("收起导航", "Collapse navigation")}
         onClick={() => setOpen(false)}
       />
-      <main>
+      <main ref={pane}>
         <Offline />
         <div className="nav-toggle">
           <IconButton label={tr("导航", "Navigation")} onClick={() => setOpen(true)}>

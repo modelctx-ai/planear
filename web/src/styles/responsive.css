@@ -21,6 +21,10 @@ main {
     margin-left: var(--gutter);
     margin-right: var(--gutter);
   }
+  /* 没有底色的按钮，文字与正文左边对齐 */
+  .detail > * > :is(.add-parts, .add-relation, .followers) {
+    margin-left: calc(var(--gutter) - 6px);
+  }
   .detail > .content > :is(.look, h1, textarea.title) {
     order: 0;
   }
@@ -209,6 +213,13 @@ main {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+  }
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
   }
 }
 /* 触屏没有悬停 */

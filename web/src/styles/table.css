@@ -52,8 +52,11 @@ table {
 .table.issues .group-row th {
   overflow: visible;
 }
-.table.issues .group-row th:has(> .group) {
+.table .group-row th:has(> .group) {
   background: color-mix(in srgb, var(--tint, var(--muted)) 7%, var(--page));
+}
+.table .group {
+  background: none;
 }
 .table.issues .group-row th > span {
   background: none;
@@ -105,6 +108,9 @@ table {
   width: 100%;
   max-width: 0;
   min-width: 200px;
+}
+.cell-title:not(.muted) {
+  color: var(--strong);
 }
 .cell-title {
   display: block;

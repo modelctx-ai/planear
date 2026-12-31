@@ -12,7 +12,11 @@ export function Login() {
   };
   return (
     <form className="login" onSubmit={submit}>
-      <h1>Signal</h1>
+      <h1>
+        <img className="on-light" src="/icon.svg" width="28" height="28" alt="" />
+        <img className="on-dark" src="/icon-dark.svg" width="28" height="28" alt="" />
+        Signal
+      </h1>
       <input
         name="token"
         type="password"

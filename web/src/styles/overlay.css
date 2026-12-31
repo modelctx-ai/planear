@@ -327,9 +327,12 @@ kbd {
   margin: 28vh auto 0;
 }
 .login h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   margin-bottom: 8px;
   font-size: 22px;
-  text-align: center;
 }
 .login button {
   justify-content: center;

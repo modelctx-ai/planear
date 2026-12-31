@@ -103,7 +103,7 @@ export const FilterCondition = z.union([
     value: z.string().describe(tr("标签组 ID 或名称", "Label group ID or name")),
   }),
   z.strictObject({
-    field: z.literal("parent"),
+    field: z.enum(["issue", "parent"]),
     op: z.literal("in"),
     values: ids.describe(tr("Issue 编号", "Issue identifier")),
   }),

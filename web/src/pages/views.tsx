@@ -8,6 +8,7 @@ import { DISPLAY, groupByOf } from "../issue/display.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { ProjectBrowser } from "../project/browser.tsx";
+import { ProjectTabs, ProjectTitle } from "../project/header.tsx";
 import { queryOf } from "../project/query.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
@@ -80,7 +81,8 @@ const Favorite = ({ view }: { view: View }) => (
   />
 );
 
-export function ViewPage({ id }: { id: string }) {
+/** project 为空时是工作空间的视图，否则显示在该项目的页签中。 */
+export function ViewPage({ id, project }: { id: string; project?: string }) {
   const { data: view, error } = useRead("view.get", { view: id });
   const { data: me } = useRead("member.me", {});
   const key = JSON.stringify(view && [view.filter, view.display, view.projects]);
@@ -110,7 +112,8 @@ export function ViewPage({ id }: { id: string }) {
         </p>
       ))}
       <Browser
-        title={<h1>{view.name}</h1>}
+        title={project ? <ProjectTitle project={project} /> : <h1>{view.name}</h1>}
+        {...(project && { project, tabs: <ProjectTabs project={project} /> })}
         defaults={defaults}
         scope={scope}
         view={view}
@@ -120,6 +123,7 @@ export function ViewPage({ id }: { id: string }) {
             {view.owner && view.owner.id === me?.id && (
               <DeleteViewButton
                 name={view.name}
+                back={project ? `/project/${project}/issues` : "/views"}
                 remove={() => write("view.delete", { view: id })}
               />
             )}
@@ -154,6 +158,7 @@ function SavedView({ view }: { view: ProjectView }) {
           {view.owner.id === me?.id && (
             <DeleteViewButton
               name={view.name}
+              back="/views/projects"
               remove={() => write("project_view.delete", { view: view.id })}
             />
           )}

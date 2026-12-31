@@ -36,3 +36,6 @@ export function endedSince(range: Exclude<EndedRange, "all" | "none">): string {
   from.setDate(from.getDate() - ENDED_DAYS[range]);
   return dateOf(from);
 }
+/** 距某日还有几天，已过为负。 */
+export const daysUntil = (day: string) =>
+  Math.round((Date.parse(day) - Date.parse(today())) / 86_400_000);

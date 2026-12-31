@@ -114,6 +114,7 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
         icon: <Avatar member={s.member} />,
       }));
     }
+    case "issue":
     case "parent":
       return (await Promise.all(chosen.map((issue) => read("issue.get", { issue })))).map((i) => ({
         key: i.id,
@@ -168,12 +169,13 @@ function toggled(current: Filter | null, field: Pick, value: string): Filter | n
 export const openValues = (field: Pick, condition: Filter | null, put: Put, anchor: Anchor) =>
   attempt(async () => {
     const options = await optionsOf(field, valuesOf(condition));
+    const bySearch = field === "issue" || field === "parent";
     const show = (current: Filter | null) => {
       const choose = (value: string) => {
         const next = toggled(current, field, value);
         put(next);
-        // 父任务靠搜索查找，选中即关闭。
-        if (field !== "parent") show(next);
+        // 任务靠搜索查找，选中即关闭。
+        if (!bySearch) show(next);
       };
       openMenu({
         anchor,
@@ -185,7 +187,7 @@ export const openValues = (field: Pick, condition: Filter | null, put: Put, anch
             : valuesOf(current).includes(option.key),
           run: () => (whole ? put(whole) : choose(option.key)),
         })),
-        ...(field === "parent" && { search: searchIssues((issue) => choose(issue.id)) }),
+        ...(bySearch && { search: searchIssues((issue) => choose(issue.id)) }),
       });
     };
     show(condition);

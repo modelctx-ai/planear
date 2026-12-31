@@ -13,6 +13,7 @@ import {
   PencilLine,
   Plus,
   SquarePen,
+  Users,
   UsersRound,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -30,7 +31,7 @@ import { InboxPage } from "../pages/inbox.tsx";
 import { IssuePage } from "../pages/issue.tsx";
 import { AllIssues, MyIssues } from "../pages/issues.tsx";
 import { Join, Login, Reset } from "../pages/login.tsx";
-import { MemberActivity } from "../pages/member.tsx";
+import { MemberProfile, Members } from "../pages/member.tsx";
 import { ActivityPage, ProjectIssues, ProjectOverview } from "../pages/project.tsx";
 import { ProjectsPage } from "../pages/projects.tsx";
 import { LabelSettings } from "../pages/settings/labels.tsx";
@@ -39,13 +40,14 @@ import { ProjectSettings } from "../pages/settings/project.tsx";
 import { TeamSettings } from "../pages/settings/teams.tsx";
 import { TemplateSettings } from "../pages/settings/templates.tsx";
 import { WorkspaceSettings } from "../pages/settings/workspace.tsx";
-import { CyclePage, TeamPage } from "../pages/team.tsx";
+import { CyclePage, TeamPage, Teams } from "../pages/team.tsx";
 import { ProjectViewPage, ViewPage, ViewsPage } from "../pages/views.tsx";
 import { createProject } from "../project/create.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { ALT, useKeys } from "../ui/keys.ts";
 import { hasOverlay, Overlays, openMenu } from "../ui/overlay.tsx";
 import { Empty } from "../ui/page.tsx";
+import { OPEN_KEYS } from "./open.tsx";
 import { searchAll } from "./search.tsx";
 import { openShortcuts } from "./shortcuts.tsx";
 import { account, SettingsNav, Sidebar } from "./sidebar.tsx";
@@ -161,6 +163,18 @@ function Workspace() {
           run: () => navigate("/views"),
         },
         {
+          key: "members",
+          icon: <Users />,
+          label: tr("成员", "Members"),
+          run: () => navigate("/members"),
+        },
+        {
+          key: "teams",
+          icon: <UsersRound />,
+          label: tr("团队", "Teams"),
+          run: () => navigate("/teams"),
+        },
+        {
           key: "issues",
           icon: <List />,
           label: tr("所有任务", "All issues"),
@@ -231,6 +245,7 @@ function Workspace() {
     "g p": () => navigate("/projects"),
     "g d": () => navigate("/documents"),
     "g s": () => navigate("/settings"),
+    ...OPEN_KEYS,
   });
 
   return (
@@ -255,9 +270,7 @@ function Workspace() {
           <Route path="/inbox">
             <InboxPage />
           </Route>
-          <Route path="/issues">
-            <AllIssues />
-          </Route>
+          <Route path="/issues/:tab?">{({ tab }) => <AllIssues key={tab} tab={tab} />}</Route>
           <Route path="/my/:tab?">{({ tab }) => <MyIssues key={tab} tab={tab} />}</Route>
           <Route path="/drafts">
             <Drafts />
@@ -275,8 +288,16 @@ function Workspace() {
           <Route path="/team/:key/:tab?">
             {({ key, tab }) => <TeamPage key={`${key} ${tab}`} team={key} tab={tab} />}
           </Route>
-          <Route path="/member/:handle">
-            {({ handle }) => <MemberActivity key={handle} handle={handle} />}
+          <Route path="/teams">
+            <Teams />
+          </Route>
+          <Route path="/members">
+            <Members />
+          </Route>
+          <Route path="/member/:handle/:tab?">
+            {({ handle, tab }) => (
+              <MemberProfile key={`${handle} ${tab}`} handle={handle} tab={tab} />
+            )}
           </Route>
           <Route path="/documents">
             <Documents />
@@ -313,6 +334,9 @@ function Workspace() {
           </Route>
           <Route path="/project/:key/issues">
             {({ key }) => <ProjectIssues key={key} project={key} />}
+          </Route>
+          <Route path="/project/:key/view/:id">
+            {({ key, id }) => <ViewPage key={id} id={id} project={key} />}
           </Route>
           <Route path="/project/:key/documents">
             {({ key }) => <Documents key={key} project={key} />}

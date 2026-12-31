@@ -1,6 +1,7 @@
 import {
   Box,
   ChevronLeft,
+  ChevronRight,
   CircleCheck,
   CircleUser,
   FileText,
@@ -12,6 +13,7 @@ import {
   LogOut,
   PencilLine,
   Plus,
+  RefreshCw,
   Search,
   Settings,
   SlidersHorizontal,
@@ -23,15 +25,16 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import type { Me } from "../../../src/contract/index.ts";
+import type { Me, Team } from "../../../src/contract/index.ts";
 import { createIssue } from "../issue/create.tsx";
 import { signOut, useRead } from "../lib/api.ts";
 import { LANGUAGES, type Language, language, setLanguage, tr } from "../lib/i18n.ts";
 import { cycleName } from "../lib/names.ts";
 import { cyclePath } from "../lib/paths.ts";
+import { useStored } from "../lib/stored.ts";
 import { applyTheme, currentTheme, THEMES, type Theme } from "../lib/theme.ts";
 import { createProject } from "../project/create.tsx";
 import { createTeam } from "../team/create.tsx";
@@ -94,11 +97,14 @@ export function Sidebar({ openPalette }: { openPalette: () => void }) {
   const { data: projects } = useRead("project.list", {});
   const { data: views = [] } = useRead("view.list", {});
   const { data: projectViews = [] } = useRead("project_view.list", {});
-  const { data: teams } = useRead("team.list", { mine: true });
+  const { data: teams } = useRead("team.list", {});
+  const { data: mine } = useRead("team.list", { mine: true });
   const { data: overview } = useRead("overview", {});
   const { data: inbox } = useRead("inbox.list", { limit: 1 });
   const { data: drafts } = useRead("draft.list", {});
   const [location] = useLocation();
+  const viewing = /^\/team\/([^/]+)/.exec(location)?.[1];
+  const other = teams?.find(({ id, key }) => key === viewing && !mine?.some((t) => t.id === id));
   const waiting = overview && overview.awaitingAnswer.count + overview.pendingReview.count;
   const favorites = [
     ...views.map((v) => ({ ...v, href: `/view/${v.id}` })),
@@ -140,75 +146,153 @@ export function Sidebar({ openPalette }: { openPalette: () => void }) {
       <NavItem href="/drafts" icon={<PencilLine />} count={drafts?.length}>
         {tr("草稿", "Drafts")}
       </NavItem>
-      <h2>{tr("工作空间", "Workspace")}</h2>
-      <NavItem href="/projects" icon={<Box />}>
-        {tr("项目", "Projects")}
-      </NavItem>
-      <NavItem href="/issues" icon={<List />}>
-        {tr("所有任务", "All issues")}
-      </NavItem>
-      <NavItem href="/documents" icon={<FileText />}>
-        {tr("文档", "Documents")}
-      </NavItem>
-      <NavItem href="/views" under="/views" icon={<Layers />}>
-        {tr("视图", "Views")}
-      </NavItem>
-      {favorites.length > 0 && <h2>{tr("收藏", "Favorites")}</h2>}
-      {favorites.map((v) => (
-        <NavItem key={v.id} href={v.href} icon={<Star />}>
-          {v.name}
+      <Group id="workspace" name={tr("工作空间", "Workspace")}>
+        <NavItem href="/projects" under="/projects" icon={<Box />}>
+          {tr("项目", "Projects")}
         </NavItem>
-      ))}
-      <h2>
-        {tr("我的团队", "Your teams")}
-        <IconButton
-          label={tr("新建团队", "New team")}
-          onClick={() => createTeam((team) => navigate(`/team/${team.key}`))}
-        >
-          <Plus />
-        </IconButton>
-      </h2>
-      {teams?.map((team) => (
-        <Fragment key={team.id}>
-          <NavItem
-            href={`/team/${team.key}`}
-            {...(!(team.currentCycle && location === cyclePath(team.currentCycle)) && {
-              under: `/team/${team.key}`,
-            })}
-            icon={<UsersRound />}
+        <NavItem href="/issues" under="/issues" icon={<List />}>
+          {tr("所有任务", "All issues")}
+        </NavItem>
+        <NavItem href="/documents" icon={<FileText />}>
+          {tr("文档", "Documents")}
+        </NavItem>
+        <NavItem href="/views" under="/views" icon={<Layers />}>
+          {tr("视图", "Views")}
+        </NavItem>
+        <NavItem href="/members" under="/member" icon={<Users />}>
+          {tr("成员", "Members")}
+        </NavItem>
+        <NavItem href="/teams" icon={<UsersRound />}>
+          {tr("团队", "Teams")}
+        </NavItem>
+      </Group>
+      {favorites.length > 0 && (
+        <Group id="favorites" name={tr("收藏", "Favorites")}>
+          {favorites.map((v) => (
+            <NavItem key={v.id} href={v.href} icon={<Star />}>
+              {v.name}
+            </NavItem>
+          ))}
+        </Group>
+      )}
+      <Group
+        id="teams"
+        name={tr("我的团队", "Your teams")}
+        action={
+          <IconButton
+            label={tr("新建团队", "New team")}
+            onClick={() => createTeam((team) => navigate(`/team/${team.key}`))}
           >
-            {team.name}
+            <Plus />
+          </IconButton>
+        }
+      >
+        {mine?.map((team) => (
+          <TeamNav key={team.id} team={team} />
+        ))}
+      </Group>
+      {other && (
+        <Group id="viewing" name={tr("正在看的团队", "Viewing team")}>
+          <TeamNav team={other} />
+        </Group>
+      )}
+      <Group
+        id="projects"
+        name={tr("进行中的项目", "Active projects")}
+        action={
+          <IconButton label={tr("新建项目", "New project")} onClick={() => createProject()}>
+            <Plus />
+          </IconButton>
+        }
+      >
+        {projects
+          ?.filter((p) => p.state === "active")
+          .map((p) => (
+            <NavItem
+              key={p.id}
+              href={`/project/${p.key}`}
+              under={`/project/${p.key}`}
+              icon={p.health ? <HealthIcon health={p.health} /> : <Box />}
+            >
+              {p.name}
+            </NavItem>
+          ))}
+      </Group>
+    </nav>
+  );
+}
+
+/** 侧栏中可收起的一段，收起与否记在本浏览器。 */
+function Group({
+  id,
+  name,
+  action,
+  children,
+}: {
+  id: string;
+  name: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const [closed, setClosed] = useStored<true>(`nav ${id}`);
+  return (
+    <>
+      <h2>
+        <button
+          type="button"
+          className="bare"
+          aria-expanded={!closed}
+          onClick={() => setClosed(closed ? null : true)}
+        >
+          {name}
+          <ChevronRight className="chevron" />
+        </button>
+        {action}
+      </h2>
+      {!closed && children}
+    </>
+  );
+}
+
+function TeamNav({ team }: { team: Team }) {
+  const [closed, setClosed] = useStored<true>(`nav team ${team.id}`);
+  const { currentCycle } = team;
+  const base = `/team/${team.key}`;
+  return (
+    <>
+      <button
+        type="button"
+        className="nav-item"
+        aria-expanded={!closed}
+        onClick={() => setClosed(closed ? null : true)}
+      >
+        <UsersRound />
+        <span className="truncate">{team.name}</span>
+        <ChevronRight className="chevron" />
+      </button>
+      {!closed && (
+        <>
+          <NavItem nested href={`${base}/active`} also={[base, `${base}/backlog`]} icon={<List />}>
+            {tr("任务", "Issues")}
           </NavItem>
-          {team.currentCycle && (
+          <NavItem nested href={`${base}/cycles`} icon={<RefreshCw />}>
+            {tr("周期", "Cycles")}
+          </NavItem>
+          {currentCycle && (
             <NavItem
               nested
-              href={cyclePath(team.currentCycle)}
-              icon={<CycleIcon cycle={team.currentCycle} />}
+              href={cyclePath(currentCycle)}
+              icon={<CycleIcon cycle={currentCycle} />}
             >
-              {cycleName(team.currentCycle)}
+              {cycleName(currentCycle)}
             </NavItem>
           )}
-        </Fragment>
-      ))}
-      <h2>
-        {tr("进行中的项目", "Active projects")}
-        <IconButton label={tr("新建项目", "New project")} onClick={() => createProject()}>
-          <Plus />
-        </IconButton>
-      </h2>
-      {projects
-        ?.filter((p) => p.state === "active")
-        .map((p) => (
-          <NavItem
-            key={p.id}
-            href={`/project/${p.key}`}
-            under={`/project/${p.key}`}
-            icon={p.health ? <HealthIcon health={p.health} /> : <Box />}
-          >
-            {p.name}
+          <NavItem nested href={`${base}/projects`} icon={<Box />}>
+            {tr("项目", "Projects")}
           </NavItem>
-        ))}
-    </nav>
+        </>
+      )}
+    </>
   );
 }
 
@@ -254,6 +338,7 @@ function NavItem({
   icon,
   count,
   under,
+  also = [],
   nested = false,
   children,
 }: {
@@ -262,11 +347,14 @@ function NavItem({
   count?: number | undefined;
   /** 位于该路径之下的页面也算当前项。 */
   under?: string;
+  /** 同属这一项的其他页面。 */
+  also?: string[];
   nested?: boolean;
   children: ReactNode;
 }) {
   const [location] = useLocation();
-  const current = location === href || (under !== undefined && location.startsWith(`${under}/`));
+  const current =
+    [href, ...also].includes(location) || (under !== undefined && location.startsWith(`${under}/`));
   return (
     <Link
       href={href}

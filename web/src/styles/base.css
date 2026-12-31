@@ -225,6 +225,10 @@ time {
   white-space: nowrap;
   font-size: var(--text-small);
 }
+.soon,
+.soon time {
+  color: var(--warn);
+}
 .late,
 .late time,
 .error {

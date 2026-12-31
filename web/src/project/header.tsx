@@ -44,6 +44,9 @@ export function ProjectTitle({ project }: { project: string }) {
 
 export function ProjectTabs({ project }: { project: string }) {
   const base = `/project/${project}`;
+  const { data } = useRead("project.get", { project });
+  const { data: views = [] } = useRead("view.list", {});
+  const own = views.filter((view) => view.projects.length === 1 && view.projects[0] === data?.id);
   return (
     <Tabs
       label={tr("项目", "Project")}
@@ -53,6 +56,7 @@ export function ProjectTabs({ project }: { project: string }) {
         { href: `${base}/documents`, name: tr("文档", "Documents") },
         { href: `${base}/discussions`, name: tr("讨论", "Discussions") },
         { href: `${base}/activity`, name: tr("活动", "Activity") },
+        ...own.map((view) => ({ href: `${base}/view/${view.id}`, name: view.name })),
       ]}
     />
   );

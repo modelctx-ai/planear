@@ -172,7 +172,7 @@ export function MemberPage({ handle, own = false }: { handle: string; own?: bool
           <button
             type="button"
             className="quiet"
-            onClick={() => navigate(`/member/${member.handle}`)}
+            onClick={() => navigate(`/member/${member.handle}/activity`)}
           >
             {tr("活动", "Activity")}
           </button>

@@ -9,6 +9,7 @@ export const GroupField = z.enum([
   "status",
   "assignee",
   "priority",
+  "label",
   "label_group",
   "milestone",
   "cycle",

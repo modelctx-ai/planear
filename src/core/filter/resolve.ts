@@ -140,6 +140,7 @@ function lookups(db: Db) {
     milestone,
     cycle,
     label_group: labelGroup,
+    issue,
     parent: issue,
     creator: member,
     assignee: member,

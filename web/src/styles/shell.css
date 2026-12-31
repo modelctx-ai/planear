@@ -32,11 +32,30 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   min-height: 26px;
   margin-top: 14px;
-  padding-left: 8px;
   color: var(--muted);
   font-weight: 500;
+}
+.sidebar h2 .bare {
+  flex: 1;
+  gap: 4px;
+  min-height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  color: inherit;
+  font-weight: inherit;
+}
+.sidebar h2:not(:has(.bare)) {
+  padding-left: 8px;
+}
+/* 展开时箭头悬停才出现，收起时一直提示还有内容 */
+.sidebar [aria-expanded="true"] > .chevron {
+  opacity: 0;
+}
+.sidebar [aria-expanded]:is(:hover, :focus-visible) > .chevron {
+  opacity: 1;
 }
 .nav-item {
   display: flex;
@@ -47,6 +66,11 @@
   padding: 0 8px;
   border-radius: var(--radius-control);
   color: color-mix(in srgb, var(--text) 82%, transparent);
+}
+button.nav-item {
+  border: 0;
+  background: none;
+  text-align: left;
 }
 .nav-item > svg {
   color: var(--muted);
@@ -81,6 +105,47 @@ main {
 .bar + .bar {
   border-top: 1px solid var(--line);
 }
+.browse {
+  flex: 1;
+  min-height: 0;
+}
+.browse.with-facets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 268px;
+}
+.facets {
+  position: sticky;
+  top: var(--head);
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  height: calc(100dvh - var(--head) - 18px);
+  padding: 12px 10px;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+.facets .tabs {
+  flex: none;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.facet {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.facet:hover,
+.facet[aria-pressed="true"] {
+  background: var(--active);
+}
 .nav-toggle,
 .scrim {
   display: none;
@@ -105,15 +170,16 @@ main {
 .tabs {
   gap: 6px;
 }
-.tabs a {
+.tabs :is(a, button) {
+  min-height: 0;
   padding: 3px 11px;
   border: 1px solid var(--line);
   border-radius: 14px;
   color: var(--muted);
   white-space: nowrap;
 }
-.tabs a:hover,
-.tabs a[aria-current] {
+.tabs :is(a, button):hover,
+.tabs :is([aria-current], [aria-pressed="true"]) {
   background: var(--active);
   color: var(--text);
 }

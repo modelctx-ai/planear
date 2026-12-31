@@ -43,8 +43,13 @@ export const reorder = (issue: Issue, other: Pick<Issue, "id">, below: boolean, 
     [below === (manual === "asc") ? "after" : "before"]: other.id,
   });
 
-interface Spot {
-  section: string | null;
+type Key = string | null;
+/** 所在的组与子组。没有子分组时 lane 恒为空。 */
+interface Place {
+  section: Key;
+  lane: Key;
+}
+interface Spot extends Place {
   id?: string;
   below?: boolean;
 }
@@ -53,15 +58,25 @@ interface Spot {
  * 列表与看板共用的拖动：放到另一组时改对应属性，手动排序时还能放到两条之间。
  * 不提前移动：成功后随数据刷新，被拒绝则留在原位并提示原因。
  */
-export function useDrag(groupBy: GroupBy | null, manual: Manual) {
-  const [dragging, setDragging] = useState<{ issue: Issue; from: string | null } | null>(null);
+export function useDrag(groupBy: GroupBy | null, subGroupBy: GroupBy | null, manual: Manual) {
+  const [dragging, setDragging] = useState<{ issue: Issue; from: Place } | null>(null);
   const [spot, setSpot] = useState<Spot | null>(null);
-  const accepts = (section: string | null) =>
+  const isSame = (a: Place, b: Place) => a.section === b.section && a.lane === b.lane;
+  /** 从一处移到另一处要执行的操作，不能移时为空。 */
+  const dropsOf = (from: Place, to: Place) => {
+    const drops = [
+      ...(to.section === from.section ? [] : [dropOf(groupBy, to.section)]),
+      ...(to.lane === from.lane ? [] : [dropOf(subGroupBy, to.lane)]),
+    ];
+    const possible = drops.filter((drop) => drop !== null);
+    return possible.length === drops.length ? possible : null;
+  };
+  const accepts = (to: Place) =>
     dragging !== null &&
-    (section === dragging.from ? manual !== null : dropOf(groupBy, section) !== null);
+    (isSame(dragging.from, to) ? manual !== null : dropsOf(dragging.from, to) !== null);
 
   const over = (event: DragEvent, next: Spot) => {
-    if (!accepts(next.section)) return;
+    if (!accepts(next)) return;
     event.preventDefault();
     event.stopPropagation();
     setSpot(next);
@@ -73,10 +88,15 @@ export function useDrag(groupBy: GroupBy | null, manual: Manual) {
     const held = dragging;
     setDragging(null);
     setSpot(null);
-    if (!at || !held || !accepts(at.section)) return;
+    if (!at || !held || !accepts(at)) return;
     const { issue, from } = held;
     void attempt(async () => {
-      if (at.section !== from && (await dropOf(groupBy, at.section)?.(issue)) === false) return;
+      let current = issue;
+      for (const [index, change] of (dropsOf(from, at) ?? []).entries()) {
+        // 前一项改动会使版本变化，重新读取后再改下一项。
+        if (index > 0) current = await read("issue.get", { issue: issue.id });
+        if ((await change(current)) === false) return;
+      }
       if (manual && at.id && at.id !== issue.id)
         await reorder(issue, { id: at.id }, at.below ?? false, manual);
     });
@@ -84,12 +104,13 @@ export function useDrag(groupBy: GroupBy | null, manual: Manual) {
 
   return {
     /** 可拖动，也可放在它前后的任务。 */
-    item: (issue: Issue, section: string | null) => ({
-      draggable: manual !== null || dropOf(groupBy, section) !== null,
+    item: (issue: Issue, section: Key, lane: Key = null) => ({
+      draggable:
+        manual !== null || dropOf(groupBy, section) !== null || dropOf(subGroupBy, lane) !== null,
       onDragStart: (event: DragEvent) => {
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData("text/plain", issue.identifier);
-        setDragging({ issue, from: section });
+        setDragging({ issue, from: { section, lane } });
       },
       onDragEnd: () => {
         setDragging(null);
@@ -99,21 +120,22 @@ export function useDrag(groupBy: GroupBy | null, manual: Manual) {
         onDragOver: (event: DragEvent) => {
           const box = event.currentTarget.getBoundingClientRect();
           const below = event.clientY > box.top + box.height / 2;
-          over(event, { section, id: issue.id, below });
+          over(event, { section, lane, id: issue.id, below });
         },
       }),
       ...(manual &&
         dragging &&
         spot?.id === issue.id &&
-        spot.section === section && { "data-drop": spot.below ? "below" : "above" }),
+        isSame(spot, { section, lane }) && { "data-drop": spot.below ? "below" : "above" }),
     }),
     /** 整组作为放置目标。 */
-    group: (section: string | null) => ({
-      onDragOver: (event: DragEvent) => over(event, { section }),
+    group: (section: Key, lane: Key = null) => ({
+      onDragOver: (event: DragEvent) => over(event, { section, lane }),
       onDrop: drop,
       ...(dragging &&
-        spot?.section === section &&
-        section !== dragging.from && { "data-over": true }),
+        spot !== null &&
+        isSame(spot, { section, lane }) &&
+        !isSame(dragging.from, spot) && { "data-over": true }),
     }),
   };
 }

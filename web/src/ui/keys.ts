@@ -5,8 +5,8 @@ const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
-// 按下 G 或 M 后一秒内，下一个键按“g 键”查找。
-const PREFIXES = ["g", "m"];
+// 按下 G、M 或 O 后一秒内，下一个键按“g 键”查找。
+const PREFIXES = ["g", "m", "o"];
 let pending: { prefix: string; until: number } | null = null;
 let chord: string | null = null;
 let chordEvent: KeyboardEvent | null = null;

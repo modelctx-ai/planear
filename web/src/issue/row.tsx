@@ -1,15 +1,17 @@
-import { Milestone, RefreshCw } from "lucide-react";
+import { Box, Milestone, RefreshCw } from "lucide-react";
 import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { DisplayProperty, Issue } from "../../../src/contract/index.ts";
-import { today } from "../lib/date.ts";
+import { useRead } from "../lib/api.ts";
+import { daysUntil } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES } from "../lib/names.ts";
 import { issuePath } from "../lib/paths.ts";
 import { Avatar, LabelChip, Ring, sessionName, Time } from "../ui/bits.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { pointOf } from "../ui/overlay.tsx";
+import { isEnded } from "./change.ts";
 import { DISPLAY, propertiesOf } from "./display.tsx";
 import { openIssueMenu } from "./menu.tsx";
 import {
@@ -25,11 +27,12 @@ import { openStatusMenu } from "./status.tsx";
 
 function Due({ issue }: { issue: Issue }) {
   if (!issue.dueDate) return null;
-  const late = issue.dueDate < today() && issue.phase !== "done" && issue.phase !== "canceled";
+  const days = daysUntil(issue.dueDate);
+  const urgency = isEnded(issue.phase) || days > 7 ? "" : days > 0 ? " soon" : " late";
   return (
     <button
       type="button"
-      className={late ? "bare due late" : "bare due"}
+      className={`bare due${urgency}`}
       onClick={(event) => openDueMenu(issue, event.currentTarget)}
     >
       <Time at={issue.dueDate} date />
@@ -83,8 +86,8 @@ export function Property({
       );
     case "project":
       return (
-        <Link href={`/project/${issue.projectKey}`} className="project-key">
-          {issue.projectKey}
+        <Link href={`/project/${issue.projectKey}`} className="chip project">
+          <Box /> <ProjectName issue={issue} />
         </Link>
       );
     case "labels":
@@ -198,7 +201,7 @@ export function IssueRow({
   onActive,
   trailing,
   shown = DEFAULT,
-  depth = 0,
+  rails = [],
   context = false,
   picking,
   drag,
@@ -208,7 +211,8 @@ export function IssueRow({
   onActive?: () => void;
   trailing?: ReactNode;
   shown?: ReadonlySet<string>;
-  depth?: number;
+  /** 从最外层起，每一级在本行之后是否还有同级。 */
+  rails?: boolean[];
   /** 只为说明子任务的归属而显示。 */
   context?: boolean;
   picking?: Picking;
@@ -234,12 +238,23 @@ export function IssueRow({
   return (
     <div
       className={names.join(" ")}
-      style={depth ? ({ "--depth": depth } as CSSProperties) : undefined}
+      style={rails.length ? ({ "--depth": rails.length } as CSSProperties) : undefined}
       data-issue={context ? undefined : issue.identifier}
       onPointerMove={onActive}
       {...pointer}
       {...drag}
     >
+      {rails.map((more, level) => {
+        const own = level === rails.length - 1;
+        if (!own && !more) return null;
+        return (
+          <span
+            key={level}
+            className={`rail${own ? " own" : ""}${more ? " going" : ""}`}
+            style={{ "--level": level } as CSSProperties}
+          />
+        );
+      })}
       {picking && <Pick issue={issue} picked={picking.picked} onPick={picking.onPick} />}
       {properties(LEADING)}
       <Link href={issuePath(issue)} className="row-title truncate" draggable={false}>
@@ -253,6 +268,11 @@ export function IssueRow({
       {properties(LAST)}
     </div>
   );
+}
+
+function ProjectName({ issue }: { issue: Issue }) {
+  const { data: projects } = useRead("project.list", {});
+  return projects?.find((project) => project.id === issue.projectId)?.name ?? issue.projectKey;
 }
 
 export const classOf = (

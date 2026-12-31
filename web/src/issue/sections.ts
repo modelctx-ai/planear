@@ -1,6 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { Filter, GroupBy, Issue, Phase, Priority } from "../../../src/contract/index.ts";
-import { useRead } from "../lib/api.ts";
+import { read, useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PHASES, PRIORITIES } from "../lib/names.ts";
 
@@ -42,6 +43,10 @@ function keysOf(
       return [issue.cycle?.id ?? null];
     case "team":
       return [teams.get(issue.projectId) ?? null];
+    case "label": {
+      const ids = issue.labels.map((l) => l.id);
+      return ids.length ? ids : [null];
+    }
     case "label_group": {
       const ids = issue.labels.filter((l) => l.group?.id === labelGroup).map((l) => l.id);
       return ids.length ? ids : [null];
@@ -49,13 +54,21 @@ function keysOf(
   }
 }
 
-const EMPTY_NAMES: Partial<Record<GroupBy["field"], string>> = {
+/** 没有该属性的一组怎么称呼。 */
+export const EMPTY_NAMES: Partial<Record<GroupBy["field"], string>> = {
   assignee: tr("无经办人", "No assignee"),
+  label: tr("无标签", "No labels"),
   label_group: tr("无标签", "No labels"),
   milestone: tr("无里程碑", "No milestone"),
   cycle: tr("无周期", "No cycle"),
   team: tr("无团队", "No team"),
 };
+export function nameOfGroup(groupBy: GroupBy, { key, name }: Pick<Section, "key" | "name">) {
+  if (key === null) return EMPTY_NAMES[groupBy.field] ?? tr("无", "None");
+  if (groupBy.field === "phase") return PHASES[key as Phase];
+  if (groupBy.field === "priority") return PRIORITIES[key as Priority];
+  return name;
+}
 const LIST_PHASES: Phase[] = ["in_review", "in_progress", "todo", "backlog", "done", "canceled"];
 
 /** 某个分组的全部取值，含没有任务的。 */
@@ -68,7 +81,7 @@ function useAllValues(groupBy: GroupBy | null, project: string | undefined, enab
   );
   const { data: projects } = useRead("project.list", {}, on("project"));
   const { data: members } = useRead("member.list", {}, on("assignee"));
-  const { data: labels } = useRead("label.list", {}, on("label_group"));
+  const { data: labels } = useRead("label.list", {}, on("label_group") || on("label"));
   const { data: teams } = useRead("team.list", {}, on("team"));
   return useMemo<{ key: string | null; name: string }[]>(() => {
     const listed = (items: { id: string; name: string }[] = []) =>
@@ -90,6 +103,8 @@ function useAllValues(groupBy: GroupBy | null, project: string | undefined, enab
         return listed(projects);
       case "assignee":
         return [...listed(members?.filter((m) => !m.disabled)), none];
+      case "label":
+        return [...listed(labels?.filter((l) => !l.disabled)), none];
       case "label_group":
         return [
           ...listed(labels?.filter((l) => l.group?.id === groupBy.labelGroup && !l.disabled)),
@@ -135,15 +150,15 @@ export function useSections(
       } else if (!empty) groups = groups.filter((g) => g.key !== "canceled" || g.count > 0);
     }
     const nameOf = (key: string | null, name: string, first: Issue | undefined) => {
-      if (key === null) return EMPTY_NAMES[groupBy.field] ?? tr("无", "None");
-      if (groupBy.field === "phase") return PHASES[key as Phase];
-      if (groupBy.field === "priority") return PRIORITIES[key as Priority];
       if (groupBy.field === "cycle" && first?.cycle) {
         return `${first.cycle.teamKey} ${cycleName(first.cycle)}`;
       }
       // 在单个项目内不重复写项目短码。
       const inProject = project && (groupBy.field === "status" || groupBy.field === "milestone");
-      return inProject ? name.replace(/^[A-Z][A-Z0-9]*\//, "") : name;
+      return nameOfGroup(groupBy, {
+        key,
+        name: inProject ? name.replace(/^[A-Z][A-Z0-9]*\//, "") : name,
+      });
     };
     return groups.map(({ key, name, count }) => {
       const own = items.filter((issue) => keysOf(issue, groupBy).includes(key));
@@ -152,11 +167,49 @@ export function useSections(
   }, [keysOf, project, items, data, groupBy, values, board, empty]);
 }
 
+/** 结果之外的上级任务，嵌套显示时用来说明子任务的归属。 */
+export function useAncestors(items: Issue[], enabled: boolean): Issue[] {
+  const known = new Set(items.map((issue) => issue.id));
+  const missing = [
+    ...new Set(items.flatMap(({ parentId: id }) => (id && !known.has(id) ? [id] : []))),
+  ].toSorted();
+  const { data } = useQuery({
+    queryKey: ["ancestors", missing],
+    queryFn: async () => {
+      const found: Issue[] = [];
+      let ids = missing;
+      while (ids.length) {
+        const above: Issue[] = [];
+        for (let at = 0; at < ids.length; at += 200) {
+          const page = await read("issue.list", {
+            filter: {
+              all: [
+                { field: "issue", op: "in", values: ids.slice(at, at + 200) },
+                { field: "archived", op: "is", value: "all" },
+              ],
+            },
+            limit: 200,
+          });
+          above.push(...page.items);
+        }
+        found.push(...above);
+        for (const { id } of above) known.add(id);
+        ids = [...new Set(above.flatMap(({ parentId: id }) => (id && !known.has(id) ? [id] : [])))];
+      }
+      return found;
+    },
+    enabled: enabled && missing.length > 0,
+  });
+  return (enabled && missing.length && data) || NONE;
+}
+const NONE: Issue[] = [];
+
 interface Line {
   issue: Issue;
-  depth: number;
-  /** 父任务不在本组，只为说明子任务的归属而显示。 */
+  /** 不在本组的上级任务，只为说明子任务的归属而显示。 */
   context: boolean;
+  /** 从最外层起，每一级在本行之后是否还有同级，用来画连线。 */
+  rails: boolean[];
 }
 
 /** 把子任务排到父任务之下。父任务不在结果中的按顶层显示。 */
@@ -176,9 +229,11 @@ export function nest(items: Issue[], all: ReadonlyMap<string, Issue>): Line[] {
     children.get(parent.id)?.push(issue);
   };
   for (const issue of items) attach(issue);
-  const lines = (issue: Issue, depth: number): Line[] => [
-    { issue, depth, context: !own.has(issue.id) },
-    ...(children.get(issue.id) ?? []).flatMap((child) => lines(child, depth + 1)),
+  const lines = (issue: Issue, rails: boolean[]): Line[] => [
+    { issue, context: !own.has(issue.id), rails },
+    ...(children.get(issue.id) ?? []).flatMap((child, index, all) =>
+      lines(child, [...rails, index < all.length - 1]),
+    ),
   ];
-  return roots.flatMap((issue) => lines(issue, 0));
+  return roots.flatMap((issue) => lines(issue, []));
 }

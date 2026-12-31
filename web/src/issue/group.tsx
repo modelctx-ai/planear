@@ -5,39 +5,68 @@ import { tr } from "../lib/i18n.ts";
 import { Avatar, Dot, labelColor } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
-import { createIssue } from "./create.tsx";
+import { isOpen } from "./change.ts";
+import { createIssue, type IssueDefaults } from "./create.tsx";
 import type { Section } from "./sections.ts";
 
 export function GroupMark({ section, groupBy }: { section: Section; groupBy: GroupBy }) {
+  const { field } = groupBy;
   const [first] = section.items;
-  const { data: labels } = useRead("label.list", {}, groupBy.field === "label_group");
-  if (groupBy.field === "phase") return <PhaseIcon phase={section.key as Phase} />;
-  if (groupBy.field === "status") return first ? <PhaseIcon phase={first.phase} /> : null;
-  if (groupBy.field === "priority") return <PriorityIcon priority={section.key as Priority} />;
-  if (groupBy.field === "assignee") return <Avatar member={first?.assignee ?? null} />;
-  const label = labels?.find((l) => l.id === section.key);
+  const byLabel = field === "label" || field === "label_group";
+  const { data: labels } = useRead("label.list", {}, byLabel);
+  const { data: members } = useRead("member.list", {}, field === "assignee");
+  if (field === "phase") return <PhaseIcon phase={section.key as Phase} />;
+  if (field === "status") return first ? <PhaseIcon phase={first.phase} /> : null;
+  if (field === "priority") return <PriorityIcon priority={section.key as Priority} />;
+  if (field === "assignee")
+    return <Avatar member={members?.find((m) => m.id === section.key) ?? null} />;
+  const label = byLabel && labels?.find((l) => l.id === section.key);
   return label ? <Dot color={labelColor(label)} /> : null;
 }
 
+/** 在某组新建任务时预填的属性。不能直接新建到这一组时为空。 */
+export function presetOf(
+  { key, items: [first] }: Section,
+  { field }: GroupBy,
+): Omit<IssueDefaults, "draft"> | null {
+  switch (field) {
+    case "phase":
+      return isOpen(key as Phase) ? { phase: key as Phase } : null;
+    case "status":
+      return first && isOpen(first.phase)
+        ? { project: first.projectId, status: first.status }
+        : null;
+    case "priority":
+      return { priority: key as Priority };
+    case "project":
+      return key ? { project: key } : null;
+    case "assignee":
+      return key ? { assignee: key } : {};
+    case "label":
+    case "label_group":
+      return key ? { labels: [key] } : {};
+    case "milestone":
+      return key ? (first ? { project: first.projectId, milestone: key } : null) : {};
+    case "cycle":
+      return key ? (first ? { project: first.projectId, cycle: key } : null) : {};
+    case "team":
+      return null;
+  }
+}
+
 export function AddToGroup({
-  section,
-  groupBy,
+  presets,
   project,
 }: {
-  section: Section;
-  groupBy: GroupBy;
+  /** 所在的组与子组各自预填的属性。 */
+  presets: (Omit<IssueDefaults, "draft"> | null)[];
   project: string | undefined;
 }) {
-  const open = section.key === "todo" || section.key === "backlog";
-  if (!(groupBy.field === "phase" && open) && groupBy.field !== "project") return null;
+  if (presets.includes(null)) return null;
   return (
     <IconButton
       label={tr("新建任务", "New issue")}
-      onClick={() =>
-        void createIssue({
-          project: groupBy.field === "project" ? (section.key ?? undefined) : project,
-        })
-      }
+      onClick={() => void createIssue(Object.assign({ project }, ...presets))}
     >
       <Plus />
     </IconButton>

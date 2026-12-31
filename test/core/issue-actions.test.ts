@@ -123,6 +123,10 @@ test("移到其他项目：子任务随行，旧编号有效，移回恢复原�
   ] as const) {
     assert.equal((await lead.read("issue.list", { filter })).total, 2);
   }
+  const named = await lead.read("issue.list", {
+    filter: { field: "issue", op: "in", values: ["WEB-42", "WEB-45"] },
+  });
+  assert.deepEqual(named.items.map((i) => i.identifier).toSorted(), ["API-11", "WEB-45"]);
   const found = await lead.read("issue.list", {
     filter: { field: "text", op: "matches", value: "WEB-42" },
   });

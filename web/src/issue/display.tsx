@@ -22,6 +22,7 @@ export const DISPLAY: ViewDisplay = {
   subIssues: true,
   nested: false,
   emptyGroups: false,
+  hiddenGroups: [],
   properties: null,
 };
 const DEFAULT_PROPERTIES: DisplayProperty[] = [
@@ -64,10 +65,13 @@ export function IssueDisplayPanel({
   display,
   layouts,
   update,
+  reset,
 }: {
   display: ViewDisplay;
   layouts: Record<ViewDisplay["layout"], [string, ReactNode]>;
   update: (patch: Partial<ViewDisplay>) => void;
+  /** 与默认不同时才有。 */
+  reset?: (() => void) | undefined;
 }) {
   const { data: labelGroups = [] } = useRead("label_group.list", {});
   const fields = [
@@ -79,6 +83,7 @@ export function IssueDisplayPanel({
     "milestone",
     "cycle",
     "team",
+    "label",
   ] as const;
   const groups: [string, string][] = [
     ["", tr("不分组", "No grouping")],
@@ -106,14 +111,14 @@ export function IssueDisplayPanel({
         onChange={(key) => {
           const groupBy = groupOf(key);
           const same = !groupBy || key === groupKey(display.subGroupBy);
-          update({ groupBy, ...(same && { subGroupBy: null }) });
+          update({ groupBy, hiddenGroups: [], ...(same && { subGroupBy: null }) });
         }}
       />
-      {!board && display.groupBy && (
+      {(board || display.groupBy) && (
         <Choice
-          label={tr("子分组", "Sub-grouping")}
+          label={board ? tr("行", "Rows") : tr("子分组", "Sub-grouping")}
           value={groupKey(display.subGroupBy)}
-          options={groups.filter(([key]) => !key || key !== groupKey(display.groupBy))}
+          options={groups.filter(([key]) => !key || key !== (groupKey(display.groupBy) || "phase"))}
           onChange={(key) => update({ subGroupBy: groupOf(key) })}
         />
       )}
@@ -155,6 +160,11 @@ export function IssueDisplayPanel({
         chosen={propertiesOf(display)}
         onChange={(properties) => update({ properties })}
       />
+      {reset && (
+        <button type="button" className="quiet reset" onClick={reset}>
+          {tr("恢复默认", "Reset to default")}
+        </button>
+      )}
     </DisplayPanel>
   );
 }

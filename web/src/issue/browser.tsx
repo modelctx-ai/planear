@@ -1,15 +1,17 @@
-import { Columns3, List, Save, Table2 } from "lucide-react";
+import { Columns3, List, PanelRight, Save, Table2 } from "lucide-react";
 import { type ReactNode, useMemo, useRef } from "react";
-import { useSearchParams } from "wouter";
+import { useLocation, useSearchParams } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Filter, View, ViewDisplay } from "../../../src/contract/index.ts";
 import { openSaveViewMenu } from "../common/views.tsx";
 import { useIssues, useRead, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
+import { useStored } from "../lib/stored.ts";
 import { IconButton } from "../ui/controls.tsx";
-import { useKeys } from "../ui/keys.ts";
+import { MOD, useKeys } from "../ui/keys.ts";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
-import { DISPLAY, hidingFilter, IssueDisplayPanel } from "./display.tsx";
+import { hidingFilter, IssueDisplayPanel } from "./display.tsx";
+import { Facets } from "./facets.tsx";
 import { FilterBar, FilterButton, openFilterMenu } from "./filter/bar.tsx";
 import { Results } from "./results.tsx";
 
@@ -24,34 +26,46 @@ export interface Query {
   filter: Filter;
   display: ViewDisplay;
 }
+type Patch = { filter?: Filter } & Partial<ViewDisplay>;
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** 临时修改放在地址中，前进后退和分享都保留。与默认相同时不写。 */
-function useQueryState(
-  defaults: Query,
-): [Query, (patch: { filter?: Filter } & Partial<ViewDisplay>) => void, boolean] {
+/**
+ * 筛选放在地址中，前进后退和分享都保留。页面自己的显示选项记在本浏览器，
+ * 下次打开沿用；视图的显示选项属于视图，保存前也放在地址中。
+ */
+function useQueryState(defaults: Query, own: boolean) {
+  const [path] = useLocation();
   const [params, setParams] = useSearchParams();
+  const [stored, setStored] = useStored<ViewDisplay>(own ? `display ${path}` : null);
   const raw = params.get("q");
   const query = useMemo<Query>(() => {
+    const display = stored ? { ...defaults.display, ...stored } : defaults.display;
     try {
       if (raw) {
-        const { filter, display } = JSON.parse(raw);
-        // 链接可以只写出与默认不同的显示选项。
-        return { filter, display: { ...DISPLAY, ...display } };
+        const link = JSON.parse(raw);
+        // 链接可以只写出与页面不同的显示选项。
+        return { filter: link.filter, display: { ...display, ...link.display } };
       }
     } catch {
       // 地址被改坏时用默认条件。
     }
-    return defaults;
-  }, [raw, defaults]);
-  const update = ({
-    filter = query.filter,
-    ...display
-  }: { filter?: Filter } & Partial<ViewDisplay>) => {
-    const next: Query = { filter, display: { ...query.display, ...display } };
-    const same = JSON.stringify(next) === JSON.stringify(defaults);
-    setParams(same ? {} : { q: JSON.stringify(next) }, { replace: true });
+    return { filter: defaults.filter, display };
+  }, [raw, stored, defaults]);
+  const put = (next: Query) => {
+    if (own) setStored(same(next.display, defaults.display) ? null : next.display);
+    const usual = same(next.filter, defaults.filter) && (own || same(next, defaults));
+    setParams(usual ? {} : { q: JSON.stringify(next) }, { replace: true });
   };
-  return [query, update, raw !== null];
+  const update = ({ filter = query.filter, ...display }: Patch) =>
+    put({ filter, display: { ...query.display, ...display } });
+  return {
+    ...query,
+    update,
+    changed: !same(query, defaults),
+    ...(!same(query.display, defaults.display) && {
+      reset: () => put({ filter: query.filter, display: defaults.display }),
+    }),
+  };
 }
 
 export function Browser({
@@ -72,7 +86,7 @@ export function Browser({
   project?: string;
   actions?: ReactNode;
 }) {
-  const [{ filter, display }, update, changed] = useQueryState(defaults);
+  const { filter, display, update, changed, reset } = useQueryState(defaults, !view);
   const edit = (next: Filter) => update({ filter: next });
   const full: Filter = scope ? { all: [scope, filter] } : filter;
   const hiding = hidingFilter(display);
@@ -80,9 +94,14 @@ export function Browser({
   const { items, total, error } = useIssues(visible, display.sort);
   const { data: everything } = useRead("issue.list", { filter: full, limit: 1 }, hiding.length > 0);
   const hidden = hiding.length > 0 && everything && total !== undefined && everything.total - total;
+  const [facets, setFacets] = useStored<boolean>("facets");
 
   const filterButton = useRef<HTMLSpanElement>(null);
-  useKeys({ f: () => openFilterMenu(filter, edit, filterButton.current) });
+  useKeys({
+    f: () => openFilterMenu(filter, edit, filterButton.current),
+    "mod+b": () => update({ layout: display.layout === "board" ? "list" : "board" }),
+    "mod+i": () => setFacets(facets ? null : true),
+  });
 
   return (
     <>
@@ -105,30 +124,52 @@ export function Browser({
             <span ref={filterButton}>
               <FilterButton filter={filter} edit={edit} />
             </span>
-            <IssueDisplayPanel display={display} layouts={LAYOUTS} update={update} />
+            <IssueDisplayPanel display={display} layouts={LAYOUTS} update={update} reset={reset} />
+            <IconButton
+              label={tr(`统计 ${MOD}I`, `Breakdown ${MOD}I`)}
+              className="facets-toggle"
+              pressed={facets === true}
+              onClick={() => setFacets(facets ? null : true)}
+            >
+              <PanelRight />
+            </IconButton>
           </>
         }
       />
       <FilterBar filter={filter} edit={edit} />
-      <Failed error={error} />
-      {!error && total === 0 && !hidden && display.layout !== "board" && (
-        <Empty>{tr("没有任务", "No issues")}</Empty>
-      )}
-      {!error && (total !== undefined || items.length > 0) && (
-        <Results items={items} filter={visible} display={display} project={project} />
-      )}
-      {hidden ? (
-        <p className="hidden-count">
-          {tr(`${hidden} 条被显示选项隐藏`, `${plural(hidden, "issue")} hidden by display options`)}
-          <button
-            type="button"
-            className="quiet"
-            onClick={() => update({ ended: "all", subIssues: true })}
-          >
-            {tr("显示", "Show")}
-          </button>
-        </p>
-      ) : null}
+      <div className={facets ? "browse with-facets" : "browse"}>
+        <div className="browse-main">
+          <Failed error={error} />
+          {!error && total === 0 && !hidden && display.layout !== "board" && (
+            <Empty>{tr("没有任务", "No issues")}</Empty>
+          )}
+          {!error && (total !== undefined || items.length > 0) && (
+            <Results
+              items={items}
+              filter={visible}
+              display={display}
+              update={update}
+              project={project}
+            />
+          )}
+          {hidden ? (
+            <p className="hidden-count">
+              {tr(
+                `${hidden} 条被显示选项隐藏`,
+                `${plural(hidden, "issue")} hidden by display options`,
+              )}
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => update({ ended: "all", subIssues: true })}
+              >
+                {tr("显示", "Show")}
+              </button>
+            </p>
+          ) : null}
+        </div>
+        {facets && <Facets scope={visible} filter={filter} edit={edit} project={project} />}
+      </div>
     </>
   );
 }
@@ -145,11 +186,11 @@ const openSaveMenu = (
     create: async (fields) => {
       const projects = view?.projects ?? (project ? [project] : []);
       const { view: saved } = await write("view.create", { ...fields, filter, display, projects });
-      navigate(`/view/${saved.id}`);
+      navigate(project ? `/project/${project}/view/${saved.id}` : `/view/${saved.id}`);
     },
     update: async () => {
       if (!view) return;
       await write("view.update", { view: view.id, version: view.version, filter, display });
-      navigate(`/view/${view.id}`, { replace: true });
+      navigate(location.pathname, { replace: true });
     },
   });

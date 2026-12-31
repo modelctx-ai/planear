@@ -153,7 +153,7 @@ test("解释为何未命中", async () => {
 test("分组计数，多值标签可重复计入", async () => {
   const w = await World.sample();
   const groups = async (groupBy: {
-    field: "phase" | "assignee" | "label_group";
+    field: "phase" | "assignee" | "label" | "label_group";
     labelGroup?: string;
   }) => {
     const result = await w.as("lead").read("issue.groups", { groupBy });
@@ -173,6 +173,9 @@ test("分组计数，多值标签可重复计入", async () => {
     搜索: 5,
     "": 1,
   });
+  const byLabel = await groups({ field: "label" });
+  assert.equal(byLabel.length, 7);
+  assert.deepEqual(byLabel.at(-1), ["", 1]);
   assert.deepEqual((await groups({ field: "assignee" })).at(-1), ["", 3]);
   for (const field of ["project", "status", "priority"] as const) {
     const { groups: found } = await w.as("lead").read("issue.groups", { groupBy: { field } });

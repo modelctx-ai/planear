@@ -130,6 +130,16 @@ main {
   .row .pick {
     display: none;
   }
+  .rail {
+    left: calc(var(--gutter) + 7px + var(--level) * 26px);
+  }
+  .browse.with-facets {
+    display: block;
+  }
+  .facets,
+  .facets-toggle {
+    display: none !important;
+  }
   .selection {
     left: 50%;
   }
@@ -154,6 +164,7 @@ main {
     columns: 1;
   }
   .row .row-labels,
+  .row .chip.project,
   .row .updated,
   .project-row .muted,
   .project-row .progress {

@@ -42,6 +42,7 @@ test("多选：X、⇧↓ 选中后批量改优先级，Esc 取消；空格预�
   // ⇧ 点击选到这一条，不打开。改过优先级后 API-8 在最前。
   await page.getByRole("checkbox", { name: "选择 API-8" }).click();
   await page
+    .locator(".list section", { hasText: "待办" })
     .locator("[data-issue]")
     .last()
     .locator(".row-title")
@@ -51,7 +52,7 @@ test("多选：X、⇧↓ 选中后批量改优先级，Esc 取消；空格预�
   await option(page, "取消任务").click();
   await page.getByRole("dialog").getByRole("textbox").fill("不做了");
   await page.keyboard.press("Control+Enter");
-  await row(page, "WEB-45").waitFor({ state: "detached" });
+  await row(page, "WEB-45").getByRole("img", { name: "已取消" }).waitFor();
   assert.equal((await world.issue("API-8")).phase, "canceled");
 });
 
@@ -79,7 +80,7 @@ test("右键菜单：标为重复；移到其他项目后地址换成新编号",
 test("手动排序：拖动与 ⌥↑ 改次序，拖到另一组同时改优先级", async (t) => {
   const { app, world, page } = await openApp(t, browser);
   const sort = [{ field: "manual", direction: "asc" }];
-  await page.goto(app.url + queryOf({ sort }));
+  await page.goto(app.url + queryOf({ sort, groupBy: null }));
   await row(page, "WEB-45").waitFor();
   const order = `[...document.querySelectorAll("[data-issue]")].slice(0, 3).map((e) => e.dataset.issue).join()`;
   const [first = "", second = "", third = ""] = String(await page.evaluate(order)).split(",");

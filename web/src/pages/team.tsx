@@ -1,72 +1,73 @@
-import { Ellipsis, Plus, Settings } from "lucide-react";
+import { Ellipsis, Plus, Settings, UsersRound } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Cycle, Filter, Team } from "../../../src/contract/index.ts";
 import { Browser, type Query } from "../issue/browser.tsx";
-import { DISPLAY } from "../issue/display.tsx";
-import { useRead } from "../lib/api.ts";
+import { BY_PHASE, phaseScope, phaseTabs } from "../issue/scopes.ts";
+import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName } from "../lib/names.ts";
 import { cyclePath } from "../lib/paths.ts";
 import { ProjectBrowser } from "../project/browser.tsx";
 import { DEFAULT_DISPLAY, NO_FILTER, type ProjectQuery } from "../project/query.ts";
+import { createTeam } from "../team/create.tsx";
 import { canClose, closeCycle, createCycle, openCycleActions } from "../team/cycles.tsx";
-import { CycleDates, Progress } from "../ui/bits.tsx";
+import { Avatar, CycleDates, Progress } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon } from "../ui/icons.tsx";
+import { attempt } from "../ui/overlay.tsx";
 import { Crumbs, Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
 
-function TeamProjects({ team, ...header }: { team: Team; title: ReactNode; tabs: ReactNode }) {
+function TeamProjects({ team, title }: { team: Team; title: ReactNode }) {
   const [query, setQuery] = useState<ProjectQuery>({
     filter: NO_FILTER,
     display: DEFAULT_DISPLAY,
   });
-  return <ProjectBrowser {...header} query={query} setQuery={setQuery} team={team} />;
+  return <ProjectBrowser title={title} query={query} setQuery={setQuery} team={team} />;
 }
-
-const QUERY: Query = {
-  filter: { all: [] },
-  display: { ...DISPLAY, groupBy: { field: "phase" }, ended: "week" },
-};
 
 export function TeamPage({ team: key, tab }: { team: string; tab?: string | undefined }) {
   const { data: teams, error } = useRead("team.list", {});
   const team = teams?.find((t) => t.key === key);
-  const scope = useMemo<Filter>(() => ({ field: "team", op: "in", values: [key] }), [key]);
+  const scope = useMemo<Filter>(() => {
+    const own: Filter = { field: "team", op: "in", values: [key] };
+    const phase = phaseScope(tab);
+    return phase ? { all: [own, phase] } : own;
+  }, [key, tab]);
   if (!team)
     return teams ? <Empty>{tr("没有这个团队", "Team not found")}</Empty> : <Failed error={error} />;
-  const header = {
-    title: (
-      <Crumbs>
-        <h1>{team.name}</h1>
-        <Link
-          className="crumb-settings"
-          href="/settings/teams"
-          aria-label={tr("团队设置", "Team settings")}
-          title={tr("团队设置", "Team settings")}
-        >
-          <Settings />
-        </Link>
-      </Crumbs>
-    ),
-    tabs: (
-      <Tabs
-        label={tr("团队", "Team")}
-        items={[
-          { href: `/team/${key}`, name: tr("任务", "Issues"), exact: true },
-          { href: `/team/${key}/cycles`, name: tr("周期", "Cycles") },
-          { href: `/team/${key}/projects`, name: tr("项目", "Projects") },
-        ]}
-      />
-    ),
-  };
-  if (tab === "cycles") return <Cycles team={team} header={header} />;
-  if (tab === "projects") return <TeamProjects team={team} {...header} />;
-  return <Browser {...header} scope={scope} defaults={QUERY} />;
+  const title = (
+    <Crumbs>
+      <Link href={`/team/${key}`}>{team.name}</Link>
+      <h1>{(tab && SECTIONS[tab]) ?? tr("任务", "Issues")}</h1>
+      <Link
+        className="crumb-settings"
+        href="/settings/teams"
+        aria-label={tr("团队设置", "Team settings")}
+        title={tr("团队设置", "Team settings")}
+      >
+        <Settings />
+      </Link>
+    </Crumbs>
+  );
+  if (tab === "cycles") return <Cycles team={team} title={title} />;
+  if (tab === "projects") return <TeamProjects team={team} title={title} />;
+  return (
+    <Browser
+      title={title}
+      tabs={<Tabs label={tr("任务", "Issues")} items={phaseTabs(`/team/${key}`)} />}
+      scope={scope}
+      defaults={BY_PHASE}
+    />
+  );
 }
+const SECTIONS: Record<string, string> = {
+  cycles: tr("周期", "Cycles"),
+  projects: tr("项目", "Projects"),
+};
 
-function Cycles({ team, header }: { team: Team; header: { title: ReactNode; tabs: ReactNode } }) {
+function Cycles({ team, title }: { team: Team; title: ReactNode }) {
   const { data: cycles, error } = useRead("cycle.list", { team: team.id });
   // 当前和之后的按先后，已结束的从近到远。
   const open = cycles?.filter((c) => !c.closedAt) ?? [];
@@ -74,7 +75,7 @@ function Cycles({ team, header }: { team: Team; header: { title: ReactNode; tabs
   return (
     <>
       <PageHeader
-        {...header}
+        title={title}
         actions={
           <button type="button" className="quiet" onClick={() => void createCycle(team.id)}>
             <Plus /> {tr("新建周期", "New cycle")}
@@ -159,6 +160,65 @@ export function CyclePage({ team, number }: { team: string; number: string }) {
   );
 }
 const CYCLE_QUERY: Query = {
-  ...QUERY,
-  display: { ...QUERY.display, ended: "all" },
+  ...BY_PHASE,
+  display: { ...BY_PHASE.display, ended: "all" },
 };
+
+/** 全部团队。加入后出现在自己的侧栏。 */
+export function Teams() {
+  const { data: teams, error } = useRead("team.list", {});
+  const { data: me } = useRead("member.me", {});
+  return (
+    <>
+      <PageHeader
+        title={<h1>{tr("团队", "Teams")}</h1>}
+        actions={
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => createTeam((team) => navigate(`/team/${team.key}`))}
+          >
+            <Plus /> {tr("新建团队", "New team")}
+          </button>
+        }
+      />
+      <Failed error={error} />
+      {teams?.length === 0 && <Empty>{tr("没有团队", "No teams")}</Empty>}
+      {teams?.map((team) => {
+        const joined = me && team.members.some((m) => m.id === me.id);
+        return (
+          <div key={team.id} className="row">
+            <UsersRound className="muted" />
+            <Link href={`/team/${team.key}`} className="row-title truncate">
+              {team.name}
+            </Link>
+            <span className="project-key">{team.key}</span>
+            <span className="grow" />
+            <span className="avatars">
+              {team.members.slice(0, 5).map((member) => (
+                <Avatar key={member.id} member={member} />
+              ))}
+              {team.members.length > 5 && <span className="muted">+{team.members.length - 5}</span>}
+            </span>
+            {me && (
+              <button
+                type="button"
+                className="join"
+                onClick={() =>
+                  void attempt(() =>
+                    write("team.update", {
+                      team: team.id,
+                      ...(joined ? { removeMembers: [me.id] } : { addMembers: [me.id] }),
+                    }),
+                  )
+                }
+              >
+                {joined ? tr("离开", "Leave") : tr("加入", "Join")}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}

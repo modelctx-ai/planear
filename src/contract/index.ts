@@ -29,6 +29,7 @@ export * from "./member.ts";
 export * from "./milestone.ts";
 export * from "./operations.ts";
 export * from "./overview.ts";
+export * from "./progress.ts";
 export * from "./project.ts";
 export * from "./project-update.ts";
 export * from "./project-view.ts";

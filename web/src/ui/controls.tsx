@@ -16,11 +16,13 @@ export function IconButton({
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
   pressed?: boolean;
+  disabled?: boolean;
   className?: string;
 }) {
   return (
     <button
       type="button"
+      disabled={rest.disabled}
       className={rest.className ? `icon ${rest.className}` : "icon"}
       aria-label={label}
       aria-pressed={rest.pressed}

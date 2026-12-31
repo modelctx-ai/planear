@@ -2,18 +2,19 @@ import { Archive, Ellipsis, FileText, Plus, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import type { Document, TextRevision } from "../../../src/contract/index.ts";
+import type { Document } from "../../../src/contract/index.ts";
 import { Editable } from "../common/editable.tsx";
 import { FavoriteButton } from "../common/favorites.tsx";
 import { Markdown } from "../common/markdown.tsx";
+import { openVersions } from "../common/versions.tsx";
 import { read, useRead, write } from "../lib/api.ts";
-import { REGION, tr } from "../lib/i18n.ts";
+import { tr } from "../lib/i18n.ts";
 import { useVisited } from "../lib/recent.ts";
 import { ProjectHeader } from "../project/header.tsx";
 import { Avatar, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
-import { attempt, copy, openDialog, openMenu, toast } from "../ui/overlay.tsx";
+import { attempt, copy, openDialog, openMenu } from "../ui/overlay.tsx";
 import { Crumbs, Empty, Failed, PageHeader } from "../ui/page.tsx";
 
 /** 选项目，空字符串为工作空间。 */
@@ -209,7 +210,7 @@ function openDocumentMenu(document: Document, anchor: Element) {
       {
         key: "history",
         label: tr("历史版本", "Version history"),
-        run: () => void openHistory(document, anchor),
+        run: () => void openHistory(document),
       },
       ...(archivedAt
         ? [
@@ -262,39 +263,18 @@ const openMove = (document: Document, anchor: Element) =>
     });
   });
 
-const openHistory = (document: Document, anchor: Element) =>
-  attempt(async () => {
-    const revisions = await read("text.revisions", { id: document.id });
-    if (!revisions.length) return toast(tr("还没有编辑过", "No edits yet"));
-    openMenu({
-      anchor,
-      placeholder: tr("历史版本", "Version history"),
-      items: revisions.map((revision, index) => ({
-        key: String(index),
-        label: new Date(revision.replacedAt).toLocaleString(REGION),
-        run: () => openRevision(document, revision),
-      })),
-    });
-  });
-
-const openRevision = (document: Document, { title, body, replacedAt }: TextRevision) =>
-  openDialog(
-    <Dialog
-      title={tr(
-        `${new Date(replacedAt).toLocaleString(REGION)} 之前`,
-        `Before ${new Date(replacedAt).toLocaleString(REGION)}`,
-      )}
-      submit={tr("恢复为此版本", "Restore this version")}
-      onSubmit={() =>
+const openHistory = (document: Document) =>
+  attempt(() =>
+    openVersions({
+      ...document,
+      heading: tr("历史版本", "Version history"),
+      creator: document.by.member,
+      restore: ({ title, body }) =>
         write("document.update", {
           document: document.id,
           version: document.version,
           body,
           ...(title && { title }),
-        })
-      }
-    >
-      <h1>{title}</h1>
-      <Markdown text={body} />
-    </Dialog>,
+        }),
+    }),
   );

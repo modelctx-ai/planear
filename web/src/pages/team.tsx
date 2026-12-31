@@ -1,9 +1,10 @@
-import { Ellipsis, Plus, Settings } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, Ellipsis, Plus, Settings } from "lucide-react";
+import { Fragment, type ReactNode, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Cycle, Filter, Team } from "../../../src/contract/index.ts";
 import { FavoriteButton } from "../common/favorites.tsx";
+import { ProgressCurve } from "../common/progress-chart.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
 import { BY_PHASE, phaseScope, phaseTabs } from "../issue/scopes.ts";
 import { useRead, write } from "../lib/api.ts";
@@ -13,12 +14,12 @@ import { cyclePath } from "../lib/paths.ts";
 import { ProjectBrowser } from "../project/browser.tsx";
 import { DEFAULT_DISPLAY, NO_FILTER, type ProjectQuery } from "../project/query.ts";
 import { createTeam } from "../team/create.tsx";
-import { canClose, closeCycle, createCycle, openCycleActions } from "../team/cycles.tsx";
+import { canClose, closeCycle, createCycle, cycleActions } from "../team/cycles.tsx";
 import { Avatar, CycleDates, Progress } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
-import { attempt } from "../ui/overlay.tsx";
+import { attempt, openMenu } from "../ui/overlay.tsx";
 import { Crumbs, Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
 
 function TeamProjects({ team, title }: { team: Team; title: ReactNode }) {
@@ -75,9 +76,6 @@ const SECTIONS: Record<string, string> = {
 
 function Cycles({ team, title }: { team: Team; title: ReactNode }) {
   const { data: cycles, error } = useRead("cycle.list", { team: team.id });
-  // 当前和之后的按先后，已结束的从近到远。
-  const open = cycles?.filter((c) => !c.closedAt) ?? [];
-  const closed = cycles?.filter((c) => c.closedAt).toReversed() ?? [];
   return (
     <>
       <PageHeader
@@ -90,20 +88,29 @@ function Cycles({ team, title }: { team: Team; title: ReactNode }) {
       />
       <Failed error={error} />
       {cycles?.length === 0 && <Empty>{tr("没有周期", "No cycles")}</Empty>}
-      {[...open, ...closed].map((cycle) => (
-        <div key={cycle.id} className="row cycle" data-cycle={cycle.number}>
-          <CycleIcon cycle={cycle} />
-          <Link href={cyclePath(cycle)} className="row-title truncate">
-            {cycleName(cycle)}
-          </Link>
-          <span className="grow" />
-          <CycleDates cycle={cycle} />
-          <CycleProgress cycle={cycle} />
-          <CycleActions cycle={cycle} />
-        </div>
+      {cycles?.toReversed().map((cycle) => (
+        <Fragment key={cycle.id}>
+          <div className="row cycle" data-cycle={cycle.number}>
+            <CycleIcon cycle={cycle} />
+            <Link href={cyclePath(cycle)} className="row-title truncate">
+              {cycleName(cycle)}
+            </Link>
+            <span className="grow" />
+            <CycleDates cycle={cycle} />
+            <CycleProgress cycle={cycle} />
+            <CycleActions cycle={cycle} />
+          </div>
+          {cycle.state === "current" && <CycleCurve cycle={cycle} />}
+        </Fragment>
       ))}
     </>
   );
+}
+
+function CycleCurve({ cycle }: { cycle: Cycle }) {
+  const { data: chart } = useRead("progress.chart", { cycle: cycle.id });
+  if (!chart?.days.at(-1)?.total) return null;
+  return <ProgressCurve chart={chart} base={cyclePath(cycle)} pace={!cycle.closedAt} />;
 }
 
 const CycleProgress = ({ cycle }: { cycle: Cycle }) => (
@@ -115,13 +122,19 @@ const CycleProgress = ({ cycle }: { cycle: Cycle }) => (
   </>
 );
 
-const CycleActions = ({ cycle, onDelete }: { cycle: Cycle; onDelete?: () => void }) =>
+const CycleActions = ({ cycle }: { cycle: Cycle }) =>
   cycle.closedAt ? (
     <span className="icon-gap" />
   ) : (
     <IconButton
       label={tr(`${cycleName(cycle)}的操作`, `${cycleName(cycle)} actions`)}
-      onClick={(event) => openCycleActions(cycle, event.currentTarget, onDelete)}
+      onClick={(event) =>
+        openMenu({
+          anchor: event.currentTarget,
+          placeholder: cycleName(cycle),
+          items: cycleActions(cycle),
+        })
+      }
     >
       <Ellipsis />
     </IconButton>
@@ -130,14 +143,19 @@ const CycleActions = ({ cycle, onDelete }: { cycle: Cycle; onDelete?: () => void
 export function CyclePage({ team, number }: { team: string; number: string }) {
   const { data: cycle, error } = useRead("cycle.get", { team, cycle: number });
   const { data: teams } = useRead("team.list", {});
+  const { data: cycles } = useRead("cycle.list", { team });
   const id = cycle?.id;
   const scope = useMemo<Filter | undefined>(
     () => (id ? { field: "cycle", op: "in", values: [id] } : undefined),
     [id],
   );
   if (!cycle || !scope) return <Failed error={error} />;
+  const index = cycles?.findIndex((c) => c.id === cycle.id) ?? -1;
+  const [previous, next] = [cycles?.[index - 1], cycles?.[index + 1]];
   return (
     <Browser
+      panel={<CycleCurve cycle={cycle} />}
+      more={cycleActions(cycle, () => navigate(`/team/${team}/cycles`))}
       title={
         <Crumbs>
           <Link href={`/team/${team}/cycles`}>
@@ -149,15 +167,26 @@ export function CyclePage({ team, number }: { team: string; number: string }) {
       }
       actions={
         <div className="cycle">
+          <IconButton
+            label={tr("上一个周期", "Previous cycle")}
+            disabled={!previous}
+            onClick={() => previous && navigate(cyclePath(previous))}
+          >
+            <ChevronLeft />
+          </IconButton>
+          <IconButton
+            label={tr("下一个周期", "Next cycle")}
+            disabled={!next}
+            onClick={() => next && navigate(cyclePath(next))}
+          >
+            <ChevronRight />
+          </IconButton>
           <CycleDates cycle={cycle} />
           <CycleProgress cycle={cycle} />
           {canClose(cycle) && (
             <button type="button" onClick={() => void closeCycle(cycle)}>
               {tr("结束周期", "Complete cycle")}
             </button>
-          )}
-          {!cycle.closedAt && (
-            <CycleActions cycle={cycle} onDelete={() => navigate(`/team/${team}/cycles`)} />
           )}
         </div>
       }

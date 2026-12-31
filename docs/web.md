@@ -50,6 +50,14 @@ Windows 和 Linux 上 `⌘` 为 Ctrl，`⌥` 为 Alt。按键名称写作 `mod+s
 
 项目、团队和视图的图标都用 `ui/object-icon.tsx`，点图标改图标和颜色。预估在团队设置里开启，之后任务行、分组、属性栏、筛选和排序才出现点数，是否显示由 `issue/estimate.tsx` 判断。收藏在 `common/favorites.tsx`，各对象标题旁的星标、`⌥F` 和右键菜单用同一操作，侧栏里拖动排序。规则见[契约](design/planning.md)。
 
+## 撤销、历史与导出
+
+`⌘Z` 撤销本页面最近的操作，可连续撤销。修改任务都经过 `issue/change.ts` 的 `commit`，它记下改动前的值和改动后的版本；归档、删除和手动排序各自用 `ui/undo.ts` 的 `remember` 记下。撤销前核对版本，之后又被改过的不撤销。领取、交付、验收、答复和取消不能撤销。
+
+任务描述和文档的历史版本用 `common/versions.tsx`，左侧为各版，右侧为与上一版的差异，差异由 diff 按词算出。
+
+列表的「⋯」可导出当前条件内的全部任务为 CSV。`/new?title=…` 打开预填的新建弹窗，另可给 `description`、`acceptance`、`project`、`priority`、`assignee`、`labels`（标签名，逗号分隔）。
+
 ## 正文
 
 任务、评论、进展、提问、交付、项目、讨论和文档的正文都由 `common/markdown.tsx` 按 Markdown 显示，样式在 `styles/text.css`；列表摘要、按钮和操作记录用其中的 `MarkdownLine`，只留加粗、代码等行内格式。原始 HTML 只当文字显示。

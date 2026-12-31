@@ -1,16 +1,67 @@
+import type { Changes, TextRevision } from "../../contract/index.ts";
+import type { Db } from "../../db/open.ts";
 import { findIssue } from "../refs.ts";
 import type { Readers } from "./context.ts";
+import { sessionsById } from "./member.ts";
 import { topicOf, topicRefs, toTextSource } from "./topic.ts";
+
+/** 任务的描述不另存旧文，从修改记录中取。 */
+async function descriptionsBefore(db: Db, ref: string): Promise<TextRevision[]> {
+  const issue = await findIssue(db, ref);
+  const events = await db
+    .selectFrom("event")
+    .select(["payload", "session_id", "created_at"])
+    .where("issue_id", "=", issue.id)
+    .where("payload", "like", '%"description":[%')
+    .orderBy("seq", "desc")
+    .execute();
+  const sessions = await sessionsById(
+    db,
+    events.map((event) => event.session_id),
+  );
+  return events.flatMap((event) => {
+    const { changes } = JSON.parse(event.payload) as { changes?: Changes };
+    if (!changes?.description) return [];
+    return {
+      title: null,
+      body: String(changes.description[0]),
+      replacedAt: event.created_at,
+      by: sessions.get(event.session_id ?? "") ?? null,
+    };
+  });
+}
 
 export const textReaders: Readers<"text.revisions" | "issue.references"> = {
   "text.revisions": async ({ db }, args) => {
+    if (/^iss_|^[a-z][a-z0-9]*-\d+$/i.test(args.id)) return descriptionsBefore(db, args.id);
     const rows = await db
       .selectFrom("text_revision")
       .selectAll()
       .where("target_id", "=", args.id)
       .orderBy("number", "desc")
       .execute();
-    return rows.map((r) => ({ title: r.title, body: r.body, replacedAt: r.replaced_at }));
+    // 编辑与它的事件同时写入。
+    const events = rows.length
+      ? await db
+          .selectFrom("event")
+          .select(["created_at", "session_id"])
+          .where("payload", "like", `%"${args.id}"%`)
+          .where("type", "like", "%.updated")
+          .where(
+            "created_at",
+            "in",
+            rows.map((r) => r.replaced_at),
+          )
+          .execute()
+      : [];
+    const editors = new Map(events.map((event) => [event.created_at, event.session_id]));
+    const sessions = await sessionsById(db, [...editors.values()]);
+    return rows.map((r) => ({
+      title: r.title,
+      body: r.body,
+      replacedAt: r.replaced_at,
+      by: sessions.get(editors.get(r.replaced_at) ?? "") ?? null,
+    }));
   },
 
   "issue.references": async ({ db }, args) => {

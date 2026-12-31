@@ -142,7 +142,7 @@ export function Results({
     if (!active || !manual) return;
     const own = sections.find((section) => section.items.some((i) => i.id === active.id))?.items;
     const other = own?.[own.findIndex((i) => i.id === active.id) + by];
-    if (other) void attempt(() => reorder(active, other, by === 1, manual));
+    if (other) void attempt(() => reorder(active, other.id, by === 1, manual));
   };
 
   const columnAt = () => sections.findIndex((section) => active && section.items.includes(active));

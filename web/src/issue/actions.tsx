@@ -18,6 +18,7 @@ import {
   GitBranch,
   Hand,
   Hash,
+  History,
   LayoutTemplate,
   Link2,
   ListTree,
@@ -41,6 +42,7 @@ import { navigate } from "wouter/use-browser-location";
 import type { Issue, IssueDetail, Me, Project } from "../../../src/contract/index.ts";
 import { setFavorite } from "../common/favorites.tsx";
 import { laterMenu, timeText } from "../common/later.tsx";
+import { openVersions } from "../common/versions.tsx";
 import { read, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
@@ -49,7 +51,8 @@ import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt, type Menu, openDialog, toast } from "../ui/overlay.tsx";
-import { change, common, isEnded, isOpen, listOf, type Targets } from "./change.ts";
+import { remember, together } from "../ui/undo.ts";
+import { change, commit, common, isEnded, isOpen, latest, listOf, type Targets } from "./change.ts";
 import { copies } from "./copies.ts";
 import { createIssue } from "./create.tsx";
 import { acceptDelivery, deliver, rejectDelivery, withdrawDelivery } from "./delivery.tsx";
@@ -145,13 +148,7 @@ const rename = (issue: Issue) =>
     <Dialog
       title={issue.identifier}
       submit={tr("保存", "Save")}
-      onSubmit={(form) =>
-        write("issue.update", {
-          issue: issue.id,
-          version: issue.version,
-          title: textOf(form, "title"),
-        })
-      }
+      onSubmit={(form) => commit(issue, { title: textOf(form, "title") })}
     >
       <input
         name="title"
@@ -203,8 +200,20 @@ const countOf = (issues: Issue[]) =>
     : tr(`${issues.length} 条任务`, plural(issues.length, "issue"));
 const restore = (issues: Issue[]) =>
   each(issues, (issue) => write("issue.restore", { issue: issue.id }));
-const undoTo = (issues: Issue[], done: string) =>
-  toast(done, false, { label: tr("撤销", "Undo"), run: () => void restore(issues) });
+/** 归档或删除后提示，可在提示里或用 ⌘Z 撤销。gone 为改动后的全部任务，含下级。 */
+function undoTo(issues: Issue[], gone: Issue[], done: string) {
+  const versions = new Map(
+    gone.map(({ id, version }) => [id, { before: version - 1, after: version }]),
+  );
+  const run = remember({
+    versions,
+    revert: async () => {
+      for (const { id } of issues) await write("issue.restore", { issue: id });
+      return latest([...versions.keys()]);
+    },
+  });
+  toast(done, false, { label: tr("撤销", "Undo"), run });
+}
 
 export const ACTIONS = {
   prompt: {
@@ -227,12 +236,13 @@ export const ACTIONS = {
     many: true,
     when: inPhase("backlog"),
     run: (issues) =>
-      each(issues, async (issue) => {
-        const { statuses } = await read("project.get", { project: issue.projectId });
-        const status = statuses.find(({ phase }) => phase === "todo")?.id;
-        if (status)
-          await write("issue.update", { issue: issue.id, version: issue.version, status });
-      }),
+      together(() =>
+        each(issues, async (issue) => {
+          const { statuses } = await read("project.get", { project: issue.projectId });
+          const status = statuses.find(({ phase }) => phase === "todo")?.id;
+          if (status) await commit(issue, { status });
+        }),
+      ),
   },
   deliver: {
     name: tr("交付…", "Deliver…"),
@@ -474,6 +484,23 @@ export const ACTIONS = {
     when: live,
     menu: oneMenu(recurMenu),
   },
+  history: {
+    name: tr("描述历史", "Description history"),
+    icon: <History />,
+    run: one(({ id }) =>
+      attempt(async () => {
+        const issue = await read("issue.get", { issue: id });
+        await openVersions({
+          id,
+          heading: tr("描述历史", "Description history"),
+          body: issue.description,
+          creator: issue.creator,
+          createdAt: issue.createdAt,
+          restore: ({ body }) => commit(issue, { description: body }),
+        });
+      }),
+    ),
+  },
 
   favorite: {
     name: tr("收藏或取消收藏", "Favorite or unfavorite"),
@@ -530,8 +557,9 @@ export const ACTIONS = {
     when: all((issue) => !isGone(issue) && (isOpen(issue.phase) || isEnded(issue.phase))),
     run: (issues) =>
       attempt(async () => {
-        for (const issue of issues) await write("issue.archive", { issue: issue.id });
-        undoTo(issues, tr(`已归档 ${countOf(issues)}`, `Archived ${countOf(issues)}`));
+        const gone: Issue[] = [];
+        for (const { id } of issues) gone.push((await write("issue.archive", { issue: id })).issue);
+        undoTo(issues, gone, tr(`已归档 ${countOf(issues)}`, `Archived ${countOf(issues)}`));
       }),
   },
   restore: {
@@ -553,7 +581,7 @@ export const ACTIONS = {
         const deleted = await write("issue.delete", { issues: issues.map((issue) => issue.id) });
         const below = deleted.issues.length - issues.length;
         const rest = below ? tr(` 和 ${below} 条子任务`, ` and ${plural(below, "sub-issue")}`) : "";
-        undoTo(issues, tr("已删除 ", "Deleted ") + countOf(issues) + rest);
+        undoTo(issues, deleted.issues, tr("已删除 ", "Deleted ") + countOf(issues) + rest);
       }),
   },
 } as const satisfies Record<string, Action>;

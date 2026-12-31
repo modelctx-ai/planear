@@ -27,7 +27,7 @@ import { LinkEditor } from "../common/link-editor.tsx";
 import { ItemLink, isUntitled, titleOr } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { pasteLink } from "../common/pasted.ts";
-import { useRead, write } from "../lib/api.ts";
+import { useRead } from "../lib/api.ts";
 import { shortDate } from "../lib/date.ts";
 import { list, tr } from "../lib/i18n.ts";
 import { cycleName, everyName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
@@ -39,7 +39,7 @@ import { ObjectIcon } from "../ui/object-icon.tsx";
 import { type Menu, type MenuItem, openDialog, openMenu, showMenu } from "../ui/overlay.tsx";
 import { Value } from "../ui/value.tsx";
 import { reminderMenu } from "./actions.tsx";
-import { updateIssue } from "./change.ts";
+import { commit, inputOf, updateIssue } from "./change.ts";
 import { estimateMenu, pointsName, useEstimated } from "./estimate.tsx";
 import { groupMenu, perform } from "./menu.tsx";
 import {
@@ -75,12 +75,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
     updateIssue(issue, {
       dependencies: {
         mode: issue.dependencies.mode,
-        conditions: conditions
-          .filter((c) => c !== gone)
-          .map((c) => ({
-            upstream: c.upstream.id,
-            ...(c.field !== null && c.equals !== null && { field: c.field, equals: c.equals }),
-          })),
+        conditions: conditions.filter((c) => c !== gone).map(inputOf),
       },
     });
   const reviewMode = REVIEW_MODES[issue.reviewMode.effective];
@@ -351,9 +346,7 @@ function Relation({
 const editLink = (issue: IssueDetail, link: LinkItem, change: LinkChange) => {
   const url = new URL(change.url ?? link.url, location.origin).href;
   const text = change.text ?? (isUntitled(link) ? "" : link.title);
-  return write("issue.update", {
-    issue: issue.id,
-    version: issue.version,
+  return commit(issue, {
     ...(url !== link.url && { removeLinks: [link.url] }),
     addLinks: [{ title: titleOr(text, url), url }],
   });
@@ -367,11 +360,7 @@ const addLink = (issue: IssueDetail) =>
       onSubmit={(form) => {
         const url = textOf(form, "url");
         const title = titleOr(textOf(form, "title"), url);
-        return write("issue.update", {
-          issue: issue.id,
-          version: issue.version,
-          addLinks: [{ title, url }],
-        });
+        return commit(issue, { addLinks: [{ title, url }] });
       }}
     >
       <input

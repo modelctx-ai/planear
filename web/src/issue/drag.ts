@@ -3,7 +3,8 @@ import type { GroupBy, Issue, Phase, Priority } from "../../../src/contract/inde
 import { read, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { attempt } from "../ui/overlay.tsx";
-import { updateIssue } from "./change.ts";
+import { remember, together } from "../ui/undo.ts";
+import { change, updateIssue } from "./change.ts";
 import { moveTo } from "./status.tsx";
 
 /** 拖到另一组时执行的操作，结果为假表示没有改成。没有对应操作的分组不能拖动。 */
@@ -28,7 +29,7 @@ function dropOf(groupBy: GroupBy | null, key: string | null) {
     case "cycle":
       return (issue: Issue) => updateIssue(issue, { cycle: key });
     case "assignee":
-      return (issue: Issue) => write("issue.assign", { issue: issue.id, assignee: key });
+      return (issue: Issue) => change(issue, { assignee: key });
     default:
       return null;
   }
@@ -37,11 +38,31 @@ function dropOf(groupBy: GroupBy | null, key: string | null) {
 /** 手动排序时的方向。null 表示不是手动排序。 */
 export type Manual = "asc" | "desc" | null;
 
-export const reorder = (issue: Issue, other: Pick<Issue, "id">, below: boolean, manual: Manual) =>
-  write("issue.reorder", {
-    issue: issue.id,
-    [below === (manual === "asc") ? "after" : "before"]: other.id,
-  });
+export async function reorder(issue: Issue, other: string, below: boolean, manual: Manual) {
+  const place = (next: string, under: boolean) =>
+    write("issue.reorder", {
+      issue: issue.id,
+      [under === (manual === "asc") ? "after" : "before"]: next,
+    });
+  const back = neighborOf(issue);
+  await place(other, below);
+  if (back)
+    remember({
+      versions: new Map(),
+      revert: async () => {
+        await place(back.issue, back.below);
+        return [];
+      },
+    });
+}
+/** 列表中紧挨着它的一条，撤销时据此放回原处。 */
+function neighborOf(issue: Issue) {
+  const own = document.querySelector(`main [data-issue="${issue.identifier}"]`);
+  const after = own?.nextElementSibling?.getAttribute("data-issue");
+  if (after) return { issue: after, below: false };
+  const before = own?.previousElementSibling?.getAttribute("data-issue");
+  return before ? { issue: before, below: true } : null;
+}
 
 type Key = string | null;
 /** 所在的组与子组。没有子分组时 lane 恒为空。 */
@@ -90,19 +111,21 @@ export function useDrag(groupBy: GroupBy | null, subGroupBy: GroupBy | null, man
     setSpot(null);
     if (!at || !held || !accepts(at)) return;
     const { issue, from } = held;
-    void attempt(async () => {
-      if (!(await carry(issue, from, at))) return;
-      if (manual && at.id && at.id !== issue.id)
-        await reorder(issue, { id: at.id }, at.below ?? false, manual);
-    });
+    void attempt(() =>
+      together(async () => {
+        if (!(await carry(issue, from, at))) return;
+        if (manual && at.id && at.id !== issue.id)
+          await reorder(issue, at.id, at.below ?? false, manual);
+      }),
+    );
   };
   /** 执行移动，被拒绝或取消时为假。 */
   const carry = async (issue: Issue, from: Place, to: Place) => {
     let current = issue;
-    for (const [index, change] of (dropsOf(from, to) ?? []).entries()) {
+    for (const [index, run] of (dropsOf(from, to) ?? []).entries()) {
       // 前一项改动会使版本变化，重新读取后再改下一项。
       if (index > 0) current = await read("issue.get", { issue: issue.id });
-      if ((await change(current)) === false) return false;
+      if ((await run(current)) === false) return false;
     }
     return true;
   };
@@ -111,7 +134,8 @@ export function useDrag(groupBy: GroupBy | null, subGroupBy: GroupBy | null, man
     /** 不拖动，直接移到另一组。 */
     moveTo: (issue: Issue, from: Key, to: Key) => {
       const [here, there] = [from, to].map((section): Place => ({ section, lane: null }));
-      if (here && there && dropsOf(here, there)) void attempt(() => carry(issue, here, there));
+      if (here && there && dropsOf(here, there))
+        void attempt(() => together(() => carry(issue, here, there)));
     },
     /** 可拖动，也可放在它前后的任务。 */
     item: (issue: Issue, section: Key, lane: Key = null) => ({

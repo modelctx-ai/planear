@@ -1,28 +1,20 @@
-import type { DependencyCondition, Issue } from "../../../src/contract/index.ts";
+import type { Issue } from "../../../src/contract/index.ts";
 import { read, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import type { Menu } from "../ui/overlay.tsx";
 import { attempt, toast } from "../ui/overlay.tsx";
-import { change, common, listOf, type Targets, updateIssue } from "./change.ts";
+import { change, commit, common, inputOf, listOf, type Targets, updateIssue } from "./change.ts";
 import { issueMenu } from "./pick.tsx";
 
 /** 任务之间的关系：选另一条任务的菜单。 */
 
-const inputOf = (condition: DependencyCondition) => ({
-  upstream: condition.upstream.id,
-  ...(condition.field !== null &&
-    condition.equals !== null && { field: condition.field, equals: condition.equals }),
-});
 /** 让 issue 等待 upstream 完成，原有条件不变。 */
 export const wait = (issue: Issue, upstream: Issue) =>
   attempt(async () => {
-    const { dependencies, version } = await read("issue.get", { issue: issue.id });
+    const latest = await read("issue.get", { issue: issue.id });
+    const { dependencies } = latest;
     const conditions = [...dependencies.conditions.map(inputOf), { upstream: upstream.id }];
-    await write("issue.update", {
-      issue: issue.id,
-      version,
-      dependencies: { mode: dependencies.mode, conditions },
-    });
+    await commit(latest, { dependencies: { mode: dependencies.mode, conditions } });
   });
 
 export const blockedByMenu = (issue: Issue): Menu =>
@@ -39,8 +31,8 @@ export const relatedMenu = (issue: Issue): Menu =>
   issueMenu(
     tr("相关任务", "Related issue"),
     async (other) => {
-      const { related } = await read("issue.get", { issue: issue.id });
-      return updateIssue(issue, { related: [...related.map((r) => r.id), other.id] });
+      const latest = await read("issue.get", { issue: issue.id });
+      return updateIssue(latest, { related: [...latest.related.map((r) => r.id), other.id] });
     },
     { except: [issue], hint: "M R" },
   );

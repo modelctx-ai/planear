@@ -4,6 +4,7 @@ import { Reactions } from "../common/comments.tsx";
 import { Composer } from "../common/composer.tsx";
 import { Editable } from "../common/editable.tsx";
 import { AttachButton, uploadAll } from "../common/uploads.tsx";
+import { commit } from "../issue/change.ts";
 import { useCreateDefaults } from "../issue/create.tsx";
 import { DeliveryCard } from "../issue/delivery.tsx";
 import { IssueHeader } from "../issue/header.tsx";
@@ -44,11 +45,11 @@ function Detail({ issue }: { issue: IssueDetail }) {
   const [adding, setAdding] = useState<"acceptance" | "sub-issues" | null>(null);
   const save =
     (field: "title" | "description" | "acceptance") => (value: string, version: number) =>
-      write("issue.update", { issue: issue.id, version, [field]: value });
+      commit({ ...issue, version }, { [field]: value });
   const attach = (files: File[]) =>
     attempt(async () => {
       const description = [issue.description, await uploadAll(files)].filter(Boolean).join("\n\n");
-      await write("issue.update", { issue: issue.id, version: issue.version, description });
+      await commit(issue, { description });
     });
 
   const open = issue.questions.filter((q) => q.state === "open");

@@ -1,13 +1,13 @@
 import type { Issue, IssueDetail, ReviewMode } from "../../../src/contract/index.ts";
 import { labelMenu, memberItems, priorityItems } from "../common/choices.tsx";
 import { dateMenu } from "../common/dates.tsx";
-import { read, write } from "../lib/api.ts";
+import { read } from "../lib/api.ts";
 import { shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, REVIEW_MODES } from "../lib/names.ts";
 import { CycleIcon } from "../ui/icons.tsx";
 import type { Menu } from "../ui/overlay.tsx";
-import { change, common, listOf, type Targets, updateIssue } from "./change.ts";
+import { change, commit, common, latest, listOf, type Targets, updateIssue } from "./change.ts";
 
 /** 各属性的选择菜单，右键菜单、属性栏、命令菜单和快捷键共用。 */
 
@@ -35,8 +35,15 @@ export function labelsMenu(issues: Targets) {
   const shared = (all[0]?.labels ?? []).filter((label) =>
     all.every((issue) => issue.labels.some((l) => l.id === label.id)),
   );
-  const ids = all.map((issue) => issue.id);
-  return labelMenu(shared, (labels) => write("issue.update_many", { issues: ids, ...labels }), "L");
+  return labelMenu(
+    shared,
+    async (labels) => {
+      // 菜单不关，可连着选，前一次选择已使版本变化。
+      const now = await latest(all.map(({ id }) => id));
+      await commit(now, labels);
+    },
+    "L",
+  );
 }
 
 const first = (issues: Targets) => listOf(issues)[0] as Issue;

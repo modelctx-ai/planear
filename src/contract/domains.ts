@@ -60,6 +60,7 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "milestone.create": "plan",
   "milestone.update": "plan",
   "milestone.delete": "plan",
+  "progress.chart": "plan",
   "cycle.list": "plan",
   "cycle.get": "plan",
   "cycle.create": "plan",

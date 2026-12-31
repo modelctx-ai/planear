@@ -33,7 +33,9 @@ import { useKeys } from "../ui/keys.ts";
 import { hasOverlay } from "../ui/overlay.tsx";
 import { Overlays } from "../ui/overlays.tsx";
 import { Empty } from "../ui/page.tsx";
+import { undoLast } from "../ui/undo.ts";
 import { commandKeys } from "./commands.tsx";
+import { NewIssue } from "./new-issue.tsx";
 import { OPEN_KEYS } from "./open.tsx";
 import { openPalette } from "./palette.tsx";
 import { toggleShortcuts } from "./shortcuts.tsx";
@@ -94,6 +96,7 @@ function Workspace() {
 
   useKeys({
     ...commandKeys(project),
+    "mod+z": undoLast,
     "?": toggleShortcuts,
     "mod+/": toggleShortcuts,
     "/": () => navigate("/search"),
@@ -131,6 +134,9 @@ function Workspace() {
           </Route>
           <Route path="/inbox">
             <InboxPage />
+          </Route>
+          <Route path="/new">
+            <NewIssue />
           </Route>
           <Route path="/issues/:tab?">{({ tab }) => <AllIssues key={tab} tab={tab} />}</Route>
           <Route path="/my/:tab?">{({ tab }) => <MyIssues key={tab} tab={tab} />}</Route>

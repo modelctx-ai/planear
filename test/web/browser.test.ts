@@ -432,8 +432,9 @@ test("文档：新建、编辑、提到的任务列出它、恢复旧版本", as
   assert.deepEqual((await world.issue("WEB-42")).documents, []);
   await page.getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("option", { name: "历史版本" }).click();
-  await page.getByRole("option").first().click();
-  await page.getByRole("button", { name: "恢复为此版本" }).click();
+  await page.getByRole("dialog").locator("del", { hasText: "按区间渲染" }).waitFor();
+  await page.keyboard.press("ArrowDown");
+  await page.getByRole("button", { name: "恢复此版本" }).click();
   await page.locator("article .markdown", { hasText: "按区间渲染" }).waitFor();
   await page.getByRole("link", { name: "WEB-42" }).click();
   await page.locator(".properties").getByRole("link", { name: "高亮规范" }).waitFor();
@@ -485,7 +486,7 @@ test("里程碑与项目标签：概览中新建，任务归入后按里程碑�
   await page.locator(".milestone", { hasText: "公测" }).waitFor();
   const [label] = await world.as("lead").read("label.list", {});
   assert.ok(label);
-  await page.getByRole("button", { name: "标签", exact: true }).click();
+  await page.getByLabel("标签", { exact: true }).click();
   await page.getByRole("option", { name: label.name }).click();
   await page.locator(".properties .chip", { hasText: label.name }).waitFor();
 

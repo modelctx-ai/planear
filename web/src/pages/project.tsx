@@ -1,11 +1,11 @@
 import { Calendar, CalendarCheck, Plus, Tag } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
-import { Link } from "wouter";
 import type { Filter, Project } from "../../../src/contract/index.ts";
 import { EventFeed } from "../common/activity.tsx";
 import { dateMenu } from "../common/dates.tsx";
 import { Editable } from "../common/editable.tsx";
 import { ItemLink } from "../common/links.tsx";
+import { ProjectProgress } from "../common/progress-chart.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
 import { DISPLAY } from "../issue/display.tsx";
 import { read, useRead, write } from "../lib/api.ts";
@@ -18,7 +18,7 @@ import { ProjectHeader, ProjectTabs, ProjectTitle } from "../project/header.tsx"
 import { Milestones } from "../project/milestones.tsx";
 import { Repositories } from "../project/repositories.tsx";
 import { ProjectUpdates, writeUpdate } from "../project/updates.tsx";
-import { Avatar, LabelChip, Progress } from "../ui/bits.tsx";
+import { Avatar, LabelChip } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon, PriorityIcon, StateIcon } from "../ui/icons.tsx";
 import { LookButton, ObjectIcon } from "../ui/object-icon.tsx";
@@ -206,14 +206,9 @@ export function ProjectOverview({ project: key }: { project: string }) {
             </Value>
           </section>
           <section className="values">
-            <Link href={`/project/${key}/issues`} className="completion">
-              <Progress {...project.completion} />
-              <span className="ratio">
-                {project.completion.done}/{project.completion.total}
-              </span>
-            </Link>
             <Milestones project={project} />
           </section>
+          <ProjectProgress project={project} />
           <section className="values">
             <Repositories project={project} />
           </section>

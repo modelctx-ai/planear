@@ -20,6 +20,7 @@ import { linkQueries } from "./link.ts";
 import { memberOperations, memberQueries } from "./member.ts";
 import { milestoneOperations } from "./milestone.ts";
 import { overviewQueries } from "./overview.ts";
+import { progressQueries } from "./progress.ts";
 import { projectOperations, projectQueries } from "./project.ts";
 import { projectUpdateOperations, projectUpdateQueries } from "./project-update.ts";
 import { projectViewOperations, projectViewQueries } from "./project-view.ts";
@@ -96,6 +97,7 @@ export const queries = {
   ...discussionQueries,
   ...textQueries,
   ...favoriteQueries,
+  ...progressQueries,
   ...followQueries,
   ...inboxQueries,
   ...projectUpdateQueries,

@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import type { Filter, FilterCondition, GroupBy, IssueGroup } from "../../../src/contract/index.ts";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
@@ -21,11 +21,13 @@ export function Facets({
   filter,
   edit,
   project,
+  children,
 }: {
   scope: Filter;
   filter: Filter;
   edit: (filter: Filter) => void;
   project: string | undefined;
+  children?: ReactNode;
 }) {
   const fields = FIELDS.filter((field) => field !== "project" || !project);
   const [field, setField] = useState<Field>("assignee");
@@ -49,6 +51,7 @@ export function Facets({
   };
   return (
     <aside className="facets" aria-label={tr("统计", "Breakdown")}>
+      {children}
       <div className="tabs">
         {fields.map((name) => (
           <button

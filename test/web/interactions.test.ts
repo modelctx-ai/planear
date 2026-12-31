@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, before, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { launch, openApp, until } from "./app.ts";
@@ -506,4 +507,119 @@ test("图标与颜色、预估点数、收藏任务并拖动排序", async (t) =
   await favorites.nth(0).click({ button: "right" });
   await page.getByRole("menuitem", { name: "取消收藏" }).click();
   await until(page, `document.querySelectorAll(".favorite").length === 1`);
+});
+
+test("⌘Z 撤销：属性、批量、归档依次撤回，别人改过则不撤销", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issues`);
+  const priority = async (...ids: string[]) =>
+    Promise.all(ids.map(async (id) => (await world.issue(id)).priority));
+  const undone = page.getByText("已撤销");
+  const before = await priority("WEB-42", "WEB-45");
+  await row(page, "WEB-42").hover();
+  await page.keyboard.press("p");
+  await page.keyboard.press("4");
+  await row(page, "WEB-42").getByTitle("低").waitFor();
+  await row(page, "WEB-42").hover();
+  await page.keyboard.press("x");
+  await row(page, "WEB-45").hover();
+  await page.keyboard.press("x");
+  await page.keyboard.press("p");
+  await page.keyboard.press("3");
+  await row(page, "WEB-45").getByTitle("普通").waitFor();
+  assert.deepEqual(await priority("WEB-42", "WEB-45"), ["normal", "normal"]);
+
+  await page.keyboard.press("Control+z");
+  await undone.waitFor();
+  assert.deepEqual(await priority("WEB-42", "WEB-45"), ["low", before[1]]);
+  await undone.waitFor({ state: "detached" });
+  await page.keyboard.press("Control+z");
+  await undone.waitFor();
+  assert.deepEqual(await priority("WEB-42", "WEB-45"), before, "更早的改动仍能撤回");
+  await undone.waitFor({ state: "detached" });
+
+  await page.keyboard.press("Escape");
+  await row(page, "WEB-45").hover();
+  await page.keyboard.press("p");
+  await page.keyboard.press("4");
+  await row(page, "WEB-45").getByTitle("低").waitFor();
+  const { version } = await world.issue("WEB-45");
+  await world
+    .as("frontend")
+    .do("issue.update", { issue: "WEB-45", version, title: "修复移动端菜单遮挡" });
+  await page.keyboard.press("Control+z");
+  await page.getByText("之后又有别的改动，没有撤销").waitFor();
+  assert.deepEqual(await priority("WEB-45"), ["low"]);
+
+  await row(page, "WEB-45").click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^删除/ }).click();
+  await row(page, "WEB-45").waitFor({ state: "detached" });
+  await page.keyboard.press("Control+z");
+  await row(page, "WEB-45").waitFor();
+});
+
+test("描述历史可逐版对照并恢复；导出 CSV；用网址预填新建", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  for (const description of ["菜单打不开", "菜单在手机上打不开"]) {
+    const { version } = await world.issue("WEB-45");
+    await lead.do("issue.update", { issue: "WEB-45", version, description });
+  }
+  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.getByRole("button", { name: "更多操作" }).click();
+  await page.getByRole("menuitem", { name: "描述历史" }).click();
+  const dialog = page.getByRole("dialog");
+  assert.equal(await dialog.locator("ins").innerText(), "在手机上");
+  await page.keyboard.press("ArrowDown");
+  await dialog.locator("ins", { hasText: "菜单打不开" }).waitFor();
+  await dialog.getByRole("button", { name: "恢复此版本" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal((await world.issue("WEB-45")).description, "菜单打不开");
+
+  await page.goto(`${app.url}/project/WEB/issues`);
+  await page.locator('[data-issue="WEB-45"]').waitFor();
+  await page.getByRole("button", { name: "更多操作" }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "导出 CSV" }).click(),
+  ]);
+  const text = await readFile(await file.path(), "utf8");
+  assert.match(text, /^\uFEFF编号,标题,状态/);
+  assert.match(text, /\r\nWEB-45,修复移动端菜单,待办,紧急,/);
+
+  await page.goto(
+    `${app.url}/new?title=${encodeURIComponent("登录失败")}&project=API&priority=high`,
+  );
+  const title = dialog.getByLabel("标题");
+  await title.waitFor();
+  assert.equal(await title.inputValue(), "登录失败");
+  await dialog.getByRole("button", { name: "接口建设" }).waitFor();
+  await dialog.getByRole("button", { name: /高/ }).waitFor();
+});
+
+test("进度图：项目概览按天显示，点数字打开对应任务；周期页可前后切换", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  await lead.do("team.create", { key: "FE", name: "前端" });
+  const { version } = await lead.read("project.get", { project: "WEB" });
+  await lead.do("project.update", { project: "WEB", version, team: "FE" });
+  const { cycle } = await lead.do("cycle.create", { team: "FE" });
+  await lead.do("cycle.create", { team: "FE" });
+  await lead.do("issue.update_many", { issues: ["WEB-41", "WEB-45"], cycle: cycle.id });
+  world.clock += 86_400_000;
+
+  await page.goto(`${app.url}/project/WEB`);
+  const chart = page.getByRole("slider", { name: "进度图" });
+  await chart.waitFor();
+  assert.match((await chart.getAttribute("aria-valuetext")) ?? "", / 1\/\d\/4$/);
+  await page.locator(".curve-numbers").getByRole("link", { name: "已完成" }).click();
+  await page.locator('[data-issue="WEB-41"]').waitFor();
+  assert.equal(await page.locator("[data-issue]").count(), 1);
+
+  await page.goto(`${app.url}/team/FE/cycle/1`);
+  await chart.waitFor();
+  await page.getByRole("button", { name: "下一个周期" }).click();
+  await page.waitForURL(/\/cycle\/2$/);
+  await page.getByRole("button", { name: "上一个周期" }).click();
+  await page.waitForURL(/\/cycle\/1$/);
 });

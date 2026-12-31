@@ -5,7 +5,9 @@ import { PHASES } from "../lib/names.ts";
 import { askText } from "../ui/dialog.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
 import { attempt, type Menu, type MenuItem, toast } from "../ui/overlay.tsx";
+import { together } from "../ui/undo.ts";
 import {
+  commit,
   common,
   isEnded,
   isOpen,
@@ -75,13 +77,15 @@ async function manyStatuses(issues: Issue[]): Promise<MenuItem[]> {
       : (["backlog", "todo"] as const).map((phase) => ({ id: "", name: PHASES[phase], phase }));
   const current = common(issues, (issue) => issue.status.id);
   const move = (status: { id: string; phase: Issue["phase"] }) =>
-    attempt(async () => {
-      for (const project of projects) {
-        const id = status.id || project.statuses.find((s) => s.phase === status.phase)?.id;
-        const own = issues.filter((issue) => issue.projectId === project.id);
-        if (id) await write("issue.update_many", { issues: own.map((i) => i.id), status: id });
-      }
-    });
+    attempt(() =>
+      together(async () => {
+        for (const project of projects) {
+          const id = status.id || project.statuses.find((s) => s.phase === status.phase)?.id;
+          const own = issues.filter((issue) => issue.projectId === project.id);
+          if (id) await commit(own, { status: id });
+        }
+      }),
+    );
   return [
     ...options.map((status, index) => ({
       key: status.id || status.phase,

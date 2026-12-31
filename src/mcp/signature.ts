@@ -66,6 +66,20 @@ function fields(schema: Schema, indent: string, inline: boolean): string {
 export const signatureOf = (schema: z.ZodType): string =>
   typeOf(inputSchema(schema) as Schema, "", false);
 
+/** 只有参数名的写法，如 { issue, note? }。 */
+export function sketch(schema: z.ZodType): string {
+  const names = (one: Schema): string => {
+    if (one.items) return names(one.items as Schema) && `${names(one.items as Schema)}[]`;
+    if (!one.properties) return "";
+    const own = Object.entries(one.properties).map(
+      ([name, value]) =>
+        `${name}${one.required?.includes(name) ? "" : "?"}${names(value as Schema)}`,
+    );
+    return `{${own.join(",")}}`;
+  };
+  return names(inputSchema(schema));
+}
+
 /** 筛选条件的完整写法，每种条件一行。 */
 export function filterGrammar(): string {
   const root = inputSchema(Filter) as Schema;

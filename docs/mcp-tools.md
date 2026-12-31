@@ -4,32 +4,45 @@
 
 ## 决定
 
-- 工具清单固定为 24 个：20 个常用操作，加上 `signal_find`、`signal_read`、`signal_write`、`signal_delete` 四个通用入口。其余操作由 `signal_find` 查到写法，再经后三个入口调用。清单不随功能增长，见[新增功能时](#新增功能时)。
-- 常用操作写在 `src/mcp/tools.ts` 的 `DIRECT`，点号换成下划线，如 `issue.claim_next` 为 `issue_claim_next`，因为模型接口的工具名不允许点号。
-- 读、写、删除分成三个入口，客户端才能分别设置哪些要先问用户。用错入口会被拒绝，并指出该用哪个。
-- 以前每个操作各有一个工具。旧名称（如 `label_list`）仍可直接调用，只是不再列出。按旧名称写的客户端权限规则管不到通用入口，需改为针对 `signal_write`、`signal_delete`。
-- 每个操作属于一个域，写在 `src/contract/domains.ts`，漏写无法通过类型检查。`signal_find` 的说明按域列出全部对象名，供客户端的工具搜索匹配。
-- 领取到交付这条主线上的 9 个工具和四个通用入口标记 `anthropic/alwaysLoad`，Claude Code 不必先搜索。
-- 说明和 Skills 中，带下划线的是清单里的工具，带点的（如 `label.list`）是经通用入口调用的操作。
-- 答复提问、收回领取、管理成员和凭据只有人能用，不列给 Agent，也查不到。直接调用仍返回 `human_required`。
+- 工具清单固定为四个：`signal_find` 查写法，`signal_read`、`signal_write`、`signal_delete` 执行。清单不随功能增长，见[新增功能时](#新增功能时)。
+- 操作名是「对象.动作」，如 `issue.claim`，参数在 `input` 里。每个操作另归一个域（`src/contract/domains.ts`），只用来分组，不写进调用：操作名已经唯一，多写一层只多花字数。
+- 三个执行工具的说明各列出自己的全部操作名。新增一个操作只多几个词，Agent 又不必先查才知道有没有。`issue.claim`、`delivery.submit` 等几乎每次都用的，说明里直接写参数名，省去一次查询。
+- 一次调用可执行 1–30 步。后面的步骤用 `"$名称.字段"` 引用前面的返回，一次就能建完一串有先后的任务。
+- 全部步骤先核对操作名、字段和参数，有一处写错就都不执行。执行中写操作出错即停，之前已完成的不撤回，并给出 `skipped`；查询互不影响。没有做成一个事务，因为每个操作各自触发通知和事件，撤回已送达的通知做不到。
+- 读、写、删除分成三个工具，客户端才能分别设置哪些要先问用户。要求更严的工具可以夹带要求较宽的操作，如写的时候顺便查，反过来不行。
+- 服务端不执行 Agent 写的代码，理由见[扩展取舍](#扩展取舍)。
+- 以前每个操作各有一个工具。旧名称（如 `label_list`、`issue_claim`）仍可直接调用，参数和返回都不变，只是不再列出。按旧名称写的客户端权限规则管不到现在的工具，需改为针对 `signal_write`、`signal_delete`。
+- 四个工具标记 `anthropic/alwaysLoad`，Claude Code 不必先搜索。
+- 服务说明和每个工具的说明都不超过 2048 字符，[Claude Code 会截掉之后的部分](https://claudeissues.com/issue/81268-mcp-truncation-at-2048-chars-is-invisible-tool-description-leaves-no-log-mcp-sho)。
+- 管理成员和凭据、答复提问、收回领取只有人能用，不列给 Agent，也查不到。直接调用仍返回 `human_required`。
 - 会话标识依次取自请求头或环境变量、Codex 随调用发送的 `_meta`、参数 `session`。都没有时拒绝调用并提示补上，不会替客户端编一个，否则同一 Agent 的两次调用会被当成两个会话。
-- 返回 Issue 的分页列表默认只带编号、标题、项目、状态、优先级、标签、经办人、被谁卡住、等谁答复、最近活动时间和版本，用 `fields` 改选。GraphQL 本来就能选字段，所以只在 MCP 处理。
-- 未知参数返回 `invalid_input`，不会忽略。忽略会让拼错的参数看起来已生效。
-- 筛选条件的引用可用 ID，也可用可读写法，如 `@codex`、`WEB/待办`、`模块/前端`，写在各条件的参数说明里。
-- 入参定义会进入模型上下文，因此就地展开重复的小类型，并去掉日期正则。筛选条件的完整写法只在 `issue_list` 中给一次。经 `signal_find` 查到的写法用 TypeScript 的样子表示，篇幅约为 JSON Schema 的三分之一。返回定义不进入 Claude Code 的上下文，清单里的工具保持完整。
-- 经通用入口调用时参数有误，返回里附上该操作的写法，不必再查一次。
+- 未知参数返回 `invalid_input`，不会忽略。忽略会让拼错的参数看起来已生效。参数有误时附上该操作的写法，不必再查一次。
+- 引用可用 ID，也可用可读写法，如 `@codex`、`WEB/待办`、`模块/前端`。
+- 入参写法用 TypeScript 的样子表示，篇幅约为 JSON Schema 的三分之一。筛选条件的完整写法每次查询只附一份。
 - `file.create` 在 stdio 接入时可只给本机路径，`file.get` 把图片作为图片内容返回，见[图片与附件契约](design/files.md)。
 - stdio 进程直接打开数据库，适合与服务端在同一台机器。跨机器用 HTTP。撤销令牌后，已运行的进程下一次调用即被拒绝。
 
+## 返回
+
+实测中占用上下文最多的是返回结果，不是工具说明，所以默认精简，要更多时用 `select`。规则在 `src/mcp/brief.ts`。
+
+- 空值省略。人、会话、标签、状态写成一个词，如 `@codex`、`模块/前端`、`待办`，可直接当入参用。已有编号的对象不再给 ID。
+- 写操作只给回执：编号或 ID、名称、状态、经办人、截止日期、版本等。批量修改只给编号。领取的响应例外，始终完整，因为其中有人的要求和退回原因。
+- 任务、项目、视图和事件的列表每条只给常用字段，见 `ROWS`。
+- `select` 改选字段，如 `["items.title"]`，`["*"]` 为全部。总数和下一页始终带上。
+- 列表超过 3 万字符时不返回，提示减少字段或条数。不悄悄截断，否则 Agent 会以为看全了。
+- 用 `select` 读任务或提问时，`position` 停在没带出的新评论之前，不会误当作已读。
+
 ## 新增功能时
 
-在 `src/contract/` 定义操作并归入一个域，GraphQL 和 MCP 就都能用，`signal_find` 也能查到，不用改 `src/mcp/`。
+在 `src/contract/` 定义操作并归入一个域，GraphQL 和 MCP 就都能用，也会出现在工具说明里，不用改 `src/mcp/`。
 
-- 不要把新操作加进 `DIRECT`。只有几乎每次会话都会用到时才考虑，并换下一个不再常用的。
+- 不要增加工具，也不要往 `COMMON` 里加操作，除非几乎每次会话都会用到，并换下一个不再常用的。
 - `summary` 用用户会说的词写明用途，`signal_find` 按它搜索。参数能看出含义的不写说明。
+- 新的列表若每条字段很多，在 `ROWS` 写明默认给哪些。
 - 网页新功能要经过操作或查询。纯前端的计算（导出 CSV、撤销）除外，因为 Agent 能用已有操作做到同一件事。
 
-`test/mcp/catalog.test.ts` 检查：清单恰为这 24 个；说明总量中文不超过 2.4 万字符、英文不超过 3.4 万；每个操作都能查到、能调用，写法不超过 4000 字符；说明和 Skills 提到的名称都存在。`test/architecture.test.ts` 检查网页只访问已知的几个地址。
+`test/mcp/catalog.test.ts` 检查：清单恰为四个工具，合计不超过 9000 字符，单段说明不超过 2048 字符；每个操作都列在对应工具里、能查到，写法不超过 4000 字符；说明和 Skills 提到的名称都存在。`test/architecture.test.ts` 检查网页只访问已知的几个地址。
 
 ## 语言
 
@@ -37,15 +50,14 @@
 
 ## 动作
 
-- **输入**：操作自身的入参，加上写操作可选的 `idempotencyKey`、`readUpTo`。`delivery_submit` 的 `readUpTo` 同时用于交付检查和确认已读。
-- **通用入口**：`operation` 为操作名，`input` 为该操作的入参，`idempotencyKey`、`readUpTo` 也写在 `input` 中。返回与直接调用相同。
-- **成功**：写操作返回 `data`、`commitId`、`position`、`notices`、`unread`，查询返回 `data`、`position`、`unread`。`unread` 是收件箱未读数。
-- **业务拒绝**：结果带 `isError`，正文为 `code`、`message`、`facts`，与 GraphQL 相同。
-- **意外错误**：返回协议错误「服务内部错误」，细节只写入服务端日志。
+- **输入**：`calls` 为 1–30 步，每步是 `operation`、`input`，可选 `as` 和 `select`。写操作的 `input` 可另加 `idempotencyKey`、`readUpTo`。`delivery.submit` 的 `readUpTo` 同时用于交付检查和确认已读。
+- **成功**：`results` 与 `calls` 一一对应，另有整次调用的 `position`、`unread`，有人的新输入时还有 `notices`。`unread` 是收件箱未读数。
+- **业务拒绝**：出错那一步的结果为 `error`，含 `code`、`message`、`facts`，与 GraphQL 相同，整次调用带 `isError`。核对未通过时只返回这三项，什么都没有执行。
+- **意外错误**：那一步的 `error` 为 `internal_error`，细节只写入服务端日志。
 
 ## 等待人处理
 
-`question.get` 和 `delivery.get` 接受 `wait: true`。对方尚未处理且客户端支持 [Tasks](https://modelcontextprotocol.io/extensions/tasks/overview) 时返回任务，客户端约每 10 秒查一次，答复或验收后得到与直接调用相同的结果。已有结果或客户端不支持时立即返回当前状态。
+`question.get` 和 `delivery.get` 单独调用时接受 `wait: true`。对方尚未处理且客户端支持 [Tasks](https://modelcontextprotocol.io/extensions/tasks/overview) 时返回任务，客户端约每 10 秒查一次，答复或验收后得到与直接调用相同的结果。已有结果或客户端不支持时立即返回当前状态。
 
 任务编号由查询名和对象 ID 组成，每次从数据库读取状态，服务重启不影响等待。取消只表示不再等，不撤回提问或交付。
 
@@ -105,7 +117,9 @@ stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话�
 
 | 能力 | 结论 | 依据 |
 | --- | --- | --- |
-| 渐进披露 | 由服务端固定清单，加按需查找 | 146 个操作若各列一个工具，入参说明约 14.5 万字符，整份清单 86 万字符，且随功能增长；现为 2.2 万和 19 万。[Claude Code 文档](https://code.claude.com/docs/en/agent-sdk/tool-search)称同时载入 30–50 个以上工具时选择准确率下降，而部分客户端不支持按需载入。[MCP 的客户端建议](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices.md)同样推荐查找、查看、执行三层 |
+| 渐进披露 | 固定四个工具，操作名写进说明，写法按需查 | 146 个操作若各列一个工具，入参说明约 14.5 万字符，且随功能增长；现在连服务说明约 1900 个 token。[Claude Code 文档](https://code.claude.com/docs/en/agent-sdk/tool-search)称同时载入 30–50 个以上工具时选择准确率下降，而部分客户端不支持按需载入 |
+| code mode | 不在服务端执行代码，留给客户端 | [Claude Code](https://code.claude.com/docs/en/code-mode.md)（实验开关）和 Codex 已能在使用者的电脑上写代码调用本服务的工具，[MCP 官方建议](https://modelcontextprotocol.io/docs/2026-07-28/develop/clients/client-best-practices.md)也由客户端提供沙箱。服务端做要自己守住隔离：常用的 `isolated-vm` 在 2026-08 出过可执行任意代码的[逃逸漏洞](https://github.com/laverdet/isolated-vm/security/advisories/GHSA-864f-rcv7-6rh4)，而本服务对公网开放，数据库和令牌就在同一进程。实测它只省在一次多步和少返回两处，批量加选字段已经做到 |
+| 用 GraphQL 代替 | 不做，仍单独提供 | 返回最少，但查类型花掉的上下文更多，模型写错也多，见[验证情况](#验证情况) |
 | Skills | 保留，同时可作资源读取 | Claude Code、Claude 网页版、VS Code 支持；`claude -p` 不支持，Codex 文档未列出，这些客户端靠服务说明指向 `skill://work/SKILL.md` |
 | 资源 | 保留，不扩充 | 主要给人用 `@` 引用；Agent 多数时候直接调用工具 |
 | Tasks | 保留现有两处等待 | Claude Code 和 Claude 网页版支持；不支持时可隔一会儿再查 |
@@ -116,9 +130,26 @@ stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话�
 
 ## 验证情况
 
-2026-12-31 改为固定清单后又实测 6 次：Sonnet 两次、Haiku 四次，其中一次服务说明为英文。任务包括重复任务、视图与收藏、批量修改、里程碑、周期、项目动态、模板、附件、提醒、推迟通知、合并重复、归档、删除、历史、排序、换项目，以及做一条任务到交付。交代的事都做成了，没有找不到功能或用错入口的情况。4 次都先按本机路径上传而被拒绝，之后改用内容上传成功；现在经网址接入时不再介绍路径写法，这一改动没有再用真实模型复测。
+### 上下文占用
 
-固定清单之前的结果：
+2026-12-31 用同一组 8 项任务（60 条数据；逾期清单、按标签统计、按评论查找、待验收、批量新建带依赖、重复与视图、批量指派加评论、领取到交付）比较几种设计，Sonnet 和 Haiku 各做一次。数字是进入上下文的 token 总量，按 o200k 分词估算，含服务说明、工具说明、参数和返回。
+
+| 设计 | Sonnet | Haiku | 调用出错 | 答错 |
+| --- | --- | --- | --- | --- |
+| 原先的 24 个工具 | 36,900 | 50,100 | 5 | 0 |
+| 对象、动作、参数分开传 | 40,100 | 43,500 | 6 | 1 |
+| 批量加选字段（原型） | 18,100 | 33,500 | 0 | 1 |
+| GraphQL | 26,500 | 24,300 | 7 | 0 |
+| code mode | 13,000 | 29,700 | 4 | 0 |
+| 现在的设计 | 15,600 | 17,300 | 2 | 0 |
+
+只领取一条任务、记录一条新发现并交付时，由 7,200 和 6,900 降到 3,000 和 4,100。
+
+每种只做了一次，个别差异可能是偶然；答错的两处是抄反评论人和手算点数。Agent 经命令行模拟客户端连接真实服务，没有用真实的 Claude Code 或 Codex 复测，也没有测客户端自带的 code mode。
+
+### 更早的结果
+
+2026-12-31，24 个工具的版本实测 6 次：Sonnet 两次、Haiku 四次，其中一次服务说明为英文。任务包括重复任务、视图与收藏、批量修改、里程碑、周期、项目动态、模板、附件、提醒、推迟通知、合并重复、归档、删除、历史、排序、换项目，以及做一条任务到交付。交代的事都做成了，没有找不到功能或用错入口的情况。4 次都先按本机路径上传而被拒绝，之后改用内容上传成功；现在经网址接入时不再介绍路径写法，这一改动没有再用真实模型复测。
 
 2026-12-31 用真实模型实测 9 次：Claude Opus 5.6 一次、Sonnet 四次、Haiku 四次，覆盖执行、拆分、验收、查询整理和被阻塞的任务。Agent 只能看到服务说明、工具定义和返回内容，经本机的模拟客户端连接 HTTP 服务，其中一次经 Tasks 等到了答复。Claude Code 自身的工具搜索、`/signal:work`、Tasks 后台等待和事件推送没有覆盖。
 
@@ -129,4 +160,4 @@ stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话�
 
 2026-12-30 用 Claude Code 2.1.358（stdio）和 Codex 0.180.0（HTTP）连接真实服务，各自领取任务并查回本会话的领取，会话标识均正确。两者的模型由本机假服务代替，因此没有验证真实模型是否会按说明工作，也没有用 Claude Code 验证事件推送。
 
-同日用 Claude Code 2.1.358 核对工具载入：主线的 9 个工具直接可见，其余按需搜索。等待、Skills 和资源用官方 SDK 客户端验证。Claude Code 在自定义模型地址下不启用 MCP Skills，`/signal:work` 因此尚未在 Claude Code 中实际运行过。它还要求 2.1.331 以上版本，团队和企业账号须由管理员开启，见[使用条件](https://code.claude.com/docs/en/mcp#where-mcp-skills-are-supported)。
+等待、Skills 和资源用官方 SDK 客户端验证。Claude Code 在自定义模型地址下不启用 MCP Skills，`/signal:work` 因此尚未在 Claude Code 中实际运行过。它还要求 2.1.331 以上版本，团队和企业账号须由管理员开启，见[使用条件](https://code.claude.com/docs/en/mcp#where-mcp-skills-are-supported)。

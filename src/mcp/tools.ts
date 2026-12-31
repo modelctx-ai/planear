@@ -9,6 +9,7 @@ import {
   SignalError,
 } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
+import { outputOf } from "./brief.ts";
 import {
   type Entry,
   entries,
@@ -19,154 +20,160 @@ import {
   withoutSession,
 } from "./entries.ts";
 import { indexed, search } from "./search.ts";
-import { filterGrammar, inputSchema, signatureOf } from "./signature.ts";
+import { filterGrammar, inputSchema, signatureOf, sketch } from "./signature.ts";
 
 /**
- * 列给客户端的工具是固定的一组：下面这些常用操作，加上四个通用入口。
- * 其余操作由 signal_find 查到，再经 signal_read、signal_write、signal_delete 调用。
- * 新增操作自动可查可用，不要加进这里；取舍见 docs/mcp-tools.md。
+ * 列给客户端的工具固定为四个：signal_find 查写法，另外三个执行。新增操作自动可查可用。
+ * 读、写、删除分开，客户端才能分别设置哪些要先问用户。取舍见 docs/mcp-tools.md。
  */
-export const DIRECT = [
-  "claim.mine",
-  "issue.claim_next",
-  "issue.claim",
-  "issue.get",
-  "progress.report",
-  "question.ask",
-  "question.get",
-  "delivery.submit",
-  "claim.release",
-  "search",
-  "overview",
-  "issue.list",
-  "issue.create",
-  "issue.update",
-  "project.get",
-  "review.accept",
-  "review.reject",
-  "comment.create",
-  "inbox.list",
-  "inbox.mark_read",
-] as const satisfies (OperationName | QueryName)[];
-
-/** 执行主线和通用入口。Claude Code 会直接载入，不必先搜索。 */
-const UPFRONT = new Set<string>(DIRECT.slice(0, 9));
-const LOADED = { "anthropic/alwaysLoad": true };
-
-const isDirect = (name: string) => (DIRECT as readonly string[]).includes(name);
-
-type InputSchema = Tool["inputSchema"];
-
-function directTool(name: (typeof DIRECT)[number]): Tool {
-  const { summary, input, output, annotations } = entries.get(toolName(name)) as Entry;
-  // 完整写法只在 issue_list 中给一次，否则每个带筛选的工具都要多出一大段。
-  const filter = {
-    type: "object",
-    description:
-      name === "issue.list"
-        ? filterGrammar()
-        : tr("写法与 issue_list 的 filter 相同", "Written like filter in issue_list"),
-  } as const;
-  return {
-    name: toolName(name),
-    description: `${DOMAINS[domainOf[name]]}${tr("：", ": ")}${summary}`,
-    inputSchema: inputSchema(input, filter) as InputSchema,
-    outputSchema: z.toJSONSchema(output, { io: "output", reused: "ref" }) as InputSchema,
-    annotations,
-    _meta: { "signal/domain": domainOf[name], ...(UPFRONT.has(name) && LOADED) },
-  };
-}
-
-/** 三个入口分开，客户端才能分别设置是否需要用户确认。 */
 const GATES = ["signal_read", "signal_write", "signal_delete"] as const;
-type Gate = (typeof GATES)[number];
-const gateOf = ({ annotations }: Entry): Gate => {
-  if (annotations.readOnlyHint) return "signal_read";
+export type Gate = (typeof GATES)[number];
+export const isGate = (name: string): name is Gate => (GATES as readonly string[]).includes(name);
+
+const gateOf = ({ write, annotations }: Entry): Gate => {
+  if (!write) return "signal_read";
   return annotations.destructiveHint ? "signal_delete" : "signal_write";
 };
+/** 要求更严的入口也能做要求较宽的事，读完再写才能放在同一次调用里。 */
+const allows = (gate: Gate, entry: Entry) => GATES.indexOf(gateOf(entry)) <= GATES.indexOf(gate);
 
 export const FIND = "signal_find";
+export const MAX_CALLS = 30;
+
 const findInput = z.strictObject({
   query: z
     .string()
     .optional()
     .describe(
       tr(
-        "用途，如「定时重复」；或操作名、对象名，如 label.list view，多个用空格隔开。留空列出全部操作",
-        'What you need, such as "repeat on a schedule", or names of operations or objects separated by spaces, such as label.list view. Leave empty to list every operation',
+        "操作名或对象名，多个用空格隔开，如 issue.list label；或用途，如「定时重复」",
+        'Names of operations or objects separated by spaces, such as issue.list label. Or what you need, such as "repeat on a schedule"',
       ),
     ),
   ...sessionArgument,
 });
 
-const gateInput = z.object({
+const Step = z.strictObject({
   operation: z.string(),
-  input: z
-    .record(z.string(), z.unknown())
+  input: z.record(z.string(), z.unknown()).default({}),
+  as: z
+    .string()
+    .regex(/^[A-Za-z_]\w*$/)
     .optional()
     .describe(
-      tr("该操作的入参，写法见 signal_find", "The operation's input, as shown by signal_find"),
+      tr(
+        '给这一步起名。后面的 input 中写 "$名称.字段" 即取它的返回，如 "$a.issue.identifier"；取自列表时得到列表，如 "$b.items.identifier"',
+        'Names this step. A later input can use its response as "$name.field", such as "$a.issue.identifier". On a list this gives a list, such as "$b.items.identifier"',
+      ),
     ),
+  select: z
+    .array(z.string())
+    .min(1)
+    .optional()
+    .describe(
+      tr(
+        '只返回这些字段，如 ["items.title","items.claim.session"]。["*"] 为全部字段',
+        'Return only these fields, such as ["items.title","items.claim.session"]. ["*"] returns every field',
+      ),
+    ),
+});
+export type Step = z.infer<typeof Step>;
+
+const gateInput = z.strictObject({
+  calls: z.array(Step).min(1).max(MAX_CALLS),
   ...sessionArgument,
 });
 
-/** 各域里有哪些对象，让 Agent 知道该来这里找。只随对象增加，不随操作增加。 */
-function objects(caller: Caller): string {
-  const byDomain = Map.groupBy(
-    [...entries.values()].filter((entry) => visibleTo(caller, entry)),
-    ({ name }) => domainOf[name],
-  );
-  return [...byDomain]
-    .map(([domain, own]) => {
-      const names = new Set(own.map(({ name }) => name.split(".", 1)[0]));
-      return `${DOMAINS[domain]}${tr("：", ": ")}${[...names].join(tr("、", ", "))}`;
+const visibleEntries = (caller: Caller) =>
+  [...entries.values()].filter((entry) => visibleTo(caller, entry));
+
+/** 某个入口的全部操作名，同一对象的写在一起，如 comment.{create,update}。 */
+function namesFor(caller: Caller, gate: Gate): string {
+  const names = visibleEntries(caller)
+    .filter((entry) => gateOf(entry) === gate)
+    .map(({ name }) => name.split(".") as [string, string?]);
+  return [...Map.groupBy(names, ([object]) => object)]
+    .map(([object, own]) => {
+      const [first, ...rest] = own.map(([, action]) => action);
+      if (!first) return object;
+      return rest.length ? `${object}.{${[first, ...rest].join(",")}}` : `${object}.${first}`;
     })
-    .join(tr("；", "; "));
+    .join(" ");
 }
+
+/** 几乎每次会话都要用到的，把入参写进说明，省去一次查询。 */
+const COMMON: Partial<Record<Gate, (OperationName | QueryName)[]>> = {
+  signal_read: ["issue.get", "search", "question.get"],
+  signal_write: [
+    "issue.claim",
+    "issue.claim_next",
+    "progress.report",
+    "comment.create",
+    "question.ask",
+    "delivery.submit",
+    "claim.release",
+    "issue.create",
+  ],
+};
+const sketches = (gate: Gate) =>
+  (COMMON[gate] ?? [])
+    .map((name) => `${name}${sketch((entries.get(toolName(name)) as Entry).own)}`)
+    .join(tr("；", "; "));
 
 const GATE_TEXT: Record<Gate, string> = {
   signal_read: tr(
-    "调用没有直接列为工具的查询，如 label.list",
-    "Run a query that is not listed as its own tool, such as label.list",
+    `依次执行 1–${MAX_CALLS} 个查询，互不影响。要查几样就一次写齐，并用 select 只取要用的字段。results 与 calls 一一对应：空值省略，人、标签、状态写成 @名、组/标签、状态名，可直接用作入参。`,
+    `Run 1–${MAX_CALLS} queries, independent of each other. Ask for everything you need in one call, and use select to get only the fields you will use. results matches calls one to one. Empty values are left out. People, labels and statuses are written as @handle, group/label and status name, which can be used as input.`,
   ),
   signal_write: tr(
-    "调用没有直接列为工具的写操作，如 issue.archive。input 中可另加 idempotencyKey、readUpTo",
-    "Run a write operation that is not listed as its own tool, such as issue.archive. input also accepts idempotencyKey and readUpTo",
+    `依次执行 1–${MAX_CALLS} 个操作，可夹带查询。写操作出错即停，之前已完成的不撤回。有先后关系的也写在一次里，用 as 引用前面的返回。默认只返回回执。每个 input 都可另加 idempotencyKey、readUpTo。`,
+    `Run 1–${MAX_CALLS} operations in order, queries included. Stops when a write fails, and keeps what was already done. Put dependent steps in one call too, using as to refer to earlier responses. Returns a short receipt by default. Every input also accepts idempotencyKey and readUpTo.`,
   ),
   signal_delete: tr(
-    "调用名称以 .delete 结尾的操作，如 comment.delete",
-    "Run an operation whose name ends in .delete, such as comment.delete",
+    "执行删除，写法与 signal_write 相同，可夹带其他操作。",
+    "Run deletions, written like signal_write. Other operations can be included.",
   ),
 };
 
-const gateway = (caller: Caller): Tool[] => [
-  {
-    name: FIND,
-    description: tr(
-      `查找 Signal 的其他操作和入参写法，再用 signal_read、signal_write 或 signal_delete 调用。没有现成工具时先来这里找，不要断定做不到。${objects(caller)}`,
-      `Find other Signal operations and how to write their input, then run them with signal_read, signal_write or signal_delete. When no listed tool fits, look here before concluding that something cannot be done. ${objects(caller)}`,
-    ),
-    inputSchema: inputSchema(findInput) as InputSchema,
-    annotations: { readOnlyHint: true, openWorldHint: false },
-    _meta: LOADED,
-  },
-  ...GATES.map((name) => ({
-    name,
-    description: GATE_TEXT[name],
-    inputSchema: inputSchema(gateInput) as InputSchema,
+function gateTool(caller: Caller, gate: Gate): Tool {
+  const common = sketches(gate);
+  const known = common && `\n${tr("常用入参：", "Common inputs: ")}${common}`;
+  return {
+    name: gate,
+    description: `${GATE_TEXT[gate]}\n${tr("操作：", "Operations: ")}${namesFor(caller, gate)}${known}`,
+    inputSchema: inputSchema(gateInput) as Tool["inputSchema"],
     annotations: {
-      readOnlyHint: name === "signal_read",
-      destructiveHint: name === "signal_delete",
+      readOnlyHint: gate === "signal_read",
+      destructiveHint: gate === "signal_delete",
       openWorldHint: false,
     },
-    _meta: LOADED,
-  })),
-];
+  };
+}
 
-const direct = DIRECT.map(directTool);
+function toolsFor(caller: Caller): Tool[] {
+  const find: Tool = {
+    name: FIND,
+    description: tr(
+      "查操作的入参写法和返回字段，可一次查多个。操作名见另外三个工具的说明，用之前没查过写法的先来这里查。",
+      "Look up the input and response fields of operations, several at once. The other three tools list the operation names. Look an operation up here before using it for the first time.",
+    ),
+    inputSchema: inputSchema(findInput) as Tool["inputSchema"],
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  };
+  // 只有四个工具，Claude Code 直接载入，不必先搜索。
+  return [find, ...GATES.map((gate) => gateTool(caller, gate))].map((tool) => ({
+    ...tool,
+    _meta: { "anthropic/alwaysLoad": true },
+  }));
+}
 
-export const listTools = (caller: Caller): Tool[] =>
-  [...direct, ...gateway(caller)].map((tool) => withoutSession(caller, tool));
+const known = new Map<string, Tool[]>();
+/** 只随人还是 Agent 而不同。 */
+export function listTools(caller: Caller): Tool[] {
+  const tools = known.get(caller.kind ?? "") ?? toolsFor(caller);
+  known.set(caller.kind ?? "", tools);
+  return tools.map((tool) => withoutSession(caller, tool));
+}
 
 /** 操作名写成 label.list 或 label_list 都认。 */
 const entryOf = (name: string) => entries.get(toolName(name.trim()));
@@ -177,20 +184,21 @@ const signatures = new Map<z.ZodObject, string>();
 /** 首次用到时生成。localFiles 为假时，不介绍只在本机可用的参数。 */
 function signature({ own, remote }: Entry, localFiles: boolean): string {
   const input = localFiles ? own : (remote ?? own);
-  const known = signatures.get(input) ?? signatureOf(input);
-  signatures.set(input, known);
-  return known;
+  const text = signatures.get(input) ?? signatureOf(input);
+  signatures.set(input, text);
+  return text;
 }
 
-/** 若干操作的完整写法。筛选条件只附一次。 */
+/** 若干操作的完整写法。筛选条件只附一次。写操作只返回回执，不另列字段。 */
 export function usage(found: Entry[], localFiles: boolean): string {
   const signed = [...new Set(found)].map((entry) => [entry, signature(entry, localFiles)] as const);
-  const blocks = signed.map(([entry, input]) => {
-    const tool = isDirect(entry.name)
-      ? tr(`直接调用 ${toolName(entry.name)}`, `call ${toolName(entry.name)} directly`)
-      : tr(`用 ${gateOf(entry)} 调用`, `run with ${gateOf(entry)}`);
-    return `${line(entry)}\n[${tool}] input: ${input}`;
-  });
+  const blocks = signed.map(([entry, input]) =>
+    [
+      line(entry),
+      `[${gateOf(entry)}] input: ${input}`,
+      ...(entry.write ? [] : [outputOf(entry.name, entry.output)]),
+    ].join("\n"),
+  );
   if (signed.some(([, input]) => /\bFilter\b/.test(input))) blocks.push(filterGrammar());
   return blocks.join("\n\n");
 }
@@ -234,7 +242,7 @@ function byName(visible: Entry[], query: string, localFiles: boolean): string | 
 /** signal_find 的正文。给出操作名时返回其写法，否则按用途搜索。 */
 export function find(caller: Caller, args: Record<string, unknown>, localFiles = false): string {
   const { query = "" } = parse(findInput, args) as { query?: string };
-  const visible = [...entries.values()].filter((entry) => visibleTo(caller, entry));
+  const visible = visibleEntries(caller);
   if (!query.trim()) return everything(visible);
 
   const named = byName(visible, query, localFiles);
@@ -268,24 +276,23 @@ function unwrap(input: unknown): unknown {
   }
 }
 
-/** 一次工具调用实际要执行的操作和入参。未列出的旧工具名（如 label_list）仍可直接调用。 */
-export function resolveCall(
-  caller: Caller,
-  name: string,
-  args: Record<string, unknown>,
-): { entry: Entry; args: Record<string, unknown>; listed: boolean } | undefined {
-  if (!(GATES as readonly string[]).includes(name)) {
-    const entry = entries.get(name);
-    return entry && { entry, args, listed: isDirect(entry.name) };
-  }
-  const {
-    operation,
-    input = {},
-    ...rest
-  } = parse(gateInput, {
-    ...args,
-    input: unwrap(args.input),
-  }) as { operation: string; input?: Record<string, unknown> };
+/** 取出各步。只有一步时，也接受把它的内容直接写在最外层。 */
+export function stepsOf(args: Record<string, unknown>): Step[] {
+  const { session, calls, ...single } = args;
+  const given = unwrap(calls ?? [single]);
+  const steps = Array.isArray(given)
+    ? given.map((step) =>
+        step && typeof step === "object" && "input" in step
+          ? { ...step, input: unwrap(step.input) }
+          : step,
+      )
+    : given;
+  const extra = calls === undefined ? {} : single;
+  return (parse(gateInput, { ...extra, session, calls: steps }) as z.infer<typeof gateInput>).calls;
+}
+
+/** 某个入口要执行的操作。没有这个操作，或不归这个入口时说明怎样改。 */
+export function entryFor(caller: Caller, gate: Gate, operation: string): Entry {
   const entry = entryOf(operation);
   if (!entry) {
     const near = search(index, operation.replaceAll(/[._]/g, " "))
@@ -301,10 +308,12 @@ export function resolveCall(
     );
     throw new SignalError("invalid_input", message);
   }
-  const gate = gateOf(entry);
-  if (gate !== name) {
-    const message = tr(`${entry.name} 要用 ${gate} 调用`, `Run ${entry.name} with ${gate}`);
+  if (!allows(gate, entry)) {
+    const message = tr(
+      `${entry.name} 要用 ${gateOf(entry)} 调用`,
+      `Run ${entry.name} with ${gateOf(entry)}`,
+    );
     throw new SignalError("invalid_input", message);
   }
-  return { entry, args: { ...rest, ...input }, listed: false };
+  return entry;
 }

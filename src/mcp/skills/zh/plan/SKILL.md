@@ -6,7 +6,7 @@ description: 把一个目标拆成 Signal 中的项目、Issue 和依赖。用�
 
 # 拆分任务
 
-带点的名称（如 `project.list`）不是独立工具，先用 `signal_find` 查写法，可一次查多个，再用 `signal_read` 或 `signal_write` 调用。
+`project.list` 这样的名称是操作名，用 `signal_find` 查写法，用 `signal_read` 或 `signal_write` 执行。整批任务放进一次 `signal_write`，后一条用 `"$a.issue.identifier"` 引用前面名为 a 的那条，不必等编号返回。
 
 1. 先查后建。用 `project.list` 找项目，用 `search` 搜索已有的任务、文档和讨论。目标相同就补充原记录。
 2. 没有合适的项目才用 `project.create`，`goal` 写可判断是否达成的结果。涉及代码时填 `repositories`，领取任务的 Agent 才知道去哪里改。
@@ -32,4 +32,4 @@ description: 把一个目标拆成 Signal 中的项目、Issue 和依赖。用�
 
 向用户汇报项目走到哪里时，用 `project_update.create` 发布一条动态，写明健康度、进展和风险。
 
-完成后用 `issue_list` 核对，向用户给出编号、顺序和哪些现在就能开工。
+完成后用 `issue.list` 核对，向用户给出编号、顺序和哪些现在就能开工。

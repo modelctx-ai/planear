@@ -51,8 +51,8 @@ export type IssueGroup = z.infer<typeof IssueGroup>;
 export const issueGroupQueries = {
   "issue.groups": define(
     tr(
-      "按条件分组计数。多值标签可使同一 Issue 计入多组",
-      "Count issues by group. An issue with several labels can count in several groups",
+      "按条件分组计数。多值标签可使同一 Issue 计入多组。points 只计开启预估的团队",
+      "Count issues by group. An issue with several labels can count in several groups. points covers only teams that use estimates",
     ),
     z.object({ filter: Filter.optional(), groupBy: GroupBy }),
     z.object({

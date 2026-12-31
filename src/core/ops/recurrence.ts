@@ -8,7 +8,7 @@ import { issueOps } from "./issue.ts";
 import { today } from "./shared/cycle.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { patchIssue, requireActive, target } from "./shared/issue.ts";
-import { nextLabels } from "./shared/label.ts";
+import { replacedLabels } from "./shared/label.ts";
 import { nextOccurrence } from "./shared/recurrence.ts";
 import { diff, emitSettings } from "./shared/settings.ts";
 import { usableDefaults } from "./template.ts";
@@ -108,14 +108,7 @@ export const recurrenceOps: Handlers<
       priority: fields.priority ?? row.priority,
       estimate: fields.estimate === undefined ? row.estimate : fields.estimate,
       labels: fields.labels
-        ? JSON.stringify(
-            await nextLabels(
-              tx,
-              current,
-              fields.labels,
-              current.filter((label) => !fields.labels?.includes(label)),
-            ),
-          )
+        ? JSON.stringify(await replacedLabels(tx, current, fields.labels))
         : row.labels,
       assignee_id:
         fields.assignee === undefined

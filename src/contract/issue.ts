@@ -7,6 +7,7 @@ import {
   define,
   FieldName,
   IssueKey,
+  LabelKey,
   MemberKey,
   MilestoneKey,
   ProjectKey,
@@ -84,7 +85,7 @@ export const issueOperations = {
       priority: Priority.optional(),
       estimate: Estimate.optional(),
       dueDate: issueFields.dueDate.default(null),
-      labels: z.array(z.string()).default([]).describe(tr("标签 ID", "Label ID")),
+      labels: z.array(LabelKey).default([]),
       assignee: MemberKey.optional(),
       parent: IssueKey.optional(),
       milestone: MilestoneKey.optional(),
@@ -122,15 +123,12 @@ export const issueOperations = {
       estimate: issueFields.estimate.optional(),
       dueDate: issueFields.dueDate.optional(),
       addLabels: z
-        .array(z.string())
+        .array(LabelKey)
         .optional()
         .describe(
-          tr(
-            "标签 ID。单选组会替换原标签",
-            "Label IDs. In a single-choice group, the new label replaces the old one",
-          ),
+          tr("单选组会替换原标签", "In a single-choice group, the new label replaces the old one"),
         ),
-      removeLabels: z.array(z.string()).optional(),
+      removeLabels: z.array(LabelKey).optional(),
       parent: issueFields.parent.optional(),
       milestone: issueFields.milestone.optional(),
       cycle: issueFields.cycle.optional(),
@@ -170,15 +168,15 @@ export const issueOperations = {
         estimate: issueFields.estimate.optional(),
         dueDate: issueFields.dueDate.optional(),
         addLabels: z
-          .array(z.string())
+          .array(LabelKey)
           .optional()
           .describe(
             tr(
-              "标签 ID。单选组会替换原标签",
-              "Label IDs. In a single-choice group, the new label replaces the old one",
+              "单选组会替换原标签",
+              "In a single-choice group, the new label replaces the old one",
             ),
           ),
-        removeLabels: z.array(z.string()).optional(),
+        removeLabels: z.array(LabelKey).optional(),
         parent: issueFields.parent.optional(),
         milestone: issueFields.milestone.optional(),
         cycle: issueFields.cycle.optional(),

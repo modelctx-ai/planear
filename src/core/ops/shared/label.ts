@@ -1,22 +1,40 @@
-import { SignalError } from "../../../contract/index.ts";
+import { type LabelRef, SignalError } from "../../../contract/index.ts";
 import { tr } from "../../../contract/locale.ts";
 import { loadLabels } from "../../read/label.ts";
 import type { Tx } from "../../tx.ts";
 
-/** 增减后应有的标签 ID，已排序。单选组内新标签替换旧标签。 */
+/** 把标签的 ID 或「组/名称」写法换成 ID，ID 优先。没有重名时可只写名称。 */
+export async function labelIds(tx: Tx, refs: string[]): Promise<string[]> {
+  if (!refs.length) return [];
+  const labels = await loadLabels(tx.db);
+  const written = (label: LabelRef) =>
+    label.group ? `${label.group.name}/${label.name}` : label.name;
+  return refs.map((ref) => {
+    const exact = labels.find((l) => l.id === ref) ?? labels.find((l) => written(l) === ref);
+    if (exact) return exact.id;
+    const named = labels.filter((l) => l.name === ref);
+    if (named.length === 1 && named[0]) return named[0].id;
+    const hint = named.length
+      ? tr(
+          `。有多个同名标签：${named.map(written).join("、")}`,
+          `. Several labels have this name: ${named.map(written).join(", ")}`,
+        )
+      : "";
+    const message = tr(`标签不存在：${ref}${hint}`, `Label not found: ${ref}${hint}`);
+    throw new SignalError("not_found", message, { ref });
+  });
+}
+
+/** 增减后应有的标签 ID，增减的标签可用 ID 或名称指明，已排序。单选组内新标签替换旧标签。 */
 export async function nextLabels(
   tx: Tx,
   before: string[],
-  add: string[],
-  remove: string[],
+  addRefs: string[],
+  removeRefs: string[],
 ): Promise<string[]> {
+  const add = await labelIds(tx, addRefs);
+  const remove = await labelIds(tx, removeRefs);
   const adding = await loadLabels(tx.db, [...new Set(add)]);
-  for (const id of [...add, ...remove]) {
-    const known = add.includes(id) ? adding : await loadLabels(tx.db, [id]);
-    if (!known.some((l) => l.id === id)) {
-      throw new SignalError("not_found", tr("标签不存在", "Label not found"), { ref: id });
-    }
-  }
   const conflict = add.find((id) => remove.includes(id));
   if (conflict)
     throw new SignalError(
@@ -58,4 +76,11 @@ export async function nextLabels(
     next.set(label.id, label);
   }
   return [...next.keys()].toSorted();
+}
+
+/** 整体替换后的标签。 */
+export async function replacedLabels(tx: Tx, current: string[], refs: string[]): Promise<string[]> {
+  const ids = await labelIds(tx, refs);
+  const removed = current.filter((id) => !ids.includes(id));
+  return nextLabels(tx, current, ids, removed);
 }

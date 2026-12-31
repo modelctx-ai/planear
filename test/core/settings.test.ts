@@ -150,3 +150,33 @@ test("标签组改成已有的名称时，英文报错用词正确", async () =>
     ),
   );
 });
+
+test("标签可用 ID、「组/名称」或不重名的名称指明", async () => {
+  const world = await World.sample();
+  const lead = world.as("lead");
+  const { group } = await lead.do("label_group.create", { name: "模块" });
+  const { label: front } = await lead.do("label.create", { name: "前端", group: group.id });
+  const { label: loose } = await lead.do("label.create", { name: "前端" });
+  const { label: legacy } = await lead.do("label.create", { name: "旧版" });
+  const create = async (labels: string[]) => {
+    const { issue } = await lead.do("issue.create", { project: "WEB", title: "标签", labels });
+    return issue.labels.map((one) => one.id).sort();
+  };
+  assert.deepEqual(await create(["模块/前端", "旧版"]), [front.id, legacy.id].sort());
+  assert.deepEqual(await create(["前端"]), [loose.id], "没有组的写法就是名称本身");
+  await lead.rejected(
+    "issue.create",
+    { project: "WEB", title: "标签", labels: ["不存在"] },
+    "not_found",
+  );
+
+  // 整体替换时，已停用而原本就有的标签可以保留。
+  const { template } = await lead.do("template.create", { name: "模板", labels: ["旧版"] });
+  await lead.do("label.update", { label: legacy.id, disabled: true });
+  const kept = await lead.do("template.update", {
+    template: template.id,
+    version: template.version,
+    labels: ["旧版", "模块/前端"],
+  });
+  assert.deepEqual(kept.template.labels.map((one) => one.name).sort(), ["前端", "旧版"]);
+});

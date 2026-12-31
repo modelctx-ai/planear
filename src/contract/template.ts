@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { define, MemberKey, ProjectKey, text } from "./define.ts";
+import { define, LabelKey, MemberKey, ProjectKey, text } from "./define.ts";
 import { tr } from "./locale.ts";
 import { LabelRef, MemberRef, Priority, Timestamp } from "./types.ts";
 
@@ -31,7 +31,7 @@ const fields = {
   description: z.string(),
   acceptance: z.string().describe(tr("验收标准，Markdown", "Acceptance criteria, Markdown")),
   priority: Priority,
-  labels: z.array(z.string()).describe(tr("标签 ID", "Label ID")),
+  labels: z.array(LabelKey),
   assignee: MemberKey.nullable(),
 };
 const TemplateResult = z.object({ template: IssueTemplate });
@@ -66,9 +66,7 @@ export const templateOperations = {
       description: fields.description.optional(),
       acceptance: fields.acceptance.optional(),
       priority: fields.priority.optional(),
-      labels: fields.labels
-        .optional()
-        .describe(tr("标签 ID，整体替换", "Label IDs, replacing the whole list")),
+      labels: fields.labels.optional().describe(tr("整体替换", "Replaces the whole value")),
       assignee: fields.assignee.optional(),
     }),
     TemplateResult,

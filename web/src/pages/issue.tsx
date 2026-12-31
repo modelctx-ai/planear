@@ -37,7 +37,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
   const pending = issue.deliveries.filter((d) => d.state === "pending");
   const settledQuestions = issue.questions.filter((q) => q.state !== "open");
   const settledDeliveries = issue.deliveries.filter((d) => d.state !== "pending");
-  const isOpen = issue.phase === "todo" || issue.phase === "backlog";
+  const isOpen = !issue.archivedAt && !issue.deletedAt && ["todo", "backlog"].includes(issue.phase);
   const mine = issue.claim && issue.claim.session.member.id === me?.id;
   return (
     <>
@@ -57,7 +57,11 @@ function Detail({ issue }: { issue: IssueDetail }) {
                 {issue.identifier} <span className="muted">{issue.title}</span>
               </span>
             </Crumbs>
-            {issue.archivedAt && <span className="muted">{tr("已归档", "Archived")}</span>}
+            {(issue.deletedAt || issue.archivedAt) && (
+              <span className="muted">
+                {issue.deletedAt ? tr("已删除", "Deleted") : tr("已归档", "Archived")}
+              </span>
+            )}
           </>
         }
         actions={

@@ -95,7 +95,7 @@ function flag(field: string, facts: Facts): Where {
     case "sub_issue":
       return sql`issue.parent_id is not null`;
     case "has_upstream":
-      return sql`exists (select 1 from dependency d where d.issue_id = issue.id)`;
+      return sql`exists (select 1 from dependency_fact d where d.issue_id = issue.id)`;
     case "leaf":
     case "blocked":
     case "claimable":
@@ -225,7 +225,10 @@ function condition(c: FilterCondition, facts: Facts): Where {
         c.to ? sql`issue.due_date <= ${dateOf(c.to, facts)}` : TRUE,
       ]);
     case "archived":
-      return c.value === "all" ? TRUE : sql`issue.archived_at is not null`;
+      if (c.value === "deleted") return sql`issue.deleted_at is not null`;
+      return c.value === "all"
+        ? sql`issue.deleted_at is null`
+        : sql`(issue.archived_at is not null and issue.deleted_at is null)`;
     case "text":
       return text(c.value);
     case "comment":

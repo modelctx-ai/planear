@@ -69,7 +69,7 @@ export async function publish(tx: Tx, publication: Publication) {
   const topic = topicOfSource(source);
   const current = scan(...after);
   const excerpt = after.find((text) => text.trim())?.trim() ?? "";
-  const told = new Set([tx.member.id]);
+  const told = new Set([tx.actorId]);
 
   const deliver = async (
     memberId: string,
@@ -101,7 +101,7 @@ export async function publish(tx: Tx, publication: Publication) {
       .selectFrom("member")
       .select("id")
       .where("handle", "in", added)
-      .where("id", "<>", tx.member.id)
+      .where("id", "<>", tx.actorId ?? "")
       .where("disabled_at", "is", null)
       .orderBy("handle")
       .execute();

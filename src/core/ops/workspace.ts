@@ -22,9 +22,14 @@ export const workspaceOps: Handlers<"workspace.update"> = {
     const current = await readWorkspace(tx.db);
     const timeZone = args.timeZone ?? current.timeZone;
     requireTimeZone(timeZone);
+    const after = {
+      name: args.name ?? current.name,
+      timeZone,
+      archiveMonths: args.archiveMonths === undefined ? current.archiveMonths : args.archiveMonths,
+    };
     await tx.db
       .updateTable("workspace")
-      .set({ name: args.name ?? current.name, time_zone: timeZone })
+      .set({ name: after.name, time_zone: timeZone, archive_months: after.archiveMonths })
       .execute();
     if (timeZone !== current.timeZone) {
       // 自然日的边界变了，按日期筛选的视图等于换了条件。
@@ -37,10 +42,8 @@ export const workspaceOps: Handlers<"workspace.update"> = {
           .execute();
       }
     }
-    const before = { name: current.name, timeZone: current.timeZone };
-    const after = { name: args.name ?? current.name, timeZone };
     const named = { id: "workspace", name: after.name };
-    await emitSettings(tx, "workspace", named, "edited", diff(before, after));
+    await emitSettings(tx, "workspace", named, "edited", diff(current, after));
     return { data: async () => ({ workspace: await readWorkspace(tx.db) }) };
   },
 };

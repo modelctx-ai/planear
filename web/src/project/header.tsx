@@ -38,6 +38,7 @@ export function ProjectTitle({ project }: { project: string }) {
       >
         <Settings />
       </Link>
+      {data?.archivedAt && <span className="muted">{tr("已归档", "Archived")}</span>}
     </Crumbs>
   );
 }

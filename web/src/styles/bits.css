@@ -116,6 +116,11 @@
 }
 .avatar.system {
   background: var(--line);
+  color: var(--muted);
+}
+.avatar.system svg {
+  width: 60%;
+  height: 60%;
 }
 .dot {
   flex: none;

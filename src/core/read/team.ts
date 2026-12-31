@@ -19,6 +19,15 @@ export async function loadTeams(db: Db): Promise<Team[]> {
     key: team.key,
     name: team.name,
     description: team.description,
+    cycleSchedule: team.cycle_weeks
+      ? {
+          weeks: team.cycle_weeks,
+          startDay: team.cycle_start_day,
+          cooldownWeeks: team.cycle_cooldown_weeks,
+          upcoming: team.cycle_upcoming,
+          collect: team.cycle_collect === 1,
+        }
+      : null,
     members: members.filter((m) => m.team_id === team.id).map(toMember),
     currentCycle: current.find((cycle) => cycle.teamId === team.id) ?? null,
   }));

@@ -45,6 +45,22 @@ const canonical = (value: unknown): string =>
       : v,
   );
 
+/** 写完推迟的事件并通知 onCommit。返回是否写过事件。 */
+export async function commit(trx: Db, tx: Tx, onCommit: CoreOptions["onCommit"]) {
+  await tx.finish();
+  const changed = tx.seq > tx.startSeq;
+  if (changed && onCommit) {
+    const events = await trx
+      .selectFrom("event")
+      .selectAll()
+      .where("commit_id", "=", tx.commitId)
+      .orderBy("seq")
+      .execute();
+    await onCommit(trx, { commitId: tx.commitId, events });
+  }
+  return changed;
+}
+
 export function createService({ db, now = () => new Date(), onCommit }: CoreOptions) {
   async function run(
     trx: Db,
@@ -95,17 +111,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
 
     const handler = handlers[name] as (tx: Tx, args: unknown) => Promise<Outcome<unknown>>;
     const outcome = await handler(tx, args);
-    await tx.finish();
-    const changed = tx.seq > tx.startSeq;
-    if (changed && onCommit) {
-      const events = await trx
-        .selectFrom("event")
-        .selectAll()
-        .where("commit_id", "=", tx.commitId)
-        .orderBy("seq")
-        .execute();
-      await onCommit(trx, { commitId: tx.commitId, events });
-    }
+    const changed = await commit(trx, tx, onCommit);
 
     let claim = outcome.issueId ? await activeClaim(trx, outcome.issueId) : undefined;
     if (claim?.session_id !== tx.session.id) claim = undefined;

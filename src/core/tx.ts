@@ -35,8 +35,9 @@ export class Tx {
   readonly db: Db;
   readonly now: Date;
   readonly at: string;
-  readonly member: Row<"member">;
-  readonly session: Row<"session">;
+  readonly #member: Row<"member"> | null;
+  /** 为空表示由服务端定时执行，事件因此没有操作者。 */
+  readonly #session: Row<"session"> | null;
   readonly commitId = newId("cmt");
   /** 操作开始前的最新位置。 */
   readonly startSeq: number;
@@ -48,15 +49,15 @@ export class Tx {
   private constructor(
     db: Db,
     now: Date,
-    member: Row<"member">,
-    session: Row<"session">,
+    member: Row<"member"> | null,
+    session: Row<"session"> | null,
     seq: number,
   ) {
     this.db = db;
     this.now = now;
     this.at = now.toISOString();
-    this.member = member;
-    this.session = session;
+    this.#member = member;
+    this.#session = session;
     this.startSeq = seq;
     this.seq = seq;
   }
@@ -84,6 +85,26 @@ export class Tx {
       .returningAll()
       .executeTakeFirstOrThrow();
     return new Tx(db, now, member, session, await latestSeq(db));
+  }
+
+  /** 服务端定时执行的操作。需要创建人时给出 member，例如定时任务的设定者。 */
+  static async automatic(db: Db, now: Date, member: Row<"member"> | null = null): Promise<Tx> {
+    return new Tx(db, now, member, null, await latestSeq(db));
+  }
+
+  get member(): Row<"member"> {
+    if (!this.#member) throw new Error("这次自动操作没有成员");
+    return this.#member;
+  }
+
+  get session(): Row<"session"> {
+    if (!this.#session) throw new Error("自动操作没有会话");
+    return this.#session;
+  }
+
+  /** 亲自操作的成员，不必通知本人。自动操作为空，因此人人都通知。 */
+  get actorId(): string | null {
+    return this.#session?.member_id ?? null;
   }
 
   get isHuman() {
@@ -121,7 +142,7 @@ export class Tx {
         type,
         project_id: target.projectId,
         issue_id: target.issue?.id ?? null,
-        session_id: causeId ? null : this.session.id,
+        session_id: causeId ? null : (this.#session?.id ?? null),
         cause_id: causeId,
         payload: JSON.stringify(versioned),
         created_at: this.at,
@@ -138,11 +159,11 @@ export class Tx {
 
   async finish() {
     for (const task of this.#deferred) await task();
-    if (this.seq > this.startSeq) {
+    if (this.seq > this.startSeq && this.#session) {
       await this.db
         .updateTable("session")
         .set({ last_write_at: this.at })
-        .where("id", "=", this.session.id)
+        .where("id", "=", this.#session.id)
         .execute();
     }
   }

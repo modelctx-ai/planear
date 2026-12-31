@@ -24,6 +24,8 @@ import { projectUpdateOperations, projectUpdateQueries } from "./project-update.
 import { projectViewOperations, projectViewQueries } from "./project-view.ts";
 import { questionOperations, questionQueries } from "./question.ts";
 import { reactionOperations } from "./reaction.ts";
+import { recurrenceOperations, recurrenceQueries } from "./recurrence.ts";
+import { reminderOperations, reminderQueries } from "./reminder.ts";
 import { searchQueries } from "./search.ts";
 import { statusOperations } from "./status.ts";
 import { teamOperations, teamQueries } from "./team.ts";
@@ -49,6 +51,8 @@ export const operations = {
   ...reactionOperations,
   ...textOperations,
   ...templateOperations,
+  ...recurrenceOperations,
+  ...reminderOperations,
   ...documentOperations,
   ...draftOperations,
   ...workspaceOperations,
@@ -76,6 +80,8 @@ export const queries = {
   ...deliveryQueries,
   ...commentQueries,
   ...templateQueries,
+  ...recurrenceQueries,
+  ...reminderQueries,
   ...documentQueries,
   ...draftQueries,
   ...workspaceQueries,

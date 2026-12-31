@@ -3,7 +3,7 @@ import { type Changes, type Phase, SignalError } from "../../../contract/index.t
 import { tr } from "../../../contract/locale.ts";
 import type { Database } from "../../../db/schema.ts";
 import { loadIssue } from "../../read/issue.ts";
-import { findIssue, firstStatus, type IssueRow } from "../../refs.ts";
+import { currentCycle, findIssue, firstStatus, type IssueRow } from "../../refs.ts";
 import type { Row, Tx } from "../../tx.ts";
 
 export const isEnded = (phase: Phase) => phase === "done" || phase === "canceled";
@@ -16,6 +16,15 @@ export const issueOutcome = (tx: Tx, issue: IssueRow) => ({
 export const target = (issue: IssueRow) => ({ projectId: issue.project_id, issue });
 
 export function requireActive(issue: IssueRow) {
+  if (issue.deleted_at)
+    throw new SignalError(
+      "invalid_phase",
+      tr(
+        `${issue.identifier} 已删除，请先恢复`,
+        `${issue.identifier} is deleted. Restore it first`,
+      ),
+      { phase: issue.phase, archived: true },
+    );
   if (issue.archived_at) {
     throw new SignalError(
       "invalid_phase",
@@ -92,6 +101,19 @@ export async function patchIssue(
   return changes;
 }
 
+/** 团队设为自动收集时，开工和完成的任务应放入的周期。 */
+async function collectingCycle(tx: Tx, projectId: string): Promise<string | null> {
+  const team = await tx.db
+    .selectFrom("project")
+    .innerJoin("team", "team.id", "project.team_id")
+    .select("team.id")
+    .where("project.id", "=", projectId)
+    .where("team.cycle_weeks", "is not", null)
+    .where("team.cycle_collect", "=", 1)
+    .executeTakeFirst();
+  return (team && (await currentCycle(tx.db, team.id))?.id) ?? null;
+}
+
 export async function moveTo(
   tx: Tx,
   issue: IssueRow,
@@ -99,7 +121,10 @@ export async function moveTo(
   patch: Partial<Row<"issue">> = {},
 ): Promise<Changes> {
   const status = await firstStatus(tx.db, issue.project_id, phase);
-  return patchIssue(tx, issue, { ...patch, status_id: status.id, phase });
+  // 开工和完成的任务随团队的设置放入当前周期。
+  const collects = !issue.cycle_id && ["in_progress", "in_review", "done"].includes(phase);
+  const cycle = collects ? { cycle_id: await collectingCycle(tx, issue.project_id) } : {};
+  return patchIssue(tx, issue, { ...cycle, ...patch, status_id: status.id, phase });
 }
 
 /** 不改变 Issue 字段的活动，例如评论和进展，只刷新最近活动时间。 */

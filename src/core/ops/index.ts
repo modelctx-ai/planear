@@ -20,6 +20,8 @@ import { projectUpdateOps } from "./project-update.ts";
 import { projectViewOps } from "./project-view.ts";
 import { questionOps } from "./question.ts";
 import { reactionOps } from "./reaction.ts";
+import { recurrenceOps } from "./recurrence.ts";
+import { reminderOps } from "./reminder.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { statusOps } from "./status.ts";
 import { teamOps } from "./team.ts";
@@ -50,6 +52,8 @@ export const handlers: Handlers<OperationName> = {
   ...projectOps,
   ...questionOps,
   ...reactionOps,
+  ...recurrenceOps,
+  ...reminderOps,
   ...statusOps,
   ...teamOps,
   ...templateOps,

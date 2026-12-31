@@ -3,6 +3,7 @@ import { tr } from "../../contract/locale.ts";
 import { loadTeams } from "../read/team.ts";
 import { findActiveMember, findMember, findTeam } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
+import { runCycleSchedule } from "./shared/cycle.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { diff, emitSettings } from "./shared/settings.ts";
 
@@ -15,10 +16,10 @@ const teamOutcome = (tx: Tx, id: string) => ({
 });
 
 async function teamFields(tx: Tx, id: string) {
-  const { key, name, description, members } = await teamOutcome(tx, id)
+  const { key, name, description, members, cycleSchedule } = await teamOutcome(tx, id)
     .data()
     .then(({ team }) => team);
-  return { key, name, description, members: members.map((m) => m.id) };
+  return { key, name, description, members: members.map((m) => m.id), cycleSchedule };
 }
 
 async function requireFreeKey(tx: Tx, key: string) {
@@ -76,6 +77,14 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
         key: args.key ?? team.key,
         name: args.name ?? team.name,
         description: args.description ?? team.description,
+        ...(args.cycleSchedule === null && { cycle_weeks: null }),
+        ...(args.cycleSchedule && {
+          cycle_weeks: args.cycleSchedule.weeks,
+          cycle_start_day: args.cycleSchedule.startDay,
+          cycle_cooldown_weeks: args.cycleSchedule.cooldownWeeks,
+          cycle_upcoming: args.cycleSchedule.upcoming,
+          cycle_collect: args.cycleSchedule.collect ? 1 : 0,
+        }),
       })
       .where("id", "=", team.id)
       .execute();
@@ -96,6 +105,7 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
       "edited",
       diff(before, after),
     );
+    if (args.cycleSchedule) await runCycleSchedule(tx, await findTeam(tx.db, team.id));
     return teamOutcome(tx, team.id);
   },
 

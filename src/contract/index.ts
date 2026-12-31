@@ -32,6 +32,8 @@ export * from "./project-update.ts";
 export * from "./project-view.ts";
 export * from "./question.ts";
 export * from "./reaction.ts";
+export * from "./recurrence.ts";
+export * from "./reminder.ts";
 export * from "./search.ts";
 export * from "./service.ts";
 export * from "./status.ts";

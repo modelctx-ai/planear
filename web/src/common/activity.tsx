@@ -119,6 +119,8 @@ function changesText(changes: Changes, memberName: (id: unknown) => string): str
   }
   if (changes.archived)
     parts.push(after("archived") ? tr("归档", "archived it") : tr("恢复", "restored it"));
+  if (changes.deleted)
+    parts.push(after("deleted") ? tr("删除", "deleted it") : tr("恢复", "restored it"));
   const edited = {
     description: tr("描述", "description"),
     acceptance: tr("验收标准", "acceptance criteria"),
@@ -170,11 +172,21 @@ const SETTINGS: Record<SettingsObject, string> = {
   label_group: tr("标签组", "label group"),
   status: tr("状态", "status"),
   template: tr("模板", "template"),
+  recurrence: tr("定时任务", "recurring issue"),
   view: tr("视图", "view"),
   project_view: tr("项目视图", "project view"),
 };
 const FIELDS: Record<string, string> = {
   timeZone: tr("时区", "time zone"),
+  archiveMonths: tr("自动归档", "auto-archive"),
+  cycleSchedule: tr("周期排期", "cycle schedule"),
+  every: tr("间隔", "interval"),
+  nextDue: tr("下次截止日", "next due date"),
+  title: tr("标题", "title"),
+  acceptance: tr("验收标准", "acceptance criteria"),
+  priority: tr("优先级", "priority"),
+  labels: tr("标签", "labels"),
+  assignee: tr("经办人", "assignee"),
   scope: tr("工作范围", "scope"),
   key: tr("短码", "identifier"),
   description: tr("说明", "description"),

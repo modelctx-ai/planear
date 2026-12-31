@@ -43,6 +43,11 @@ interface Toast {
   id: number;
   text: string;
   error: boolean;
+  action: ToastAction | undefined;
+}
+interface ToastAction {
+  label: string;
+  run: () => void;
 }
 export interface Overlays {
   menu: MenuState | null;
@@ -70,10 +75,10 @@ export const openDialog = (dialog: ReactNode) => set({ dialog });
 export const closeDialog = () => set({ dialog: null });
 
 let toastId = 0;
-export function toast(text: string, error = false) {
+export function toast(text: string, error = false, action?: ToastAction) {
   const id = ++toastId;
-  set({ toasts: [...state.toasts, { id, text, error }] });
-  setTimeout(() => dismiss(id), error ? 8000 : 3000);
+  set({ toasts: [...state.toasts, { id, text, error, action }] });
+  setTimeout(() => dismiss(id), error || action ? 8000 : 3000);
 }
 const dismiss = (id: number) => set({ toasts: state.toasts.filter((t) => t.id !== id) });
 
@@ -96,14 +101,23 @@ export function Overlays() {
       {menu && <Menu key={menu.placeholder} {...menu} />}
       <div className="toasts" role="status">
         {toasts.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            className={t.error ? "toast error" : "toast"}
-            onClick={() => dismiss(t.id)}
-          >
-            {t.text}
-          </button>
+          <div key={t.id} className={t.error ? "toast error" : "toast"}>
+            <button type="button" className="bare" onClick={() => dismiss(t.id)}>
+              {t.text}
+            </button>
+            {t.action && (
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => {
+                  dismiss(t.id);
+                  t.action?.run();
+                }}
+              >
+                {t.action.label}
+              </button>
+            )}
+          </div>
         ))}
       </div>
     </>

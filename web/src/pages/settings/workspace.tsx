@@ -1,9 +1,10 @@
 import { type ReactNode, useState } from "react";
 import { useRead, write } from "../../lib/api.ts";
-import { LANGUAGES, type Language, language, setLanguage, tr } from "../../lib/i18n.ts";
+import { LANGUAGES, type Language, language, plural, setLanguage, tr } from "../../lib/i18n.ts";
 import { LINK_TARGETS, type LinkTarget, linkTarget, setLinkTarget } from "../../lib/links.ts";
 import { applyTheme, currentTheme, THEMES, type Theme } from "../../lib/theme.ts";
-import { Inline, Segments } from "../../ui/controls.tsx";
+import { Choice, Inline, Segments } from "../../ui/controls.tsx";
+import { attempt } from "../../ui/overlay.tsx";
 import { Failed, Page } from "../../ui/page.tsx";
 
 export function WorkspaceSettings() {
@@ -38,6 +39,22 @@ export function WorkspaceSettings() {
             ))}
           </datalist>
         </div>
+        <Choice
+          label={tr("自动归档已结束且没有动静的", "Archive closed items after inactivity")}
+          value={String(workspace.archiveMonths ?? "")}
+          options={[
+            ["", tr("不自动", "Never")],
+            ...[1, 2, 3, 6, 9, 12].map((months): [string, string] => [
+              String(months),
+              tr(`${months} 个月`, plural(months, "month")),
+            ]),
+          ]}
+          onChange={(months) =>
+            void attempt(() =>
+              write("workspace.update", { archiveMonths: months ? Number(months) : null }),
+            )
+          }
+        />
       </div>
       <h2>{tr("主题", "Theme")}</h2>
       <Segments

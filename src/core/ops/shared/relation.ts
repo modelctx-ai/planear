@@ -30,6 +30,30 @@ async function findPath(
   return null;
 }
 
+/** 任务和它的全部下级，上级在前。 */
+export async function subtree(tx: Tx, rootId: string): Promise<string[]> {
+  const ids = [rootId];
+  for (const id of ids) {
+    const children = await tx.db
+      .selectFrom("issue")
+      .select("id")
+      .where("parent_id", "=", id)
+      .orderBy("number")
+      .execute();
+    ids.push(...children.map((child) => child.id));
+  }
+  return ids;
+}
+
+function rejectDeleted(issue: IssueRow) {
+  if (issue.deleted_at)
+    throw new SignalError(
+      "invalid_input",
+      tr(`${issue.identifier} 已删除`, `${issue.identifier} is deleted`),
+      { refs: [issue.identifier] },
+    );
+}
+
 async function rejectCycle(tx: Tx, message: string, path: string[]): Promise<never> {
   const refs = new Map((await loadIssueRefs(tx.db, path)).map((r) => [r.id, r.identifier]));
   const identifiers = path.map((id) => refs.get(id) ?? id);
@@ -49,6 +73,7 @@ export async function resolveParent(
   ref: string,
 ) {
   const parent = await findIssue(tx.db, ref);
+  rejectDeleted(parent);
   if (parent.project_id !== projectId) {
     throw new SignalError(
       "invalid_input",
@@ -93,6 +118,7 @@ export async function replaceDependencies(
   const seen = new Set<string>();
   for (const [position, condition] of input.conditions.entries()) {
     const upstream = await findIssue(tx.db, condition.upstream);
+    rejectDeleted(upstream);
     const field = condition.field ?? "";
     const key = JSON.stringify([upstream.id, field]);
     if (seen.has(key)) {

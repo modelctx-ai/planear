@@ -24,16 +24,27 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
     .select("dependencies_satisfied")
     .where("issue_id", "=", id)
     .executeTakeFirstOrThrow();
-  const children = await db.selectFrom("issue").select("id").where("parent_id", "=", id).execute();
+  const children = await db
+    .selectFrom("issue")
+    .select("id")
+    .where("parent_id", "=", id)
+    .where("deleted_at", "is", null)
+    .execute();
   const dependents = await db
     .selectFrom("dependency")
+    .innerJoin("issue", "issue.id", "dependency.issue_id")
     .select(["issue_id", "field", "expected"])
     .where("upstream_id", "=", id)
-    .orderBy("position")
+    .where("issue.deleted_at", "is", null)
+    .orderBy("dependency.position")
     .execute();
   const relations = await db
     .selectFrom("issue_relation")
-    .selectAll()
+    .innerJoin("issue as a", "a.id", "issue_relation.issue_id")
+    .innerJoin("issue as b", "b.id", "issue_relation.related_id")
+    .selectAll("issue_relation")
+    .where("a.deleted_at", "is", null)
+    .where("b.deleted_at", "is", null)
     .where((eb) => eb.or([eb("issue_id", "=", id), eb("related_id", "=", id)]))
     .execute();
   const progress = await db
@@ -71,13 +82,29 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
     .selectFrom("issue")
     .select("id")
     .where("duplicate_of_id", "=", id)
+    .where("deleted_at", "is", null)
     .execute();
+
+  const recurrence = row.recurrence_id
+    ? await db
+        .selectFrom("recurrence")
+        .select(["id", "unit", "count", "next_due"])
+        .where("id", "=", row.recurrence_id)
+        .executeTakeFirst()
+    : null;
 
   return {
     ...issue,
     description: row.description,
     acceptance: row.acceptance,
     reviewMode: { override: row.review_mode, effective: effectiveReviewMode(row) },
+    recurrence: recurrence
+      ? {
+          id: recurrence.id,
+          every: { unit: recurrence.unit, count: recurrence.count },
+          nextDue: recurrence.next_due,
+        }
+      : null,
     parent: ancestors.at(-1) ?? null,
     ancestors,
     children: await loadIssueRefs(

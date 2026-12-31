@@ -37,7 +37,8 @@ async function loadOverview(db: Db, viewer: Viewer, since?: string): Promise<Ove
     ) as Pick<Overview, Attention>;
 
   const changes = since === undefined ? null : await changesSince(db, since);
-  const projects = (await loadProjects(db)).map((project) => ({
+  const open = (await loadProjects(db)).filter((project) => !project.archivedAt);
+  const projects = open.map((project) => ({
     project,
     ...summarize(
       (name) => counts.get(name)?.get(project.id) ?? 0,

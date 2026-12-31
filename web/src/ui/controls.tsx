@@ -50,6 +50,7 @@ export function DateInput({
   onChange?: (value: string) => void;
   name?: string;
   required?: boolean;
+  min?: string | undefined;
 }) {
   const [own, setOwn] = useState(defaultValue);
   const [typing, setTyping] = useState(false);

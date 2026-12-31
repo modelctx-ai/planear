@@ -32,14 +32,13 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
     db,
     rows.map((p) => p.lead_id),
   );
-  // 完成率只数有效叶子：未归档、未取消、没有有效子项。
+  // 完成率只数有效叶子。
   const counts = await db
     .selectFrom("issue_fact")
     .innerJoin("issue", "issue.id", "issue_fact.issue_id")
     .select((eb) => ["issue.project_id", "issue_fact.phase", eb.fn.countAll().as("count")])
     .where("issue_fact.leaf", "=", 1)
-    .where("issue_fact.archived_at", "is", null)
-    .where("issue_fact.phase", "<>", "canceled")
+    .where("issue_fact.counted", "=", 1)
     .groupBy(["issue.project_id", "issue_fact.phase"])
     .execute();
   const teams = new Map((await db.selectFrom("team").selectAll().execute()).map((t) => [t.id, t]));
@@ -92,6 +91,7 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
       createdAt: p.created_at,
       updatedAt: p.updated_at,
       endedAt: p.ended_at,
+      archivedAt: p.archived_at,
     };
   });
 }
@@ -101,8 +101,10 @@ export const projectReaders: Readers<"project.list" | "project.get"> = {
     const filters: ProjectFilter[] = [];
     if (args.view) filters.push(filterOf(await readProjectView(db, args.view, me.id)));
     if (args.filter) filters.push(await resolveProjectFilter(db, args.filter, me));
-    return (await loadProjects(db)).filter((project) =>
-      filters.every((filter) => matchesProject(project, filter, me.id)),
+    return (await loadProjects(db)).filter(
+      (project) =>
+        (project.archivedAt !== null) === args.archived &&
+        filters.every((filter) => matchesProject(project, filter, me.id)),
     );
   },
 

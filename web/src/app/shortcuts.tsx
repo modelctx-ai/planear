@@ -26,6 +26,7 @@ const GROUPS: [string, [keys: string, name: string][]][] = [
       ["G P", tr("项目", "Projects")],
       ["G D", tr("文档", "Documents")],
       ["G S", tr("设置", "Settings")],
+      ["G X", tr("归档", "Archive")],
     ],
   ],
   [
@@ -72,6 +73,7 @@ const GROUPS: [string, [keys: string, name: string][]][] = [
       ["L", tr("标签", "Labels")],
       ["⇧ S", tr("关注", "Follow")],
       ["⇧ D", tr("截止日期", "Due date")],
+      ["⇧ H", tr("提醒我", "Remind me")],
       ["⇧ C", tr("周期", "Cycle")],
       ["⇧ M", tr("里程碑", "Milestone")],
       [`${MOD} ⇧ O`, tr("新建子任务", "New sub-issue")],
@@ -83,6 +85,7 @@ const GROUPS: [string, [keys: string, name: string][]][] = [
       [`${MOD} .`, tr("复制编号", "Copy ID")],
       [`${MOD} ⇧ ,`, tr("复制链接", "Copy link")],
       [`${MOD} ⇧ .`, tr("复制分支名", "Copy branch name")],
+      [`${MOD} ⌫`, tr("删除", "Delete")],
     ],
   ],
   [

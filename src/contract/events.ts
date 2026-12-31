@@ -37,6 +37,7 @@ export const SettingsObject = z.enum([
   "label_group",
   "status",
   "template",
+  "recurrence",
   "view",
   "project_view",
 ]);
@@ -61,6 +62,8 @@ const payloads = {
   "issue.updated": z.object({ ...changed, reason: z.string().optional() }),
   "issue.assigned": z.object(changed),
   "issue.reordered": z.object({ anchorId: z.string(), side: z.enum(["before", "after"]) }),
+  "issue.due": z.object({ dueDate: z.string() }),
+  "issue.reminded": z.object({ memberId: z.string() }),
   "issue.dependencies_changed": z.object({ before: DependencyFact, after: DependencyFact }),
   "claim.created": z.object({
     claimId: z.string(),

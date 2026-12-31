@@ -1,83 +1,258 @@
-/* 正文 */
+/* 正文。间距与标题随所在处的字号缩放，评论里自然比文档紧凑。 */
 .markdown {
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 1.7;
   overflow-wrap: anywhere;
 }
-.markdown > * + * {
-  margin-top: 0.7em;
+.markdown > * {
+  margin-block: 0.8em;
+}
+.markdown > :is(.code-block, .table-scroll, .diagram, blockquote, p:has(> .image:only-child)) {
+  margin-block: 1.15em;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.7em 0.6em;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 0;
 }
 .markdown h1 {
-  font-size: 18px;
+  font-size: 1.36em;
 }
 .markdown h2 {
-  font-size: 16px;
+  font-size: 1.2em;
 }
 .markdown h3 {
-  font-size: 14px;
+  font-size: 1.07em;
+}
+.markdown :is(h4, h5, h6) {
+  font-size: 1em;
+}
+.markdown :is(strong, th) {
+  font-weight: 600;
+}
+.markdown :is(ul, ol) {
+  padding-left: 1.6em;
 }
 .markdown ul {
-  padding-left: 1.4em;
   list-style: disc;
 }
+.markdown ul ul {
+  list-style: circle;
+}
 .markdown ol {
-  padding-left: 1.6em;
   list-style: decimal;
 }
-.markdown ul:has(> .task-list-item) {
-  padding-left: 0;
+.markdown li + li,
+.markdown li > :is(ul, ol) {
+  margin-top: 0.25em;
+}
+.markdown li > p + * {
+  margin-top: 0.5em;
+}
+.markdown li::marker {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.markdown .task-list-item {
   list-style: none;
 }
 .markdown .task-list-item input {
-  width: auto;
-  margin: 0 6px 0 0;
-}
-.markdown code {
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--hover);
-  font:
-    12.5px ui-monospace,
-    monospace;
-}
-.markdown pre {
-  padding: 10px 12px;
-  overflow-x: auto;
-  border-radius: var(--radius-card);
-  background: var(--hover);
-}
-.markdown pre code {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  min-height: 0;
+  margin: 0 0.6em 0 -1.6em;
   padding: 0;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
   background: none;
+  opacity: 1;
+  vertical-align: -2px;
+}
+.markdown .task-list-item input:checked {
+  border-color: var(--accent);
+  background:
+    var(--accent)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' fill='none' stroke='white' stroke-width='1.8'%3E%3Cpath d='m2 5.2 2.2 2.2L8 3'/%3E%3C/svg%3E")
+    center / 10px no-repeat;
 }
 .markdown blockquote {
-  margin-left: 0;
-  margin-right: 0;
-  padding-left: 12px;
-  border-left: 2px solid var(--line);
+  margin-inline: 0;
+  padding: 0.1em 0 0.1em 1em;
+  border-left: 3px solid var(--line);
   color: var(--muted);
 }
-.markdown table {
-  display: block;
-  width: max-content;
+.markdown blockquote > * + * {
+  margin-top: 0.6em;
+}
+.markdown hr {
+  height: 1px;
+  margin-block: 1.8em;
+  border: 0;
+  background: var(--line);
+}
+.markdown :is(a, .mention) {
+  text-underline-offset: 3px;
+}
+.markdown a > svg {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.25em;
+  vertical-align: -0.14em;
+}
+.markdown .mention {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  font-weight: 500;
+}
+.markdown sup a {
+  padding: 0 2px;
+}
+
+/* 代码 */
+:is(.markdown, .markdown-line) code {
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  background: var(--code);
+  font: 0.9em / 1 var(--mono);
+}
+.code-block {
+  position: relative;
+}
+.code-block pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--code);
+}
+.code-block pre code {
+  padding: 0;
+  background: none;
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: normal;
+}
+.code-block > button {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  color: var(--muted);
+  background: var(--code);
+  opacity: 0;
+}
+.code-block:hover > button,
+.code-block > button:focus-visible {
+  opacity: 1;
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--muted);
+}
+.hljs-keyword,
+.hljs-literal,
+.hljs-selector-tag,
+.hljs-section {
+  color: var(--code-keyword);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-attribute {
+  color: var(--code-string);
+}
+.hljs-number,
+.hljs-built_in,
+.hljs-type,
+.hljs-symbol,
+.hljs-variable {
+  color: var(--code-value);
+}
+.hljs-title,
+.hljs-name,
+.hljs-attr,
+.hljs-property {
+  color: var(--code-name);
+}
+.hljs-deletion {
+  color: var(--danger);
+}
+
+/* 表格放不下时在自己的框内横向滚动 */
+.table-scroll {
+  width: fit-content;
   max-width: 100%;
   overflow-x: auto;
-}
-.markdown th,
-.markdown td {
-  padding: 5px 10px;
   border: 1px solid var(--line);
-  text-align: left;
+  border-radius: var(--radius-panel);
 }
-.markdown img {
+.markdown table {
+  border-collapse: collapse;
+}
+.markdown :is(th, td) {
+  min-width: 5em;
+  padding: 7px 12px;
+  text-align: left;
+  vertical-align: top;
+}
+.markdown :is(th, td) + :is(th, td) {
+  border-left: 1px solid var(--line);
+}
+.markdown tr + tr > td,
+.markdown tbody tr:first-child > td {
+  border-top: 1px solid var(--line);
+}
+.markdown th {
+  background: var(--code);
+  white-space: nowrap;
+}
+
+.markdown .image {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.markdown .image img {
   display: block;
   max-width: 100%;
   max-height: 480px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 0 0 1px var(--line);
 }
-.markdown .file {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.diagram {
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+/* 窄屏上缩到看不清之前改为横向滚动 */
+.diagram img {
+  display: block;
+  max-width: max(100%, 480px);
+  height: auto;
+  margin: auto;
+}
+
+/* 脚注 */
+.markdown .footnotes {
+  margin-top: 1.8em;
+  padding-top: 0.8em;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.markdown .footnotes h2 {
+  display: none;
 }

@@ -1,0 +1,20 @@
+import { tr } from "./i18n.ts";
+
+/** 点正文里的站内链接时在哪里打开。外部链接总是新标签，⌘ 点击也总是新标签。 */
+export const LINK_TARGETS = {
+  here: tr("当前页", "Same tab"),
+  tab: tr("新标签页", "New tab"),
+} as const;
+export type LinkTarget = keyof typeof LINK_TARGETS;
+
+const KEY = "link-target";
+export const linkTarget = (): LinkTarget => (localStorage.getItem(KEY) === "tab" ? "tab" : "here");
+export const setLinkTarget = (target: LinkTarget) => localStorage.setItem(KEY, target);
+
+/** 指向本站页面的地址返回其路径，其他返回空。附件由服务端直接提供，不算页面。 */
+export function innerPath(href: string): string | null {
+  if (!href.startsWith("/") && !URL.canParse(href)) return null;
+  const url = new URL(href, location.origin);
+  if (url.origin !== location.origin || url.pathname.startsWith("/files/")) return null;
+  return url.pathname + url.search + url.hash;
+}

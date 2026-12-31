@@ -191,7 +191,8 @@ main {
   .topic-actions {
     display: none;
   }
-  .regroup {
+  .regroup,
+  .code-block > button {
     opacity: 1;
   }
 }

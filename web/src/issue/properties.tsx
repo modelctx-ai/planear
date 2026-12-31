@@ -1,6 +1,8 @@
 import { FileText, Link2, Plus, X } from "lucide-react";
 import { Link } from "wouter";
 import type { DependencyCondition, IssueDetail, IssueRef } from "../../../src/contract/index.ts";
+import { TextLink } from "../common/links.tsx";
+import { Markdown } from "../common/markdown.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
@@ -132,7 +134,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
             <span className="grow" />
             <Time at={progress?.at ?? held.startedAt} />
           </header>
-          {progress && <p>{progress.text}</p>}
+          {progress && <Markdown text={progress.text} />}
         </section>
       )}
       <section>
@@ -168,10 +170,10 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         </h3>
         {issue.links.map((link) => (
           <div key={link.url} className="condition">
-            <a href={link.url} target="_blank" rel="noreferrer" className="ref" title={link.url}>
+            <TextLink href={link.url} className="ref" title={link.url}>
               <Link2 className="muted" />
               <span className="truncate">{link.title}</span>
-            </a>
+            </TextLink>
             <IconButton
               label={tr("移除链接", "Remove link")}
               onClick={() => void updateIssue(issue, { removeLinks: [link.url] })}

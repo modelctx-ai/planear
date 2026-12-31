@@ -1,6 +1,7 @@
 import { FolderKanban, MessageSquare, MessagesSquare, SquarePen, Trash2 } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import type { Draft, DraftKind, Project } from "../../../src/contract/index.ts";
+import { MarkdownLine } from "../common/markdown.tsx";
 import { createIssue } from "../issue/create.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
@@ -49,8 +50,10 @@ export function Drafts() {
               className="bare row-title grow"
               onClick={() => resume(draft, projects)}
             >
-              <span className="truncate">{draft.title || draft.body}</span>
-              <span className="muted truncate">{target ?? (draft.title && draft.body)}</span>
+              <span className="truncate">{draft.title || <MarkdownLine text={draft.body} />}</span>
+              <span className="muted truncate">
+                {target ?? (draft.title && <MarkdownLine text={draft.body} />)}
+              </span>
             </button>
             <IconButton
               label={tr("丢弃草稿", "Discard draft")}

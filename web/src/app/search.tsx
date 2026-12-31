@@ -1,6 +1,7 @@
 import { FileText, MessageSquare, Newspaper } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import type { SearchHit } from "../../../src/contract/index.ts";
+import { MarkdownLine } from "../common/markdown.tsx";
 import { read } from "../lib/api.ts";
 import { PhaseIcon } from "../ui/icons.tsx";
 import type { MenuItem } from "../ui/overlay.tsx";
@@ -45,7 +46,7 @@ export async function searchAll(query: string): Promise<MenuItem[]> {
       key: `${hit.kind} ${hit.id}`,
       label: name,
       icon: iconOf(hit),
-      ...(detail && { detail }),
+      ...(detail && { detail: <MarkdownLine text={detail} /> }),
       run: () => navigate(pathOf(hit)),
     };
   });

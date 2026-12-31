@@ -7,6 +7,7 @@ import type {
   LinkItem,
   OperationInput,
 } from "../../../src/contract/index.ts";
+import { TextLink } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { uploads } from "../common/uploads.tsx";
 import { read, readWithPosition, useRead, write } from "../lib/api.ts";
@@ -215,9 +216,7 @@ export function DeliveryCard({ issue, delivery }: { issue: Issue; delivery: Deli
         <ul className="links">
           {delivery.evidence.map((link) => (
             <li key={`${link.title} ${link.url}`}>
-              <a href={link.url} target="_blank" rel="noreferrer">
-                {link.title}
-              </a>
+              <TextLink href={link.url}>{link.title}</TextLink>
             </li>
           ))}
         </ul>

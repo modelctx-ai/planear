@@ -14,7 +14,15 @@ export const reminderOperations = {
     ),
     z.object({
       issues: z.array(IssueKey).min(1).max(200),
-      at: z.iso.datetime({ offset: true }).nullable().describe(tr("为空时取消", "null to cancel")),
+      at: z.iso
+        .datetime({ offset: true })
+        .nullable()
+        .describe(
+          tr(
+            "须带时区，如 2027-01-01T09:00:00+08:00。为空时取消",
+            "With an offset, such as 2027-01-01T09:00:00+08:00. null to cancel",
+          ),
+        ),
     }),
     z.object({ reminders: z.array(Reminder) }),
   ),

@@ -8,9 +8,9 @@ import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { createMember, createService } from "../src/core/index.ts";
 import { type Db, openDatabase } from "../src/db/open.ts";
+import { entries } from "../src/mcp/entries.ts";
 import { readLocalFile } from "../src/mcp/files.ts";
 import { serveMcpStdio } from "../src/mcp/index.ts";
-import { tools } from "../src/mcp/tools.ts";
 import { createHttpServer } from "../src/server/http.ts";
 
 const PNG = Buffer.from(
@@ -172,7 +172,7 @@ test("stdio 接入：给路径上传，读取时直接得到图片", async () =>
 });
 
 test("HTTP 接入的 MCP 不接受路径", async () => {
-  const tool = tools.get("file_create");
+  const tool = entries.get("file_create");
   assert.ok(tool);
   await assert.rejects(
     tool.call(

@@ -56,12 +56,16 @@ test("SIGNAL_LANG=en 时，工具、参数和服务说明以及 Skills 都是英
     import { operations, queries } from "./src/contract/index.ts";
     import { INSTRUCTIONS } from "./src/mcp/server.ts";
     import { loadSignalSkills } from "./src/mcp/index.ts";
+    import { find, listTools } from "./src/mcp/tools.ts";
     await loadSignalSkills();
     for (const d of [...Object.values(operations), ...Object.values(queries)])
       console.log(d.summary, JSON.stringify([
         z.toJSONSchema(d.input, { io: "input" }), z.toJSONSchema(d.output),
       ]));
     console.log(INSTRUCTIONS);
+    const caller = { memberId: "m1", kind: "human", session: null };
+    console.log(JSON.stringify(listTools(caller)));
+    for (const query of ["", "view.create file.create", "zzz"]) console.log(find(caller, { query }));
   `;
   const { stdout } = await promisify(execFile)(
     process.execPath,

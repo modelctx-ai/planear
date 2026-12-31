@@ -95,7 +95,7 @@ test("等待验收：退回后得到原因", async (t) => {
   assert.deepEqual([data.state, data.review.note], ["rejected", "缺少标题"]);
 });
 
-test("工具清单：Agent 看不到只有人能用的工具，直接调用仍被拒绝", async (t) => {
+test("只有人能用的操作不介绍给 Agent，直接调用仍被拒绝", async (t) => {
   const w = await World.empty();
   await w.as("lead").do("project.create", { key: "WEB", name: "网页" });
   await w.as("lead").do("issue.create", { project: "WEB", title: "写文案" });
@@ -105,23 +105,12 @@ test("工具清单：Agent 看不到只有人能用的工具，直接调用仍�
     .do("question.ask", { issue: "WEB-1", body: "用哪版？" });
   const { client } = await connect(t, w, agent("frontend", "f"));
   const { tools } = await client.listTools();
-  const names = tools.map((tool) => tool.name);
-  assert.ok(!names.includes("question_answer") && !names.includes("claim_revoke"));
-  const domains = tools.map((tool) => tool._meta?.["signal/domain"]);
-  assert.deepEqual(
-    [...new Set(domains)],
-    ["work", "plan", "review", "document", "organize", "exchange", "observe"],
-  );
-  assert.deepEqual(
-    domains,
-    [...domains].sort(
-      (a, b) => [...new Set(domains)].indexOf(a) - [...new Set(domains)].indexOf(b),
-    ),
-  );
   assert.ok(tools.find((tool) => tool.name === "issue_claim")?._meta?.["anthropic/alwaysLoad"]);
+  const listed = await client.callTool({ name: "signal_find", arguments: {} });
+  assert.doesNotMatch(JSON.stringify(listed.content), /question\.answer|claim\.revoke/);
   const refused = await client.callTool({
-    name: "question_answer",
-    arguments: { question: question.id, text: "我来答" },
+    name: "signal_write",
+    arguments: { operation: "question.answer", input: { question: question.id, text: "我来答" } },
   });
   assert.equal(refused.isError, true);
   assert.match(JSON.stringify(refused.content), /human_required/);
@@ -132,19 +121,10 @@ test("Skills 与资源", async (t) => {
   const { client, skills } = await connect(t, w, agent("frontend", "f"));
   const listed = await skills.list();
   assert.deepEqual(listed.skills.map((s) => s.frontmatter.name).sort(), ["plan", "review", "work"]);
-  const known = new Set((await client.listTools()).tools.map((tool) => tool.name));
   for (const { uri } of listed.skills) {
     const { contents } = await client.readResource({ uri });
     const [file] = contents;
-    const text = file && "text" in file ? file.text : "";
-    assert.ok(text);
-    // Skill 里提到的工具都要真实存在。
-    for (const [, name = ""] of text.matchAll(
-      /`((?:claim|issue|question|delivery|review|project|label|comment|progress)_[a-z_]+)`/g,
-    )) {
-      if (["claim_lost"].includes(name)) continue;
-      assert.ok(known.has(name), `${uri} 提到不存在的工具 ${name}`);
-    }
+    assert.ok(file && "text" in file && file.text);
   }
   const { resources } = await client.listResources();
   const uris = resources.map((r) => r.uri);

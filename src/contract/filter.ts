@@ -156,7 +156,14 @@ export const FilterCondition = z.union([
       .describe(
         tr("ended 为进入已完成或已取消的日期", "ended is the date the issue was done or canceled"),
       ),
-    op: z.literal("between"),
+    op: z
+      .literal("between")
+      .describe(
+        tr(
+          "只填 to 时含更早的全部日期，如已逾期的",
+          "With only to, every earlier date is included, such as overdue ones",
+        ),
+      ),
     ...dateRange,
   }),
   z.strictObject({ field: z.enum(["due", "estimate"]), op: z.literal("empty") }),

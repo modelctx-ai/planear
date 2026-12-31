@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { Client, InMemoryTransport, type JsonSchemaValidator } from "@modelcontextprotocol/client";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/client/validators/ajv";
 import { type Actor, Issue, SignalError, type SignalService } from "../../src/contract/index.ts";
+import { toolName } from "../../src/mcp/entries.ts";
 import { createMcpServer } from "../../src/mcp/server.ts";
-import { toolName } from "../../src/mcp/tools.ts";
 import { World } from "../core/world.ts";
 
 /** 编译全部 outputSchema 约需半秒，各连接共用结果。 */

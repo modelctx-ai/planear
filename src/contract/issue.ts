@@ -153,8 +153,8 @@ export const issueOperations = {
 
   "issue.update_many": define(
     tr(
-      "对多条 Issue 做相同的修改，全部成功或全部不改",
-      "Make the same change to several issues. All succeed or none change",
+      "批量修改多条 Issue，做相同的改动，全部成功或全部不改",
+      "Make the same change to several issues in bulk. All succeed or none change",
     ),
     z
       .object({
@@ -297,7 +297,10 @@ export const issueQueries = {
   ),
 
   "issue.history": define(
-    tr("Issue 的变更历史，按发生顺序", "Get the change history of an issue, in order"),
+    tr(
+      "Issue 的变更历史，谁在何时改过什么，按发生顺序",
+      "Get the change history of an issue: who changed what and when, in order",
+    ),
     z.object({ issue: IssueKey, after: z.number().int().default(0), limit: page.limit }),
     z.array(HistoryEntry),
   ),

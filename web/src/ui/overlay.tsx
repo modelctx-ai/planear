@@ -41,6 +41,8 @@ export interface Menu {
   placeholder: string;
   /** 给出函数时，每次选后重新取。 */
   items: MenuItem[] | (() => MenuItem[]);
+  /** 条目还在读取。先打开，输入的字不会丢；读完才列出条目。 */
+  loading?: Promise<unknown>;
   /** 没有输入框，用于右键菜单。 */
   plain?: boolean;
   /** 打开它的快捷键，显示在输入框右侧。 */

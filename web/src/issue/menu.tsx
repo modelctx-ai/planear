@@ -135,20 +135,22 @@ export function perform(id: ActionId, issues: Issue[], anchor?: Anchor): unknown
 /** 命令菜单与快捷键当前针对的任务。 */
 let current: Issue[] = [];
 /** 命令菜单中对当前任务的全部操作。没有当前任务时为空。 */
-export async function currentCommands(): Promise<{ name: string; items: MenuItem[] } | null> {
+export function currentCommands(): { name: string; load: () => Promise<MenuItem[]> } | null {
   const issues = current;
   const [first] = issues;
   if (!first) return null;
-  const context = await contextOf(issues);
   const ids = Object.keys(ACTIONS) as ActionId[];
   return {
     name:
       issues.length > 1
         ? tr(`${issues.length} 条任务`, plural(issues.length, "issue"))
         : `${first.identifier} ${first.title}`,
-    items: ids
-      .filter((id) => isAvailable(actionOf(id), issues, context))
-      .map((id) => itemOf(id, issues, "")),
+    load: async () => {
+      const context = await contextOf(issues);
+      return ids
+        .filter((id) => isAvailable(actionOf(id), issues, context))
+        .map((id) => itemOf(id, issues, ""));
+    },
   };
 }
 

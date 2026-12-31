@@ -8,7 +8,7 @@ import type {
   StatusRef,
 } from "../../../src/contract/index.ts";
 import { LabelChips } from "../common/choices.tsx";
-import { uploads } from "../common/uploads.tsx";
+import { MarkdownField } from "../common/field.tsx";
 import { read, saveDraft, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES } from "../lib/names.ts";
@@ -153,21 +153,19 @@ function CreateIssue({
         placeholder={tr("标题", "Title")}
         defaultValue={draft?.title ?? template?.title}
       />
-      <textarea
+      <MarkdownField
         name="description"
         rows={5}
         aria-label={tr("描述", "Description")}
         placeholder={tr("描述", "Description")}
         defaultValue={draft?.body ?? template?.description}
-        {...uploads}
       />
-      <textarea
+      <MarkdownField
         name="acceptance"
         rows={3}
         aria-label={tr("验收标准", "Acceptance criteria")}
         placeholder={tr("验收标准", "Acceptance criteria")}
         defaultValue={fields.acceptance ?? template?.acceptance ?? ""}
-        {...uploads}
       />
       <div className="properties-row">
         {usable.length > 0 && (

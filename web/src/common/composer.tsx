@@ -3,7 +3,8 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { read, saveDraft, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { attempt } from "../ui/overlay.tsx";
-import { AttachButton, uploads } from "./uploads.tsx";
+import { MarkdownField } from "./field.tsx";
+import { AttachButton } from "./uploads.tsx";
 
 type Target = { kind: "comment"; issue: string } | { kind: "reply"; discussion: string };
 
@@ -86,14 +87,13 @@ export function Composer({
   };
   return (
     <form className="composer" onSubmit={submit}>
-      <textarea
+      <MarkdownField
         ref={field}
         name="body"
         rows={1}
         autoFocus={autoFocus}
         aria-label={label}
         placeholder={label}
-        {...uploads}
         onChange={(event) => {
           if (!draftOf) return;
           const { value } = event.target;

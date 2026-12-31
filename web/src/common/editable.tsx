@@ -2,8 +2,9 @@ import { useRef, useState } from "react";
 import { ApiError } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { toast } from "../ui/overlay.tsx";
+import type { ChecklistTarget } from "./checklist.tsx";
+import { MarkdownField } from "./field.tsx";
 import { Markdown } from "./markdown.tsx";
-import { uploads } from "./uploads.tsx";
 
 /**
  * 点击文字即可编辑，离开或 ⌘↵ 保存，Esc 放弃。
@@ -15,12 +16,14 @@ export function Editable({
   version,
   save,
   title = false,
+  checks,
 }: {
   label: string;
   value: string;
   version: number;
   save: (value: string, version: number) => Promise<unknown>;
   title?: boolean;
+  checks?: ChecklistTarget;
 }) {
   const [draft, setDraft] = useState<{ text: string; version: number } | null>(null);
   const saving = useRef(false);
@@ -51,14 +54,14 @@ export function Editable({
   };
 
   if (draft) {
+    const Field = title ? "textarea" : MarkdownField;
     return (
-      <textarea
+      <Field
         className={title ? "editing title" : "editing"}
         aria-label={label}
         autoFocus
         value={draft.text}
         onChange={(event) => setDraft({ ...draft, text: event.target.value })}
-        {...(!title && uploads)}
         onBlur={(event) => {
           // 上传完会回到输入框，此时离开不算写完。
           if (event.target.dataset.uploading === undefined) void finish();
@@ -101,7 +104,7 @@ export function Editable({
       aria-label={tr(`编辑${label}`, `Edit ${label.toLowerCase()}`)}
       onClick={(event) => {
         const selecting = !getSelection()?.isCollapsed;
-        if (!selecting && !(event.target as Element).closest("a, button")) edit();
+        if (!selecting && !(event.target as Element).closest("a, button, input")) edit();
       }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" || event.target !== event.currentTarget) return;
@@ -109,7 +112,7 @@ export function Editable({
         edit();
       }}
     >
-      <Markdown text={value} />
+      <Markdown text={value} checks={checks} />
     </div>
   );
 }

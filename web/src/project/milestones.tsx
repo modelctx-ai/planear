@@ -1,6 +1,7 @@
 import { Ellipsis, Plus } from "lucide-react";
 import { Link } from "wouter";
 import type { Milestone, Project } from "../../../src/contract/index.ts";
+import { MarkdownField } from "../common/field.tsx";
 import { write } from "../lib/api.ts";
 import { today } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
@@ -117,7 +118,7 @@ const editMilestone = (project: Project, milestone?: Milestone) =>
           defaultValue={milestone?.targetDate ?? ""}
         />
       </div>
-      <textarea
+      <MarkdownField
         name="description"
         rows={3}
         aria-label={tr("说明", "Description")}

@@ -3,7 +3,7 @@ import { Fragment, useMemo } from "react";
 import type { Filter, Project } from "../../../src/contract/index.ts";
 import { EventFeed } from "../common/activity.tsx";
 import { Editable } from "../common/editable.tsx";
-import { TextLink } from "../common/links.tsx";
+import { ItemLink } from "../common/links.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
 import { DISPLAY } from "../issue/display.tsx";
 import { useRead, write } from "../lib/api.ts";
@@ -18,6 +18,7 @@ import {
 } from "../project/fields.tsx";
 import { ProjectHeader, ProjectTabs, ProjectTitle } from "../project/header.tsx";
 import { Milestones } from "../project/milestones.tsx";
+import { Repositories } from "../project/repositories.tsx";
 import { ProjectUpdates, writeUpdate } from "../project/updates.tsx";
 import { Avatar, LabelChip, None, Progress } from "../ui/bits.tsx";
 import { DateInput, IconButton } from "../ui/controls.tsx";
@@ -101,7 +102,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
             <ul className="links">
               {project.links.map((link) => (
                 <li key={`${link.title} ${link.url}`}>
-                  <TextLink href={link.url}>{link.title}</TextLink>
+                  <ItemLink link={link} />
                 </li>
               ))}
             </ul>
@@ -159,6 +160,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
               />
             </dd>
           </dl>
+          <Repositories project={project} />
           <Milestones project={project} />
         </aside>
       </div>

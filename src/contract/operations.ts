@@ -14,6 +14,7 @@ import { inboxOperations, inboxQueries } from "./inbox.ts";
 import { issueOperations, issueQueries } from "./issue.ts";
 import { issueGroupQueries } from "./issue-group.ts";
 import { labelOperations, labelQueries } from "./label.ts";
+import { linkQueries } from "./link.ts";
 import { memberOperations, memberQueries } from "./member.ts";
 import { milestoneOperations } from "./milestone.ts";
 import { overviewQueries } from "./overview.ts";
@@ -89,6 +90,7 @@ export const queries = {
   ...fileQueries,
   ...feedQueries,
   ...searchQueries,
+  ...linkQueries,
 } as const satisfies Record<string, Definition>;
 
 export type Operations = typeof operations;

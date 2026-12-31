@@ -135,6 +135,7 @@ export const Project = z.object({
   name: z.string(),
   goal: z.string(),
   description: z.string(),
+  repositories: z.array(z.string()).describe(tr("代码仓库的地址", "Code repository URLs")),
   links: z.array(LinkItem),
   state: ProjectState,
   priority: Priority,
@@ -168,6 +169,7 @@ export const ProjectBrief = Project.pick({
   name: true,
   goal: true,
   description: true,
+  repositories: true,
   links: true,
 });
 export type ProjectBrief = z.infer<typeof ProjectBrief>;

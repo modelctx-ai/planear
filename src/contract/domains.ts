@@ -139,6 +139,7 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
 
   search: "observe",
   overview: "observe",
+  "link.preview": "observe",
   "issue.groups": "observe",
   "issue.history": "observe",
   "event.list": "observe",

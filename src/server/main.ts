@@ -16,6 +16,7 @@ import {
 } from "../core/index.ts";
 import { type Db, openDatabase } from "../db/open.ts";
 import { createEventsExtension, projectViews, withEvents } from "../events/index.ts";
+import { type LinkSettings, withLinks } from "../links/index.ts";
 import { createMcpHandler, createWaits, loadSignalSkills, serveMcpStdio } from "../mcp/index.ts";
 import { withCredentials } from "./auth.ts";
 import { createHttpServer } from "./http.ts";
@@ -32,6 +33,7 @@ const USAGE = tr(
 
 环境变量：SIGNAL_DB（默认 signal.db）、HOST（默认 127.0.0.1）、PORT（默认 4000）、
 SIGNAL_LANG（zh 或 en，默认 zh）
+查询链接标题的令牌见 docs/design/links.md
 signal mcp 以 stdio 提供 MCP，用 SIGNAL_TOKEN 指定身份，
 用 SIGNAL_SESSION 和 SIGNAL_SESSION_NAME 指定会话标识和名称`,
   `Usage:
@@ -45,6 +47,7 @@ signal mcp 以 stdio 提供 MCP，用 SIGNAL_TOKEN 指定身份，
 
 Environment: SIGNAL_DB (default signal.db), HOST (default 127.0.0.1), PORT (default 4000),
 SIGNAL_LANG (zh or en, default zh)
+For the tokens used to look up link titles, see docs/design/links.md
 signal mcp serves MCP over stdio. SIGNAL_TOKEN sets the identity,
 SIGNAL_SESSION and SIGNAL_SESSION_NAME set the session key and name`,
 );
@@ -59,9 +62,31 @@ function databaseFile(): string {
   return setting("DB") ?? (old ? "planear.db" : "signal.db");
 }
 
+/** 查询链接标题用的令牌，说明见 docs/design/links.md。 */
+function linkSettings(): LinkSettings {
+  const gitlabUrl = process.env.SIGNAL_GITLAB_URL || undefined;
+  if (gitlabUrl && !/^https?:$/.test(URL.parse(gitlabUrl)?.protocol ?? ""))
+    throw new Error(
+      tr(
+        "SIGNAL_GITLAB_URL 须为 https://gitlab.example.com 的形式",
+        "SIGNAL_GITLAB_URL must look like https://gitlab.example.com",
+      ),
+    );
+  return {
+    gitlabUrl,
+    gitlabToken: process.env.SIGNAL_GITLAB_TOKEN || undefined,
+    githubToken: process.env.SIGNAL_GITHUB_TOKEN || undefined,
+    linearToken: process.env.SIGNAL_LINEAR_TOKEN || undefined,
+    notionToken: process.env.SIGNAL_NOTION_TOKEN || undefined,
+  };
+}
+
 /** 接口层使用的完整服务。 */
 const createSignalService = (db: Db) =>
-  withCredentials(db, withEvents(db, createService({ db, onCommit: projectViews })));
+  withCredentials(
+    db,
+    withLinks(db, withEvents(db, createService({ db, onCommit: projectViews })), linkSettings()),
+  );
 
 async function serve(db: Db) {
   const host = process.env.HOST ?? "127.0.0.1";

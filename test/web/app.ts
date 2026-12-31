@@ -4,14 +4,27 @@ import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright-core";
 import { createCredential } from "../../src/core/index.ts";
 import { createEventsExtension, projectViews, withEvents } from "../../src/events/index.ts";
+import { withLinks } from "../../src/links/index.ts";
 import { createMcpHandler, createWaits, loadSignalSkills } from "../../src/mcp/index.ts";
 import { withCredentials } from "../../src/server/auth.ts";
 import { createHttpServer } from "../../src/server/http.ts";
 import { World } from "../core/world.ts";
 
+/** 代替外部平台的 API，其余地址一律查不到。 */
+const TITLES: Record<string, object> = {
+  "https://api.github.com/repos/acme/shop/issues/23": { title: "结账页在 Safari 上白屏" },
+  "https://api.github.com/repos/acme/shop/issues/41": { title: "修复购物车合并时丢失数量" },
+  "https://gitlab.com/api/v4/projects/acme%2Fapi%2Fcore/merge_requests/12": {
+    title: "订单接口加上幂等键",
+  },
+};
+const platforms: typeof fetch = async (url) =>
+  Response.json(TITLES[String(url)] ?? {}, { status: TITLES[String(url)] ? 200 : 404 });
+
 /** 标准样例加上真实的 HTTP 服务与构建好的网页。先运行 npm run build。 */
 export async function startApp() {
-  World.transport = (service, db) => withCredentials(db, withEvents(db, service));
+  World.transport = (service, db) =>
+    withCredentials(db, withLinks(db, withEvents(db, service), { fetch: platforms }));
   const world = await World.sample(projectViews);
   const { db, service } = world;
   const server = createHttpServer({

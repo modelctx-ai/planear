@@ -116,7 +116,16 @@
 .markdown :is(a, .mention) {
   text-underline-offset: 3px;
 }
-.markdown a > svg {
+:is(.markdown a, .markdown-line a, .markdown-line) > svg {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.25em;
+  vertical-align: -0.14em;
+}
+.lead {
+  white-space: nowrap;
+}
+.lead > svg {
   width: 1em;
   height: 1em;
   margin-right: 0.25em;

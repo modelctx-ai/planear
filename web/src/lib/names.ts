@@ -14,6 +14,7 @@ import type {
   Sort,
   UnmetReason,
 } from "../../../src/contract/index.ts";
+import type { LinkKind } from "../../../src/contract/link-target.ts";
 import { tr } from "./i18n.ts";
 
 export const PHASES: Record<Phase, string> = {
@@ -80,6 +81,40 @@ export const SORTS: Record<Sort["field"], string> = {
   created: tr("创建时间", "Created"),
   due: tr("截止日期", "Due date"),
   identifier: tr("编号", "ID"),
+};
+
+/** 外部链接指向的内容。 */
+export const LINK_KINDS: Record<LinkKind, string> = {
+  issue: "issue",
+  pull: "PR",
+  merge: "MR",
+  discussion: tr("讨论", "discussion"),
+  epic: tr("史诗", "epic"),
+  project: tr("项目", "project"),
+  milestone: tr("里程碑", "milestone"),
+  initiative: "initiative",
+  repository: tr("仓库", "repo"),
+  commit: tr("提交", "commit"),
+  branch: tr("分支", "branch"),
+  folder: tr("文件夹", "folder"),
+  file: tr("文件", "file"),
+  release: tr("发布", "release"),
+  run: tr("运行", "run"),
+  snippet: tr("代码片段", "snippet"),
+  document: tr("文档", "document"),
+  sheet: tr("表格", "sheet"),
+  slides: tr("幻灯片", "slides"),
+  form: tr("表单", "form"),
+  database: tr("数据库", "database"),
+  view: tr("视图", "view"),
+  design: tr("设计", "design"),
+  whiteboard: tr("白板", "whiteboard"),
+  mindmap: tr("思维导图", "mind map"),
+  minutes: tr("会议纪要", "meeting notes"),
+  prototype: tr("原型", "prototype"),
+  message: tr("消息", "message"),
+  channel: tr("频道", "channel"),
+  page: tr("页面", "page"),
 };
 
 export const PROPERTIES: Record<DisplayProperty, string> = {

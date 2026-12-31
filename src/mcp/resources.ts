@@ -298,6 +298,10 @@ const projectText = (p: Project, open: IssueRef[], total: number, documents: Doc
     ...section(tr("目标", "Goal"), p.goal),
     ...section(tr("说明", "Description"), p.description),
     ...section(
+      tr("仓库", "Repositories"),
+      p.repositories.map((url) => `- ${url}`),
+    ),
+    ...section(
       tr("链接", "Links"),
       p.links.map((l) => `- [${l.title}](${l.url})`),
     ),

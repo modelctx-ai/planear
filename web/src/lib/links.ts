@@ -11,6 +11,11 @@ const KEY = "link-target";
 export const linkTarget = (): LinkTarget => (localStorage.getItem(KEY) === "tab" ? "tab" : "here");
 export const setLinkTarget = (target: LinkTarget) => localStorage.setItem(KEY, target);
 
+/** 链接文字就是网址本身。浏览器会把其中的中文转码，两种写法算同一个。 */
+export const sameUrl = (text: string, href: string): boolean =>
+  text === href ||
+  (URL.canParse(text) && URL.canParse(href) && new URL(text).href === new URL(href).href);
+
 /** 指向本站页面的地址返回其路径，其他返回空。附件由服务端直接提供，不算页面。 */
 export function innerPath(href: string): string | null {
   if (!href.startsWith("/") && !URL.canParse(href)) return null;

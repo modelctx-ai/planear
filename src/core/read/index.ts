@@ -27,10 +27,10 @@ import { textReaders } from "./text.ts";
 import { viewReaders } from "./view.ts";
 import { workspaceReaders } from "./workspace.ts";
 
-/** 由 src/events 的 withEvents 处理。 */
-type EventQuery = "event.list" | "view.snapshot" | "view.changes";
+/** 由 src/events 的 withEvents 和 src/links 的 withLinks 处理。 */
+type OuterQuery = "event.list" | "view.snapshot" | "view.changes" | "link.preview";
 
-export const readers: Readers<Exclude<QueryName, EventQuery>> = {
+export const readers: Readers<Exclude<QueryName, OuterQuery>> = {
   ...commentReaders,
   ...cycleReaders,
   ...deliveryReaders,

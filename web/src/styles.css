@@ -1733,6 +1733,27 @@ main {
     transition: none !important;
   }
 }
+/* 手机上只留当前一级，标题不与按钮重叠 */
+@media (max-width: 480px) {
+  .bar h1 {
+    white-space: nowrap;
+  }
+  .crumbs > a:has(~ span:last-child) {
+    display: none;
+  }
+  .crumbs > span:last-child {
+    white-space: nowrap;
+  }
+  .crumbs > a + span:last-child::before {
+    content: none;
+  }
+  .search input {
+    width: 64px;
+  }
+  .settings .setting .inline {
+    width: 150px;
+  }
+}
 
 /* 团队、周期与里程碑 */
 .nav-item.nested {

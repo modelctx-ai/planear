@@ -532,7 +532,7 @@ If you need a decision from me, ask a question on the issue. When you are done, 
   );
   openMenu({
     anchor,
-    placeholder: tr("复制开工指令", "Copy start instructions"),
+    placeholder: tr("复制开工指令", "Copy prompt"),
     items: [
       {
         key: "claude",

@@ -115,7 +115,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
                 className="primary"
                 onClick={(e) => openStartMenu(issue, e.currentTarget)}
               >
-                <Clipboard /> {tr("复制开工指令", "Copy start instructions")}
+                <Clipboard /> {tr("复制开工指令", "Copy prompt")}
               </button>
             )}
           </>

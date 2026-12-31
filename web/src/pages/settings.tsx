@@ -312,9 +312,7 @@ export function ProjectSettings({ project: key }: { project: string }) {
           onChange={(mode) => void updateProject(project, { reviewMode: mode as ReviewMode })}
         />
         <div className="setting">
-          <span className="grow">
-            {tr("多少分钟没有动静算停滞", "Minutes of inactivity before an issue is stalled")}
-          </span>
+          <span className="grow">{tr("多少分钟没有动静算停滞", "Stalled after (minutes)")}</span>
           <Inline
             label={tr("停滞分钟", "Stall minutes")}
             value={String(project.stallMinutes)}

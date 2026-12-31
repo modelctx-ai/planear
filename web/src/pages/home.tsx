@@ -42,7 +42,7 @@ export function Home() {
               </span>
             )}
             <IconButton
-              label={tr("复制开工指令", "Copy start instructions")}
+              label={tr("复制开工指令", "Copy prompt")}
               onClick={(event) => openStartMenu(issue, event.currentTarget)}
             >
               <Clipboard />

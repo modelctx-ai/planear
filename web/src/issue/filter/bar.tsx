@@ -20,6 +20,7 @@ import {
 } from "./menus.tsx";
 import {
   ARCHIVED,
+  around,
   DATES,
   type DateCondition,
   daysName,
@@ -56,26 +57,32 @@ const editing = (filter: Filter, edit: Edit) => {
   return { group, change };
 };
 
-export function openFilterMenu(filter: Filter, edit: Edit, anchor: Anchor) {
+export function openFilterMenu(filter: Filter, edit: Edit, anchor: Anchor, within: Filter) {
   const { group, change } = editing(filter, edit);
-  openAddMenu(group, (items) => change({ ...group, items }), anchor);
+  openAddMenu(group, (items) => change({ ...group, items }), anchor, within);
 }
 
-export const FilterButton = ({ filter, edit }: { filter: Filter; edit: Edit }) => (
+interface BarProps {
+  filter: Filter;
+  edit: Edit;
+  /** 条件之外的范围。 */
+  within: Filter;
+}
+export const FilterButton = ({ filter, edit, within }: BarProps) => (
   <IconButton
     label={tr("筛选 F", "Filter F")}
-    onClick={(event) => openFilterMenu(filter, edit, event.currentTarget)}
+    onClick={(event) => openFilterMenu(filter, edit, event.currentTarget, within)}
   >
     <ListFilter />
   </IconButton>
 );
 
-export function FilterBar({ filter, edit }: { filter: Filter; edit: Edit }) {
+export function FilterBar({ filter, edit, within }: BarProps) {
   const { group, change } = editing(filter, edit);
   if (!group.items.length) return null;
   return (
     <div className="filters">
-      <Conditions label={tr("筛选条件", "Filters")} group={group} change={change} />
+      <Conditions label={tr("筛选条件", "Filters")} group={group} change={change} within={within} />
     </div>
   );
 }
@@ -85,15 +92,18 @@ function Conditions({
   label,
   group,
   change,
+  within,
 }: {
   label: string;
   group: Group;
   change: (group: Group) => void;
+  within: Filter;
 }) {
   const { mode, items } = group;
   return (
     <ul aria-label={label}>
       {items.map((item, index) => {
+        const rest = around(group, index, within);
         const put = slot(group, index, (next) => change({ mode, items: next }));
         return (
           // 条件没有标识，位置即身份，改值时菜单仍贴着原处。
@@ -108,7 +118,11 @@ function Conditions({
               </button>
             )}
             <div className={isGroup(item) ? "condition nested" : "condition"}>
-              {isGroup(item) ? <Nested filter={item} put={put} /> : <Parts of={item} put={put} />}
+              {isGroup(item) ? (
+                <Nested filter={item} put={put} within={rest} />
+              ) : (
+                <Parts of={item} put={put} within={rest} />
+              )}
               <IconButton label={tr("移除条件", "Remove condition")} onClick={() => put(null)}>
                 <X />
               </IconButton>
@@ -120,16 +134,21 @@ function Conditions({
   );
 }
 
-function Nested({ filter, put }: { filter: Filter; put: Put }) {
+function Nested({ filter, put, within }: { filter: Filter; put: Put; within: Filter }) {
   const group = groupOf(filter);
   const change = (next: Group) => put(next.items.length ? filterOf(next) : null);
   return (
     <>
-      <Conditions label={tr("条件组", "Condition group")} group={group} change={change} />
+      <Conditions
+        label={tr("条件组", "Condition group")}
+        group={group}
+        change={change}
+        within={within}
+      />
       <IconButton
         label={tr("添加条件", "Add condition")}
         onClick={(event) =>
-          openAddMenu(group, (items) => change({ ...group, items }), event.currentTarget)
+          openAddMenu(group, (items) => change({ ...group, items }), event.currentTarget, within)
         }
       >
         <Plus />
@@ -149,7 +168,7 @@ const Part = ({ open, children }: { open?: Open | undefined; children: ReactNode
   );
 
 /** 一个条件：字段、运算符、值，后两者点击即改。 */
-function Parts({ of: condition, put }: { of: FilterCondition; put: Put }) {
+function Parts({ of: condition, put, within }: { of: FilterCondition; put: Put; within: Filter }) {
   if (condition.op === "between") return <DateParts condition={condition} put={put} />;
   if (condition.op === "matches") {
     const { field, value } = condition;
@@ -179,7 +198,7 @@ function Parts({ of: condition, put }: { of: FilterCondition; put: Put }) {
   }
 
   const field = (condition.field === "label_group" ? "label" : condition.field) as Pick;
-  const openOptions: Open = (anchor) => void openValues(field, condition, put, anchor);
+  const openOptions: Open = (anchor) => void openValues(field, condition, put, anchor, within);
   if (condition.field === "archived") {
     return <Part open={openOptions}>{ARCHIVED[condition.value]}</Part>;
   }

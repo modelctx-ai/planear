@@ -21,8 +21,9 @@ import { Avatar, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon, PhaseIcon } from "../ui/icons.tsx";
 import { keyText, useKeys } from "../ui/keys.ts";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { type Anchor, attempt, type MenuItem, openMenu, pointOf, toast } from "../ui/overlay.tsx";
-import { Empty, Failed, PageHeader } from "../ui/page.tsx";
+import { Empty, Loading, PageHeader } from "../ui/page.tsx";
 import { remember } from "../ui/undo.ts";
 import { DocumentPage } from "./documents.tsx";
 import { IssuePage } from "./issue.tsx";
@@ -64,6 +65,14 @@ function titleOf(topic: InboxTopic, projects: Project[]) {
   return (topic.discussion ?? topic.document)?.title;
 }
 
+const isIn = (
+  { id, key }: Project,
+  { issue, discussion, document, projectUpdate }: InboxTopic,
+): boolean =>
+  issue
+    ? issue.identifier.startsWith(`${key}-`)
+    : (discussion ?? document ?? projectUpdate)?.projectId === id;
+
 /** 移除后可用 ⌘Z 放回。unread 为原来未读的。 */
 const undoable = (items: string[], unread: string[] = []) =>
   remember({
@@ -94,12 +103,19 @@ export function InboxPage() {
   const [chosen, setChosen] = useState<string>();
   const [unreadOnly, setUnreadOnly] = useStored<true>("inbox unread");
   const [reason, setReason] = useState<InboxReason | null>(null);
+  const [within, setWithin] = useState<string | null>(null);
   const all = data?.topics ?? [];
+  /** 有消息的项目，正在按它筛选的一直列出。 */
+  const sources = projects.filter(
+    (project) => project.id === within || all.some((topic) => isIn(project, topic)),
+  );
+  const chosenProject = projects.find(({ id }) => id === within);
   // 正在看的已标为已读，仍留在列表里。
   const topics = all.filter(
     (topic) =>
       (!unreadOnly || topic.unread > 0 || keyOf(topic) === chosen) &&
-      (!reason || topic.items.some((item) => item.reason === reason)),
+      (!reason || topic.items.some((item) => item.reason === reason)) &&
+      (!chosenProject || isIn(chosenProject, topic)),
   );
   const selected = topics.find((t) => keyOf(t) === chosen);
   const dwell = useRef(0);
@@ -203,14 +219,26 @@ export function InboxPage() {
         {
           key: "",
           label: tr("全部", "All"),
-          selected: !reason,
-          run: () => setReason(null),
+          selected: !reason && !within,
+          run: () => {
+            setReason(null);
+            setWithin(null);
+          },
         },
         ...(Object.keys(KINDS) as InboxReason[]).map((key) => ({
           key,
           label: KINDS[key],
+          section: tr("类型", "Type"),
           selected: key === reason,
-          run: () => setReason(key),
+          run: () => setReason(key === reason ? null : key),
+        })),
+        ...sources.map((project) => ({
+          key: project.id,
+          label: project.name,
+          icon: <ObjectIcon kind="project" of={project} />,
+          section: tr("项目", "Project"),
+          selected: project.id === within,
+          run: () => setWithin(project.id === within ? null : project.id),
         })),
       ],
     });
@@ -259,6 +287,10 @@ export function InboxPage() {
     "alt+u": markAllRead,
     "shift+Backspace": removeRead,
   });
+  const narrowed = [
+    ...(reason ? [KINDS[reason]] : []),
+    ...(chosenProject ? [chosenProject.name] : []),
+  ];
   const project = projects.find((p) => p.id === selected?.projectUpdate?.projectId);
   return (
     <div className={selected ? "split chosen" : "split"}>
@@ -269,11 +301,11 @@ export function InboxPage() {
             <>
               <IconButton
                 label={
-                  reason
-                    ? tr(`只看${KINDS[reason]}`, `Only ${KINDS[reason]}`)
+                  narrowed.length
+                    ? tr(`只看${narrowed.join("、")}`, `Only ${narrowed.join(", ")}`)
                     : tr("筛选", "Filter")
                 }
-                pressed={reason !== null}
+                pressed={narrowed.length > 0}
                 onClick={(event) => openReasons(event.currentTarget)}
               >
                 <ListFilter />
@@ -297,8 +329,23 @@ export function InboxPage() {
             </>
           }
         />
-        <Failed error={error} />
-        {data && topics.length === 0 && <Empty>{tr("没有消息", "No notifications")}</Empty>}
+        <Loading error={error} done={data !== undefined} />
+        {data && topics.length === 0 && (
+          <Empty
+            icon={<Inbox />}
+            {...((reason || within) && {
+              action: {
+                name: tr("清除筛选", "Clear filters"),
+                run: () => {
+                  setReason(null);
+                  setWithin(null);
+                },
+              },
+            })}
+          >
+            {tr("没有消息", "No notifications")}
+          </Empty>
+        )}
         {topics.map((topic) => {
           const [latest] = topic.items;
           return (

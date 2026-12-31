@@ -242,6 +242,50 @@ time {
   color: var(--muted);
   text-align: center;
 }
+.empty > svg {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 12px;
+  opacity: 0.4;
+  stroke-width: 1.2;
+}
+.empty > button {
+  margin-top: 16px;
+}
+.empty kbd {
+  margin-left: 4px;
+}
+/* 很快读到的不显示，免得闪一下 */
+.loading {
+  padding: 0 var(--gutter);
+  animation: appear 0s 0.3s backwards;
+}
+.loading.page {
+  padding-top: calc(var(--bar) + 8px);
+}
+.loading > span {
+  display: flex;
+  align-items: center;
+  height: 44px;
+}
+.loading > span::after {
+  content: "";
+  width: 46%;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--active);
+}
+.loading > span:nth-child(3n + 1)::after {
+  width: 62%;
+}
+.loading > span:nth-child(3n)::after {
+  width: 34%;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
 .empty.error {
   color: var(--danger);
 }

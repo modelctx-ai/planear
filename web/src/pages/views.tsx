@@ -15,10 +15,10 @@ import { queryOf } from "../project/query.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { type Look, LookButton, ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt } from "../ui/overlay.tsx";
-import { Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
+import { Empty, Loading, PageHeader, Tabs } from "../ui/page.tsx";
 
 export function ViewsPage({ tab }: { tab?: string | undefined }) {
-  const { data: views = [], error } = useRead("view.list", {});
+  const { data: views = [], error, isPending } = useRead("view.list", {});
   const { data: projectViews = [] } = useRead("project_view.list", {});
   const { data: projects = [] } = useRead("project.list", {});
   return (
@@ -35,7 +35,7 @@ export function ViewsPage({ tab }: { tab?: string | undefined }) {
           />
         }
       />
-      <Failed error={error} />
+      <Loading error={error} done={!isPending} />
       {tab === "projects"
         ? projectViews.map((view) => (
             <ViewRow key={view.id} href={`/projects/${view.id}`} view={view}>
@@ -131,7 +131,7 @@ export function ViewPage({ id, project }: { id: string; project?: string }) {
       href: project ? `/project/${project}/view/${id}` : `/view/${id}`,
     },
   );
-  if (!view) return <Failed error={error} />;
+  if (!view) return <Loading error={error} page />;
   const broken = view.problems.filter((p) => p.kind === "invalid");
   return (
     <>
@@ -177,7 +177,11 @@ export function ProjectViewPage({ id }: { id: string }) {
   const { data: views, error } = useRead("project_view.list", {});
   const view = views?.find((v) => v.id === id);
   if (!view)
-    return views ? <Empty>{tr("没有这个视图", "View not found")}</Empty> : <Failed error={error} />;
+    return views ? (
+      <Empty>{tr("没有这个视图", "View not found")}</Empty>
+    ) : (
+      <Loading error={error} page />
+    );
   return <SavedView key={view.version} view={view} />;
 }
 

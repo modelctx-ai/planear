@@ -18,6 +18,10 @@ export const groupOf = (filter: Filter): Group => {
 export const filterOf = ({ mode, items }: Group): Filter =>
   mode === "any" ? { any: items } : { all: items };
 
+/** 某个条件之外的范围，用来统计换成其他值会有多少。 */
+export const around = ({ mode, items }: Group, index: number, within: Filter): Filter =>
+  mode === "all" ? { all: [within, ...items.filter((_, i) => i !== index)] } : within;
+
 /** 写入某个条件所在的位置，空值为移除。菜单打开期间反复调用时，以最后一次为准。 */
 export type Put = (next: Filter | null) => void;
 

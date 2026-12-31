@@ -1,21 +1,25 @@
-import { ChevronRight } from "lucide-react";
-import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useState } from "react";
+import { ChevronRight, SquareCheck } from "lucide-react";
+import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { Filter, GroupBy, Issue, ViewDisplay } from "../../../src/contract/index.ts";
+import { tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
 import { keepActive, lastActive } from "../lib/returning.ts";
+import { isTouch } from "../ui/hold.ts";
 import { useKeys } from "../ui/keys.ts";
-import { attempt } from "../ui/overlay.tsx";
+import { attempt, type MenuItem } from "../ui/overlay.tsx";
+import { usePicked } from "../ui/selection.tsx";
 import { Board } from "./board.tsx";
 import { propertiesOf } from "./display.tsx";
 import { type Manual, reorder, useDrag } from "./drag.ts";
 import { useEstimated } from "./estimate.tsx";
+import { useFit } from "./fit.ts";
 import { AddToGroup, GroupCount, GroupMark, phaseOf, presetOf } from "./group.tsx";
 import { openIssueMenu, useIssueKeys } from "./menu.tsx";
 import { Peek, usePeeking } from "./peek.tsx";
 import { IssueRow, type Picking } from "./row.tsx";
 import { nest, type Section, useAncestors, useKeysOf, useSections } from "./sections.ts";
-import { SelectionBar } from "./selection.tsx";
+import { IssueSelection } from "./selection.tsx";
 import { useSequence } from "./sequence.ts";
 import { TableView } from "./table.tsx";
 
@@ -102,37 +106,29 @@ export function Results({
     return next;
   };
 
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   // 按标签分组时同一条会出现多次。
-  const chosen = [...new Map(order.map((issue) => [issue.id, issue])).values()].filter((issue) =>
-    picked.has(issue.id),
-  );
-  const clear = () => setPicked(new Set());
-  const [lastPicked, setLastPicked] = useState<string | null>(null);
-  /** range 为真时选到上次选的那一条，否则切换。 */
-  const pick = (issue: Issue, range: boolean) => {
-    const next = new Set(picked);
-    const from = range ? order.findIndex((i) => i.id === lastPicked) : -1;
-    if (from >= 0) {
-      const to = order.findIndex((i) => i.id === issue.id);
-      for (const i of order.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(i.id);
-    } else if (!next.delete(issue.id)) next.add(issue.id);
-    setPicked(next);
-    setLastPicked(issue.id);
-  };
+  const { picked, chosen, pick, pickAll, add, clear } = usePicked(order);
   const extend = (by: number) => {
     const next = step(by);
-    const added = [active, next].flatMap((issue) => issue?.id ?? []);
-    setPicked(new Set([...picked, ...added]));
-    setLastPicked(next?.id ?? null);
+    add(active, next);
   };
+  const touch = isTouch();
   /** 对已选中的一条操作时，作用于全部已选。 */
   const pickingOf = (issue: Issue): Picking => ({
     picked: picked.has(issue.id),
+    tapping: touch && picked.size > 0,
     onPick: (range) => pick(issue, range),
     onMenu: (anchor) => {
       setActive(issue.id);
-      openIssueMenu(picked.has(issue.id) ? chosen : issue, anchor);
+      const select: MenuItem = {
+        key: "select",
+        label: tr("选择", "Select"),
+        icon: <SquareCheck />,
+        section: -1,
+        run: () => pick(issue, false),
+      };
+      if (picked.has(issue.id)) openIssueMenu(chosen, anchor);
+      else openIssueMenu(issue, anchor, touch ? [select] : []);
     },
   });
 
@@ -169,6 +165,8 @@ export function Results({
     if (active && from && to) drag.moveTo(active, from.key, to.key);
   };
 
+  const list = useRef<HTMLDivElement>(null);
+  useFit(list, display.layout === "list");
   const [peeking, peek, unpeek] = usePeeking();
   const open = () => active && navigate(issuePath(active));
   useKeys({
@@ -183,7 +181,7 @@ export function Results({
     "alt+ArrowUp": shift(-1),
     "alt+ArrowDown": shift(1),
     x: () => active && pick(active, false),
-    "mod+a": () => setPicked(new Set(order.map((issue) => issue.id))),
+    "mod+a": pickAll,
     Space: (event) => active && peek(event),
     Escape: () => (peeking ? unpeek() : clear()),
     Enter: open,
@@ -210,7 +208,7 @@ export function Results({
 
   const floating = (
     <>
-      <SelectionBar issues={chosen} clear={clear} />
+      <IssueSelection issues={chosen} clear={clear} />
       {peeking && active && <Peek id={active.id} close={unpeek} />}
     </>
   );
@@ -252,6 +250,8 @@ export function Results({
           groupBy={groupBy}
           subGroupBy={subGroupBy}
           shown={shown}
+          sort={sort}
+          setSort={(next) => update({ sort: next ? [next] : [] })}
           activeId={active?.id}
           onActive={setActive}
           pickingOf={pickingOf}
@@ -261,7 +261,7 @@ export function Results({
     );
   }
   return (
-    <div className="list">
+    <div className="list" ref={list}>
       {floating}
       {sections.map((section) => {
         const key = foldKey(section);

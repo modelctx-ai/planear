@@ -12,7 +12,7 @@ import { UNFINISHED } from "../lib/names.ts";
 import { memberPath } from "../lib/paths.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
-import { Crumbs, Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
+import { Crumbs, Empty, Loading, PageHeader, Tabs } from "../ui/page.tsx";
 
 /** 某个成员的任务与全部操作。 */
 export function MemberProfile({ handle, tab }: { handle: string; tab?: string | undefined }) {
@@ -30,7 +30,7 @@ export function MemberProfile({ handle, tab }: { handle: string; tab?: string | 
     return members ? (
       <Empty>{tr("没有这个成员", "Member not found")}</Empty>
     ) : (
-      <Failed error={error} />
+      <Loading error={error} page />
     );
   const base = `/member/${handle}`;
   const header = {
@@ -89,7 +89,7 @@ export function Members() {
           </IconButton>
         }
       />
-      <Failed error={error} />
+      <Loading error={error} done={members !== undefined} />
       {members
         ?.filter((member) => !member.disabled)
         .map((member) => {

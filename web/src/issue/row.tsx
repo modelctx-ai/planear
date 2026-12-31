@@ -8,10 +8,11 @@ import { daysUntil } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES } from "../lib/names.ts";
 import { issuePath } from "../lib/paths.ts";
-import { Avatar, LabelChip, Ring, sessionName, Time } from "../ui/bits.tsx";
+import { Avatar, Dot, LabelChip, labelColor, Ring, sessionName, Time } from "../ui/bits.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { pointOf, showMenu } from "../ui/overlay.tsx";
+import { Pick } from "../ui/selection.tsx";
 import { isEnded } from "./change.ts";
 import { DISPLAY, propertiesOf } from "./display.tsx";
 import { estimateMenu, useEstimated } from "./estimate.tsx";
@@ -20,10 +21,10 @@ import {
   assigneeMenu,
   cycleMenu,
   dueMenu,
+  labelsMenu,
   milestoneMenu,
   priorityMenu,
 } from "./property-menus.tsx";
-import { Pick } from "./selection.tsx";
 import { Signals } from "./signals.tsx";
 import { statusMenu } from "./status.tsx";
 
@@ -111,11 +112,23 @@ export function Property({
       return <Points issue={issue} />;
     case "labels":
       return issue.labels.length ? (
-        <span className="row-labels">
+        <button
+          type="button"
+          className="bare row-labels"
+          onClick={(event) => void showMenu(labelsMenu(issue), event.currentTarget)}
+        >
           {issue.labels.map((label) => (
             <LabelChip key={label.id} label={label} />
           ))}
-        </span>
+          {issue.labels.length > 1 && (
+            <span className="chip merged" title={issue.labels.map(({ name }) => name).join("\n")}>
+              {issue.labels.slice(0, 3).map((label) => (
+                <Dot key={label.id} color={labelColor(label)} />
+              ))}
+              {tr(`${issue.labels.length} 个标签`, `${issue.labels.length} labels`)}
+            </span>
+          )}
+        </button>
       ) : null;
     case "subIssues": {
       const { done, total } = issue.subIssues;
@@ -136,6 +149,7 @@ export function Property({
           <button
             type="button"
             className="chip"
+            data-property="milestone"
             onClick={(event) => void showMenu(milestoneMenu(issue), event.currentTarget)}
           >
             <Milestone /> {issue.milestone.name}
@@ -148,6 +162,7 @@ export function Property({
           <button
             type="button"
             className="chip"
+            data-property="cycle"
             onClick={(event) => void showMenu(cycleMenu(issue), event.currentTarget)}
           >
             <RefreshCw /> {cycleName(issue.cycle)}
@@ -197,6 +212,8 @@ const DEFAULT = propertiesOf(DISPLAY);
 /** 多选与右键菜单。onMenu 决定对哪些任务操作。 */
 export interface Picking {
   picked: boolean;
+  /** 触屏上已有选中的，点一下即选中或取消，不打开。 */
+  tapping: boolean;
   onPick: (range: boolean) => void;
   onMenu: (anchor: ReturnType<typeof pointOf>) => void;
 }
@@ -209,10 +226,10 @@ export const pointerOf = (issue: Issue, picking: Picking) => ({
     picking.onMenu(pointOf(event));
   },
   onClickCapture: (event: MouseEvent) => {
-    if (!event.shiftKey) return;
+    if (!event.shiftKey && !picking.tapping) return;
     event.preventDefault();
     event.stopPropagation();
-    picking.onPick(true);
+    picking.onPick(event.shiftKey);
   },
   onClick: (event: MouseEvent) => {
     const target = event.target as Element;
@@ -282,7 +299,7 @@ export function IssueRow({
           />
         );
       })}
-      {picking && <Pick issue={issue} picked={picking.picked} onPick={picking.onPick} />}
+      {picking && <Pick name={issue.identifier} picked={picking.picked} onPick={picking.onPick} />}
       {properties(LEADING)}
       <Link href={issuePath(issue)} className="row-title truncate" draggable={false}>
         {issue.title}

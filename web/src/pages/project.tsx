@@ -22,7 +22,7 @@ import { Avatar, LabelChip } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon, PriorityIcon, StateIcon } from "../ui/icons.tsx";
 import { LookButton, ObjectIcon } from "../ui/object-icon.tsx";
-import { Failed } from "../ui/page.tsx";
+import { Loading } from "../ui/page.tsx";
 import { Value } from "../ui/value.tsx";
 
 const BOARD: Query = {
@@ -59,7 +59,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
   const { data: updates } = useRead("project_update.list", { project: key, limit: 50 });
   /** 还没有内容、刚点开来写的部分。 */
   const [adding, setAdding] = useState<"goal" | "description" | null>(null);
-  if (!project) return <Failed error={error} />;
+  if (!project) return <Loading error={error} page />;
   const save =
     (field: "name" | "goal" | "description" | "progress") => (value: string, version: number) =>
       write("project.update", {

@@ -1,13 +1,17 @@
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Archive, Ellipsis, FileText, Plus, Search } from "lucide-react";
-import { useDeferredValue, useRef, useState } from "react";
+import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Document } from "../../../src/contract/index.ts";
+import { scan } from "../../../src/contract/scan.ts";
 import { Editable } from "../common/editable.tsx";
 import { FavoriteButton } from "../common/favorites.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { Outline } from "../common/outline.tsx";
 import { openVersions } from "../common/versions.tsx";
+import { useFit } from "../issue/fit.ts";
+import { IssueRow } from "../issue/row.tsx";
 import { read, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { useVisited } from "../lib/recent.ts";
@@ -16,7 +20,7 @@ import { Avatar, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { attempt, copy, openDialog, openMenu } from "../ui/overlay.tsx";
-import { Crumbs, Empty, Failed, PageHeader } from "../ui/page.tsx";
+import { Crumbs, Empty, Loading, PageHeader } from "../ui/page.tsx";
 
 /** 选项目，空字符串为工作空间。 */
 export const createDocument = (project?: string) =>
@@ -105,8 +109,22 @@ export function Documents({ project }: { project?: string }) {
       ) : (
         <PageHeader title={<h1>{tr("文档", "Documents")}</h1>} actions={actions} tools={tools} />
       )}
-      <Failed error={error} />
-      {data?.items.length === 0 && <Empty>{tr("没有文档", "No documents")}</Empty>}
+      <Loading error={error} done={data !== undefined} />
+      {data?.items.length === 0 && (
+        <Empty
+          icon={<FileText />}
+          {...(!search &&
+            !archived && {
+              action: {
+                name: tr("新建文档", "New document"),
+                hint: "N D",
+                run: () => createDocument(project),
+              },
+            })}
+        >
+          {tr("没有文档", "No documents")}
+        </Empty>
+      )}
       {data?.items.map((document) => (
         <Link key={document.id} href={`/document/${document.id}`} className="row">
           <FileText className="muted" />
@@ -132,7 +150,7 @@ export function DocumentPage({ id }: { id: string }) {
   const article = useRef<HTMLElement>(null);
   const { data: projects = [] } = useRead("project.list", {});
   useVisited(document && { kind: "document", id, name: document.title, href: `/document/${id}` });
-  if (!document) return <Failed error={error} />;
+  if (!document) return <Loading error={error} page />;
   const project = projects.find((p) => p.id === document.projectId);
   const save = (field: "title" | "body") => (value: string, version: number) =>
     write("document.update", { document: id, version, [field]: value });
@@ -194,8 +212,47 @@ export function DocumentPage({ id }: { id: string }) {
             />
           </>
         )}
+        <MentionedIssues text={document.body} />
       </article>
     </>
+  );
+}
+
+const MOST = 50;
+/** 正文提到的任务，按出现的次序。写了编号但不存在的不列。 */
+function MentionedIssues({ text }: { text: string }) {
+  const { data: projects } = useRead("project.list", {});
+  const known = useMemo(() => {
+    const keys = new Set(projects?.map(({ key }) => key));
+    return scan(text)
+      .identifiers.flatMap(({ key, number }) => (keys.has(key) ? `${key}-${number}` : []))
+      .slice(0, MOST);
+  }, [text, projects]);
+  const { data: issues = [] } = useQuery({
+    queryKey: ["mentioned", known],
+    queryFn: async () => {
+      const found = await Promise.allSettled(known.map((issue) => read("issue.get", { issue })));
+      const issues = found.flatMap((result) =>
+        result.status === "fulfilled" ? [result.value] : [],
+      );
+      // 移到其他项目的任务，新旧编号指同一条。
+      return [...new Map(issues.map((issue) => [issue.id, issue])).values()];
+    },
+    enabled: known.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  const list = useRef<HTMLDivElement>(null);
+  useFit(list, known.length > 0 && issues.length > 0);
+  if (!known.length || !issues.length) return null;
+  return (
+    <section className="mentioned">
+      <h2>{tr("提到的任务", "Mentioned issues")}</h2>
+      <div className="sub-list" ref={list}>
+        {issues.map((issue) => (
+          <IssueRow key={issue.id} issue={issue} />
+        ))}
+      </div>
+    </section>
   );
 }
 

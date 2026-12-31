@@ -30,6 +30,7 @@ import { WorkspaceSettings } from "../pages/settings/workspace.tsx";
 import { CyclePage, TeamPage, Teams } from "../pages/team.tsx";
 import { ProjectViewPage, ViewPage, ViewsPage } from "../pages/views.tsx";
 import { IconButton } from "../ui/controls.tsx";
+import { listenForHolds } from "../ui/hold.ts";
 import { useKeys } from "../ui/keys.ts";
 import { hasOverlay } from "../ui/overlay.tsx";
 import { Overlays } from "../ui/overlays.tsx";
@@ -85,6 +86,7 @@ const Offline = () =>
 
 function Workspace() {
   useLiveRefresh();
+  useEffect(listenForHolds, []);
   const [location] = useLocation();
   const pane = useRef<HTMLElement>(null);
   useScrollMemory(pane, location);

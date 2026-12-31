@@ -10,7 +10,7 @@ import { Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt } from "../ui/overlay.tsx";
-import { Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
+import { Empty, Loading, PageHeader, Tabs } from "../ui/page.tsx";
 
 const RECENT: Query = {
   filter: { all: [] },
@@ -52,7 +52,7 @@ function Projects() {
   return (
     <>
       <PageHeader {...header} />
-      <Failed error={error} />
+      <Loading error={error} done={data !== undefined} />
       {data?.length === 0 && <Empty>{tr("没有归档的项目", "No archived projects")}</Empty>}
       {data?.map((project) => (
         <Row
@@ -75,7 +75,7 @@ function Documents() {
   return (
     <>
       <PageHeader {...header} />
-      <Failed error={error} />
+      <Loading error={error} done={data !== undefined} />
       {data?.items.length === 0 && <Empty>{tr("没有归档的文档", "No archived documents")}</Empty>}
       {data?.items.map((document) => (
         <Row

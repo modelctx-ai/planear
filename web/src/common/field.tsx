@@ -20,7 +20,7 @@ import { ObjectIcon } from "../ui/object-icon.tsx";
 import { placeBy } from "../ui/overlay.tsx";
 import { uploads } from "./uploads.tsx";
 
-/** @ 之前的规则与服务端识别提及一致，见 src/core/ops/shared/scan.ts。之后可以是名称、中文或编号。 */
+/** @ 之前的规则与服务端识别提及一致，见 src/contract/scan.ts。之后可以是名称、中文或编号。 */
 const TRIGGER = /(?<![\w@./-])@([^\s@]*)$/;
 
 interface Trigger {

@@ -8,8 +8,8 @@ interface Scan {
   identifiers: { key: string; number: number }[];
 }
 
-const MENTION = /(?<![\w@./-])@([a-z0-9][a-z0-9_-]*)/gi;
-const IDENTIFIER = /(?<![\w-])([A-Z][A-Z0-9]{0,9})-(\d{1,9})(?![\w-])/g;
+export const MENTION = /(?<![\w@./-])@([a-z0-9][a-z0-9_-]*)/gi;
+export const IDENTIFIER = /(?<![\w-])([A-Z][A-Z0-9]{0,9})-(\d{1,9})(?![\w-])/g;
 
 /** 找出 Markdown 正文中的提及和编号。代码块、行内代码、原始 HTML 和链接地址不算。 */
 export function scan(...markdown: string[]): Scan {

@@ -1,7 +1,7 @@
 import { relativeDays } from "../../../../src/contract/day.ts";
 import { ESTIMATES } from "../../../../src/contract/estimates.ts";
 import type { Filter, FilterCondition, Phase, Priority } from "../../../../src/contract/index.ts";
-import { read } from "../../lib/api.ts";
+import { read, readCached } from "../../lib/api.ts";
 import { tr } from "../../lib/i18n.ts";
 import { cycleName, FACTS, PHASES, PRIORITIES } from "../../lib/names.ts";
 import { Avatar, Dot, labelColor, sessionName } from "../../ui/bits.tsx";
@@ -13,6 +13,7 @@ import { pointsName } from "../estimate.tsx";
 import { searchIssues } from "../pick.tsx";
 import {
   ARCHIVED,
+  around,
   DATES,
   type DateCondition,
   type DateField,
@@ -174,9 +175,57 @@ function toggled(current: Filter | null, field: Pick, value: string): Filter | n
   return values.length ? ({ ...current, values: typed(values) } as Filter) : null;
 }
 
-export const openValues = (field: Pick, condition: Filter | null, put: Put, anchor: Anchor) =>
+const COUNTED = [
+  "phase",
+  "status",
+  "priority",
+  "assignee",
+  "label",
+  "project",
+  "cycle",
+  "milestone",
+  "team",
+] as const;
+/** 各个值在 within 中有多少条。不能按它分组的字段没有数量。 */
+async function countsOf(field: Pick, within: Filter) {
+  const by = COUNTED.find((name) => name === field);
+  if (!by) return () => undefined;
+  const [{ groups }, me] = await Promise.all([
+    read("issue.groups", { filter: within, groupBy: { field: by } }),
+    readCached("member.me", {}),
+  ]);
+  const counts = new Map(groups.map(({ key, count }) => [key, count]));
+  return ({ key, condition }: Option): number | undefined => {
+    if (key === "current" || condition?.field === "label_group") return undefined;
+    return counts.get(condition ? null : key === "me" ? me.id : key) ?? 0;
+  };
+}
+
+export const openValues = (
+  field: Pick,
+  condition: Filter | null,
+  put: Put,
+  anchor: Anchor,
+  within: Filter,
+) =>
   attempt(async () => {
-    const options = await optionsOf(field, valuesOf(condition));
+    const [found, countOf] = await Promise.all([
+      optionsOf(field, valuesOf(condition)),
+      countsOf(field, within),
+    ]);
+    const options = found.map((option): Option => {
+      const count = countOf(option);
+      if (count === undefined) return option;
+      return {
+        ...option,
+        dim: count === 0,
+        end: (
+          <span className="count" aria-hidden>
+            {count}
+          </span>
+        ),
+      };
+    });
     const bySearch = field === "issue" || field === "parent";
     const show = (current: Filter | null) => {
       const choose = (value: string) => {
@@ -334,15 +383,16 @@ export function openAddMenu(
   group: Group,
   change: (items: Filter[]) => void,
   anchor: Anchor,
+  within: Filter,
   placeholder = tr("筛选", "Filter"),
 ) {
   const add = slot(group, -1, change);
   /** 单值字段再次选择时接着改已有的条件，标签可以有多条。 */
-  const existing = (field: string): [Filter | null, Put] => {
+  const existing = (field: string): [Filter | null, Put, Filter] => {
     const index = field.endsWith("label")
       ? -1
       : group.items.findIndex((item) => "field" in item && item.field === field);
-    return [group.items[index] ?? null, slot(group, index, change)];
+    return [group.items[index] ?? null, slot(group, index, change), around(group, index, within)];
   };
   openMenu({
     anchor,
@@ -351,7 +401,10 @@ export function openAddMenu(
       ...(Object.keys(PICKS) as Pick[]).map((field) => ({
         key: field,
         label: PICKS[field],
-        run: () => void openValues(field, ...existing(field), anchor),
+        run: () => {
+          const [current, put, rest] = existing(field);
+          void openValues(field, current, put, anchor, rest);
+        },
       })),
       ...(Object.keys(DATES) as DateField[]).map((field) => ({
         key: field,
@@ -369,7 +422,13 @@ export function openAddMenu(
         run: () => {
           const mode = OTHER[group.mode];
           const nested = (items: Filter[]) => add(items.length ? filterOf({ mode, items }) : null);
-          openAddMenu({ mode, items: [] }, nested, anchor, tr("条件组", "Condition group"));
+          openAddMenu(
+            { mode, items: [] },
+            nested,
+            anchor,
+            around(group, -1, within),
+            tr("条件组", "Condition group"),
+          );
         },
       },
     ],

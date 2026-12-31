@@ -97,7 +97,8 @@ async function contextOf(issues: Issue[]): Promise<Context> {
   return { me, project: home, estimated, detail };
 }
 
-export const openIssueMenu = (targets: Targets, anchor?: Anchor) =>
+/** first 为排在最前的条目。 */
+export const openIssueMenu = (targets: Targets, anchor?: Anchor, first: MenuItem[] = []) =>
   attempt(async () => {
     const issues = listOf(targets);
     const context = await contextOf(issues);
@@ -118,7 +119,7 @@ export const openIssueMenu = (targets: Targets, anchor?: Anchor) =>
           ? tr(`对 ${issues.length} 条任务操作`, `Actions for ${plural(issues.length, "issue")}`)
           : tr("更多操作", "More actions"),
       plain: true,
-      items,
+      items: [...first, ...items],
     });
   });
 

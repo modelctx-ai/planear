@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "wouter";
 import type { Project } from "../../../src/contract/index.ts";
 import { Ring } from "../ui/bits.tsx";
+import { isTouch } from "../ui/hold.ts";
 import { Cell, FieldButton, GroupTitle } from "./cells.tsx";
 import { fieldKey, PROJECT_FIELDS, type ProjectField, setField } from "./fields.tsx";
 import type { Group } from "./query.ts";
@@ -49,7 +50,7 @@ export function ProjectBoard({
                 key={project.id}
                 className="card"
                 data-project={project.key}
-                draggable
+                draggable={!isTouch()}
                 onDragStart={(event) => {
                   event.dataTransfer.effectAllowed = "move";
                   event.dataTransfer.setData("text/plain", project.key);

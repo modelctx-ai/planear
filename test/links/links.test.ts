@@ -32,6 +32,7 @@ const CASES: [url: string, expected: string | null][] = [
   ["https://linear.app/acme/issue/ENG-12/fix-login-loop", "linear issue ENG-12 fix login loop"],
   ["https://linear.app/acme/project/launch-plan-1a2b3c4d5e6f", "linear project - launch plan"],
   [`https://www.notion.so/acme/Launch-Plan-${NOTION_ID}`, "notion page - Launch Plan"],
+  [`https://app.notion.com/p/acme/${NOTION_ID}?source=copy_link`, "notion page - -"],
   [`https://acme.notion.site/${NOTION_ID}?v=1`, "notion database - -"],
   ["https://www.figma.com/design/AbC/Checkout-Flow?node-id=1", "figma design - Checkout Flow"],
   ["https://docs.google.com/spreadsheets/d/abc/edit", "google sheet - -"],

@@ -24,7 +24,7 @@
 | 飞书、Lark | 文档、表格、多维表格、知识库、幻灯片、画板、思维笔记、妙记、表单、文件、文件夹 | 只有类型 |
 | Google 文档、Slack | 文档、表格、幻灯片、表单、文件、文件夹；消息、频道 | 只有类型 |
 
-增加一个平台：在 `src/contract/link-target.ts` 写怎样识别网址，在 `web/src/ui/platforms.tsx` 给图标；要查标题再在 `src/links/platforms.ts` 写怎样查。漏写图标无法通过类型检查。
+增加一个平台：在 `src/contract/link-target.ts` 写怎样识别网址，把官方图标文件放进 `web/src/ui/platforms/` 并在 `web/src/ui/platforms.tsx` 登记，来源和品牌要求见[图标说明](../../web/src/ui/platforms/README.md)；要查标题再在 `src/links/platforms.ts` 写怎样查。漏写图标无法通过类型检查。
 
 ## 数据
 

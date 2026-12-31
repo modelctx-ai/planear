@@ -125,9 +125,10 @@
 .lead {
   white-space: nowrap;
 }
-.lead > svg {
+.lead > :is(svg, img) {
   width: 1em;
   height: 1em;
+  object-fit: contain;
   margin-right: 0.25em;
   vertical-align: -0.14em;
 }

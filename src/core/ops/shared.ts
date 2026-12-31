@@ -13,7 +13,14 @@ import type {
 import { SignalError } from "../../contract/index.ts";
 import type { Database } from "../../db/schema.ts";
 import { readIssueInbox } from "../exchange/inbox.ts";
-import { activeClaim, loadClaim, loadIssue, loadIssueDetail, loadLabels } from "../read.ts";
+import {
+  activeClaim,
+  loadClaim,
+  loadIssue,
+  loadIssueDetail,
+  loadLabels,
+  loadProjectBrief,
+} from "../read.ts";
 import { findIssue, firstStatus, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
 
@@ -41,6 +48,7 @@ export const claimOutcome = (tx: Tx, issue: IssueRow, claimId: string) => ({
   data: async () => ({
     claim: await loadClaim(tx.db, claimId),
     issue: await loadIssueDetail(tx.db, issue.id, tx.now),
+    project: await loadProjectBrief(tx.db, issue.project_id),
   }),
 });
 

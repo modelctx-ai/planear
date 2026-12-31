@@ -163,7 +163,10 @@ export async function resolveFilter(db: Db, filter: Filter): Promise<Filter> {
     const found = await lookup(values);
     const missing = values.filter((value) => !found.has(value));
     if (missing.length > 0) {
-      throw new SignalError("not_found", `筛选条件引用的对象不存在：${missing.join("、")}`, {
+      // 状态、标签、里程碑只写了名称时，给出带前缀的完整写法。
+      const near = [...found.keys()].filter((ref) => missing.some((m) => ref.endsWith(`/${m}`)));
+      const hint = near.length ? `。是否指 ${near.join("、")}` : "";
+      throw new SignalError("not_found", `筛选条件引用的对象不存在：${missing.join("、")}${hint}`, {
         path,
         condition: node,
         missing,

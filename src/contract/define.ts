@@ -13,6 +13,7 @@ export const define = <I extends z.ZodType, O extends z.ZodType>(
 ): Definition<I, O> => ({ summary, input, output });
 
 export const text = z.string().trim().min(1);
+export const Body = text.describe("Markdown。写 @handle 会提醒对方");
 export const IssueKey = text.describe("Issue 的 ID 或编号，如 WEB-42");
 export const ProjectKey = text.describe("项目的 ID 或短码，如 WEB");
 export const MemberKey = text.describe('成员的 ID、@handle，或 "me"');

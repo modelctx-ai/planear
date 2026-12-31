@@ -6,7 +6,9 @@ import {
   type SignalService,
 } from "../contract/index.ts";
 import { countUnread } from "../core/exchange/inbox.ts";
+import { readablePosition } from "../core/read.ts";
 import { parse } from "../core/service.ts";
+import { requireMember, sessionKey } from "../core/tx.ts";
 import { type Db, readOnly } from "../db/open.ts";
 import { listEvents } from "./feed.ts";
 import { viewChanges, viewSnapshot } from "./views.ts";
@@ -19,19 +21,27 @@ export function withEvents(db: Db, service: SignalService): SignalService {
   const query = async (
     ...[actor, name, input]: Parameters<SignalService["query"]>
   ): Promise<ReadResult<unknown>> => {
-    const withUnread = async <T>(result: Promise<T>) => ({
-      ...(await result),
-      unread: await countUnread(db, actor.memberId),
-    });
+    const complete = async <T extends { position: number }>(pending: Promise<T>) => {
+      const result = await pending;
+      const reader = {
+        memberId: actor.memberId,
+        sessionKey: sessionKey(await requireMember(db, actor.memberId), actor),
+      };
+      return {
+        ...result,
+        position: await readablePosition(db, reader, result.position),
+        unread: await countUnread(db, actor.memberId),
+      };
+    };
     switch (name) {
       case "event.list":
-        return withUnread(
+        return complete(
           readOnly(db, (tx) => listEvents(tx, actor.memberId, args("event.list", input))),
         );
       case "view.snapshot":
-        return withUnread(viewSnapshot(db, actor, args("view.snapshot", input)));
+        return complete(viewSnapshot(db, actor, args("view.snapshot", input)));
       case "view.changes":
-        return withUnread(viewChanges(db, actor, args("view.changes", input)));
+        return complete(viewChanges(db, actor, args("view.changes", input)));
       default:
         return service.query(actor, name, input);
     }

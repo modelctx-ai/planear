@@ -170,6 +170,61 @@ test("S07 提问后原会话继续", async () => {
   await w.step(() => w.deliver("codex/a", claim), ["claim.ended delivered", "delivery.submitted"]);
 });
 
+test("查询与不带 notices 的写操作不会越过没看过的人的输入", async () => {
+  const w = await World.sample();
+  const claim = await w.claim("codex/a", "API-8");
+  const { question } = await w.as("codex/a").do("question.ask", ask);
+  await w.as("lead").do("question.answer", { question: question.id, option: 1 });
+  const answered = await w.seq();
+  const codex = { memberId: "codex", session: { key: "a" } };
+  const position = async () =>
+    (await w.service.query(codex, "question.get", { question: question.id })).position;
+  assert.equal(await position(), answered, "已带出答复，可以确认到答复为止");
+
+  await w.as("lead").do("comment.create", { issue: "API-8", body: "空列表也要处理" });
+  assert.equal(await position(), answered, "评论没有带出，停在它之前");
+  const other = await w.as("codex/a").write("issue.create", { project: "API", title: "另一件事" });
+  assert.equal(other.notices, null);
+  assert.ok(other.position <= answered);
+  const facts = await w
+    .as("codex/a")
+    .rejected(
+      "delivery.submit",
+      { claim, readUpTo: await position(), note: "完成" },
+      "unseen_changes",
+    );
+  assert.partialDeepStrictEqual(facts, { unseen: [{ type: "comment" }] });
+
+  const detail = await w.service.query(codex, "issue.get", { issue: "API-8" });
+  assert.equal(detail.position, await w.seq(), "详情已含全部评论");
+  await w
+    .as("codex/a")
+    .do("delivery.submit", { claim, readUpTo: detail.position, note: "已处理空列表" });
+});
+
+test("领取响应带出项目说明和下游等待的结果", async () => {
+  const w = await World.empty();
+  const lead = w.as("lead");
+  await lead.do("project.create", { key: "WEB", name: "网页", description: "代码在 ~/web" });
+  await lead.do("issue.create", { project: "WEB", title: "接口" });
+  const conditions = [{ upstream: "WEB-1", field: "unit", equals: "cent" }];
+  await lead.do("issue.create", { project: "WEB", title: "页面", dependencies: { conditions } });
+  await lead.do("issue.create", {
+    project: "WEB",
+    title: "文档",
+    dependencies: { conditions: [{ upstream: "WEB-1" }] },
+  });
+  const { project, issue } = await w.as("codex/a").do("issue.claim", { issue: "WEB-1" });
+  assert.equal(project.description, "代码在 ~/web");
+  assert.deepEqual(
+    issue.dependents.map((d) => [d.identifier, d.awaits]),
+    [
+      ["WEB-2", [{ field: "unit", equals: "cent" }]],
+      ["WEB-3", []],
+    ],
+  );
+});
+
 test("S08 提问后会话退出，由新会话接上", async () => {
   const w = await World.sample();
   const claim = await w.claim("codex/a", "API-8");

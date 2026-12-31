@@ -143,11 +143,14 @@ test("参数错误指出位置，未知参数被拒绝，且不调用业务层",
   const { call } = await connect(t, service);
   const unknown = failure(await call("issue_claim", { issue: "API-8", force: true }));
   assert.equal(unknown.code, "invalid_input");
-  assert.match(unknown.message, /force/);
+  assert.match(unknown.message, /force.*可用参数：issue、/s);
 
   const filter = { all: [{ field: "phase", op: "in", values: ["doing"] }] };
   const nested = failure(await call("issue_list", { filter }));
   assert.equal(nested.facts.issues[0].path, "filter.all.0.values.0");
+  const wrongOp = { field: "priority", op: "is", value: "high" };
+  const mismatch = failure(await call("issue_list", { filter: wrongOp }));
+  assert.equal(mismatch.facts.issues[0].path, "filter.op", "按 field 选出要报告的那一支");
   assert.deepEqual(calls, []);
 });
 

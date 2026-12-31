@@ -85,11 +85,12 @@ async function objects(): Promise<MenuItem[]> {
 
 export const openPalette = (project: string | undefined) =>
   attempt(async () => {
-    const [target, named, me] = await Promise.all([
-      currentCommands(),
-      objects(),
-      readCached("member.me", {}),
-    ]);
+    // 不等项目和视图读完，否则打开前输入的字会丢。
+    let named: MenuItem[] = [];
+    const loading = attempt(async () => {
+      named = await objects();
+    });
+    const [target, me] = await Promise.all([currentCommands(), readCached("member.me", {})]);
     const itemsOf = (commands: Command[], section: string): MenuItem[] =>
       commands.map(({ name, icon, keys, run }) => ({
         key: name,
@@ -117,16 +118,17 @@ export const openPalette = (project: string | undefined) =>
           return count <= 5;
         });
       },
-      search: async (text) => [
-        ...(await searchAll(text)),
-        {
+      search: async (text) => {
+        const [hits] = await Promise.all([searchAll(text), loading]);
+        const all = {
           key: "search",
           label: tr(`搜索“${text}”`, `Search for “${text}”`),
           icon: <Search />,
           section: 0,
           run: () => navigate(`/search?q=${encodeURIComponent(text)}`),
-        },
-      ],
+        };
+        return [...hits, all];
+      },
     });
     openMenu(
       target ? { ...menu(target.items), target: { name: target.name, clear: menu([]) } } : menu([]),

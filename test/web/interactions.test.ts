@@ -231,6 +231,12 @@ test("项目动态、模板、全局搜索、链接与快捷键帮助", async (t
   await shortcuts.getByText("归档").first().waitFor();
   await page.keyboard.press("Escape");
   await shortcuts.waitFor({ state: "detached" });
+  // 网络慢时，打开后马上输入的字也不能丢。
+  await page.route("**/graphql", async (route) => {
+    if (route.request().postData()?.includes("projectViewList"))
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
   await page.keyboard.press("Control+k");
   await page.keyboard.type("还没定");
   await option(page, "字段还没定").click();

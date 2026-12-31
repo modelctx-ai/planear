@@ -124,7 +124,7 @@ test("筛选、保存视图，再次打开结果相同", async (t) => {
   await page.keyboard.press("Escape");
   await card(page, "WEB-45").waitFor({ state: "detached" });
   const shown = () => page.locator("[data-issue]").count();
-  assert.equal(await shown(), 4);
+  assert.equal(await shown(), 5);
 
   await page.getByRole("button", { name: "保存视图" }).click();
   await page.getByRole("option", { name: "保存为视图" }).click();
@@ -133,7 +133,7 @@ test("筛选、保存视图，再次打开结果相同", async (t) => {
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByRole("heading", { name: "跨项目搜索" }).waitFor();
   await card(page, "API-7").waitFor();
-  assert.equal(await shown(), 4);
+  assert.equal(await shown(), 5);
   const saved = (await world.as("lead").read("view.list", {})).find((v) => v.name === "跨项目搜索");
   assert.equal(saved?.visibility, "shared");
 });
@@ -215,6 +215,7 @@ test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢�
   await page.locator(".event", { hasText: "回复了讨论" }).waitFor();
   await page.getByRole("link", { name: "codex" }).first().click();
   await page.waitForURL(`${app.url}/member/codex`);
+  await page.getByRole("link", { name: "活动" }).click();
   await page.locator(".event", { hasText: "字段命名" }).getByText("发起了讨论").waitFor();
   await page.goto(`${app.url}/issues`);
   await page.getByRole("button", { name: "显示", exact: true }).click();
@@ -223,8 +224,16 @@ test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢�
   await page.getByRole("columnheader", { name: "优先级" }).waitFor();
 
   await page.setViewportSize({ width: 390, height: 800 });
-  const paths = ["/", "/issues", "/issue/WEB-43", "/project/WEB", "/inbox", "/my/created"];
-  paths.push("/projects", "/documents", "/drafts", "/views");
+  const paths = [
+    "/",
+    "/issues",
+    "/issue/WEB-43",
+    "/project/WEB",
+    "/inbox",
+    "/my/created",
+    "/my/activity",
+  ];
+  paths.push("/projects", "/documents", "/drafts", "/views", "/members", "/teams");
   paths.push("/settings", "/settings/labels", "/settings/project/WEB", "/member/codex");
   for (const path of paths) {
     await page.goto(app.url + path);
@@ -239,7 +248,6 @@ test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢�
 test("显示选项：嵌套子任务、隐藏已结束，存入视图后原样打开", async (t) => {
   const { app, world, page } = await openApp(t, browser);
   await page.goto(`${app.url}/issues`);
-  await page.getByRole("button", { name: "移除条件" }).click();
   await card(page, "WEB-44").waitFor();
   await page.getByRole("button", { name: "显示", exact: true }).click();
   const panel = page.getByRole("dialog", { name: "显示" });
@@ -520,6 +528,7 @@ test("成员：新建并拿到一次性令牌，停用后令牌失效且不能�
   await page.getByRole("dialog").getByRole("button", { name: "复制" }).click();
   await page.getByText("已复制").waitFor();
   await page.getByRole("button", { name: "活动" }).click();
+  await page.getByRole("link", { name: "活动" }).click();
   await page.getByText("还没有操作").waitFor();
   await page.getByRole("button", { name: "成员设置" }).click();
   const status = async () =>
@@ -572,7 +581,6 @@ test("筛选：多个标签、或、嵌套与相对日期，存成视图后服�
     assert.equal(shown, wanted);
   };
   await page.goto(`${app.url}/issues`);
-  await page.getByRole("button", { name: "移除条件" }).click();
   await card(page, "WEB-44").waitFor();
 
   // 同时具备两个标签。

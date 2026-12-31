@@ -7,6 +7,21 @@ main:has(.board) {
   flex-direction: column;
   overflow: hidden;
 }
+main:has(.board) .browse-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+main:has(.board) .browse {
+  display: flex;
+}
+main:has(.board) .facets {
+  flex: 0 0 268px;
+  height: 100%;
+}
 .board {
   display: flex;
   flex: 1;
@@ -21,6 +36,62 @@ main:has(.board) {
   flex-direction: column;
   border-radius: var(--radius-panel);
   background: color-mix(in srgb, var(--hover) 60%, var(--page));
+}
+.column .column-menu {
+  opacity: 0;
+}
+.column .group:hover .column-menu,
+.column-menu:focus-visible {
+  opacity: 1;
+}
+.hidden-columns {
+  flex: 0 0 240px;
+}
+.hidden-columns .group {
+  padding: 0 8px;
+  background: none;
+  color: var(--muted);
+}
+.hidden-columns button {
+  width: 100%;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  background: var(--raised);
+}
+.hidden-columns button > svg:last-child {
+  color: var(--muted);
+}
+/* 泳道横贯各列，列名吸在顶部 */
+.board.lanes {
+  display: block;
+  padding-top: 0;
+  overflow: auto;
+}
+.lane-columns {
+  display: flex;
+  gap: 10px;
+  width: max-content;
+}
+.lane-columns.heads {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 12px 0 4px;
+  background: var(--page);
+}
+.lane-columns .cards {
+  min-height: 48px;
+  padding-top: 8px;
+}
+.lane .sub-group {
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  padding: 0;
+}
+.lane .bare::after {
+  content: none;
 }
 .column .group {
   padding: 0 6px 0 12px;

@@ -69,6 +69,7 @@ export const GROUPS: Record<GroupBy["field"], string> = {
   project: tr("项目", "Project"),
   assignee: tr("经办人", "Assignee"),
   priority: tr("优先级", "Priority"),
+  label: tr("标签", "Label"),
   label_group: tr("标签组", "Label group"),
   milestone: tr("里程碑", "Milestone"),
   cycle: tr("周期", "Cycle"),

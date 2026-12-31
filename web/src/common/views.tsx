@@ -28,9 +28,12 @@ export const FavoriteButton = ({
 
 export const DeleteViewButton = ({
   name,
+  back,
   remove,
 }: {
   name: string;
+  /** 删除后回到的页面。 */
+  back: string;
   remove: () => Promise<unknown>;
 }) => (
   <IconButton
@@ -45,7 +48,7 @@ export const DeleteViewButton = ({
             label: tr(`删除“${name}”`, `Delete “${name}”`),
             run: () =>
               void attempt(async () => {
-                navigate("/views");
+                navigate(back);
                 await remove();
               }),
           },

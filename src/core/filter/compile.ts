@@ -199,6 +199,8 @@ function condition(c: FilterCondition, facts: Facts): Where {
       );
     case "label_group":
       return not(hasLabel(sql`l.group_id = ${c.value}`));
+    case "issue":
+      return sql`issue.id in (${list(c.values)})`;
     case "parent":
       return sql`(issue.parent_id is not null and issue.parent_id in (${list(c.values)}))`;
     case "question_addressee":

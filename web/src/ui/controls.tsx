@@ -3,6 +3,7 @@ import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { Sort } from "../../../src/contract/index.ts";
 import { shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
+import { useKeys } from "./keys.ts";
 import { attempt } from "./overlay.tsx";
 
 export function IconButton({
@@ -91,6 +92,7 @@ export function DisplayPanel({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDialogElement>(null);
+  useKeys({ "shift+v": () => setOpen(true) });
   useLayoutEffect(() => {
     const element = box.current;
     const at = root.current?.getBoundingClientRect();

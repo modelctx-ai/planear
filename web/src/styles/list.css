@@ -16,17 +16,24 @@
 main > section > .group {
   position: sticky;
   z-index: 1;
-  top: var(--bar);
+  top: var(--head);
 }
-.page-header:has(.bar + .bar) ~ .list .group {
-  top: calc(var(--bar) * 2 + 1px);
+/* 页头的高度，列表的组标题和统计栏停在它下面 */
+main {
+  --head: var(--bar);
 }
-.group .bare {
+main:has(> .page-header > .bar + .bar) {
+  --head: calc(var(--bar) * 2 + 1px);
+}
+.group .bare,
+.sub-group .bare {
   flex: 1;
   gap: 8px;
   min-height: 34px;
+  color: inherit;
   font-weight: inherit;
 }
+.sub-group .bare:hover,
 .group .bare:hover {
   background: none;
 }
@@ -56,8 +63,34 @@ main > section > .group {
 .row[style] {
   padding-left: calc(16px + var(--depth) * 26px);
 }
-.row.context > * {
+.row.context > :not(.rail) {
   opacity: 0.5;
+}
+/* 从父任务图标下方拉到子任务的折线 */
+.row:has(> .rail) {
+  position: relative;
+}
+.rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(43px + var(--level) * 26px);
+  width: 14px;
+  pointer-events: none;
+}
+.rail.own::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 50% 0;
+  border: solid var(--line);
+  border-width: 0 0 1px 1px;
+  border-bottom-left-radius: 5px;
+}
+.rail.going {
+  border-left: 1px solid var(--line);
+}
+.rail.own.going::before {
+  left: -1px;
 }
 /* 复选框与组名前的箭头、行首图标与组图标各在一条线上 */
 .pickable .pick {
@@ -201,11 +234,23 @@ main > section > .group {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
-  padding: 0 16px 0 38px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
+  min-height: 34px;
+  padding: 0 var(--gutter);
   font-weight: 500;
+}
+.sub-group .icon {
+  margin-right: -5px;
+}
+/* 组名与末尾的新建按钮之间拉一条线 */
+.sub-group .bare::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-left: 4px;
+  background: var(--line);
+}
+[data-over] > .sub-group {
+  background: color-mix(in srgb, var(--accent) 15%, var(--page));
 }
 .sub-issues {
   color: var(--muted);
@@ -235,6 +280,28 @@ main > section > .group {
   min-width: 60px;
   padding: 9px 0;
   font-weight: 500;
+}
+.open-count,
+.avatars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.open-count {
+  justify-content: flex-end;
+  min-width: 40px;
+  font-variant-numeric: tabular-nums;
+}
+.chip.project {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip.project svg {
+  flex: none;
+  width: 12px;
+  color: var(--muted);
 }
 .row-labels {
   display: flex;

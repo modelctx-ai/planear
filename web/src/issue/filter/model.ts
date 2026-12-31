@@ -44,6 +44,7 @@ export const PICKS = {
   cycle: tr("周期", "Cycle"),
   milestone: tr("里程碑", "Milestone"),
   project_label: tr("项目标签", "Project label"),
+  issue: tr("任务", "Issue"),
   parent: tr("父任务", "Parent issue"),
   assignee_kind: tr("经办人类型", "Assignee type"),
   creator_kind: tr("创建者类型", "Creator type"),
@@ -77,7 +78,7 @@ export type Operator = keyof typeof OPERATORS;
 export const operatorsOf = (field: string): Operator[] => {
   if (field === "label") return ["any", "all", "none"];
   if (field === "project_label") return ["any", "none"];
-  if (["claimant_session", "parent", "question_addressee"].includes(field)) return ["in"];
+  if (["claimant_session", "issue", "parent", "question_addressee"].includes(field)) return ["in"];
   return ["in", "not_in"];
 };
 export const ARCHIVED = {

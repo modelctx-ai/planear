@@ -268,6 +268,7 @@ function Values({ of: condition }: { of: FilterCondition }): ReactNode {
         return PRIORITIES[value as Priority];
       case "cycle":
         return value === "current" ? tr("当前周期", "Current cycle") : <CycleName id={value} />;
+      case "issue":
       case "parent":
         return <IssueName id={value} />;
       case "claimant_session":

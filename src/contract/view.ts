@@ -35,7 +35,9 @@ export const ViewDisplay = z.object({
   groupBy: GroupBy.nullable().default(null),
   subGroupBy: GroupBy.nullable()
     .default(null)
-    .describe(tr("列表中的第二层分组", "Second level of grouping in lists")),
+    .describe(
+      tr("第二层分组，看板中为横向泳道", "Second level of grouping. Horizontal lanes on boards"),
+    ),
   sort: z.array(Sort).default([]),
   ended: EndedRange.default("all"),
   subIssues: z.boolean().default(true).describe(tr("显示子任务", "Show sub-issues")),
@@ -47,6 +49,10 @@ export const ViewDisplay = z.object({
     .boolean()
     .default(false)
     .describe(tr("列表中显示空分组", "Show empty groups in lists")),
+  hiddenGroups: z
+    .array(z.string())
+    .default([])
+    .describe(tr("看板中收起的列，为分组值", "Collapsed board columns, as group values")),
   properties: z
     .array(DisplayProperty)
     .nullable()

@@ -126,6 +126,15 @@ function branchName({ identifier, title }: Pick<Issue, "identifier" | "title">) 
   const words = title.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   return [identifier.toLowerCase(), ...words].join("-").slice(0, 60).replace(/-+$/, "");
 }
+/** 有一条还没关注时全部关注，否则全部取消。 */
+const toggleFollow = (issues: Issue[]) =>
+  attempt(async () => {
+    const me = await read("member.me", {});
+    const details = await Promise.all(issues.map(({ id }) => read("issue.get", { issue: id })));
+    const follow = details.some(({ followers }) => !followers.some((m) => m.id === me.id));
+    for (const { id } of issues) await write("follow.set", { issue: id, follow });
+    toast(follow ? tr("已关注", "Following") : tr("已取消关注", "Unfollowed"));
+  });
 const copies = {
   id: (issues: Targets) => copy(joined(issues, (issue) => issue.identifier)),
   link: (issues: Targets) =>
@@ -346,6 +355,7 @@ export function useIssueKeys(issues: Issue[], anchorOf: () => Anchor = () => nul
           i: many((all) => change(all, { assignee: "me" })),
           p: many(openPriorityMenu),
           l: many(openIssueLabelMenu),
+          "shift+s": many(toggleFollow),
           "shift+d": many(openDueMenu),
           "shift+c": many(openCycleMenu),
           "shift+m": many(openMilestoneMenu),

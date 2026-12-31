@@ -76,6 +76,13 @@ async function groupIssues(
       name: "t.key || '/' || g.number",
       position: "g.starts_on",
     },
+    label: {
+      join: sql`left join (select il.issue_id, l.id, l.name from issue_label il
+        join label l on l.id = il.label_id) g on g.issue_id = issue.id`,
+      key: "g.id",
+      name: "g.name",
+      position: "g.name",
+    },
     label_group: {
       join: sql`left join (select il.issue_id, l.id, l.name from issue_label il
         join label l on l.id = il.label_id where l.group_id = ${labelGroup}) g

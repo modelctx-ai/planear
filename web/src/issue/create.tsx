@@ -3,6 +3,7 @@ import { navigate } from "wouter/use-browser-location";
 import type {
   Draft,
   IssueTemplate,
+  Phase,
   Priority,
   Project,
   StatusRef,
@@ -18,10 +19,15 @@ import { Dialog, textOf } from "../ui/dialog.tsx";
 import { attempt, openDialog, toast } from "../ui/overlay.tsx";
 import { isOpen } from "./change.ts";
 
-interface IssueDefaults {
+export interface IssueDefaults {
   project?: string | undefined;
   parent?: string;
   status?: StatusRef;
+  phase?: Phase;
+  priority?: Priority;
+  assignee?: string;
+  labels?: string[];
+  milestone?: string;
   cycle?: string;
   draft?: Draft;
   template?: IssueTemplate;
@@ -70,7 +76,7 @@ function CreateIssue({
     projects.find((p) => p.id === wanted || p.key === wanted)?.id ?? projects[0]?.id ?? "",
   );
   const [chosen, setChosen] = useState<string[]>(
-    fields.labels ?? template?.labels.map((l) => l.id) ?? [],
+    fields.labels ?? defaults.labels ?? template?.labels.map((l) => l.id) ?? [],
   );
   const project = projects.find((p) => p.id === projectId);
   const usable = templates.filter((t) => !t.project || t.project.id === projectId);
@@ -92,7 +98,8 @@ function CreateIssue({
   const openCycles = team ? cycles.filter((c) => !c.closedAt) : [];
   const initial = isOpen(defaults.status?.phase ?? "done")
     ? defaults.status
-    : (statuses?.find((s) => s.id === fields.status) ?? statuses?.find((s) => s.phase === "todo"));
+    : (statuses?.find((s) => s.id === fields.status) ??
+      statuses?.find((s) => s.phase === (defaults.phase ?? "todo")));
   const contentOf = (form: FormData) => {
     const assignee = textOf(form, "assignee");
     const milestone = textOf(form, "milestone");
@@ -212,7 +219,7 @@ function CreateIssue({
         <select
           name="priority"
           aria-label={tr("优先级", "Priority")}
-          defaultValue={fields.priority ?? template?.priority ?? "none"}
+          defaultValue={fields.priority ?? defaults.priority ?? template?.priority ?? "none"}
         >
           {(Object.keys(PRIORITIES) as Priority[]).map((p) => (
             <option key={p} value={p}>
@@ -223,7 +230,7 @@ function CreateIssue({
         <select
           name="assignee"
           aria-label={tr("经办人", "Assignee")}
-          defaultValue={fields.assignee ?? template?.assignee?.id ?? ""}
+          defaultValue={fields.assignee ?? defaults.assignee ?? template?.assignee?.id ?? ""}
         >
           <option value="">{tr("无经办人", "No assignee")}</option>
           {members.map((m) => (
@@ -237,7 +244,7 @@ function CreateIssue({
             key={`milestone ${projectId}`}
             name="milestone"
             aria-label={tr("里程碑", "Milestone")}
-            defaultValue={fields.milestone ?? ""}
+            defaultValue={fields.milestone ?? defaults.milestone ?? ""}
           >
             <option value="">{tr("无里程碑", "No milestone")}</option>
             {project.milestones.map((m) => (

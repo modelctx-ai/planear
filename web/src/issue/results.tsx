@@ -1,5 +1,5 @@
 import { ChevronRight } from "lucide-react";
-import { type HTMLAttributes, useMemo, useState } from "react";
+import { type HTMLAttributes, type ReactNode, useMemo, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { Filter, GroupBy, Issue, ViewDisplay } from "../../../src/contract/index.ts";
 import { issuePath } from "../lib/paths.ts";
@@ -8,11 +8,11 @@ import { attempt } from "../ui/overlay.tsx";
 import { Board } from "./board.tsx";
 import { propertiesOf } from "./display.tsx";
 import { type Manual, reorder, useDrag } from "./drag.ts";
-import { AddToGroup, GroupMark } from "./group.tsx";
+import { AddToGroup, GroupMark, presetOf } from "./group.tsx";
 import { openIssueMenu, useIssueKeys } from "./menu.tsx";
 import { Peek } from "./peek.tsx";
 import { IssueRow, type Picking } from "./row.tsx";
-import { nest, type Section, useKeysOf, useSections } from "./sections.ts";
+import { nest, type Section, useAncestors, useKeysOf, useSections } from "./sections.ts";
 import { SelectionBar } from "./selection.tsx";
 import { TableView } from "./table.tsx";
 
@@ -20,16 +20,18 @@ export function Results({
   items,
   filter,
   display,
+  update,
   project,
 }: {
   items: Issue[];
   filter: Filter;
   display: ViewDisplay;
+  update: (patch: Partial<ViewDisplay>) => void;
   project: string | undefined;
 }) {
   const board = display.layout === "board";
   const groupBy: GroupBy | null = display.groupBy ?? (board ? PHASE : null);
-  const subGroupBy = groupBy && !board ? display.subGroupBy : null;
+  const subGroupBy = groupBy ? display.subGroupBy : null;
   const sections = useSections(items, filter, groupBy, {
     board,
     empty: display.emptyGroups && groupBy !== null,
@@ -37,9 +39,19 @@ export function Results({
   });
   const subSections = useSections(items, filter, subGroupBy);
   const keysOf = useKeysOf();
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string | null>>(new Set());
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const fold = (key: string) => {
+    const next = new Set(collapsed);
+    if (!next.delete(key)) next.add(key);
+    setCollapsed(next);
+  };
   const shown = useMemo(() => propertiesOf(display), [display]);
-  const byId = useMemo(() => new Map(items.map((issue) => [issue.id, issue])), [items]);
+  const nested = display.nested && display.subIssues && display.layout === "list";
+  const ancestors = useAncestors(items, nested);
+  const byId = useMemo(
+    () => new Map([...ancestors, ...items].map((issue) => [issue.id, issue])),
+    [items, ancestors],
+  );
 
   /** 组内再按子分组切开。没有子分组时只有一段。 */
   const parts = (section: Section): Section[] => {
@@ -50,15 +62,16 @@ export function Results({
     });
   };
   const linesOf = (part: Section) =>
-    display.nested && display.subIssues
+    nested
       ? nest(part.items, byId)
-      : part.items.map((issue) => ({ issue, depth: 0, context: false }));
+      : part.items.map((issue) => ({ issue, rails: [], context: false }));
 
   const order = sections.flatMap((section) => {
     if (board) return section.items;
-    if (collapsed.has(section.key)) return [];
+    if (collapsed.has(foldKey(section))) return [];
+    const open = parts(section).filter((part) => !collapsed.has(foldKey(section, part)));
     if (display.layout === "table") return parts(section).flatMap((part) => part.items);
-    const lines = parts(section).flatMap(linesOf);
+    const lines = open.flatMap(linesOf);
     return lines.flatMap((line) => (line.context ? [] : line.issue));
   });
   const [activeId, setActive] = useState<string | null>(null);
@@ -108,7 +121,7 @@ export function Results({
 
   const [sort] = display.sort;
   const manual: Manual = sort?.field === "manual" ? sort.direction : null;
-  const drag = useDrag(groupBy, manual);
+  const drag = useDrag(groupBy, subGroupBy, nested ? null : manual);
   /** 手动排序时在本组内上移或下移一位。 */
   const shift = (by: 1 | -1) => () => {
     if (!active || !manual) return;
@@ -135,7 +148,10 @@ export function Results({
     Space: () => setPeeking(!peeking && active !== undefined),
     Escape: () => (peeking ? setPeeking(false) : clear()),
     Enter: open,
-    o: open,
+    t: () => {
+      const at = sections.find(({ items }) => items.some((issue) => issue.id === activeId));
+      if (at && !board) fold(foldKey(at));
+    },
   });
   const targets = chosen.length ? chosen : active ? [active] : [];
   useIssueKeys(targets, () => {
@@ -154,7 +170,18 @@ export function Results({
       <>
         <Board
           sections={sections}
+          lanes={subGroupBy ? subSections : null}
+          laneItems={(section, lane) =>
+            subGroupBy
+              ? section.items.filter((issue) => keysOf(issue, subGroupBy).includes(lane.key))
+              : section.items
+          }
           groupBy={groupBy}
+          subGroupBy={subGroupBy}
+          hidden={display.hiddenGroups}
+          hide={(hiddenGroups) => update({ hiddenGroups })}
+          collapsed={collapsed}
+          fold={fold}
           project={project}
           shown={shown}
           activeId={active?.id}
@@ -183,64 +210,88 @@ export function Results({
       </>
     );
   }
-  const draggable = !subGroupBy && !display.nested;
   return (
     <div className="list">
       {floating}
-      {sections.map((section) => (
-        <section key={section.key} {...(draggable && drag.group(section.key))}>
-          {groupBy && (
-            <h2 className="group">
-              <button
-                type="button"
-                className="bare"
-                aria-expanded={!collapsed.has(section.key)}
-                onClick={() => {
-                  const next = new Set(collapsed);
-                  if (!next.delete(section.key)) next.add(section.key);
-                  setCollapsed(next);
-                }}
-              >
-                <ChevronRight className="chevron" />
-                <GroupMark section={section} groupBy={groupBy} />
-                {section.name}
-                <span className="count">{section.count}</span>
-              </button>
-              <AddToGroup section={section} groupBy={groupBy} project={project} />
-            </h2>
-          )}
-          {!collapsed.has(section.key) &&
-            parts(section).map((part) => (
-              <div key={part.key}>
-                {subGroupBy && (
-                  <h3 className="sub-group">
-                    <GroupMark section={part} groupBy={subGroupBy} />
-                    {part.name}
-                    <span className="count">{part.count}</span>
-                  </h3>
-                )}
-                {linesOf(part).map(({ issue, depth, context }) => (
-                  <IssueRow
-                    key={issue.id}
-                    issue={issue}
-                    depth={depth}
-                    context={context}
-                    shown={shown}
-                    active={!context && issue.id === active?.id}
-                    {...(!context && {
-                      onActive: () => setActive(issue.id),
-                      picking: pickingOf(issue),
-                      ...(draggable && { drag: drag.item(issue, section.key) as RowProps }),
-                    })}
-                  />
-                ))}
-              </div>
-            ))}
-        </section>
-      ))}
+      {sections.map((section) => {
+        const key = foldKey(section);
+        const preset = groupBy && presetOf(section, groupBy);
+        return (
+          <section key={key} {...(!subGroupBy && drag.group(section.key))}>
+            {groupBy && (
+              <h2 className="group">
+                <Fold open={!collapsed.has(key)} toggle={() => fold(key)}>
+                  <GroupMark section={section} groupBy={groupBy} />
+                  {section.name}
+                  <span className="count">{section.count}</span>
+                </Fold>
+                <AddToGroup presets={[preset]} project={project} />
+              </h2>
+            )}
+            {!collapsed.has(key) &&
+              parts(section).map((part) => {
+                const partKey = foldKey(section, part);
+                const lane = subGroupBy ? part.key : null;
+                return (
+                  <div key={partKey} {...(subGroupBy && drag.group(section.key, lane))}>
+                    {subGroupBy && (
+                      <h3 className="sub-group">
+                        <Fold open={!collapsed.has(partKey)} toggle={() => fold(partKey)}>
+                          <GroupMark section={part} groupBy={subGroupBy} />
+                          {part.name}
+                          <span className="count">{part.count}</span>
+                        </Fold>
+                        <AddToGroup
+                          presets={[preset, presetOf(part, subGroupBy)]}
+                          project={project}
+                        />
+                      </h3>
+                    )}
+                    {!collapsed.has(partKey) &&
+                      linesOf(part).map(({ issue, rails, context }) => (
+                        <IssueRow
+                          key={issue.id}
+                          issue={issue}
+                          rails={rails}
+                          context={context}
+                          shown={shown}
+                          active={!context && issue.id === active?.id}
+                          {...(!context && {
+                            onActive: () => setActive(issue.id),
+                            picking: pickingOf(issue),
+                            drag: drag.item(issue, section.key, lane) as RowProps,
+                          })}
+                        />
+                      ))}
+                  </div>
+                );
+              })}
+          </section>
+        );
+      })}
     </div>
   );
 }
+
+/** 收起状态的键，子组连同所在的组。 */
+const foldKey = (section: Section, part?: Section) =>
+  part && part !== section ? `${section.key}/${part.key}` : `${section.key}`;
+
+const Fold = ({
+  open,
+  toggle,
+  children,
+}: {
+  open: boolean;
+  toggle: () => void;
+  children: ReactNode;
+}) => (
+  <button type="button" className="bare" aria-expanded={open} onClick={toggle}>
+    <ChevronRight className="chevron" />
+    {children}
+  </button>
+);
+
 const PHASE: GroupBy = { field: "phase" };
 type RowProps = HTMLAttributes<HTMLDivElement>;
 const rowOf = (issue: Issue) => document.querySelector(`[data-issue="${issue.identifier}"]`);

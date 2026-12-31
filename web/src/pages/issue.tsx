@@ -74,7 +74,13 @@ function Detail({ issue }: { issue: IssueDetail }) {
             <QuestionCard key={q.id} question={q} keyed={open.length === 1} />
           ))}
           {pending.map((d) => (
-            <DeliveryCard key={d.id} issue={issue} delivery={d} acceptance={issue.acceptance} />
+            <DeliveryCard
+              key={d.id}
+              issue={issue}
+              delivery={d}
+              acceptance={issue.acceptance}
+              keyed
+            />
           ))}
           <Editable
             label={tr("描述", "Description")}

@@ -90,6 +90,55 @@ test("首页验收：退回须写原因，通过后离开待验收", async (t) =
   assert.deepEqual((await world.issue("WEB-43")).result?.fields, { copy: "带建议" });
 });
 
+test("首页只用键盘连续处理，结果停留片刻，较多时收起其余", async (t) => {
+  const { world, page } = await openApp(t, browser);
+  await world.pending("API-7");
+  const conditions = [{ upstream: "API-7" }];
+  for (let i = 0; i < 6; i++)
+    await world.as("lead").do("issue.create", {
+      project: "WEB",
+      title: `等接口 ${i}`,
+      dependencies: { mode: "all", conditions },
+    });
+  await page.getByRole("link", { name: "另外 2 条" }).waitFor();
+  await page.locator(".question.open").waitFor();
+  await page.keyboard.press("j");
+  await page.keyboard.press("2");
+  await page.locator("details.question summary").getByText("带建议").waitFor();
+  assert.equal((await world.issue("WEB-43")).questions[0]?.answers[0]?.option, 1);
+
+  // 当前行已落到下一条，先退回看表单，再通过。
+  await page.locator(".attention .row.active", { hasText: "API-7" }).waitFor();
+  await page.keyboard.press("Alt+Backspace");
+  await page.getByLabel("退回原因").press("Escape");
+  await page.getByLabel("退回原因").waitFor({ state: "detached" });
+  await page.keyboard.press("Alt+Enter");
+  await page.getByText("已通过").waitFor();
+  assert.equal((await world.issue("API-7")).phase, "done");
+  await page.getByText("已通过").waitFor({ state: "detached" });
+});
+
+test("评论转为子任务，替别人关注", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await world.as("lead").do("comment.create", { issue: "WEB-42", body: "还要支持多字段" });
+  await page.goto(`${app.url}/issue/WEB-42`);
+  await page.locator(".comment").getByRole("button", { name: "更多操作" }).click();
+  await page.getByRole("option", { name: "用它新建子任务…" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("标题").fill("多字段高亮");
+  await dialog.getByRole("button", { name: "新建任务" }).click();
+  await dialog.waitFor({ state: "detached" });
+  const [child] = (await world.issue("WEB-42")).children;
+  assert.equal(child?.title, "多字段高亮");
+  assert.equal((await world.issue(child?.id ?? "")).description, "还要支持多字段");
+
+  await page.getByRole("button", { name: /^关注者/ }).click();
+  await page.getByRole("option", { name: "design" }).click();
+  await page.getByRole("button", { name: /^关注者.*design/ }).waitFor();
+  const { followers } = await world.issue("WEB-42");
+  assert.ok(followers.some(({ handle }) => handle === "design"));
+});
+
 test("看板拖动执行真实操作，被拒绝时留在原位", async (t) => {
   const { app, world, page } = await openApp(t, browser);
   await page.goto(`${app.url}/project/WEB/issues`);

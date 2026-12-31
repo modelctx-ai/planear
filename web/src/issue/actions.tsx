@@ -171,6 +171,37 @@ const toggleFollow = (issues: Issue[]) =>
     toast(follow ? tr("已关注", "Following") : tr("已取消关注", "Unfollowed"));
   });
 
+/** 选择关注者，可连着选。 */
+export async function followersMenu(issue: IssueDetail): Promise<Menu> {
+  const members = await read("member.list", {});
+  const following = new Set(issue.followers.map(({ id }) => id));
+  const order = new Set(following);
+  const toggle = (member: string) => {
+    const follow = !following.delete(member);
+    if (follow) following.add(member);
+    void attempt(() => write("follow.set", { issue: issue.id, member, follow }));
+  };
+  return {
+    placeholder: tr("关注者", "Followers"),
+    items: () =>
+      members
+        .filter((member) => !member.disabled || order.has(member.id))
+        .toSorted(
+          (a, b) =>
+            Number(order.has(b.id)) - Number(order.has(a.id)) || a.name.localeCompare(b.name),
+        )
+        .map((member) => ({
+          key: member.id,
+          words: member.handle,
+          label: member.name,
+          icon: <Avatar member={member} />,
+          selected: following.has(member.id),
+          stay: true,
+          run: () => toggle(member.id),
+        })),
+  };
+}
+
 /** 到时间在自己的收件箱提醒。 */
 export async function reminderMenu(targets: Targets): Promise<Menu> {
   const issues = listOf(targets).map((issue) => issue.id);

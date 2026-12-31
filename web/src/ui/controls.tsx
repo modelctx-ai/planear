@@ -1,5 +1,5 @@
 import { Plus, SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Sort } from "../../../src/contract/index.ts";
 import { shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
@@ -335,5 +335,33 @@ export function AddLine({
         onKeyDown={(event) => event.key === "Escape" && onLeave?.()}
       />
     </form>
+  );
+}
+
+/** 过长时先显示三行，点开看全文。样式只在首页的卡片中截断。 */
+export function Clamp({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const { current } = box;
+    if (!current || open) return;
+    const watch = new ResizeObserver(() =>
+      setLong(current.scrollHeight > current.clientHeight + 4),
+    );
+    watch.observe(current);
+    return () => watch.disconnect();
+  }, [open]);
+  return (
+    <>
+      <div ref={box} className={`clamp${open ? " open" : ""}${long ? " long" : ""}`}>
+        {children}
+      </div>
+      {long && !open && (
+        <button type="button" className="quiet more-text" onClick={() => setOpen(true)}>
+          {tr("展开", "Show more")}
+        </button>
+      )}
+    </>
   );
 }

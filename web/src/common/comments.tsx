@@ -121,6 +121,7 @@ export function Post({
   lead,
   actions,
   link,
+  more = [],
 }: {
   post: PostData;
   save: (body: string) => Promise<unknown>;
@@ -130,6 +131,8 @@ export function Post({
   actions?: ReactNode;
   /** 所在页面的路径，用来复制链接。 */
   link?: string | undefined;
+  /** 「⋯」中的其他操作。 */
+  more?: MenuItem[] | undefined;
 }) {
   const { data: me } = useRead("member.me", {});
   const [draft, setDraft] = useState<string | null>(null);
@@ -148,6 +151,7 @@ export function Post({
       label: tr("复制链接", "Copy link"),
       run: () => void copy(`${location.origin}${link}#${post.id}`),
     },
+    ...more,
     own &&
       remove && {
         key: "delete",
@@ -251,11 +255,14 @@ export function Thread({
   replies,
   link,
   reply,
+  moreOf,
 }: {
   root: AnyComment;
   replies: AnyComment[];
   link?: string;
   reply: (body: string) => Promise<unknown>;
+  /** 每条评论「⋯」中的其他操作。 */
+  moreOf?: (comment: AnyComment) => MenuItem[];
 }) {
   const [replying, setReplying] = useState(false);
   const all = [root, ...replies];
@@ -269,6 +276,7 @@ export function Thread({
       save={(text) => write("comment.update", { comment: comment.id, body: text })}
       remove={() => write("comment.delete", { comment: comment.id })}
       actions={actions}
+      more={moreOf?.(comment)}
     />
   );
   const answer = resolved?.replyId ? replies.find((r) => r.id === resolved.replyId) : undefined;

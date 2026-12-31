@@ -38,10 +38,10 @@ import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { type Menu, type MenuItem, openDialog, openMenu, showMenu } from "../ui/overlay.tsx";
 import { Value } from "../ui/value.tsx";
-import { reminderMenu } from "./actions.tsx";
+import { followersMenu, reminderMenu } from "./actions.tsx";
 import { commit, inputOf, updateIssue } from "./change.ts";
 import { estimateMenu, pointsName, useEstimated } from "./estimate.tsx";
-import { groupMenu, perform } from "./menu.tsx";
+import { groupMenu } from "./menu.tsx";
 import {
   assigneeMenu,
   cycleMenu,
@@ -274,12 +274,11 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         <button
           type="button"
           className="quiet followers"
-          title={tr("关注或取消关注 ⇧S", "Follow or unfollow ⇧S")}
           aria-label={tr(
             `关注者：${list(issue.followers.map((m) => m.name))}`,
             `Followers: ${list(issue.followers.map((m) => m.name))}`,
           )}
-          onClick={() => void perform("follow", [issue])}
+          onClick={(event) => void showMenu(followersMenu(issue), event.currentTarget)}
         >
           <Eye />
           {issue.followers.map((member) => (

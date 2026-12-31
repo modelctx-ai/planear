@@ -1,5 +1,5 @@
-import type { EventPayloads } from "../../../contract/index.ts";
-import { addDays, dayOf, inOrder } from "../../filter/day.ts";
+import { type EventPayloads, nextCycle } from "../../../contract/index.ts";
+import { dayOf, inOrder } from "../../filter/day.ts";
 import { countMembers } from "../../read/completion.ts";
 import { readWorkspace } from "../../read/workspace.ts";
 import { newId, type Row, type Tx } from "../../tx.ts";
@@ -83,28 +83,19 @@ export async function closeCycle(tx: Tx, cycle: Row<"cycle">, destination: strin
   return unfinished.length;
 }
 
-/** 不早于 date 的第一个星期几。weekday 以 1 为周一。 */
-function nextWeekday(date: string, weekday: number): string {
-  const day = new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
-  return addDays(date, (weekday - day + 7) % 7);
-}
-
 /** 按团队的设置补足以后的周期，并结束已经到期的。没有要做的就什么也不写。 */
 export async function runCycleSchedule(tx: Tx, team: Row<"team">) {
   if (!team.cycle_weeks) return;
   const now = await today(tx);
-  const cooldown = team.cycle_cooldown_weeks * 7;
-  const length = team.cycle_weeks * 7;
+  const schedule = {
+    weeks: team.cycle_weeks,
+    startDay: team.cycle_start_day,
+    cooldownWeeks: team.cycle_cooldown_weeks,
+  };
   const cycles = await cyclesOf(tx, team.id);
   while (cycles.filter((c) => !c.closed_at && c.starts_on > now).length < team.cycle_upcoming) {
-    const last = cycles.at(-1);
-    let start = nextWeekday(last ? addDays(last.ends_on, 1 + cooldown) : now, team.cycle_start_day);
-    // 停用一段时间后再启用，不补已经过去的周期。
-    while (addDays(start, length - 1) < now) start = addDays(start, length + cooldown);
-    const cycle = draftCycle(tx, team.id, cycles, {
-      starts_on: start,
-      ends_on: addDays(start, length - 1),
-    });
+    const { startsOn, endsOn } = nextCycle(schedule, now, cycles.at(-1)?.ends_on);
+    const cycle = draftCycle(tx, team.id, cycles, { starts_on: startsOn, ends_on: endsOn });
     await insertCycle(tx, cycle);
     cycles.push(cycle);
   }

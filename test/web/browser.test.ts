@@ -1137,3 +1137,61 @@ test("鼠标停在正文的链接上，可改文字和网址，也可取消链�
   await page.getByRole("link", { name: "线上现象", exact: true }).waitFor();
   assert.deepEqual((await world.issue("WEB-45")).links, [{ title: "线上现象", url: issue }]);
 });
+
+test("定时重复、提醒、删除与恢复", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.getByRole("button", { name: "更多操作" }).click();
+  await page.getByRole("option", { name: "定时重复" }).click();
+  await page.getByRole("option", { name: "每 2 周" }).click();
+  await page.getByRole("button", { name: "定时重复" }).click();
+  await page.getByLabel("间隔").fill("3");
+  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByText("每 3 周", { exact: true }).waitFor();
+  assert.deepEqual((await world.issue("WEB-45")).recurrence?.every, { count: 3, unit: "week" });
+
+  await page.keyboard.press("Shift+H");
+  await page.getByRole("option", { name: /明天早上/ }).click();
+  await page.getByRole("button", { name: "提醒", exact: true }).click();
+  await page.getByRole("option", { name: "取消提醒" }).click();
+  await page.getByRole("button", { name: "提醒", exact: true }).waitFor({ state: "detached" });
+
+  await page.goto(`${app.url}/settings/recurring`);
+  await page.getByRole("button", { name: "停止重复" }).click();
+  await page.getByRole("option", { name: /停止/ }).click();
+  await page.getByText("在任务的菜单中选「定时重复」").waitFor();
+
+  await page.goto(`${app.url}/issue/API-8`);
+  await page.getByRole("button", { name: "更多操作" }).waitFor();
+  await page.keyboard.press("Control+Backspace");
+  await page.getByText("已删除 API-8").waitFor();
+  await page.getByRole("button", { name: "撤销" }).click();
+  await page.getByText("已删除", { exact: true }).waitFor({ state: "detached" });
+  await page.keyboard.press("Control+Backspace");
+  await page.goto(`${app.url}/archive/deleted`);
+  await card(page, "API-8").click({ button: "right" });
+  await page.getByRole("option", { name: "恢复" }).click();
+  await card(page, "API-8").waitFor({ state: "detached" });
+  assert.equal((await world.issue("API-8")).deletedAt, null);
+});
+
+test("项目归档后离开侧栏，在归档页恢复；周期自动排期", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead/b");
+  for (const issue of ["API-7", "API-8"]) await lead.do("issue.cancel", { issue, reason: "不做" });
+  const { version } = await lead.read("project.get", { project: "API" });
+  await lead.do("project.update", { project: "API", version, state: "completed" });
+  await page.goto(`${app.url}/settings/project/API`);
+  await page.getByRole("button", { name: "归档项目" }).click();
+  await page.getByRole("link", { name: "接口建设" }).waitFor();
+  await page.getByRole("button", { name: "恢复" }).click();
+  await page.getByText("没有归档的项目").waitFor();
+
+  await lead.do("team.create", { key: "FE", name: "前端", members: ["me"] });
+  await page.goto(`${app.url}/settings/teams`);
+  await page.getByRole("switch", { name: "自动排周期" }).click();
+  await page.getByLabel("时长").selectOption("1 周");
+  await until(page, `document.querySelector('[aria-label="时长"]')?.value === "1"`);
+  const cycles = await lead.read("cycle.list", { team: "FE" });
+  assert.equal(cycles.length, 2);
+});

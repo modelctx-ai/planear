@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { MemberKind } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
 import {
+  createAutomation,
   createCredential,
   createMember,
   createService,
@@ -142,6 +143,7 @@ async function createSignalService(db: Db) {
   return {
     files,
     target,
+    automate: createAutomation({ db, onCommit: projectViews }),
     service: withCredentials(
       db,
       withLinks(db, withFiles(files, withEvents(db, core)), linkSettings()),
@@ -149,10 +151,24 @@ async function createSignalService(db: Db) {
   };
 }
 
+/** 立即执行一次，之后每分钟一次，不重叠。返回的函数停止并等待手头的一次结束。 */
+function everyMinute(task: () => Promise<void>): () => Promise<void> {
+  let running = Promise.resolve();
+  const run = () => {
+    running = running.then(task).catch((error) => console.error(error));
+  };
+  run();
+  const timer = setInterval(run, 60_000);
+  return () => {
+    clearInterval(timer);
+    return running;
+  };
+}
+
 async function serve(db: Db) {
   const host = process.env.HOST ?? "127.0.0.1";
   const port = Number(process.env.PORT ?? 4000);
-  const { service, files, target } = await createSignalService(db);
+  const { service, files, target, automate } = await createSignalService(db);
   const server = createHttpServer({
     db,
     service,
@@ -184,6 +200,7 @@ async function serve(db: Db) {
     ),
   );
   const stopSettling = keepFilesSettled(files, target.location);
+  const stopAutomation = everyMinute(automate);
 
   await new Promise<void>((resolve) => {
     const stop = () => {
@@ -195,6 +212,7 @@ async function serve(db: Db) {
     process.once("SIGTERM", stop);
   });
   await stopSettling();
+  await stopAutomation();
 }
 
 /** 标准输出只能放协议消息。标准输入关闭即结束。 */

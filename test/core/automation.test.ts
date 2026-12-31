@@ -1,0 +1,225 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createAutomation } from "../../src/core/index.ts";
+import { projectViews } from "../../src/events/index.ts";
+import { World } from "./world.ts";
+
+/** 样例从 1 月 10 日（周六）开始，时区按样例的工作空间。 */
+async function start() {
+  const world = await World.sample(projectViews);
+  const run = createAutomation({
+    db: world.db,
+    now: () => new Date(world.clock),
+    onCommit: projectViews,
+  });
+  const goTo = async (day: string) => {
+    world.clock = Date.parse(`${day}T04:00:00.000Z`);
+    await run();
+  };
+  return { world, lead: world.as("lead"), run, goTo };
+}
+
+const events = async (world: World, type: string) =>
+  (await world.db.selectFrom("event").selectAll().where("type", "=", type).execute()).length;
+
+test("定时任务：截止日过后新建下一条，停机期间只补最近一条，月底不漂移", async () => {
+  const { world, lead, run, goTo } = await start();
+  const { recurrence } = await lead.do("recurrence.create", {
+    issue: "WEB-45",
+    every: { unit: "month" },
+    firstDue: "2026-01-31",
+  });
+  assert.equal(recurrence.nextDue, "2026-02-28");
+  assert.equal((await world.issue("WEB-45")).dueDate, "2026-01-31");
+  assert.deepEqual((await world.issue("WEB-45")).recurrence?.every, { unit: "month", count: 1 });
+  await lead.rejected(
+    "recurrence.create",
+    { issue: "WEB-45", every: { unit: "day" } },
+    "invalid_input",
+  );
+  const copies = async () =>
+    (
+      await lead.read("issue.list", { sort: [{ field: "created", direction: "asc" }] })
+    ).items.filter((issue) => issue.title === recurrence.title);
+  await goTo("2026-01-31");
+  assert.equal((await copies()).length, 1);
+  await goTo("2026-02-01");
+  await run();
+  const [, second] = await copies();
+  assert.equal(second?.dueDate, "2026-02-28");
+  assert.equal(second?.creator.handle, "lead");
+  assert.deepEqual(second?.labels, recurrence.labels);
+
+  await goTo("2026-06-15");
+  assert.deepEqual(
+    (await copies()).map((issue) => issue.dueDate),
+    ["2026-01-31", "2026-02-28", "2026-06-30"],
+  );
+  const [current] = await lead.read("recurrence.list", { project: "WEB" });
+  assert.equal(current?.nextDue, "2026-07-31");
+
+  // 改内容只影响以后的；停止后不再新建。
+  await lead.do("recurrence.update", {
+    recurrence: recurrence.id,
+    version: current?.version ?? 0,
+    title: "新标题",
+    every: { unit: "week", count: 2 },
+  });
+  const [changed] = await lead.read("recurrence.list", {});
+  assert.deepEqual([changed?.title, changed?.nextDue], ["新标题", "2026-07-14"]);
+  await lead.do("recurrence.delete", { recurrence: recurrence.id });
+  await goTo("2026-09-01");
+  assert.equal((await copies()).length, 3);
+  assert.equal((await world.issue("WEB-45")).recurrence, null);
+});
+
+test("周期自动排期：补足以后的周期，到期结束并移走未完成的，开工的任务自动放入", async () => {
+  const { world, lead, run, goTo } = await start();
+  await lead.do("team.create", { key: "FE", name: "前端" });
+  const { version } = await lead.read("project.get", { project: "WEB" });
+  await lead.do("project.update", { project: "WEB", version, team: "FE" });
+  const { team } = await lead.do("team.update", {
+    team: "FE",
+    cycleSchedule: { weeks: 2, cooldownWeeks: 1, collect: true },
+  });
+  assert.equal(team.cycleSchedule?.upcoming, 2);
+  const cycles = async () =>
+    (await lead.read("cycle.list", { team: "FE" })).map((c) => [c.startsOn, c.endsOn, c.state]);
+  assert.deepEqual(await cycles(), [
+    ["2026-01-12", "2026-01-25", "current"],
+    ["2026-02-02", "2026-02-15", "upcoming"],
+  ]);
+  await goTo("2026-01-12");
+  const before = await world.seq();
+  await run();
+  assert.equal(await world.seq(), before);
+  assert.equal((await cycles()).length, 3);
+
+  await world.claim("frontend/a", "WEB-45");
+  assert.equal((await world.issue("WEB-45")).cycle?.number, 1);
+  await goTo("2026-01-25");
+  assert.equal((await cycles())[0]?.[2], "current");
+  await goTo("2026-01-26");
+  assert.deepEqual(
+    (await cycles()).map((c) => c[2]),
+    ["closed", "current", "upcoming"],
+  );
+  assert.equal((await world.issue("WEB-45")).cycle?.number, 2);
+  // 停用后不再新建，也不再结束。
+  await lead.do("team.update", { team: "FE", cycleSchedule: null });
+  await goTo("2026-05-01");
+  assert.equal((await cycles()).length, 3);
+  // 很久以后再启用：结束过期的，从现在接着排，不补中间的。
+  await lead.do("team.update", { team: "FE", cycleSchedule: { weeks: 1, upcoming: 1 } });
+  const after = await cycles();
+  assert.deepEqual(
+    after.map((c) => c[2]),
+    ["closed", "closed", "closed", "current", "upcoming"],
+  );
+  assert.deepEqual(after.at(-2)?.slice(0, 2), ["2026-04-27", "2026-05-03"]);
+  await world.checkInvariants();
+});
+
+test("到期通知经办人一次，改期后重新通知；自定提醒只送给本人", async () => {
+  const { world, lead, run, goTo } = await start();
+  const { version } = await world.issue("WEB-45");
+  await lead.do("issue.update", { issue: "WEB-45", version, dueDate: "2026-01-12" });
+  await lead.do("issue.assign", { issue: "WEB-45", assignee: "frontend" });
+  await lead.do("reminder.set", { issues: ["WEB-45"], at: "2026-01-12T03:00:00Z" });
+  await lead.rejected(
+    "reminder.set",
+    { issues: ["WEB-45"], at: "2020-01-01T00:00:00Z" },
+    "invalid_input",
+  );
+  const reasons = async (who: string) =>
+    (await world.as(who).read("inbox.list", {})).topics
+      .flatMap((topic) => topic.items)
+      .map((item) => item.reason)
+      .filter((reason) => reason === "due" || reason === "reminder");
+  await goTo("2026-01-11");
+  assert.deepEqual([await reasons("frontend"), await reasons("lead")], [[], []]);
+  await goTo("2026-01-12");
+  await run();
+  assert.deepEqual([await reasons("frontend"), await reasons("lead")], [["due"], ["reminder"]]);
+  assert.deepEqual(await lead.read("reminder.list", {}), []);
+  const current = await world.issue("WEB-45");
+  await lead.do("issue.update", {
+    issue: "WEB-45",
+    version: current.version,
+    dueDate: "2026-01-13",
+  });
+  await goTo("2026-01-13");
+  assert.equal(await events(world, "issue.due"), 2);
+});
+
+test("自动归档：结束满时间且上下级都已结束才归档，默认不开", async () => {
+  const { world, lead, goTo } = await start();
+  await goTo("2026-06-01");
+  assert.equal((await world.issue("WEB-41")).archivedAt, null);
+  await lead.do("workspace.update", { archiveMonths: 3 });
+  // WEB-41 的上级 WEB-40 没有结束。
+  await goTo("2026-06-02");
+  assert.equal((await world.issue("WEB-41")).archivedAt, null);
+  const progress = await world.progress("WEB");
+  const { version } = await world.issue("WEB-41");
+  await lead.do("issue.update", { issue: "WEB-41", version, parent: null });
+  await goTo("2026-06-03");
+  assert.equal((await world.issue("WEB-41")).archivedAt, null);
+  await goTo("2026-10-01");
+  assert.notEqual((await world.issue("WEB-41")).archivedAt, null);
+  // 归档已完成的不降低进度。
+  assert.equal(await world.progress("WEB"), progress);
+});
+
+test("删除：连同下级，只有人能删，恢复后依赖照旧", async () => {
+  const { world, lead } = await start();
+  await world.as("codex").rejected("issue.delete", { issues: ["API-7"] }, "human_required");
+  assert.equal((await world.issue("WEB-42")).blocked, true);
+  await lead.do("issue.delete", { issues: ["API-7"] });
+  assert.equal((await world.issue("WEB-42")).blocked, false);
+  const list = async (value: "only" | "all" | "deleted") =>
+    (await lead.read("issue.list", { filter: { field: "archived", op: "is", value } })).items.map(
+      (issue) => issue.identifier,
+    );
+  assert.deepEqual(await list("deleted"), ["API-7"]);
+  assert.deepEqual(await list("only"), []);
+  assert.ok(!(await list("all")).includes("API-7"));
+  assert.deepEqual(await lead.read("search", { query: "高亮字段" }), []);
+  await lead.rejected("issue.cancel", { issue: "API-7", reason: "不做" }, "invalid_phase");
+  await lead.do("issue.restore", { issue: "API-7" });
+  assert.equal((await world.issue("WEB-42")).blocked, true);
+
+  await lead.rejected("issue.delete", { issues: ["WEB-40"] }, "invalid_phase");
+  const { children: under } = await world.issue("WEB-40");
+  for (const issue of ["WEB-40", ...under.map((child) => child.id)]) {
+    const { claim } = await world.issue(issue);
+    if (claim) await lead.do("claim.revoke", { claim: claim.id, reason: "改做别的" });
+  }
+  const children = under.length;
+  assert.ok(children > 0);
+  await lead.do("issue.delete", { issues: ["WEB-40"] });
+  assert.equal((await list("deleted")).length, children + 1);
+  // 单独恢复下级时离开仍已删除的上级。
+  await lead.do("issue.restore", { issue: "WEB-41" });
+  assert.equal((await world.issue("WEB-41")).parentId, null);
+  await lead.do("issue.restore", { issue: "WEB-40" });
+  assert.deepEqual(await list("deleted"), []);
+  assert.equal((await world.issue("WEB-40")).children.length, children - 1);
+  await world.checkInvariants();
+});
+
+test("项目归档：须已结束且没有未结束的任务，归档后不能新建任务", async () => {
+  const { lead } = await start();
+  await lead.rejected("project.archive", { project: "API" }, "not_allowed");
+  const { version } = await lead.read("project.get", { project: "API" });
+  await lead.do("project.update", { project: "API", version, state: "completed" });
+  await lead.rejected("project.archive", { project: "API" }, "invalid_input");
+  for (const issue of ["API-7", "API-8"]) await lead.do("issue.cancel", { issue, reason: "不做" });
+  await lead.do("project.archive", { project: "API" });
+  const keys = async (archived: boolean) =>
+    (await lead.read("project.list", { archived })).map((project) => project.key);
+  assert.deepEqual([await keys(false), await keys(true)], [["WEB"], ["API"]]);
+  await lead.rejected("issue.create", { project: "API", title: "再来一条" }, "not_allowed");
+  await lead.do("project.restore", { project: "API" });
+  assert.deepEqual(await keys(true), []);
+});

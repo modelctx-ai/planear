@@ -1,4 +1,5 @@
 import {
+  Archive,
   Box,
   ChevronLeft,
   ChevronRight,
@@ -16,6 +17,7 @@ import {
   PencilLine,
   Plus,
   RefreshCw,
+  Repeat,
   Search,
   Settings,
   SlidersHorizontal,
@@ -230,6 +232,9 @@ export function Sidebar({ fold }: { fold: () => void }) {
         <NavItem href="/teams" icon={<UsersRound />}>
           {tr("团队", "Teams")}
         </NavItem>
+        <NavItem href="/archive" under="/archive" icon={<Archive />}>
+          {tr("归档", "Archive")}
+        </NavItem>
       </Group>
       {favorites.length > 0 && (
         <Group id="favorites" name={tr("收藏", "Favorites")}>
@@ -381,6 +386,9 @@ export function SettingsNav() {
       </NavItem>
       <NavItem href="/settings/templates" icon={<LayoutTemplate />}>
         {tr("模板", "Templates")}
+      </NavItem>
+      <NavItem href="/settings/recurring" icon={<Repeat />}>
+        {tr("定时任务", "Recurring issues")}
       </NavItem>
       <NavItem href="/settings/teams" icon={<UsersRound />}>
         {tr("团队", "Teams")}

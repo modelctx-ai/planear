@@ -33,7 +33,24 @@ interface AppliedTemplate {
   assigneeId: string | null;
 }
 
-/** 新建任务时取模板的内容。模板保存后才停用的标签和成员略过，不挡住新建。 */
+/** 保存后才停用的标签和成员略过，不挡住新建。savedLabels 为标签 ID 的 JSON 数组。 */
+export async function usableDefaults(tx: Tx, savedLabels: string, assigneeId: string | null) {
+  const labels = await loadLabels(tx.db, JSON.parse(savedLabels));
+  const assignee = assigneeId
+    ? await tx.db
+        .selectFrom("member")
+        .select("id")
+        .where("id", "=", assigneeId)
+        .where("disabled_at", "is", null)
+        .executeTakeFirst()
+    : null;
+  return {
+    labels: labels.filter((label) => !label.disabled).map((label) => label.id),
+    assigneeId: assignee?.id ?? null,
+  };
+}
+
+/** 新建任务时取模板的内容。 */
 export async function applyTemplate(
   tx: Tx,
   id: string,
@@ -47,21 +64,11 @@ export async function applyTemplate(
       { refs: [row.id] },
     );
   }
-  const labels = await loadLabels(tx.db, JSON.parse(row.labels));
-  const assignee = row.assignee_id
-    ? await tx.db
-        .selectFrom("member")
-        .select("id")
-        .where("id", "=", row.assignee_id)
-        .where("disabled_at", "is", null)
-        .executeTakeFirst()
-    : null;
   return {
     description: row.description,
     acceptance: row.acceptance,
     priority: row.priority,
-    labels: labels.filter((label) => !label.disabled).map((label) => label.id),
-    assigneeId: assignee?.id ?? null,
+    ...(await usableDefaults(tx, row.labels, row.assignee_id)),
   };
 }
 

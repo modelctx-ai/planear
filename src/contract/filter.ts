@@ -158,7 +158,9 @@ export const FilterCondition = z.union([
   z.strictObject({
     field: z.literal("archived"),
     op: z.literal("is"),
-    value: z.enum(["only", "all"]),
+    value: z
+      .enum(["only", "all", "deleted"])
+      .describe(tr("deleted 只列已删除的", "deleted lists only deleted issues")),
   }),
   z.strictObject({
     field: z

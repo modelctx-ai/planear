@@ -146,7 +146,10 @@ export const Milestone = z.object({
   description: z.string(),
   targetDate: z.string().nullable(),
   completion: Completion.describe(
-    tr("其中全部未取消、未归档的任务", "All issues in it that are not canceled or archived"),
+    tr(
+      "其中全部未取消的任务，未完成就归档的不算",
+      "All issues in it that are not canceled. Issues archived before they were done are left out",
+    ),
   ),
 });
 export type Milestone = z.infer<typeof Milestone>;
@@ -182,6 +185,7 @@ export const Project = z.object({
   endedAt: Timestamp.nullable().describe(
     tr("进入已完成或已取消的时间", "Time it was done or canceled"),
   ),
+  archivedAt: Timestamp.nullable(),
 });
 export type Project = z.infer<typeof Project>;
 
@@ -238,6 +242,13 @@ export const Blocker = IssueRef.extend({
 });
 export type Blocker = z.infer<typeof Blocker>;
 
+/** 重复的间隔。 */
+export const Every = z.object({
+  count: z.number().int().min(1).max(99).default(1),
+  unit: z.enum(["day", "week", "month", "year"]),
+});
+export type Every = z.infer<typeof Every>;
+
 export const Issue = IssueRef.extend({
   projectId: z.string(),
   projectKey: z.string(),
@@ -249,8 +260,8 @@ export const Issue = IssueRef.extend({
   parentId: z.string().nullable(),
   subIssues: Completion.describe(
     tr(
-      "直接子任务的完成数，不含已归档和已取消",
-      "Completion of direct sub-issues, excluding archived and canceled ones",
+      "直接子任务的完成数，不含已取消和未完成就归档的",
+      "Completion of direct sub-issues, excluding canceled ones and ones archived before they were done",
     ),
   ),
   dueDate: z.string().nullable(),
@@ -276,6 +287,12 @@ export const Issue = IssueRef.extend({
     tr("进入已完成或已取消的时间", "Time it was done or canceled"),
   ),
   archivedAt: Timestamp.nullable(),
+  deletedAt: Timestamp.nullable().describe(
+    tr(
+      "删除时间，删除的同时视为归档",
+      "When it was deleted. A deleted issue also counts as archived",
+    ),
+  ),
   version: z.number().int(),
   createdAt: Timestamp,
   updatedAt: Timestamp.describe(tr("最近活动时间", "Time of the latest activity")),
@@ -412,6 +429,10 @@ export const IssueDetail = Issue.extend({
   description: z.string(),
   acceptance: z.string(),
   reviewMode: z.object({ override: ReviewMode.nullable(), effective: ReviewMode }),
+  recurrence: z
+    .object({ id: z.string(), every: Every, nextDue: z.string() })
+    .nullable()
+    .describe(tr("所属的定时任务", "The recurring issue it belongs to")),
   parent: IssueRef.nullable(),
   ancestors: z.array(IssueRef).describe(tr("父级路径，最上层在前", "Parent path, topmost first")),
   children: z.array(IssueRef),

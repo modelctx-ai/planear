@@ -84,6 +84,7 @@ export const operatorsOf = (field: string): Operator[] => {
 export const ARCHIVED = {
   only: tr("仅归档", "Archived only"),
   all: tr("含归档", "Including archived"),
+  deleted: tr("已删除", "Deleted"),
 } as const;
 
 export const valuesOf = (condition: Filter | null): string[] =>

@@ -81,6 +81,21 @@ export const projectOperations = {
     }),
     z.object({ project: Project }),
   ),
+
+  "project.archive": define(
+    tr(
+      "归档已完成或已取消的项目，从项目目录隐藏，可恢复。其中须没有未结束的任务",
+      "Archive a completed or canceled project, hiding it from the project list. Can be restored. All of its issues must be closed",
+    ),
+    z.object({ project: ProjectKey }),
+    z.object({ project: Project }),
+  ),
+
+  "project.restore": define(
+    tr("恢复已归档的项目", "Restore an archived project"),
+    z.object({ project: ProjectKey }),
+    z.object({ project: Project }),
+  ),
 } as const satisfies Record<string, Definition>;
 
 export const projectQueries = {
@@ -89,6 +104,7 @@ export const projectQueries = {
     z.object({
       view: text.optional().describe(tr("项目视图 ID", "Project view ID")),
       filter: ProjectFilter.optional().describe(tr("进一步收窄范围", "Narrows the scope further")),
+      archived: z.boolean().default(false).describe(tr("只看已归档的", "Only archived ones")),
     }),
     z.array(Project),
   ),

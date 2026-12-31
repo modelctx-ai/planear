@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  Archive,
   Box,
   CircleCheck,
   CircleUser,
@@ -24,6 +25,7 @@ import { openTemplateMenu } from "../issue/template.tsx";
 import { read, SIGNED_IN, Unauthenticated, useLiveRefresh, useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { useStored } from "../lib/stored.ts";
+import { ArchivePage } from "../pages/archive.tsx";
 import { Discussions } from "../pages/discussions.tsx";
 import { DocumentPage, Documents } from "../pages/documents.tsx";
 import { Drafts } from "../pages/drafts.tsx";
@@ -38,6 +40,7 @@ import { ProjectsPage } from "../pages/projects.tsx";
 import { LabelSettings } from "../pages/settings/labels.tsx";
 import { AccountSettings, MemberPage, MemberSettings } from "../pages/settings/members.tsx";
 import { ProjectSettings } from "../pages/settings/project.tsx";
+import { RecurringSettings } from "../pages/settings/recurring.tsx";
 import { TeamSettings } from "../pages/settings/teams.tsx";
 import { TemplateSettings } from "../pages/settings/templates.tsx";
 import { WorkspaceSettings } from "../pages/settings/workspace.tsx";
@@ -185,6 +188,13 @@ function Workspace() {
           hint: "G E",
           run: () => navigate("/issues"),
         },
+        {
+          key: "archive",
+          icon: <Archive />,
+          label: tr("归档", "Archive"),
+          hint: "G X",
+          run: () => navigate("/archive"),
+        },
         ...(teams ?? []).map((t) => ({
           key: t.id,
           icon: <UsersRound />,
@@ -252,6 +262,7 @@ function Workspace() {
     "g p": () => navigate("/projects"),
     "g d": () => navigate("/documents"),
     "g s": () => navigate("/settings"),
+    "g x": () => navigate("/archive"),
     ...OPEN_KEYS,
   });
 
@@ -339,9 +350,13 @@ function Workspace() {
           <Route path="/settings/templates">
             <TemplateSettings />
           </Route>
+          <Route path="/settings/recurring">
+            <RecurringSettings />
+          </Route>
           <Route path="/settings/project/:key">
             {({ key }) => <ProjectSettings key={key} project={key} />}
           </Route>
+          <Route path="/archive/:tab?">{({ tab }) => <ArchivePage key={tab} tab={tab} />}</Route>
           <Route path="/view/:id">{({ id }) => <ViewPage key={id} id={id} />}</Route>
           <Route path="/issue/:id">{({ id }) => <IssuePage key={id} id={id} />}</Route>
           <Route path="/project/:key">

@@ -1,9 +1,9 @@
-import { type Expression, type SqlBool, sql } from "kysely";
+import type { Expression, SqlBool } from "kysely";
 import type { Completion } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import { required } from "../lookup.ts";
 
-/** 按所在的里程碑或周期统计完成数，数全部未取消、未归档的任务。 */
+/** 按所在的里程碑或周期统计完成数，不只数叶子。 */
 export async function countMembers(
   db: Db,
   column: "milestone_id" | "cycle_id",
@@ -13,12 +13,15 @@ export async function countMembers(
   if (!ids.length) return counts;
   const rows = await db
     .selectFrom("issue")
-    .innerJoin("status", "status.id", "issue.status_id")
-    .select((eb) => [`issue.${column} as id`, "status.phase", eb.fn.countAll<number>().as("count")])
+    .innerJoin("issue_fact", "issue_fact.issue_id", "issue.id")
+    .select((eb) => [
+      `issue.${column} as id`,
+      "issue_fact.phase",
+      eb.fn.countAll<number>().as("count"),
+    ])
     .where(`issue.${column}`, "in", ids)
-    .where("issue.archived_at", "is", null)
-    .where("status.phase", "!=", "canceled")
-    .groupBy([`issue.${column}`, "status.phase"])
+    .where("issue_fact.counted", "=", 1)
+    .groupBy([`issue.${column}`, "issue_fact.phase"])
     .execute();
   for (const row of rows) {
     const count = required(counts, row.id ?? "");
@@ -28,19 +31,16 @@ export async function countMembers(
   return counts;
 }
 
-const LEAF = sql<SqlBool>`(select f.leaf from issue_fact f where f.issue_id = issue.id) = 1`;
-
 /** 有效叶子的完成数。叶子身份按整个项目判断，再与命中结果取交集。 */
 export async function countCompletion(db: Db, where: Expression<SqlBool>): Promise<Completion> {
   const rows = await db
     .selectFrom("issue")
-    .innerJoin("status", "status.id", "issue.status_id")
-    .select((eb) => ["status.phase", eb.fn.countAll<number>().as("count")])
+    .innerJoin("issue_fact", "issue_fact.issue_id", "issue.id")
+    .select((eb) => ["issue_fact.phase", eb.fn.countAll<number>().as("count")])
     .where(where)
-    .where("issue.archived_at", "is", null)
-    .where("status.phase", "!=", "canceled")
-    .where(LEAF)
-    .groupBy("status.phase")
+    .where("issue_fact.counted", "=", 1)
+    .where("issue_fact.leaf", "=", 1)
+    .groupBy("issue_fact.phase")
     .execute();
   const total = rows.reduce((sum, row) => sum + Number(row.count), 0);
   return { done: Number(rows.find((row) => row.phase === "done")?.count ?? 0), total };

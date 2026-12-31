@@ -19,7 +19,13 @@ export type ReactionTarget = Exclude<TextSource["kind"], "question" | "document"
 type Defaulted<T> = ColumnType<T, T | undefined, T>;
 
 export interface Database {
-  workspace: { id: string; name: string; time_zone: string };
+  workspace: {
+    id: string;
+    name: string;
+    time_zone: string;
+    /** 结束多久后自动归档，为空时不自动。 */
+    archive_months: Defaulted<number | null>;
+  };
   member: {
     id: string;
     handle: string;
@@ -91,8 +97,47 @@ export interface Database {
     version: number;
     created_at: string;
     updated_at: string;
+    archived_at: Defaulted<string | null>;
   };
-  team: { id: string; key: string; name: string; description: string; created_at: string };
+  team: {
+    id: string;
+    key: string;
+    name: string;
+    description: string;
+    created_at: string;
+    /** 每个周期几周，为空时不自动排期。 */
+    cycle_weeks: Defaulted<number | null>;
+    /** 1 为周一，7 为周日。 */
+    cycle_start_day: Defaulted<number>;
+    cycle_cooldown_weeks: Defaulted<number>;
+    /** 提前排出几个周期。 */
+    cycle_upcoming: Defaulted<number>;
+    /** 开工和完成的任务自动放入当前周期。 */
+    cycle_collect: Defaulted<Flag>;
+  };
+  recurrence: {
+    id: string;
+    project_id: string;
+    creator_id: string;
+    title: string;
+    description: string;
+    acceptance: string;
+    priority: Priority;
+    labels: string;
+    assignee_id: string | null;
+    review_mode: ReviewMode | null;
+    unit: "day" | "week" | "month" | "year";
+    count: number;
+    /** 各次截止日从这一天起算。 */
+    starts_on: string;
+    /** 最近一条任务的截止日，过了这天就新建下一条。 */
+    last_due: string;
+    next_due: string;
+    version: number;
+    created_at: string;
+    updated_at: string;
+  };
+  reminder: { member_id: string; issue_id: string; remind_at: string };
   team_member: { team_id: string; member_id: string };
   cycle: {
     id: string;
@@ -159,6 +204,11 @@ export interface Database {
     review_mode_by_human: Defaulted<Flag>;
     accepted_delivery_id: string | null;
     archived_at: string | null;
+    /** 删除的任务 archived_at 也不为空。 */
+    deleted_at: Defaulted<string | null>;
+    recurrence_id: Defaulted<string | null>;
+    /** 已按哪个截止日通知过。 */
+    due_notified: Defaulted<string | null>;
     /** 进入已完成或已取消的时间，重新打开后清空。 */
     ended_at: string | null;
     links: Defaulted<string>;
@@ -448,6 +498,7 @@ export interface Database {
     issue_id: string;
     phase: Phase;
     archived_at: string | null;
+    counted: Flag;
     dependencies_satisfied: Flag;
     open_questions: number;
     open_blocking_questions: number;

@@ -11,6 +11,7 @@ import { loadProjects } from "../read/project.ts";
 import { findActiveMember, findProject, findTeam } from "../refs.ts";
 import { isLooser } from "../review-mode.ts";
 import { newId, type Tx } from "../tx.ts";
+import { requireOpenProject, setProjectArchived, unfinishedIn } from "./shared/archive.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { patchEach } from "./shared/issue.ts";
 import { nextLabels } from "./shared/label.ts";
@@ -73,7 +74,9 @@ async function leaveCycles(tx: Tx, projectId: string) {
   );
 }
 
-export const projectOps: Handlers<"project.create" | "project.update"> = {
+export const projectOps: Handlers<
+  "project.create" | "project.update" | "project.archive" | "project.restore"
+> = {
   async "project.create"(tx, args) {
     if (isLooser(args.reviewMode, "peer"))
       tx.requireHuman(
@@ -148,6 +151,7 @@ export const projectOps: Handlers<"project.create" | "project.update"> = {
         },
       );
     }
+    requireOpenProject(project);
     if (args.reviewMode && args.reviewMode !== project.review_mode) {
       tx.requireHuman(
         tr(
@@ -229,6 +233,31 @@ export const projectOps: Handlers<"project.create" | "project.update"> = {
       await tx.emit("project.updated", { projectId: project.id }, { changes });
       if (changes.team) await leaveCycles(tx, project.id);
     }
+    return projectOutcome(tx, project.id);
+  },
+
+  async "project.archive"(tx, args) {
+    const project = await findProject(tx.db, args.project);
+    if (project.archived_at) return projectOutcome(tx, project.id);
+    if (!isClosed(project.state))
+      throw new SignalError(
+        "not_allowed",
+        tr("已完成或已取消的项目才能归档", "Only a completed or canceled project can be archived"),
+      );
+    const unfinished = await unfinishedIn(tx, project.id);
+    if (unfinished.length)
+      throw new SignalError(
+        "invalid_input",
+        tr(`还有 ${unfinished.length} 条任务没有结束`, `Issues still open: ${unfinished.length}`),
+        { refs: unfinished },
+      );
+    await setProjectArchived(tx, project, true);
+    return projectOutcome(tx, project.id);
+  },
+
+  async "project.restore"(tx, args) {
+    const project = await findProject(tx.db, args.project);
+    if (project.archived_at) await setProjectArchived(tx, project, false);
     return projectOutcome(tx, project.id);
   },
 };

@@ -17,8 +17,8 @@ export const Cycle = CycleRef.extend({
     ),
   completion: Completion.describe(
     tr(
-      "其中全部未取消、未归档的任务；已结束的为结束时的数目",
-      "All issues in it that are not canceled or archived. For a completed cycle, the numbers when it was completed",
+      "其中全部未取消的任务，未完成就归档的不算；已结束的为结束时的数目",
+      "All issues in it that are not canceled, leaving out ones archived before they were done. For a completed cycle, the numbers when it was completed",
     ),
   ),
   closedAt: Timestamp.nullable(),

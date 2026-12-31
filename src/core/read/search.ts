@@ -25,7 +25,7 @@ interface Source {
 
 const SOURCES: Record<SearchKind, Source> = {
   project: {
-    from: sql`project p`,
+    from: sql`(select * from project where archived_at is null) p`,
     id: "p.id",
     title: "p.name",
     body: "p.description",
@@ -34,7 +34,7 @@ const SOURCES: Record<SearchKind, Source> = {
     also: ["p.key", "p.goal"],
   },
   issue: {
-    from: sql`issue i`,
+    from: sql`(select * from issue where deleted_at is null) i`,
     id: "i.id",
     title: "i.title",
     body: "i.description",
@@ -60,7 +60,7 @@ const SOURCES: Record<SearchKind, Source> = {
     discussionId: "s.id",
   },
   comment: {
-    from: sql`comment c join issue i on i.id = c.issue_id`,
+    from: sql`comment c join issue i on i.id = c.issue_id and i.deleted_at is null`,
     id: "c.id",
     title: "i.title",
     body: "c.body",

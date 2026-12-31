@@ -1,29 +1,22 @@
-import type { EventPayloads } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import { addDays, dayOf, inOrder } from "../filter/day.ts";
-import { countMembers } from "../read/completion.ts";
+import { addDays, inOrder } from "../filter/day.ts";
 import { loadCycle } from "../read/cycle.ts";
-import { readWorkspace } from "../read/workspace.ts";
 import { currentCycle, findCycle, findTeam } from "../refs.ts";
-import { newId, type Row, type Tx } from "../tx.ts";
+import type { Row, Tx } from "../tx.ts";
+import {
+  closeCycle,
+  cyclesOf,
+  draftCycle,
+  emitCycle,
+  insertCycle,
+  issuesIn,
+  today,
+} from "./shared/cycle.ts";
 import type { Handlers } from "./shared/handlers.ts";
-import { patchEach, UNFINISHED } from "./shared/issue.ts";
+import { patchEach } from "./shared/issue.ts";
 
 const DEFAULT_DAYS = 14;
-
-const today = async (tx: Tx) => dayOf(tx.now, (await readWorkspace(tx.db)).timeZone);
-
-const emit = (
-  tx: Tx,
-  cycle: Pick<Row<"cycle">, "id" | "team_id" | "number">,
-  action: EventPayloads["cycle.updated"]["action"],
-) =>
-  tx.emit(
-    "cycle.updated",
-    { projectId: null },
-    { cycleId: cycle.id, teamId: cycle.team_id, number: cycle.number, action },
-  );
 
 async function findOpen(tx: Tx, args: { team?: string | undefined; cycle: string }) {
   const team = args.team ? await findTeam(tx.db, args.team) : null;
@@ -75,30 +68,11 @@ async function requireFreeDates(tx: Tx, cycle: Omit<Row<"cycle">, "name" | "done
   }
 }
 
-const issuesIn = async (tx: Tx, cycleId: string, unfinishedOnly = false) => {
-  const rows = await tx.db
-    .selectFrom("issue")
-    .innerJoin("status", "status.id", "issue.status_id")
-    .innerJoin("project", "project.id", "issue.project_id")
-    .select("issue.id")
-    .where("issue.cycle_id", "=", cycleId)
-    .$if(unfinishedOnly, (q) => q.where("status.phase", "in", UNFINISHED))
-    .orderBy("project.key")
-    .orderBy("issue.number")
-    .execute();
-  return rows.map((row) => row.id);
-};
-
 export const cycleOps: Handlers<"cycle.create" | "cycle.update" | "cycle.close" | "cycle.delete"> =
   {
     async "cycle.create"(tx, args) {
       const team = await findTeam(tx.db, args.team);
-      const existing = await tx.db
-        .selectFrom("cycle")
-        .selectAll()
-        .where("team_id", "=", team.id)
-        .orderBy("starts_on")
-        .execute();
+      const existing = await cyclesOf(tx, team.id);
       const last = existing.at(-1);
       const now = await today(tx);
       const next = last ? addDays(last.ends_on, 1) : now;
@@ -106,21 +80,10 @@ export const cycleOps: Handlers<"cycle.create" | "cycle.update" | "cycle.close" 
       const days = last
         ? (Date.parse(last.ends_on) - Date.parse(last.starts_on)) / 86_400_000
         : DEFAULT_DAYS - 1;
-      const cycle = {
-        id: newId("cyc"),
-        team_id: team.id,
-        number: Math.max(0, ...existing.map((c) => c.number)) + 1,
-        starts_on: startsOn,
-        ends_on: args.endsOn ?? addDays(startsOn, days),
-        closed_at: null,
-        created_at: tx.at,
-      };
+      const dates = { starts_on: startsOn, ends_on: args.endsOn ?? addDays(startsOn, days) };
+      const cycle = draftCycle(tx, team.id, existing, dates, args.name ?? null);
       await requireFreeDates(tx, cycle);
-      await tx.db
-        .insertInto("cycle")
-        .values({ ...cycle, name: args.name ?? null, done: null, total: null })
-        .execute();
-      await emit(tx, cycle, "created");
+      await insertCycle(tx, cycle);
       return { data: async () => ({ cycle: await loadCycle(tx.db, cycle) }) };
     },
 
@@ -139,7 +102,7 @@ export const cycleOps: Handlers<"cycle.create" | "cycle.update" | "cycle.close" 
           .set({ name: next.name, starts_on: next.starts_on, ends_on: next.ends_on })
           .where("id", "=", cycle.id)
           .execute();
-        await emit(tx, cycle, "edited");
+        await emitCycle(tx, cycle, "edited");
       }
       return { data: async () => ({ cycle: await loadCycle(tx.db, cycle) }) };
     },
@@ -164,7 +127,6 @@ export const cycleOps: Handlers<"cycle.create" | "cycle.update" | "cycle.close" 
         );
       }
       const unfinished = await issuesIn(tx, cycle.id, true);
-      const [completion] = (await countMembers(tx.db, "cycle_id", [cycle.id])).values();
       let destination: string | null = null;
       if (args.moveTo) {
         destination = (await findOpen(tx, { team: cycle.team_id, cycle: args.moveTo })).id;
@@ -195,26 +157,13 @@ export const cycleOps: Handlers<"cycle.create" | "cycle.update" | "cycle.close" 
         }
         destination = following.id;
       }
-      await tx.db
-        .updateTable("cycle")
-        .set({
-          closed_at: tx.at,
-          ends_on: inOrder(cycle.ends_on, now)[0],
-          done: completion?.done ?? 0,
-          total: completion?.total ?? 0,
-        })
-        .where("id", "=", cycle.id)
-        .execute();
-      await emit(tx, cycle, "closed");
-      await patchEach(tx, unfinished, { cycle_id: destination });
-      return {
-        data: async () => ({ cycle: await loadCycle(tx.db, cycle), moved: unfinished.length }),
-      };
+      const moved = await closeCycle(tx, cycle, destination);
+      return { data: async () => ({ cycle: await loadCycle(tx.db, cycle), moved }) };
     },
 
     async "cycle.delete"(tx, args) {
       const cycle = await findOpen(tx, args);
-      await emit(tx, cycle, "deleted");
+      await emitCycle(tx, cycle, "deleted");
       await patchEach(tx, await issuesIn(tx, cycle.id), { cycle_id: null });
       await tx.db.deleteFrom("cycle").where("id", "=", cycle.id).execute();
       return { data: async () => ({ id: cycle.id }) };

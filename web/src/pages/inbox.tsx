@@ -1,31 +1,25 @@
 import {
   AlarmClock,
   Archive,
+  Calendar,
   CheckCheck,
   ChevronLeft,
   CircleDot,
   Ellipsis,
   Inbox,
 } from "lucide-react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { InboxReason, InboxTopic, Project } from "../../../src/contract/index.ts";
+import { openLaterMenu } from "../common/later.tsx";
 import { MarkdownLine } from "../common/markdown.tsx";
 import { useRead, write } from "../lib/api.ts";
-import { REGION, tr } from "../lib/i18n.ts";
+import { tr } from "../lib/i18n.ts";
 import { Thread } from "../project/discussion.tsx";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
-import { Dialog, textOf } from "../ui/dialog.tsx";
 import { HealthIcon, PhaseIcon } from "../ui/icons.tsx";
 import { useKeys } from "../ui/keys.ts";
-import {
-  type Anchor,
-  attempt,
-  type MenuItem,
-  openDialog,
-  openMenu,
-  pointOf,
-} from "../ui/overlay.tsx";
+import { type Anchor, attempt, type MenuItem, openMenu, pointOf } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader } from "../ui/page.tsx";
 import { DocumentPage } from "./documents.tsx";
 import { IssuePage } from "./issue.tsx";
@@ -38,6 +32,13 @@ const REASONS: Record<InboxReason, string> = {
   follow: tr("有更新", "posted an update"),
   assignment: tr("交给你", "assigned you"),
   update: tr("发布了项目动态", "posted a project update"),
+  due: tr("到了截止日", "is due"),
+  reminder: tr("你设的提醒", "your reminder"),
+};
+/** 到时间自动发出的，没有人，摘要也只是任务标题。 */
+const SYSTEM: Partial<Record<InboxReason, ReactNode>> = {
+  due: <Calendar />,
+  reminder: <AlarmClock />,
 };
 const keyOf = (topic: InboxTopic) =>
   (topic.issue ?? topic.discussion ?? topic.document ?? topic.projectUpdate)?.id;
@@ -50,65 +51,13 @@ function titleOf(topic: InboxTopic, projects: Project[]) {
   return (topic.discussion ?? topic.document)?.title;
 }
 
-/** 几天后的某个整点。 */
-const at = (days: number, hour: number) => {
-  const time = new Date();
-  time.setDate(time.getDate() + days);
-  time.setHours(hour, 0, 0, 0);
-  return time;
-};
 const snooze = (topic: InboxTopic, until: Date | null) =>
   attempt(() =>
     write("inbox.snooze", { items: idsOf(topic), until: until?.toISOString() ?? null }),
   );
 
-function openSnoozeMenu(topic: InboxTopic, anchor?: Anchor) {
-  const toMonday = (8 - new Date().getDay()) % 7 || 7;
-  const options: [string, Date][] = [
-    [tr("一小时后", "In one hour"), new Date(Date.now() + 3_600_000)],
-    [tr("明天", "Tomorrow"), at(1, 9)],
-    [tr("下周一", "Next Monday"), at(toMonday, 9)],
-    [tr("一个月后", "In a month"), at(30, 9)],
-  ];
-  const format = { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" } as const;
-  openMenu({
-    anchor,
-    placeholder: tr("稍后提醒", "Snooze until"),
-    items: [
-      ...options.map(([label, until]) => ({
-        key: label,
-        label,
-        hint: until.toLocaleString(REGION, format),
-        run: () => void snooze(topic, until),
-      })),
-      {
-        key: "custom",
-        label: tr("选择时间", "Pick a time"),
-        run: () =>
-          openDialog(
-            <Dialog
-              title={tr("稍后提醒", "Snooze until")}
-              submit={tr("保存", "Save")}
-              onSubmit={(form) =>
-                write("inbox.snooze", {
-                  items: idsOf(topic),
-                  until: new Date(textOf(form, "until")).toISOString(),
-                })
-              }
-            >
-              <input
-                type="datetime-local"
-                name="until"
-                required
-                data-focus
-                aria-label={tr("提醒时间", "Reminder time")}
-              />
-            </Dialog>,
-          ),
-      },
-    ],
-  });
-}
+const openSnoozeMenu = (topic: InboxTopic, anchor?: Anchor) =>
+  openLaterMenu(tr("稍后提醒", "Snooze until"), (until) => snooze(topic, until), { anchor });
 
 /** 打开即标已读。 */
 export function InboxPage() {
@@ -264,7 +213,11 @@ export function InboxPage() {
                   openTopicMenu(topic, pointOf(event));
                 }}
               >
-                <Avatar member={latest?.by?.member ?? null} />
+                {latest && SYSTEM[latest.reason] ? (
+                  <span className="avatar system">{SYSTEM[latest.reason]}</span>
+                ) : (
+                  <Avatar member={latest?.by?.member ?? null} />
+                )}
                 <span className="grow">
                   <span className="topic-title">
                     <span className="truncate grow">{titleOf(topic, projects)}</span>
@@ -275,8 +228,12 @@ export function InboxPage() {
                     <span className="topic-title muted">
                       <span className="truncate grow">
                         {latest.by && sessionName(latest.by)} {REASONS[latest.reason]}
-                        {tr("：", ": ")}
-                        <MarkdownLine text={latest.excerpt} />
+                        {!SYSTEM[latest.reason] && (
+                          <>
+                            {tr("：", ": ")}
+                            <MarkdownLine text={latest.excerpt} />
+                          </>
+                        )}
                       </span>
                       <Time at={latest.at} />
                     </span>

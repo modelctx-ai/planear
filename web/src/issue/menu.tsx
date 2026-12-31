@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   Archive,
   ArchiveRestore,
   Ban,
@@ -14,12 +15,15 @@ import {
   Octagon,
   Plus,
   RefreshCw,
+  Repeat,
   RotateCcw,
   Tag,
+  Trash2,
   Waypoints,
 } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import type { DependencyCondition, Issue } from "../../../src/contract/index.ts";
+import { openLaterMenu, timeText } from "../common/later.tsx";
 import { read, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { Avatar } from "../ui/bits.tsx";
@@ -37,6 +41,7 @@ import {
   openMilestoneMenu,
   openPriorityMenu,
 } from "./property-menus.tsx";
+import { openRecurMenu } from "./recurrence.tsx";
 import { cancel, endClaim, openStatusMenu, reopen } from "./status.tsx";
 import { editTemplate } from "./template.tsx";
 
@@ -135,6 +140,45 @@ const toggleFollow = (issues: Issue[]) =>
     for (const { id } of issues) await write("follow.set", { issue: id, follow });
     toast(follow ? tr("已关注", "Following") : tr("已取消关注", "Unfollowed"));
   });
+/** 到时间在自己的收件箱提醒。 */
+export const openReminderMenu = (targets: Targets, anchor?: Anchor) =>
+  attempt(async () => {
+    const issues = listOf(targets).map((issue) => issue.id);
+    const reminders = await read("reminder.list", {});
+    openLaterMenu(
+      tr("提醒我", "Remind me"),
+      (at) =>
+        attempt(async () => {
+          await write("reminder.set", { issues, at: at?.toISOString() ?? null });
+          toast(
+            at
+              ? tr(`${timeText(at)} 提醒`, `Reminder set for ${timeText(at)}`)
+              : tr("已取消提醒", "Reminder canceled"),
+          );
+        }),
+      {
+        anchor,
+        clear:
+          reminders.some((r) => issues.includes(r.issue.id)) && tr("取消提醒", "Cancel reminder"),
+      },
+    );
+  });
+
+const restore = (issues: Issue[]) =>
+  each(issues, (issue) => write("issue.restore", { issue: issue.id }));
+const remove = (issues: Issue[]) =>
+  attempt(async () => {
+    await write("issue.delete", { issues: issues.map((issue) => issue.id) });
+    const [first] = issues;
+    toast(
+      issues.length === 1
+        ? tr(`已删除 ${first?.identifier}`, `Deleted ${first?.identifier}`)
+        : tr(`已删除 ${issues.length} 条任务`, `Deleted ${plural(issues.length, "issue")}`),
+      false,
+      { label: tr("撤销", "Undo"), run: () => restore(issues) },
+    );
+  });
+
 export const copies = {
   id: (issues: Targets) => copy(joined(issues, (issue) => issue.identifier)),
   link: (issues: Targets) =>
@@ -158,6 +202,13 @@ function itemsOf(issues: Issue[], anchor: Anchor): MenuItem[] {
   const only = issues.length === 1 ? first : null;
   const oneProject = common(issues, (issue) => issue.projectId) !== undefined;
   const archived = issues.every((issue) => issue.archivedAt);
+  const back: MenuItem = {
+    key: "restore",
+    label: tr("恢复", "Restore"),
+    icon: <ArchiveRestore />,
+    run: () => restore(issues),
+  };
+  if (issues.every((issue) => issue.deletedAt)) return [back];
   const items: (MenuItem | false | null)[] = [
     {
       key: "status",
@@ -289,6 +340,20 @@ function itemsOf(issues: Issue[], anchor: Anchor): MenuItem[] {
           await editTemplate({ ...issue, name: "", project: { id: issue.projectId } });
         }),
     },
+    only &&
+      !archived && {
+        key: "repeat",
+        label: tr("定时重复", "Repeat"),
+        icon: <Repeat />,
+        run: () => void openRecurMenu(only, anchor),
+      },
+    {
+      key: "remind",
+      label: tr("提醒我", "Remind me"),
+      icon: <AlarmClock />,
+      hint: "⇧H",
+      run: () => void openReminderMenu(issues, anchor),
+    },
     only?.phase === "in_progress" && {
       key: "release",
       label: tr("结束领取", "End claim"),
@@ -309,12 +374,7 @@ function itemsOf(issues: Issue[], anchor: Anchor): MenuItem[] {
         icon: <RotateCcw />,
         run: () => reopen(only),
       },
-    archived && {
-      key: "restore",
-      label: tr("恢复", "Restore"),
-      icon: <ArchiveRestore />,
-      run: () => each(issues, (issue) => write("issue.restore", { issue: issue.id })),
-    },
+    archived && back,
     !archived &&
       issues.every((issue) => isOpen(issue.phase) || isEnded(issue.phase)) && {
         key: "archive",
@@ -322,6 +382,13 @@ function itemsOf(issues: Issue[], anchor: Anchor): MenuItem[] {
         icon: <Archive />,
         run: () => each(issues, (issue) => write("issue.archive", { issue: issue.id })),
       },
+    issues.every((issue) => !issue.claim) && {
+      key: "delete",
+      label: tr("删除", "Delete"),
+      icon: <Trash2 />,
+      hint: `${MOD}⌫`,
+      run: () => void remove(issues),
+    },
   ];
   return items.filter((item) => item !== false && item !== null);
 }
@@ -357,6 +424,8 @@ export function useIssueKeys(issues: Issue[], anchorOf: () => Anchor = () => nul
           l: many(openIssueLabelMenu),
           "shift+s": many(toggleFollow),
           "shift+d": many(openDueMenu),
+          "shift+h": many(openReminderMenu),
+          "mod+Backspace": many(remove),
           "shift+c": many(openCycleMenu),
           "shift+m": many(openMilestoneMenu),
           "m b": single(relations.blockedBy),

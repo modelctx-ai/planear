@@ -20,6 +20,7 @@ import {
 } from "../refs.ts";
 import { effectiveReviewMode, isLooser } from "../review-mode.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
+import { requireOpenProject, setArchived } from "./shared/archive.ts";
 import { endClaim } from "./shared/claim.ts";
 import { withDownstream } from "./shared/downstream.ts";
 import type { Handlers } from "./shared/handlers.ts";
@@ -37,7 +38,7 @@ import {
 import { nextLabels } from "./shared/label.ts";
 import { lastPosition } from "./shared/position.ts";
 import { publish } from "./shared/publish.ts";
-import { replaceDependencies, replaceRelated, resolveParent } from "./shared/relation.ts";
+import { replaceDependencies, replaceRelated, resolveParent, subtree } from "./shared/relation.ts";
 import { spendDraft } from "./shared/text.ts";
 import { applyTemplate } from "./template.ts";
 
@@ -274,6 +275,29 @@ export async function cancelIssue(
   });
 }
 
+/** 恢复任务和当时一起删除的下级。删除前就已归档的仍为归档。 */
+async function restoreDeleted(tx: Tx, root: IssueRow, deletedAt: string) {
+  for (const id of await subtree(tx, root.id)) {
+    const issue = id === root.id ? root : await findIssue(tx.db, id);
+    if (issue.deleted_at !== deletedAt) continue;
+    const parent = issue.parent_id ? await findIssue(tx.db, issue.parent_id) : null;
+    await withDownstream(tx, issue, async () => {
+      const changes = await patchIssue(
+        tx,
+        issue,
+        {
+          deleted_at: null,
+          ...(issue.archived_at === deletedAt && { archived_at: null }),
+          // 上级没有恢复时离开它，否则在列表里找不到归属。
+          ...(parent?.deleted_at && { parent_id: null }),
+        },
+        { deleted: [true, false] },
+      );
+      await tx.emit("issue.updated", target(issue), { changes });
+    });
+  }
+}
+
 export const issueOps: Handlers<
   | "issue.create"
   | "issue.update"
@@ -282,10 +306,12 @@ export const issueOps: Handlers<
   | "issue.cancel"
   | "issue.archive"
   | "issue.restore"
+  | "issue.delete"
   | "issue.reopen"
 > = {
   async "issue.create"(tx, args) {
     const project = await findProject(tx.db, args.project);
+    requireOpenProject(project);
     const status = args.status
       ? await findStatus(tx.db, project.id, args.status)
       : await firstStatus(tx.db, project.id, "todo");
@@ -425,22 +451,53 @@ export const issueOps: Handlers<
         "An issue in progress or in review cannot be archived. Release, withdraw or complete it first",
       ),
     );
-    const changes = await patchIssue(
-      tx,
-      issue,
-      { archived_at: tx.at },
-      { archived: [false, true] },
-    );
-    await tx.emit("issue.updated", target(issue), { changes });
+    await setArchived(tx, issue, true);
     return issueOutcome(tx, issue);
   },
 
   async "issue.restore"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
-    if (!issue.archived_at) return issueOutcome(tx, issue);
-    const changes = await patchIssue(tx, issue, { archived_at: null }, { archived: [true, false] });
-    await tx.emit("issue.updated", target(issue), { changes });
+    if (issue.deleted_at) await restoreDeleted(tx, issue, issue.deleted_at);
+    else if (issue.archived_at) await setArchived(tx, issue, false);
     return issueOutcome(tx, issue);
+  },
+
+  async "issue.delete"(tx, args) {
+    tx.requireHuman(
+      tr(
+        "只有人能删除任务，不再需要的请取消",
+        "Only a human can delete issues. Cancel the ones no longer needed",
+      ),
+    );
+    const roots: string[] = [];
+    for (const ref of args.issues) roots.push((await findIssue(tx.db, ref)).id);
+    const doomed: IssueRow[] = [];
+    for (const root of new Set(roots))
+      for (const id of await subtree(tx, root))
+        if (!doomed.some((issue) => issue.id === id)) doomed.push(await findIssue(tx.db, id));
+    const held = doomed.filter((issue) => issue.phase === "in_progress" && !issue.deleted_at);
+    if (held.length)
+      throw new SignalError(
+        "invalid_phase",
+        tr(
+          `${held.map((issue) => issue.identifier).join("、")} 有人在做，请先收回`,
+          `${held.map((issue) => issue.identifier).join(", ")} is in progress. Take it back first`,
+        ),
+        { phase: "in_progress" },
+      );
+    for (const issue of doomed) {
+      if (issue.deleted_at) continue;
+      await withDownstream(tx, issue, async () => {
+        const changes = await patchIssue(
+          tx,
+          issue,
+          { deleted_at: tx.at, archived_at: issue.archived_at ?? tx.at },
+          { deleted: [false, true] },
+        );
+        await tx.emit("issue.updated", target(issue), { changes });
+      });
+    }
+    return { data: async () => ({ issues: await loadIssues(tx.db, roots, tx.now) }) };
   },
 
   async "issue.reopen"(tx, args) {
@@ -451,6 +508,7 @@ export const issueOps: Handlers<
         phase: issue.phase,
       });
     }
+    requireOpenProject(await findProject(tx.db, issue.project_id));
     // 返工应由原交付者接手，与退回一致；否则经办人会停在验收人身上。
     const deliverer = issue.accepted_delivery_id
       ? await tx.db

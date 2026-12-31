@@ -9,6 +9,7 @@ export {
   register,
   resetPassword,
 } from "./accounts.ts";
+export { createAutomation } from "./automation.ts";
 export {
   createCredential,
   createMember,

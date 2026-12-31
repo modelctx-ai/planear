@@ -14,6 +14,8 @@ export const InboxReason = z.enum([
   "follow",
   "assignment",
   "update",
+  "due",
+  "reminder",
 ]);
 export type InboxReason = z.infer<typeof InboxReason>;
 

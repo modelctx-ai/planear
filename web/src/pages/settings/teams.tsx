@@ -1,12 +1,12 @@
 import { Ellipsis, Plus, UserPlus, X } from "lucide-react";
-import type { Team } from "../../../../src/contract/index.ts";
+import type { CycleSchedule, Team } from "../../../../src/contract/index.ts";
 import { memberItems } from "../../common/choices.tsx";
 import { useRead, write } from "../../lib/api.ts";
-import { tr } from "../../lib/i18n.ts";
+import { plural, REGION, tr } from "../../lib/i18n.ts";
 import { createTeam } from "../../team/create.tsx";
 import { invitePeople } from "../../team/invite.tsx";
 import { Avatar } from "../../ui/bits.tsx";
-import { IconButton, Inline } from "../../ui/controls.tsx";
+import { Choice, IconButton, Inline, Switch } from "../../ui/controls.tsx";
 import { attempt, openMenu } from "../../ui/overlay.tsx";
 import { Failed, Page } from "../../ui/page.tsx";
 
@@ -35,6 +35,7 @@ function TeamCard({ team }: { team: Team }) {
     name?: string;
     addMembers?: string[];
     removeMembers?: string[];
+    cycleSchedule?: CycleSchedule | null;
   }) => write("team.update", { team: team.id, ...change });
   const { data: me } = useRead("member.me", {});
   const addMember = (anchor: Element) =>
@@ -116,6 +117,67 @@ function TeamCard({ team }: { team: Team }) {
           </div>
         ))}
       </div>
+      <Schedule
+        value={team.cycleSchedule}
+        save={(cycleSchedule) => void attempt(() => update({ cycleSchedule }))}
+      />
     </section>
+  );
+}
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => from + index);
+const weeksName = (weeks: number) => tr(`${weeks} 周`, plural(weeks, "week"));
+/** 2024 年 1 月 1 日是周一。 */
+const dayName = (day: number) =>
+  new Date(2024, 0, day).toLocaleDateString(REGION, { weekday: "long" });
+
+/** 周期自动排期。 */
+function Schedule({
+  value,
+  save,
+}: {
+  value: CycleSchedule | null;
+  save: (value: CycleSchedule | null) => void;
+}) {
+  const choice = (
+    label: string,
+    field: Exclude<keyof CycleSchedule, "collect">,
+    options: number[],
+    name: (value: number) => string,
+  ) =>
+    value && (
+      <Choice
+        label={label}
+        value={String(value[field])}
+        options={options.map((option) => [String(option), name(option)])}
+        onChange={(next) => save({ ...value, [field]: Number(next) })}
+      />
+    );
+  return (
+    <div className="card">
+      <Switch
+        label={tr("自动排周期", "Schedule cycles automatically")}
+        checked={value !== null}
+        onChange={(on) =>
+          save(on ? { weeks: 2, startDay: 1, cooldownWeeks: 0, upcoming: 2, collect: false } : null)
+        }
+      />
+      {choice(tr("时长", "Duration"), "weeks", range(1, 8), weeksName)}
+      {choice(tr("开始于", "Starts on"), "startDay", range(1, 7), dayName)}
+      {choice(tr("周期之间空出", "Cooldown"), "cooldownWeeks", range(0, 4), (weeks) =>
+        weeks ? weeksName(weeks) : tr("不空", "None"),
+      )}
+      {choice(tr("提前排出", "Upcoming cycles"), "upcoming", range(1, 15), (count) =>
+        tr(`${count} 个`, String(count)),
+      )}
+      {value && (
+        <Switch
+          label={tr("开工和完成的任务自动放入", "Add started and completed issues")}
+          checked={value.collect}
+          onChange={(collect) => save({ ...value, collect })}
+        />
+      )}
+    </div>
   );
 }

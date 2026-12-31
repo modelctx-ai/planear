@@ -35,7 +35,7 @@ export async function insertInboxItem(tx: Tx, item: Item) {
 
 /** 任务交到别人手里时送达对方。text 为空时用标题。 */
 export async function notifyAssignee(tx: Tx, issue: IssueRow, seq: number, text?: string) {
-  if (!issue.assignee_id || issue.assignee_id === tx.member.id) return;
+  if (!issue.assignee_id || issue.assignee_id === tx.actorId) return;
   await insertInboxItem(tx, {
     member_id: issue.assignee_id,
     seq,

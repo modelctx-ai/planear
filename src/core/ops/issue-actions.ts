@@ -5,6 +5,7 @@ import { findCycle, findIssue, findProject, firstStatus, type IssueRow } from ".
 import { effectiveReviewMode, isLooser } from "../review-mode.ts";
 import type { Row, Tx } from "../tx.ts";
 import { cancelIssue } from "./issue.ts";
+import { requireOpenProject } from "./shared/archive.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import {
   issueOutcome,
@@ -15,21 +16,7 @@ import {
   UNFINISHED,
 } from "./shared/issue.ts";
 import { neighborOf, spreadPositions } from "./shared/position.ts";
-
-/** 任务和它的全部下级，上级在前。 */
-async function subtree(tx: Tx, rootId: string): Promise<string[]> {
-  const ids = [rootId];
-  for (const id of ids) {
-    const children = await tx.db
-      .selectFrom("issue")
-      .select("id")
-      .where("parent_id", "=", id)
-      .orderBy("number")
-      .execute();
-    ids.push(...children.map((child) => child.id));
-  }
-  return ids;
-}
+import { subtree } from "./shared/relation.ts";
 
 /** 移回曾经所在的项目时，恢复当时的编号。 */
 async function numberIn(tx: Tx, project: Row<"project">, issueId: string): Promise<number> {
@@ -136,6 +123,7 @@ export const issueActionOps: Handlers<"issue.reorder" | "issue.move" | "issue.ma
     const issue = await findIssue(tx.db, args.issue);
     requireActive(issue);
     const project = await findProject(tx.db, args.project);
+    requireOpenProject(project);
     if (project.id !== issue.project_id) {
       for (const id of await subtree(tx, issue.id)) {
         await moveOne(tx, id, project, id === issue.id);

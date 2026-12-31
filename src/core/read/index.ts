@@ -21,6 +21,8 @@ import { projectReaders } from "./project.ts";
 import { projectUpdateReaders } from "./project-update.ts";
 import { projectViewReaders } from "./project-view.ts";
 import { questionReaders } from "./question.ts";
+import { recurrenceReaders } from "./recurrence.ts";
+import { reminderReaders } from "./reminder.ts";
 import { searchReaders } from "./search.ts";
 import { teamReaders } from "./team.ts";
 import { templateReaders } from "./template.ts";
@@ -53,6 +55,8 @@ export const readers: Readers<Exclude<QueryName, OuterQuery>> = {
   ...projectViewReaders,
   ...projectReaders,
   ...questionReaders,
+  ...recurrenceReaders,
+  ...reminderReaders,
   ...searchReaders,
   ...teamReaders,
   ...templateReaders,

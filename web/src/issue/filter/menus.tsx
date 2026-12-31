@@ -129,7 +129,7 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
         condition: { field, op: "is", value },
       }));
     case "archived":
-      return (["only", "all"] as const).map((value) => ({
+      return (["only", "all", "deleted"] as const).map((value) => ({
         key: value,
         label: ARCHIVED[value],
         condition: { field, op: "is", value },

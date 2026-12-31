@@ -31,7 +31,7 @@ async function waitingSince(db: Db, issues: { id: string; created_at: string }[]
     const p = JSON.parse(event.payload);
     const starts =
       event.type === "issue.updated"
-        ? ["phase", "archived", "dependencies"].some((field) => field in p.changes)
+        ? ["phase", "archived", "deleted", "dependencies"].some((field) => field in p.changes)
         : event.type === "issue.dependencies_changed"
           ? p.after.satisfied && !p.before.satisfied
           : event.type === "question.answered"
@@ -79,12 +79,11 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
   const blockers = await loadBlockers(db, ids);
   const children = await db
     .selectFrom("issue")
-    .innerJoin("status", "status.id", "issue.status_id")
-    .select((eb) => ["issue.parent_id", "status.phase", eb.fn.countAll<number>().as("count")])
+    .innerJoin("issue_fact", "issue_fact.issue_id", "issue.id")
+    .select((eb) => ["issue.parent_id", "issue_fact.phase", eb.fn.countAll<number>().as("count")])
     .where("issue.parent_id", "in", ids)
-    .where("issue.archived_at", "is", null)
-    .where("status.phase", "!=", "canceled")
-    .groupBy(["issue.parent_id", "status.phase"])
+    .where("issue_fact.counted", "=", 1)
+    .groupBy(["issue.parent_id", "issue_fact.phase"])
     .execute();
   const labelRows = await db
     .selectFrom("issue_label")
@@ -158,6 +157,7 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
       claim: claim ? toClaim(claim, sessions) : null,
       endedAt: i.ended_at,
       archivedAt: i.archived_at,
+      deletedAt: i.deleted_at,
       version: i.version,
       createdAt: i.created_at,
       updatedAt: i.updated_at,

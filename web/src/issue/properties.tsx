@@ -1,4 +1,5 @@
 import {
+  AlarmClock,
   BadgeCheck,
   Box,
   Calendar,
@@ -9,6 +10,7 @@ import {
   Milestone,
   Plus,
   RefreshCw,
+  Repeat,
   Tag,
   X,
 } from "lucide-react";
@@ -21,20 +23,21 @@ import type {
   LinkChange,
   LinkItem,
 } from "../../../src/contract/index.ts";
+import { timeText } from "../common/later.tsx";
 import { LinkEditor } from "../common/link-editor.tsx";
 import { ItemLink, isUntitled, titleOr } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { pasteLink } from "../common/pasted.ts";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
-import { cycleName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
+import { cycleName, everyName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
 import { Avatar, LabelChip, sessionName, Time } from "../ui/bits.tsx";
 import { DateInput, IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { openDialog } from "../ui/overlay.tsx";
 import { updateIssue } from "./change.ts";
-import { copies } from "./menu.tsx";
+import { copies, openReminderMenu } from "./menu.tsx";
 import { pickIssue } from "./pick.tsx";
 import {
   openAssigneeMenu,
@@ -44,6 +47,7 @@ import {
   openPriorityMenu,
   openReviewModeMenu,
 } from "./property-menus.tsx";
+import { openRecurMenu } from "./recurrence.tsx";
 import { openStatusMenu } from "./status.tsx";
 
 export const RefRow = ({ issue }: { issue: IssueRef }) => (
@@ -61,6 +65,8 @@ export function Properties({ issue }: { issue: IssueDetail }) {
   const { claim: held, progress } = issue;
   const conditions = issue.dependencies.conditions;
   const { data: project } = useRead("project.get", { project: issue.projectId });
+  const { data: reminders } = useRead("reminder.list", {});
+  const reminder = reminders?.find((r) => r.issue.id === issue.id);
   const replace = (next: DependencyCondition[], added: { upstream: string }[] = []) =>
     updateIssue(issue, {
       dependencies: {
@@ -139,6 +145,24 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         <button type="button" onClick={(e) => openReviewModeMenu(issue, e.currentTarget)}>
           <BadgeCheck /> {REVIEW_MODES[issue.reviewMode.effective]}
         </button>
+        {issue.recurrence && (
+          <button
+            type="button"
+            aria-label={tr("定时重复", "Repeat")}
+            onClick={(e) => void openRecurMenu(issue, e.currentTarget)}
+          >
+            <Repeat /> {everyName(issue.recurrence.every)}
+          </button>
+        )}
+        {reminder && (
+          <button
+            type="button"
+            aria-label={tr("提醒", "Reminder")}
+            onClick={(e) => void openReminderMenu(issue, e.currentTarget)}
+          >
+            <AlarmClock /> {timeText(new Date(reminder.at))}
+          </button>
+        )}
       </section>
       <section className="values">
         <h3>{tr("标签", "Labels")}</h3>

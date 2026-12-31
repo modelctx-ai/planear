@@ -1,5 +1,6 @@
-import { Ellipsis, GripVertical, Plus } from "lucide-react";
+import { Archive, ArchiveRestore, Ellipsis, GripVertical, Plus } from "lucide-react";
 import { useState } from "react";
+import { navigate } from "wouter/use-browser-location";
 import type { Phase, Project, ReviewMode, StatusRef } from "../../../../src/contract/index.ts";
 import { ApiError, useRead, write } from "../../lib/api.ts";
 import { list, tr } from "../../lib/i18n.ts";
@@ -14,7 +15,33 @@ export function ProjectSettings({ project: key }: { project: string }) {
   const { data: project, error } = useRead("project.get", { project: key });
   if (!project) return <Failed error={error} />;
   return (
-    <Page title={project.name}>
+    <Page
+      title={project.name}
+      actions={
+        project.archivedAt ? (
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => void attempt(() => write("project.restore", { project: project.id }))}
+          >
+            <ArchiveRestore /> {tr("恢复项目", "Restore project")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="quiet"
+            onClick={() =>
+              void attempt(async () => {
+                await write("project.archive", { project: project.id });
+                navigate("/archive/projects");
+              })
+            }
+          >
+            <Archive /> {tr("归档项目", "Archive project")}
+          </button>
+        )
+      }
+    >
       <h2>{tr("任务状态", "Issue statuses")}</h2>
       <Statuses project={project} />
       <div className="card">

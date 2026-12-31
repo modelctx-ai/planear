@@ -49,9 +49,14 @@ interface Watch {
   viewer_id: string;
 }
 
+/** 只是通知，任务本身没有变。 */
+const NOTIFICATIONS = new Set(["issue.due", "issue.reminded"]);
+
 /** 在写事务提交前调用，把本次提交造成的视图进出追加到同一事务。 */
 export async function projectViews(tx: Db, commit: Commit): Promise<void> {
-  const touched = new Set(commit.events.flatMap((e) => e.issue_id ?? []));
+  const touched = new Set(
+    commit.events.flatMap((e) => (NOTIFICATIONS.has(e.type) ? [] : (e.issue_id ?? []))),
+  );
   if (!touched.size && !commit.events.some((e) => isScopeEvent(e.type))) return;
   const watches = await tx.selectFrom("view_watch").selectAll().execute();
   if (watches.length === 0) return;

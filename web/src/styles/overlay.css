@@ -210,9 +210,13 @@ kbd {
 .properties-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
 }
-.properties-row :is(select, .date input) {
+.properties-row input[type="number"] {
+  width: 56px;
+}
+.properties-row :is(select, .date input, input[type="number"]) {
   height: 28px;
   padding-block: 0;
 }
@@ -308,12 +312,22 @@ kbd {
   pointer-events: none;
 }
 .toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   max-width: min(420px, calc(100vw - 32px));
   padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
   box-shadow: var(--shadow);
   white-space: normal;
   text-align: left;
   pointer-events: auto;
+}
+.toast > .bare {
+  white-space: normal;
+  text-align: left;
 }
 .toast.error {
   border-color: var(--danger);

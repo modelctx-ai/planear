@@ -243,9 +243,21 @@ export const issueOperations = {
   ),
 
   "issue.restore": define(
-    tr("恢复已归档的 Issue", "Restore an archived issue"),
+    tr(
+      "恢复已归档或已删除的 Issue。一起删除的下级一起恢复",
+      "Restore an archived or deleted issue, with the sub-issues deleted along with it",
+    ),
     z.object({ issue: IssueKey }),
     IssueResult,
+  ),
+
+  "issue.delete": define(
+    tr(
+      "删除 Issue 和它的全部下级，可用 issue.restore 恢复。只有人能删除，Agent 用 issue.cancel。有人在做的不能删除",
+      "Delete issues with all their sub-issues. Undo with issue.restore. Only humans can delete, agents use issue.cancel. Issues in progress cannot be deleted",
+    ),
+    z.object({ issues: z.array(IssueKey).min(1).max(200) }),
+    z.object({ issues: z.array(Issue) }),
   ),
 
   "issue.reopen": define(

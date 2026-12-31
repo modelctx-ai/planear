@@ -4,7 +4,7 @@ import type { Readers } from "./context.ts";
 
 export async function readWorkspace(db: Db): Promise<Workspace> {
   const row = await db.selectFrom("workspace").selectAll().executeTakeFirstOrThrow();
-  return { name: row.name, timeZone: row.time_zone };
+  return { name: row.name, timeZone: row.time_zone, archiveMonths: row.archive_months };
 }
 
 export const workspaceReaders: Readers<"workspace.get"> = {

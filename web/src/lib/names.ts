@@ -3,6 +3,7 @@ import type {
   CycleRef,
   DisplayProperty,
   EndedRange,
+  Every,
   Filter,
   FilterCondition,
   GroupBy,
@@ -168,3 +169,20 @@ export const UNFINISHED: Filter = {
   op: "in",
   values: ["backlog", "todo", "in_progress", "in_review"],
 };
+
+export const UNITS: Record<Every["unit"], string> = {
+  day: tr("天", "days"),
+  week: tr("周", "weeks"),
+  month: tr("个月", "months"),
+  year: tr("年", "years"),
+};
+/** 重复的间隔，如每周、每 2 周。 */
+export function everyName({ count, unit }: Every): string {
+  if (count > 1) return tr(`每 ${count} ${UNITS[unit]}`, `every ${count} ${UNITS[unit]}`);
+  return {
+    day: tr("每天", "every day"),
+    week: tr("每周", "every week"),
+    month: tr("每月", "every month"),
+    year: tr("每年", "every year"),
+  }[unit];
+}

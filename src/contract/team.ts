@@ -4,10 +4,47 @@ import { type Definition, define, deleted, MemberKey, ShortKey, TeamKey, text } 
 import { tr } from "./locale.ts";
 import { MemberRef, TeamRef } from "./types.ts";
 
+/** 周期自动排期。 */
+export const CycleSchedule = z.object({
+  weeks: z.number().int().min(1).max(8).describe(tr("每个周期几周", "Weeks in each cycle")),
+  startDay: z
+    .number()
+    .int()
+    .min(1)
+    .max(7)
+    .default(1)
+    .describe(tr("周几开始，1 为周一", "Day of the week it starts on. 1 is Monday")),
+  cooldownWeeks: z
+    .number()
+    .int()
+    .min(0)
+    .max(4)
+    .default(0)
+    .describe(tr("两个周期之间空几周", "Weeks between cycles")),
+  upcoming: z
+    .number()
+    .int()
+    .min(1)
+    .max(15)
+    .default(2)
+    .describe(tr("提前排出几个周期", "How many future cycles to create")),
+  collect: z
+    .boolean()
+    .default(false)
+    .describe(
+      tr(
+        "开工和完成的任务没有周期时，放入当前周期",
+        "Put started and completed issues without a cycle into the current one",
+      ),
+    ),
+});
+export type CycleSchedule = z.infer<typeof CycleSchedule>;
+
 export const Team = TeamRef.extend({
   description: z.string(),
   members: z.array(MemberRef),
   currentCycle: Cycle.nullable(),
+  cycleSchedule: CycleSchedule.nullable(),
 });
 export type Team = z.infer<typeof Team>;
 
@@ -34,6 +71,14 @@ export const teamOperations = {
       description: z.string().optional(),
       addMembers: z.array(MemberKey).default([]),
       removeMembers: z.array(MemberKey).default([]),
+      cycleSchedule: CycleSchedule.nullable()
+        .optional()
+        .describe(
+          tr(
+            "自动新建周期，到期自动结束并把未完成的任务移到下一个。为空时停止，已有的周期保留",
+            "Create cycles automatically, and complete each one when it ends, moving unfinished issues to the next. null stops this and keeps existing cycles",
+          ),
+        ),
     }),
     TeamResult,
   ),

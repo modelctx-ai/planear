@@ -29,7 +29,7 @@ export const INSTRUCTIONS = `Signal 管理项目与 Issue：领取任务、汇�
 1. claim_mine 查看本会话已领取的任务；没有则用 issue_claim 领取指定编号，或 issue_claim_next 领取下一条。领取成功后再动手，响应已含所需上下文。
 2. 用 progress_report 汇报现状。需要人拍板时用 question_ask，不要代答；没有别的可做时用 question_get 并设 wait 等答复。
 3. 完成后用 delivery_submit 提交说明和证据。不能继续时用 claim_release 写明交接说明。
-写操作响应中的 notices.unseen 是人的新输入，先处理，再把响应的 position 作为下次的 readUpTo。
+写操作响应中的 notices.unseen 是人的新输入，先处理，再把响应的 position 作为下次的 readUpTo。每个响应的 unread 是收件箱未读数，大于 0 时用 inbox_list 查看指派、提及、回复和提问，处理后用 inbox_mark_read 标已读。
 出错时返回 code、message、facts。claim_lost 表示领取已结束，停止工作。already_claimed、assigned_to_other、blocked 表示换一条，不要自动接管。human_required 表示停下等人，不要绕过。
 新建前先用 issue_list 搜索，避免重复。做事时发现的新工作用 issue_create 记录，并填 discoveredFrom。
 工具按用途分域，说明以域名开头，按需搜索：执行（领取、汇报、提问、交付）、规划（项目、Issue、依赖）、把关（验收）、归类（标签、状态、视图）、交流（评论、讨论、收件箱）、观察（总览、历史、事件）。

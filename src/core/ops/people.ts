@@ -6,7 +6,7 @@ import { toCredential } from "../people.ts";
 import { toMemberProfile } from "../read.ts";
 import { findActiveMember, findMember } from "../refs.ts";
 import type { Tx } from "../tx.ts";
-import type { Handlers } from "./shared.ts";
+import { diff, emitSettings, type Handlers } from "./shared.ts";
 
 const requireHuman = (tx: Tx) => tx.requireHuman("只有人能管理成员和凭据");
 
@@ -44,6 +44,7 @@ export const peopleOps: Handlers<
       })
       .execute();
     const { credential, token } = await issueCredential(tx.db, id, "default", tx.at);
+    await emitSettings(tx, "member", { id, name: args.name ?? args.handle }, "created");
     return {
       data: async (): Promise<OperationOutput<"member.create">> => ({
         member: await memberOf(tx, id),
@@ -61,11 +62,16 @@ export const peopleOps: Handlers<
       throw new SignalError("not_allowed", "不能停用自己");
     }
     const disabled = args.disabled ?? member.disabled_at !== null;
+    const before = {
+      name: member.name,
+      scope: member.scope,
+      disabled: member.disabled_at !== null,
+    };
+    const next = { name: args.name ?? member.name, scope: args.scope ?? member.scope };
     await tx.db
       .updateTable("member")
       .set({
-        name: args.name ?? member.name,
-        scope: args.scope ?? member.scope,
+        ...next,
         disabled_at: disabled ? (member.disabled_at ?? tx.at) : null,
       })
       .where("id", "=", member.id)
@@ -78,6 +84,8 @@ export const peopleOps: Handlers<
         .where("revoked_at", "is", null)
         .execute();
     }
+    const changes = diff(before, { ...next, disabled });
+    await emitSettings(tx, "member", { id: member.id, name: next.name }, "edited", changes);
     return { data: async () => ({ member: await memberOf(tx, member.id) }) };
   },
 
@@ -85,6 +93,8 @@ export const peopleOps: Handlers<
     requireHuman(tx);
     const member = await findActiveMember(tx.db, args.member, tx.member);
     const { credential, token } = await issueCredential(tx.db, member.id, args.name, tx.at);
+    const named = { id: credential.id, name: member.handle };
+    await emitSettings(tx, "credential", named, "created");
     return {
       data: async (): Promise<OperationOutput<"credential.create">> => ({
         credential: toCredential(credential),
@@ -97,12 +107,22 @@ export const peopleOps: Handlers<
   async "credential.revoke"(tx, args) {
     requireHuman(tx);
     const row = await tx.db
-      .updateTable("credential")
-      .set((eb) => ({ revoked_at: eb.fn.coalesce("revoked_at", eb.val(tx.at)) }))
-      .where("id", "=", args.credential)
-      .returningAll()
+      .selectFrom("credential")
+      .innerJoin("member", "member.id", "credential.member_id")
+      .selectAll("credential")
+      .select("member.handle")
+      .where("credential.id", "=", args.credential)
       .executeTakeFirst();
     if (!row) throw new SignalError("not_found", "凭据不存在", { ref: args.credential });
+    if (!row.revoked_at) {
+      row.revoked_at = tx.at;
+      await tx.db
+        .updateTable("credential")
+        .set({ revoked_at: tx.at })
+        .where("id", "=", row.id)
+        .execute();
+      await emitSettings(tx, "credential", { id: row.id, name: row.handle }, "revoked");
+    }
     return { data: async () => ({ credential: toCredential(row) }) };
   },
 };

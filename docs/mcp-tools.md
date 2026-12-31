@@ -16,7 +16,7 @@
 ## 动作
 
 - **输入**：操作自身的入参，加上写操作可选的 `idempotencyKey`、`readUpTo`。`delivery_submit` 的 `readUpTo` 同时用于交付检查和确认已读。
-- **成功**：写操作返回 `data`、`commitId`、`position`、`notices`，查询返回 `data`、`position`。
+- **成功**：写操作返回 `data`、`commitId`、`position`、`notices`、`unread`，查询返回 `data`、`position`、`unread`。`unread` 是收件箱未读数。
 - **业务拒绝**：结果带 `isError`，正文为 `code`、`message`、`facts`，与 GraphQL 相同。
 - **意外错误**：返回协议错误「服务内部错误」，细节只写入服务端日志。
 

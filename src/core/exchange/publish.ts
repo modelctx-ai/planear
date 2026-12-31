@@ -1,6 +1,7 @@
 import type { InboxReason, TextSource } from "../../contract/index.ts";
 import type { IssueRow } from "../refs.ts";
-import { newId, type Row, type Tx } from "../tx.ts";
+import type { Row, Tx } from "../tx.ts";
+import { insertInboxItem } from "./inbox.ts";
 import { scan } from "./scan.ts";
 
 /** 正文所在位置，issue、discussion、document 三者有一。 */
@@ -23,6 +24,8 @@ interface Publication {
   seq: number;
   replyTo?: ReplyTo | null;
   question?: { addresseeId: string | null };
+  /** 新任务直接指派给他人。 */
+  assignment?: { memberId: string; title: string } | null;
   notifyFollowers?: boolean;
 }
 
@@ -59,39 +62,36 @@ export async function autoFollow(tx: Tx, source: Source, memberId: string) {
  * 同一次写入对同一成员只送达一条，先到的原因优先；不通知自己。
  */
 export async function publish(tx: Tx, publication: Publication) {
-  const { source, before, after, seq, replyTo, question, notifyFollowers } = publication;
+  const { source, before, after, seq, replyTo, question, assignment, notifyFollowers } =
+    publication;
   const place = eventTarget(source);
   const topic = topicOf(source);
   const current = scan(...after);
   const excerpt = after.find((text) => text.trim())?.trim() ?? "";
   const told = new Set([tx.member.id]);
 
-  const deliver = async (memberId: string, reason: InboxReason, eventSeq: number) => {
+  const deliver = async (
+    memberId: string,
+    reason: InboxReason,
+    eventSeq: number,
+    text = excerpt,
+  ) => {
     if (told.has(memberId)) return;
     told.add(memberId);
-    const event = await tx.db
-      .selectFrom("event")
-      .select("id")
-      .where("seq", "=", eventSeq)
-      .executeTakeFirstOrThrow();
-    await tx.db
-      .insertInto("inbox_item")
-      .values({
-        id: newId("inb"),
-        member_id: memberId,
-        event_id: event.id,
-        seq: eventSeq,
-        reason,
-        ...topic,
-        source_kind: source.kind,
-        source_id: source.id,
-        excerpt: [...excerpt].slice(0, 200).join(""),
-        read_at: null,
-      })
-      .execute();
+    await insertInboxItem(tx, {
+      member_id: memberId,
+      seq: eventSeq,
+      reason,
+      ...topic,
+      source_kind: source.kind,
+      source_id: source.id,
+      excerpt: text,
+    });
   };
 
   await replaceReferences(tx, source, current.identifiers);
+
+  if (assignment) await deliver(assignment.memberId, "assignment", seq, assignment.title);
 
   const known = new Set(before ? scan(...before).handles : []);
   const added = current.handles.filter((handle) => !known.has(handle));

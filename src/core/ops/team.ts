@@ -2,7 +2,7 @@ import { SignalError } from "../../contract/index.ts";
 import { findActiveMember, findMember, findTeam } from "../refs.ts";
 import { loadTeams } from "../teams/team.ts";
 import { newId, type Tx } from "../tx.ts";
-import type { Handlers } from "./shared.ts";
+import { diff, emitSettings, type Handlers } from "./shared.ts";
 
 const teamOutcome = (tx: Tx, id: string) => ({
   data: async () => {
@@ -11,6 +11,13 @@ const teamOutcome = (tx: Tx, id: string) => ({
     return { team };
   },
 });
+
+async function teamFields(tx: Tx, id: string) {
+  const { key, name, description, members } = await teamOutcome(tx, id)
+    .data()
+    .then(({ team }) => team);
+  return { key, name, description, members: members.map((m) => m.id) };
+}
 
 async function requireFreeKey(tx: Tx, key: string) {
   const existing = await tx.db
@@ -49,11 +56,13 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
       })
       .execute();
     await addMembers(tx, id, args.members);
+    await emitSettings(tx, "team", { id, name: args.name }, "created");
     return teamOutcome(tx, id);
   },
 
   async "team.update"(tx, args) {
     const team = await findTeam(tx.db, args.team);
+    const before = await teamFields(tx, team.id);
     if (args.key && args.key !== team.key) await requireFreeKey(tx, args.key);
     await tx.db
       .updateTable("team")
@@ -73,6 +82,14 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
         .where("member_id", "=", member.id)
         .execute();
     }
+    const after = await teamFields(tx, team.id);
+    await emitSettings(
+      tx,
+      "team",
+      { id: team.id, name: after.name },
+      "edited",
+      diff(before, after),
+    );
     return teamOutcome(tx, team.id);
   },
 
@@ -96,6 +113,7 @@ export const teamOps: Handlers<"team.create" | "team.update" | "team.delete"> = 
     if (cycle) throw new SignalError("invalid_input", "团队已有周期，不能删除");
     await tx.db.deleteFrom("team_member").where("team_id", "=", team.id).execute();
     await tx.db.deleteFrom("team").where("id", "=", team.id).execute();
+    await emitSettings(tx, "team", team, "deleted");
     return { data: async () => ({ id: team.id }) };
   },
 };

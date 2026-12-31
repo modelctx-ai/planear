@@ -58,7 +58,7 @@ export const TextRevision = z.object({
 });
 export type TextRevision = z.infer<typeof TextRevision>;
 
-export const InboxReason = z.enum(["mention", "reply", "question", "follow"]);
+export const InboxReason = z.enum(["mention", "reply", "question", "follow", "assignment"]);
 export type InboxReason = z.infer<typeof InboxReason>;
 
 export const InboxItem = z.object({

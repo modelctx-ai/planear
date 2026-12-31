@@ -31,11 +31,14 @@ export interface WriteResult<T> {
   position: number;
   /** 仅当操作者持有该 Issue 的有效领取时给出。 */
   notices: Notices | null;
+  /** 收件箱未读数，含本次操作之后的。 */
+  unread: number;
 }
 
 export interface ReadResult<T> {
   data: T;
   position: number;
+  unread: number;
 }
 
 /** GraphQL、MCP 与测试共用的唯一业务入口。业务拒绝以 SignalError 抛出。 */

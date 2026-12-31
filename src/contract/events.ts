@@ -23,6 +23,20 @@ const DependencyFact = z.object({
 /** 带字段变更的 Issue 事件，version 为变更后的版本，写入时自动附上。 */
 const changed = { changes: Changes, version: z.number().int().optional() };
 
+/** 不属于某条 Issue 的配置。只有本人可见的视图不记录。 */
+export const SettingsObject = z.enum([
+  "workspace",
+  "member",
+  "credential",
+  "team",
+  "label",
+  "label_group",
+  "status",
+  "view",
+  "project_view",
+]);
+export type SettingsObject = z.infer<typeof SettingsObject>;
+
 const viewChange = z.object({
   viewId: z.string(),
   queryVersion: z.number().int(),
@@ -112,6 +126,13 @@ const payloads = {
     number: z.number().int(),
     action: z.enum(["created", "edited", "closed", "deleted"]),
   }),
+  "settings.updated": z.object({
+    object: SettingsObject,
+    id: z.string(),
+    name: z.string().describe("凭据为所属成员的 handle"),
+    action: z.enum(["created", "edited", "deleted", "revoked"]),
+    changes: Changes,
+  }),
   "view.entered": viewChange,
   "view.left": viewChange,
   "view.changed": viewChange,
@@ -135,6 +156,7 @@ const envelope = {
   commitId: z.string(),
   projectId: z.string().nullable(),
   issueId: z.string().nullable(),
+  identifier: z.string().nullable().describe("Issue 编号"),
   by: SessionRef.nullable(),
   causeId: z.string().nullable(),
   at: Timestamp,

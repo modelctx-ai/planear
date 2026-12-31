@@ -4,7 +4,7 @@ import { loadIssueRefs, loadVocabulary } from "../read.ts";
 import { findIssue, findProject, findStatus } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
 import { allViews, readWorkspace } from "../views/index.ts";
-import { type Handlers, patchIssue, target } from "./shared.ts";
+import { diff, emitSettings, type Handlers, patchIssue, target } from "./shared.ts";
 
 const duplicate = (what: string, name: string) =>
   new SignalError("invalid_input", `${what}「${name}」已存在`);
@@ -106,6 +106,10 @@ export const vocabularyOps: Handlers<
           .execute();
       }
     }
+    const before = { name: current.name, timeZone: current.timeZone };
+    const after = { name: args.name ?? current.name, timeZone };
+    const named = { id: "workspace", name: after.name };
+    await emitSettings(tx, "workspace", named, "edited", diff(before, after));
     return { data: async () => ({ workspace: await readWorkspace(tx.db) }) };
   },
 
@@ -132,6 +136,9 @@ export const vocabularyOps: Handlers<
       .set({ name, exclusive: exclusive ? 1 : 0 })
       .where("id", "=", group.id)
       .execute();
+    const before = { name: group.name, exclusive: group.exclusive === 1 };
+    const changes = diff(before, { name, exclusive });
+    await emitSettings(tx, "label_group", { id: group.id, name }, "edited", changes);
     return { data: async () => ({ group: { id: group.id, name, exclusive } }) };
   },
 
@@ -162,17 +169,27 @@ export const vocabularyOps: Handlers<
       if (!group) throw new SignalError("not_found", "标签组不存在", { ref: groupId });
       if (group.exclusive) await requireSingleLabel(tx, group, label.id);
     }
+    const before = {
+      name: label.name,
+      group: label.group_id,
+      color: label.color,
+      description: label.description,
+      disabled: label.disabled === 1,
+    };
+    const after = {
+      name,
+      group: groupId,
+      color: args.color === undefined ? label.color : args.color,
+      description: args.description ?? label.description,
+      disabled: args.disabled ?? before.disabled,
+    };
+    const { group, disabled, ...rest } = after;
     await tx.db
       .updateTable("label")
-      .set({
-        name,
-        group_id: groupId,
-        color: args.color === undefined ? label.color : args.color,
-        description: args.description ?? label.description,
-        disabled: args.disabled === undefined ? label.disabled : args.disabled ? 1 : 0,
-      })
+      .set({ ...rest, group_id: group, disabled: disabled ? 1 : 0 })
       .where("id", "=", label.id)
       .execute();
+    await emitSettings(tx, "label", { id: label.id, name }, "edited", diff(before, after));
     return {
       data: async () => {
         const [updated] = await loadVocabulary(tx.db, label.id);
@@ -199,6 +216,7 @@ export const vocabularyOps: Handlers<
       .execute();
     const ids = existing.map((s) => s.id);
     await reorder(tx, place(ids, id, args.position));
+    await emitSettings(tx, "status", { id, name: args.name }, "created", {}, project.id);
     return statusOutcome(tx, id);
   },
 
@@ -220,6 +238,10 @@ export const vocabularyOps: Handlers<
       const ids = existing.map((s) => s.id);
       await reorder(tx, place(ids, status.id, args.position));
     }
+    const after = (await statusesOf(tx, project.id)).find((s) => s.id === status.id) ?? status;
+    const fields = ({ name, position }: Row<"status">) => ({ name, position });
+    const changes = diff(fields(status), fields(after));
+    await emitSettings(tx, "status", after, "edited", changes, project.id);
     return statusOutcome(tx, status.id);
   },
 
@@ -258,6 +280,7 @@ export const vocabularyOps: Handlers<
       tx,
       remaining.map((s) => s.id),
     );
+    await emitSettings(tx, "status", status, "deleted", {}, project.id);
     const affected = (await allViews(tx.db)).filter(
       (view) =>
         (view.visibility === "shared" || view.ownerId === tx.member.id) &&

@@ -28,6 +28,7 @@ type InputArgs = { input?: Record<string, unknown> };
 /** 每个操作生成一个 mutation，每个查询生成一个 query，不含业务规则。 */
 export function createGraphqlSchema(service: SignalService): GraphQLSchema {
   const types = new TypeBuilder();
+  const unread = { type: new GraphQLNonNull(GraphQLInt), description: "收件箱未读数" };
   const position = { type: new GraphQLNonNull(GraphQLInt), description: "响应所反映的事件位置" };
 
   const queryFields: Record<string, Field> = {};
@@ -39,7 +40,11 @@ export function createGraphqlSchema(service: SignalService): GraphQLSchema {
       type: new GraphQLNonNull(
         new GraphQLObjectType<unknown, Actor>({
           name: `${typeName}Payload`,
-          fields: { data: types.outputField(definition.output, `${typeName}Data`), position },
+          fields: {
+            data: types.outputField(definition.output, `${typeName}Data`),
+            position,
+            unread,
+          },
         }),
       ),
       resolve: (_source, args: InputArgs, actor) =>
@@ -68,6 +73,7 @@ export function createGraphqlSchema(service: SignalService): GraphQLSchema {
               ...types.outputField(Notices.nullable(), "Notices"),
               description: "仅当操作者持有该 Issue 的有效领取时给出",
             },
+            unread,
           },
         }),
       ),

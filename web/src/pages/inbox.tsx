@@ -13,6 +13,7 @@ const REASONS: Record<InboxReason, string> = {
   reply: "回复了你",
   question: "向你提问",
   follow: "有更新",
+  assignment: "交给你",
 };
 const keyOf = (topic: InboxTopic) => topic.issue?.id ?? topic.discussion?.id ?? topic.document?.id;
 

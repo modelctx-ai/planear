@@ -1,5 +1,6 @@
 import type { ResultFields } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { notifyAssignee } from "../exchange/inbox.ts";
 import { effectiveReviewMode, loadDeliveries, loadIssue, loadUnmet, loadUnseen } from "../read.ts";
 import { findActiveMember, findIssue, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
@@ -152,6 +153,7 @@ export const deliveryOps: Handlers<
       number,
       changes,
     });
+    if (changes.assignee) await notifyAssignee(tx, issue, seq);
     await tx.db
       .insertInto("delivery")
       .values({
@@ -243,11 +245,12 @@ export const deliveryOps: Handlers<
     requireReviewer(tx, issue, delivery.by.id);
     await conclude(tx, delivery.id, { verdict: "rejected", note: args.reason });
     const changes = await moveTo(tx, issue, "todo", { assignee_id: delivery.by.member.id });
-    await tx.emit("delivery.rejected", target(issue), {
+    const seq = await tx.emit("delivery.rejected", target(issue), {
       deliveryId: delivery.id,
       reason: args.reason,
       changes,
     });
+    await notifyAssignee(tx, issue, seq, args.reason);
     return deliveryOutcome(tx, issue, delivery.id);
   },
 };

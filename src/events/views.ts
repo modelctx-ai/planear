@@ -87,7 +87,8 @@ export function transition(
   return after && touched ? "view.changed" : undefined;
 }
 
-const isScopeEvent = (type: string) => type === "cycle.updated" || type === "project.updated";
+const isScopeEvent = (type: string) =>
+  type === "cycle.updated" || type === "project.updated" || type === "settings.updated";
 
 /** 涉及的 Issue、它们的新旧父项（叶子身份会变）和下游（依赖会变）。 */
 async function affectedIssues(tx: Db, touched: Set<string>, events: EventRow[]): Promise<string[]> {
@@ -116,6 +117,15 @@ async function affectedIssues(tx: Db, touched: Set<string>, events: EventRow[]):
         .select("issue.id")
         .where("cycle.team_id", "=", payload.teamId)
         .where("cycle.closed_at", "is", null)
+        .execute();
+      scoped.push(...rows);
+    }
+    // 标签换组后，按「某组为空」筛选的结果会变。
+    if (event.type === "settings.updated" && payload.object === "label" && payload.changes.group) {
+      const rows = await tx
+        .selectFrom("issue_label")
+        .select("issue_id as id")
+        .where("label_id", "=", payload.id)
         .execute();
       scoped.push(...rows);
     }

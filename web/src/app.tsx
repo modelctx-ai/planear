@@ -35,7 +35,7 @@ import { InboxPage } from "./pages/inbox.tsx";
 import { IssuePage } from "./pages/issue.tsx";
 import { AllIssues, MyIssues, ViewPage, ViewsPage } from "./pages/issues.tsx";
 import { Login } from "./pages/login.tsx";
-import { MemberPage, MemberSettings, TeamSettings } from "./pages/people.tsx";
+import { MemberActivity, MemberPage, MemberSettings, TeamSettings } from "./pages/people.tsx";
 import { ActivityPage, ProjectIssues, ProjectOverview } from "./pages/project.tsx";
 import { ProjectsPage, ProjectViewPage } from "./pages/projects.tsx";
 import { LabelSettings, ProjectSettings, WorkspaceSettings } from "./pages/settings.tsx";
@@ -206,6 +206,9 @@ function Workspace() {
           </Route>
           <Route path="/team/:key/:tab?">
             {({ key, tab }) => <TeamPage key={`${key} ${tab}`} team={key} tab={tab} />}
+          </Route>
+          <Route path="/member/:handle">
+            {({ handle }) => <MemberActivity key={handle} handle={handle} />}
           </Route>
           <Route path="/documents">
             <Documents />

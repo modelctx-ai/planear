@@ -1,5 +1,6 @@
 import type { Changes, OperationArgs, ReviewMode } from "../../contract/index.ts";
 import { SignalError } from "../../contract/index.ts";
+import { notifyAssignee } from "../exchange/inbox.ts";
 import { publish } from "../exchange/publish.ts";
 import {
   activeClaim,
@@ -316,6 +317,7 @@ export const issueOps: Handlers<
       source: { kind: "issue", id, issue },
       after: [args.description, args.acceptance],
       seq,
+      assignment: issue.assignee_id ? { memberId: issue.assignee_id, title: issue.title } : null,
     });
     return issueOutcome(tx, issue);
   },
@@ -404,7 +406,8 @@ export const issueOps: Handlers<
       args.assignee === null ? null : (await findActiveMember(tx.db, args.assignee, tx.member)).id;
     const changes = await patchIssue(tx, issue, { assignee_id: assignee });
     if (Object.keys(changes).length) {
-      await tx.emit("issue.assigned", target(issue), { changes });
+      const seq = await tx.emit("issue.assigned", target(issue), { changes });
+      await notifyAssignee(tx, issue, seq);
       const claim = await activeClaim(tx.db, issue.id);
       if (claim) {
         await endClaim(tx, issue, claim, "reassigned", null, await moveTo(tx, issue, "todo"));
@@ -495,7 +498,9 @@ export const issueOps: Handlers<
         ...(cycle?.closed_at && { cycle_id: null }),
         ...(deliverer ? { assignee_id: deliverer.member_id } : {}),
       });
-      await tx.emit("issue.updated", target(issue), { changes, reason: args.reason });
+      const payload = { changes, reason: args.reason };
+      const seq = await tx.emit("issue.updated", target(issue), payload);
+      await notifyAssignee(tx, issue, seq, args.reason);
     });
     return issueOutcome(tx, issue);
   },

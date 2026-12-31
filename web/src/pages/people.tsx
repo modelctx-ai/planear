@@ -1,18 +1,21 @@
-import { Ellipsis, Plus, X } from "lucide-react";
+import { Ellipsis, Plus, Settings, X } from "lucide-react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { MemberKind, Team } from "../../../src/contract/index.ts";
 import { memberItems } from "../actions.tsx";
+import { EventFeed } from "../activity.tsx";
 import { useRead, write } from "../api.ts";
 import { Avatar, Time } from "../bits.tsx";
 import { createTeam } from "../cycles.tsx";
 import {
   attempt,
   Dialog,
+  Empty,
   Failed,
   IconButton,
   openDialog,
   openMenu,
+  PageHeader,
   textOf,
   toast,
 } from "../ui.tsx";
@@ -110,6 +113,31 @@ export function MemberSettings() {
   );
 }
 
+/** 某个成员的全部操作。 */
+export function MemberActivity({ handle }: { handle: string }) {
+  const { data: members, error } = useRead("member.list", {});
+  const member = members?.find((m) => m.handle === handle);
+  if (!member) return members ? <Empty>没有这个成员</Empty> : <Failed error={error} />;
+  return (
+    <>
+      <PageHeader
+        title={
+          <>
+            <Avatar member={member} />
+            <h1>{member.name}</h1>
+          </>
+        }
+        actions={
+          <IconButton label="成员设置" onClick={() => navigate(memberPath(handle))}>
+            <Settings />
+          </IconButton>
+        }
+      />
+      <EventFeed member={member.id} />
+    </>
+  );
+}
+
 export function MemberPage({ handle }: { handle: string }) {
   const { data: members, error } = useRead("member.list", {});
   const { data: me } = useRead("member.me", {});
@@ -127,15 +155,24 @@ export function MemberPage({ handle }: { handle: string }) {
     <Page
       title={member.name}
       actions={
-        member.id !== me?.id && (
+        <>
           <button
             type="button"
             className="quiet"
-            onClick={() => void attempt(() => update({ disabled: !member.disabled }))}
+            onClick={() => navigate(`/member/${member.handle}`)}
           >
-            {member.disabled ? "启用" : "停用"}
+            活动
           </button>
-        )
+          {member.id !== me?.id && (
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => void attempt(() => update({ disabled: !member.disabled }))}
+            >
+              {member.disabled ? "启用" : "停用"}
+            </button>
+          )}
+        </>
       }
     >
       <div className="card">

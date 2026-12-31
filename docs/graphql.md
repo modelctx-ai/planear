@@ -34,6 +34,6 @@
 | `signal credential revoke <id>` | 下一次请求起失效，已建立的推送和 stdio 进程同样停止 | 凭据不存在或已撤销 |
 | `signal member list` | 列出成员和凭据，不含令牌 | — |
 
-mutation 参数为 `input`、`idempotencyKey`、`readUpTo`，返回 `data`、`commitId`、`position`、`notices`。query 参数为 `input`，返回 `data`、`position`。
+mutation 参数为 `input`、`idempotencyKey`、`readUpTo`，返回 `data`、`commitId`、`position`、`notices`、`unread`。query 参数为 `input`，返回 `data`、`position`、`unread`。
 
 业务拒绝出现在 `errors[].message` 和 `errors[].extensions` 的 `code`、`facts` 中。GraphQL 自身的语法和类型错误记为 `invalid_input`。未预期的错误只返回 `internal_error`，详情写入服务日志。同一请求中的多个 mutation 依次执行，各自提交，前面的成功不因后面的失败撤销。

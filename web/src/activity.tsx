@@ -1,18 +1,23 @@
+import { useInfiniteQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import type {
   Changes,
+  EventPayloads,
   HistoryEntry,
-  IssueRef,
   ListedEventType,
   Member,
   Phase,
   Priority,
+  Project,
   ReviewMode,
+  SettingsObject,
+  Team,
 } from "../../src/contract/index.ts";
-import { useRead } from "./api.ts";
-import { Avatar, sessionName, Time } from "./bits.tsx";
+import { read, useRead } from "./api.ts";
+import { Avatar, sessionLabel, sessionName, Time } from "./bits.tsx";
 import { CLAIM_ENDS, PHASES, PRIORITIES, REVIEW_MODES } from "./names.ts";
+import { Empty, Failed } from "./ui.tsx";
 
 /** 时间线显示的事件。评论在正文中显示，提及和回复只用于通知。 */
 export const TIMELINE: ListedEventType[] = [
@@ -35,7 +40,10 @@ export const TIMELINE: ListedEventType[] = [
   "discussion.updated",
   "document.updated",
   "milestone.updated",
+  "settings.updated",
 ];
+/** 单独列出操作的页面，没有正文可看，因此也显示评论。 */
+export const ACTIONS: ListedEventType[] = [...TIMELINE, "comment.created", "cycle.updated"];
 
 function changesText(changes: Changes, memberName: (id: unknown) => string): string[] {
   const after = (field: string) => changes[field]?.[1];
@@ -80,6 +88,60 @@ function changesText(changes: Changes, memberName: (id: unknown) => string): str
   if (names.length) parts.push(`修改了${names.join("、")}`);
   if (changes.progress) parts.push(`更新现状：${after("progress") ?? "无"}`);
   return parts;
+}
+
+const SETTINGS: Record<SettingsObject, string> = {
+  workspace: "工作空间",
+  member: "成员",
+  credential: "令牌",
+  team: "团队",
+  label: "标签",
+  label_group: "标签组",
+  status: "状态",
+  view: "视图",
+  project_view: "项目视图",
+};
+const FIELDS: Record<string, string> = {
+  timeZone: "时区",
+  scope: "工作范围",
+  key: "短码",
+  description: "说明",
+  group: "分组",
+  color: "颜色",
+  exclusive: "单选",
+  position: "顺序",
+  projects: "范围",
+  filter: "筛选",
+  display: "显示选项",
+};
+
+function settingsText(
+  { object, name, action, changes }: EventPayloads["settings.updated"],
+  memberName: (id: unknown) => string,
+): string {
+  const verb = { created: "新建了", edited: "修改了", deleted: "删除了", revoked: "撤销了" };
+  if (object === "credential") return `${verb[action]} @${name} 的令牌`;
+  const what = `${SETTINGS[object]}“${name}”`;
+  if (action !== "edited") return `${verb[action]}${what}`;
+  const parts: string[] = [];
+  if (changes.name) parts.push(`名称原为“${changes.name[0]}”`);
+  if (changes.disabled) parts.push(changes.disabled[1] ? "停用" : "启用");
+  if (changes.visibility) parts.push(changes.visibility[1] === "shared" ? "改为共享" : "改为私有");
+  if (changes.members) {
+    const [before, after] = changes.members as [string[], string[]];
+    const names = (ids: string[], other: string[]) =>
+      ids
+        .filter((id) => !other.includes(id))
+        .map(memberName)
+        .join("、");
+    const added = names(after, before);
+    const removed = names(before, after);
+    if (added) parts.push(`加入 ${added}`);
+    if (removed) parts.push(`移出 ${removed}`);
+  }
+  const fields = Object.keys(changes).flatMap((field) => FIELDS[field] ?? []);
+  if (fields.length) parts.push(fields.join("、"));
+  return `${verb.edited}${what}：${parts.join("，")}`;
 }
 
 /** 事件的一句话说明。返回空表示不必显示。 */
@@ -140,6 +202,8 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
       return `${{ created: "新建了", edited: "修改了", deleted: "删除了" }[event.payload.action]}里程碑“${event.payload.name}”`;
     case "cycle.updated":
       return `${{ created: "新建了", edited: "修改了", closed: "结束了", deleted: "删除了" }[event.payload.action]}周期 ${event.payload.number}`;
+    case "settings.updated":
+      return settingsText(event.payload, memberName);
     case "comment.created":
       return "发表了评论";
     case "comment.updated":
@@ -152,30 +216,53 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
 
 export function EventLine({
   event,
-  issue,
+  subject: showIssue = false,
+  projects = [],
+  teams = [],
+  own = false,
   members,
 }: {
   event: HistoryEntry;
-  issue?: IssueRef | undefined;
+  /** 不在任务页中时标出所属任务。 */
+  subject?: boolean;
+  /** 不限于一个项目时，标出不属于任务的操作在哪个项目。 */
+  projects?: Project[] | undefined;
+  teams?: Team[] | undefined;
+  /** 都是同一成员的操作时不重复头像和名字，Agent 仍标出会话。 */
+  own?: boolean;
   members: Member[];
 }): ReactNode {
   const text = describe(event, (id) => members.find((m) => m.id === id)?.name ?? "未知成员");
   if (!text) return null;
-  let subject: ReactNode = issue && (
-    <Link href={`/issue/${issue.identifier}`}>{issue.identifier}</Link>
+  let subject: ReactNode = showIssue && event.identifier && (
+    <Link href={`/issue/${event.identifier}`}>{event.identifier}</Link>
   );
-  if (event.type === "discussion.updated") {
+  const project = projects.find((p) => p.id === event.projectId);
+  if (project && !event.identifier) {
+    subject = <Link href={`/project/${project.key}`}>{project.name}</Link>;
+  }
+  if (event.type === "cycle.updated") {
+    const team = teams.find((t) => t.id === event.payload.teamId);
+    subject = team && <Link href={`/team/${team.key}/cycles`}>{team.name}</Link>;
+  } else if (event.type === "discussion.updated") {
     subject = <DiscussionLink id={event.payload.discussionId} />;
   } else if (event.type === "document.updated") {
     subject = <Link href={`/document/${event.payload.documentId}`}>{event.payload.title}</Link>;
   }
   return (
-    <li className="event">
-      {event.by ? <Avatar member={event.by.member} /> : <span className="avatar system" />}
+    <li className={own ? "event own" : "event"}>
+      {!own &&
+        (event.by ? <Avatar member={event.by.member} /> : <span className="avatar system" />)}
       <span>
-        {event.by && <b>{sessionName(event.by)}</b>} {subject} {text}
+        {event.by && !own && (
+          <Link href={`/member/${event.by.member.handle}`}>{sessionName(event.by)}</Link>
+        )}{" "}
+        {subject} {text}
       </span>
-      <Time at={event.at} />
+      <span className="when">
+        {own && event.by?.member.kind === "agent" && <span>{sessionLabel(event.by)}</span>}
+        <Time at={event.at} />
+      </span>
     </li>
   );
 }
@@ -186,4 +273,45 @@ function DiscussionLink({ id }: { id: string }) {
   const key = projects?.find((p) => p.id === data?.discussion.projectId)?.key;
   if (!data || !key) return null;
   return <Link href={`/project/${key}/discussions/${id}`}>{data.discussion.title}</Link>;
+}
+
+const LATEST = 2 ** 31 - 1;
+
+/** 由近到远的操作记录。 */
+export function EventFeed(scope: { project?: string; member?: string }) {
+  const { data: members = [] } = useRead("member.list", {});
+  const { data: projects } = useRead("project.list", {});
+  const { data: teams } = useRead("team.list", {});
+  const { data, error, hasNextPage, fetchNextPage } = useInfiniteQuery({
+    queryKey: ["event.list", scope],
+    queryFn: ({ pageParam }) =>
+      read("event.list", { ...scope, before: pageParam, types: ACTIONS, limit: 50 }),
+    initialPageParam: LATEST,
+    getNextPageParam: (page) => (page.hasMore ? page.events.at(-1)?.seq : undefined),
+  });
+  const events = data?.pages.flatMap((page) => page.events);
+  return (
+    <>
+      <Failed error={error} />
+      {events?.length === 0 && <Empty>还没有操作</Empty>}
+      <ol className="activity page">
+        {events?.map((event) => (
+          <EventLine
+            key={event.id}
+            event={event}
+            members={members}
+            teams={teams}
+            own={scope.member !== undefined}
+            projects={scope.project ? undefined : projects}
+            subject
+          />
+        ))}
+      </ol>
+      {hasNextPage && (
+        <button type="button" className="quiet more" onClick={() => void fetchNextPage()}>
+          更早
+        </button>
+      )}
+    </>
+  );
 }

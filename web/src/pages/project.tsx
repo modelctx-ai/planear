@@ -1,10 +1,9 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { Plus, Settings } from "lucide-react";
 import { Fragment, type ReactNode, useMemo } from "react";
 import { Link } from "wouter";
 import type { Filter, Project } from "../../../src/contract/index.ts";
-import { EventLine, TIMELINE } from "../activity.tsx";
-import { read, useIssues, useRead, write } from "../api.ts";
+import { EventFeed } from "../activity.tsx";
+import { useRead, write } from "../api.ts";
 import {
   Avatar,
   HealthIcon,
@@ -251,54 +250,11 @@ function FieldValue({ project, field }: { project: Project; field: ProjectField 
   }
 }
 
-const LATEST = 2 ** 31 - 1;
-
 export function ActivityPage({ project }: { project: string }) {
-  const filter = useMemo<Filter>(
-    () => ({
-      all: [
-        { field: "project", op: "in", values: [project] },
-        { field: "archived", op: "is", value: "all" },
-      ],
-    }),
-    [project],
-  );
-  const { items } = useIssues(filter);
-  const issues = new Map(items.map((issue) => [issue.id, issue]));
-  const { data: members = [] } = useRead("member.list", {});
-  const { data, error, hasNextPage, fetchNextPage } = useInfiniteQuery({
-    queryKey: ["event.list", project],
-    queryFn: ({ pageParam }) =>
-      read("event.list", {
-        project,
-        before: pageParam,
-        types: [...TIMELINE, "comment.created"],
-        limit: 50,
-      }),
-    initialPageParam: LATEST,
-    getNextPageParam: (page) => (page.hasMore ? page.events.at(-1)?.seq : undefined),
-  });
   return (
     <>
       <ProjectHeader project={project} />
-      <Failed error={error} />
-      <ol className="activity page">
-        {data?.pages
-          .flatMap((page) => page.events)
-          .map((event) => (
-            <EventLine
-              key={event.id}
-              event={event}
-              members={members}
-              issue={event.issueId ? issues.get(event.issueId) : undefined}
-            />
-          ))}
-      </ol>
-      {hasNextPage && (
-        <button type="button" className="quiet more" onClick={() => void fetchNextPage()}>
-          更早
-        </button>
-      )}
+      <EventFeed project={project} />
     </>
   );
 }

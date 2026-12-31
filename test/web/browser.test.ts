@@ -213,6 +213,9 @@ test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢�
   await page.locator(".comment-body", { hasText: "同意" }).waitFor();
   await page.getByRole("link", { name: "活动" }).click();
   await page.locator(".event", { hasText: "回复了讨论" }).waitFor();
+  await page.getByRole("link", { name: "codex" }).first().click();
+  await page.waitForURL(`${app.url}/member/codex`);
+  await page.locator(".event", { hasText: "字段命名" }).getByText("发起了讨论").waitFor();
   await page.goto(`${app.url}/issues`);
   await page.getByRole("button", { name: "显示", exact: true }).click();
   await page.getByRole("button", { name: "表格" }).click();
@@ -222,7 +225,7 @@ test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢�
   await page.setViewportSize({ width: 390, height: 800 });
   const paths = ["/", "/issues", "/issue/WEB-43", "/project/WEB", "/inbox", "/my/created"];
   paths.push("/projects", "/documents", "/drafts", "/views");
-  paths.push("/settings", "/settings/labels", "/settings/project/WEB");
+  paths.push("/settings", "/settings/labels", "/settings/project/WEB", "/member/codex");
   for (const path of paths) {
     await page.goto(app.url + path);
     await page.locator(".page-header").first().waitFor();
@@ -501,6 +504,9 @@ test("成员：新建并拿到一次性令牌，停用后令牌失效且不能�
   const token = await page.getByLabel("新令牌", { exact: true }).inputValue();
   await page.getByRole("dialog").getByRole("button", { name: "复制" }).click();
   await page.getByText("已复制").waitFor();
+  await page.getByRole("button", { name: "活动" }).click();
+  await page.getByText("还没有操作").waitFor();
+  await page.getByRole("button", { name: "成员设置" }).click();
   const status = async () =>
     (
       await fetch(`${app.url}/graphql`, {

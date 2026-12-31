@@ -125,6 +125,8 @@ const waitOption = {
     .describe("尚无结果时等到人处理完再返回。客户端不支持 Tasks 时立即返回当前状态"),
 };
 
+const unread = z.number().int().describe("收件箱未读数，用 inbox_list 查看");
+
 function operationTool(name: OperationName): ToolEntry {
   const definition: Definition = operations[name];
   const input = extendInput(definition, { ...writeOptions, ...sessionArgument });
@@ -141,6 +143,7 @@ function operationTool(name: OperationName): ToolEntry {
           commitId: z.string().nullable(),
           position: z.number().int(),
           notices: Notices.nullable(),
+          unread,
         }),
         "output",
       ),
@@ -186,7 +189,10 @@ function queryTool(name: QueryName): ToolEntry {
     descriptor: {
       ...describe(name, definition.summary),
       inputSchema: jsonSchema(input, "input"),
-      outputSchema: jsonSchema(z.object({ data: output, position: z.number().int() }), "output"),
+      outputSchema: jsonSchema(
+        z.object({ data: output, position: z.number().int(), unread }),
+        "output",
+      ),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async call(service, actor, args) {

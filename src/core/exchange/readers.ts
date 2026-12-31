@@ -11,6 +11,7 @@ import { loadIssueRefs, sessionsById } from "../read.ts";
 import type { Readers } from "../readers.ts";
 import { findIssue, findProject } from "../refs.ts";
 import type { Row } from "../tx.ts";
+import { countUnread } from "./inbox.ts";
 import { toTextSource } from "./publish.ts";
 
 /** 收件箱每个话题最多带出的消息数。 */
@@ -276,16 +277,10 @@ export const exchangeReaders: Readers<keyof typeof exchangeQueries> = {
         })),
       });
     }
-    const total = await db
-      .selectFrom("inbox_item")
-      .select((eb) => eb.fn.countAll().as("count"))
-      .where("member_id", "=", me.id)
-      .where("read_at", "is", null)
-      .executeTakeFirstOrThrow();
     const last = found.length > args.limit ? page.at(-1) : undefined;
     return {
       topics,
-      unread: Number(total.count),
+      unread: await countUnread(db, me.id),
       nextCursor: last ? encodeCursor([Number(last.latest)]) : null,
     };
   },

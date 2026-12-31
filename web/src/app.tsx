@@ -7,6 +7,7 @@ import {
   FileText,
   Inbox,
   Layers,
+  LayoutTemplate,
   List,
   Menu as MenuIcon,
   PencilLine,
@@ -22,7 +23,7 @@ import {
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import { createIssue, createProject, searchIssues } from "./actions.tsx";
+import { createIssue, createProject } from "./actions.tsx";
 import { read, SIGNED_IN, signOut, Unauthenticated, useLiveRefresh, useRead } from "./api.ts";
 import { Avatar, CycleIcon, TeamIcon } from "./bits.tsx";
 import { createTeam, cyclePath } from "./cycles.tsx";
@@ -39,10 +40,19 @@ import { Login } from "./pages/login.tsx";
 import { MemberActivity, MemberPage, MemberSettings, TeamSettings } from "./pages/people.tsx";
 import { ActivityPage, ProjectIssues, ProjectOverview } from "./pages/project.tsx";
 import { ProjectsPage, ProjectViewPage } from "./pages/projects.tsx";
-import { LabelSettings, ProjectSettings, WorkspaceSettings } from "./pages/settings.tsx";
+import {
+  LabelSettings,
+  ProjectSettings,
+  TemplateSettings,
+  WorkspaceSettings,
+} from "./pages/settings.tsx";
 import { CyclePage, TeamPage } from "./pages/team.tsx";
+import { searchAll } from "./search.tsx";
+import { openShortcuts } from "./shortcuts.tsx";
+import { openTemplateMenu } from "./templates.tsx";
 import { applyTheme, currentTheme, THEMES, type Theme } from "./theme.ts";
 import {
+  ALT,
   Empty,
   hasOverlay,
   IconButton,
@@ -120,13 +130,19 @@ function Workspace() {
 
   const openPalette = () =>
     openMenu({
-      placeholder: tr("搜索任务或输入命令", "Search issues or type a command"),
+      placeholder: tr("搜索或输入命令", "Search or type a command"),
       items: [
         {
           key: "create",
           label: tr("新建任务", "New issue"),
           hint: "C",
           run: () => void createIssue({ project }),
+        },
+        {
+          key: "template",
+          label: tr("从模板新建任务", "New issue from template"),
+          hint: `${ALT}C`,
+          run: () => void openTemplateMenu(project),
         },
         {
           key: "home",
@@ -181,10 +197,16 @@ function Workspace() {
           label: v.name,
           run: () => navigate(`/projects/${v.id}`),
         })),
+        {
+          key: "shortcuts",
+          label: tr("快捷键", "Keyboard shortcuts"),
+          hint: "?",
+          run: openShortcuts,
+        },
         { key: "new-project", label: tr("新建项目", "New project"), run: () => createProject() },
         ...account(),
       ],
-      search: searchIssues((issue) => navigate(`/issue/${issue.identifier}`)),
+      search: searchAll,
     });
 
   useEffect(() => {
@@ -199,6 +221,8 @@ function Workspace() {
 
   useKeys({
     c: () => void createIssue({ project }),
+    "alt+c": () => void openTemplateMenu(project),
+    "?": openShortcuts,
     "/": openPalette,
     "g h": () => navigate("/"),
     "g i": () => navigate("/inbox"),
@@ -272,6 +296,9 @@ function Workspace() {
           </Route>
           <Route path="/settings/labels">
             <LabelSettings />
+          </Route>
+          <Route path="/settings/templates">
+            <TemplateSettings />
           </Route>
           <Route path="/settings/project/:key">
             {({ key }) => <ProjectSettings key={key} project={key} />}
@@ -440,6 +467,9 @@ function SettingsNav() {
       </NavItem>
       <NavItem href="/settings/labels" icon={<Tag />}>
         {tr("标签", "Labels")}
+      </NavItem>
+      <NavItem href="/settings/templates" icon={<LayoutTemplate />}>
+        {tr("模板", "Templates")}
       </NavItem>
       <NavItem href="/settings/teams" icon={<UsersRound />}>
         {tr("团队", "Teams")}

@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { read, saveDraft, write } from "./api.ts";
 import { tr } from "./i18n.ts";
 import { attempt } from "./ui.tsx";
+import { AttachButton, uploads } from "./uploads.tsx";
 
 type Target = { kind: "comment"; issue: string } | { kind: "reply"; discussion: string };
 
@@ -92,6 +93,7 @@ export function Composer({
         autoFocus={autoFocus}
         aria-label={label}
         placeholder={label}
+        {...uploads}
         onChange={(event) => {
           if (!draftOf) return;
           const { value } = event.target;
@@ -102,6 +104,7 @@ export function Composer({
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit(event);
         }}
       />
+      <AttachButton field={() => field.current} />
       <button
         type="submit"
         className="icon"

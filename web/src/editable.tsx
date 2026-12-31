@@ -3,6 +3,7 @@ import { ApiError } from "./api.ts";
 import { Markdown } from "./bits.tsx";
 import { tr } from "./i18n.ts";
 import { toast } from "./ui.tsx";
+import { uploads } from "./uploads.tsx";
 
 /**
  * 点击文字即可编辑，离开或 ⌘↵ 保存，Esc 放弃。
@@ -57,7 +58,11 @@ export function Editable({
         autoFocus
         value={draft.text}
         onChange={(event) => setDraft({ ...draft, text: event.target.value })}
-        onBlur={() => void finish()}
+        {...(!title && uploads)}
+        onBlur={(event) => {
+          // 上传完会回到输入框，此时离开不算写完。
+          if (event.target.dataset.uploading === undefined) void finish();
+        }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Escape") setDraft(null);

@@ -1,12 +1,7 @@
-import { Clipboard, Ellipsis, Eye, EyeOff, FileText, Plus, X } from "lucide-react";
+import { Clipboard, Ellipsis, Eye, EyeOff, FileText, Link2, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
-import type {
-  Comment,
-  DependencyCondition,
-  IssueDetail,
-  IssueRef,
-} from "../../../src/contract/index.ts";
+import type { DependencyCondition, IssueDetail, IssueRef } from "../../../src/contract/index.ts";
 import {
   claim,
   createIssue,
@@ -15,7 +10,6 @@ import {
   openCycleMenu,
   openIssueLabelMenu,
   openMilestoneMenu,
-  openMoreMenu,
   openPriorityMenu,
   openReviewModeMenu,
   openStartMenu,
@@ -25,22 +19,16 @@ import {
 } from "../actions.tsx";
 import { EventLine, TIMELINE } from "../activity.tsx";
 import { useRead, write } from "../api.ts";
-import {
-  Avatar,
-  LabelChip,
-  Markdown,
-  PhaseIcon,
-  PriorityIcon,
-  sessionName,
-  Time,
-} from "../bits.tsx";
+import { Avatar, LabelChip, PhaseIcon, PriorityIcon, sessionName, Time } from "../bits.tsx";
+import { Reactions, Thread, threadsOf } from "../comments.tsx";
 import { Composer } from "../composer.tsx";
 import { DeliveryCard } from "../delivery.tsx";
 import { Editable } from "../editable.tsx";
 import { tr } from "../i18n.ts";
+import { openIssueMenu, useIssueKeys } from "../issue-menu.tsx";
 import { cycleName, PRIORITIES, REVIEW_MODES, UNMET } from "../names.ts";
 import { QuestionCard } from "../question.tsx";
-import { attempt, Failed, IconButton, PageHeader, useKeys } from "../ui.tsx";
+import { attempt, Dialog, Failed, IconButton, openDialog, PageHeader, textOf } from "../ui.tsx";
 
 export function IssuePage({ id }: { id: string }) {
   const { data: issue, error } = useRead("issue.get", { issue: id });
@@ -50,12 +38,7 @@ export function IssuePage({ id }: { id: string }) {
 function Detail({ issue }: { issue: IssueDetail }) {
   const { data: me } = useRead("member.me", {});
   const following = issue.followers.some((m) => m.id === me?.id);
-  useKeys({
-    s: () => void openStatusMenu(issue),
-    p: () => openPriorityMenu(issue),
-    a: () => void openAssigneeMenu(issue),
-    l: () => void openIssueLabelMenu(issue),
-  });
+  useIssueKeys([issue]);
   const save =
     (field: "title" | "description" | "acceptance") => (value: string, version: number) =>
       write("issue.update", { issue: issue.id, version, [field]: value });
@@ -95,7 +78,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
             </IconButton>
             <IconButton
               label={tr("更多操作", "More actions")}
-              onClick={(e) => openMoreMenu(issue, e.currentTarget)}
+              onClick={(e) => openIssueMenu(issue, e.currentTarget)}
             >
               <Ellipsis />
             </IconButton>
@@ -142,6 +125,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
             version={issue.version}
             save={save("description")}
           />
+          <Reactions target={issue.id} reactions={issue.reactions} always />
           <h2>{tr("验收标准", "Acceptance criteria")}</h2>
           <Editable
             label={tr("验收标准", "Acceptance criteria")}
@@ -324,6 +308,28 @@ function Properties({ issue }: { issue: IssueDetail }) {
           />
         ))}
       </section>
+      <section>
+        <h3>
+          {tr("链接", "Links")}
+          <IconButton label={tr("添加链接", "Add link")} onClick={() => addLink(issue)}>
+            <Plus />
+          </IconButton>
+        </h3>
+        {issue.links.map((link) => (
+          <div key={link.url} className="condition">
+            <a href={link.url} target="_blank" rel="noreferrer" className="ref" title={link.url}>
+              <Link2 className="muted" />
+              <span className="truncate">{link.title}</span>
+            </a>
+            <IconButton
+              label={tr("移除链接", "Remove link")}
+              onClick={() => void updateIssue(issue, { removeLinks: [link.url] })}
+            >
+              <X />
+            </IconButton>
+          </div>
+        ))}
+      </section>
       {issue.documents.length > 0 && (
         <section>
           <h3>{tr("文档", "Documents")}</h3>
@@ -339,6 +345,17 @@ function Properties({ issue }: { issue: IssueDetail }) {
         <section>
           <h3>{tr("影响", "Blocking")}</h3>
           {issue.dependents.map((d) => (
+            <RefRow key={d.id} issue={d} />
+          ))}
+        </section>
+      )}
+      {(issue.duplicateOf || issue.duplicates.length > 0) && (
+        <section>
+          <h3>
+            {issue.duplicateOf ? tr("重复，以此为准", "Duplicate of") : tr("重复", "Duplicates")}
+          </h3>
+          {issue.duplicateOf && <RefRow issue={issue.duplicateOf} />}
+          {issue.duplicates.map((d) => (
             <RefRow key={d.id} issue={d} />
           ))}
         </section>
@@ -365,6 +382,37 @@ function Properties({ issue }: { issue: IssueDetail }) {
     </aside>
   );
 }
+
+const addLink = (issue: IssueDetail) =>
+  openDialog(
+    <Dialog
+      title={tr("添加链接", "Add link")}
+      submit={tr("添加", "Add")}
+      onSubmit={(form) => {
+        const url = textOf(form, "url");
+        const title = textOf(form, "title") || new URL(url).host;
+        return write("issue.update", {
+          issue: issue.id,
+          version: issue.version,
+          addLinks: [{ title, url }],
+        });
+      }}
+    >
+      <input
+        type="url"
+        name="url"
+        required
+        data-focus
+        aria-label={tr("网址", "URL")}
+        placeholder="https://"
+      />
+      <input
+        name="title"
+        aria-label={tr("标题", "Title")}
+        placeholder={tr("标题（可不填）", "Title (optional)")}
+      />
+    </Dialog>,
+  );
 
 function Condition({
   condition: c,
@@ -406,19 +454,20 @@ function Timeline({ issue }: { issue: IssueDetail }) {
   });
   const { data: comments = [] } = useRead("comment.list", { issue: issue.id });
   const { data: members = [] } = useRead("member.list", {});
-  const top = comments.filter((c) => c.parentId === null);
   const entries = [
     ...(history?.events ?? []).map((event) => ({
       seq: event.seq,
       node: <EventLine key={event.id} event={event} members={members} />,
     })),
-    ...top.map((comment) => ({
-      seq: comment.seq,
+    ...threadsOf(comments).map(({ root, replies }) => ({
+      seq: root.seq,
       node: (
-        <CommentCard
-          key={comment.id}
-          comment={comment}
-          replies={comments.filter((c) => rootOf(c, comments) === comment.id && c !== comment)}
+        <Thread
+          key={root.id}
+          root={root}
+          replies={replies}
+          link={`/issue/${issue.identifier}`}
+          reply={(body) => write("comment.create", { issue: issue.id, parent: root.id, body })}
         />
       ),
     })),
@@ -434,88 +483,5 @@ function Timeline({ issue }: { issue: IssueDetail }) {
       )}
       {entries.map((entry) => entry.node)}
     </ol>
-  );
-}
-
-function rootOf(comment: Comment, all: Comment[]): string {
-  const parent = all.find((c) => c.id === comment.parentId);
-  return parent ? rootOf(parent, all) : comment.id;
-}
-
-function CommentCard({ comment, replies }: { comment: Comment; replies: Comment[] }) {
-  const [replying, setReplying] = useState(false);
-  return (
-    <li className="comment">
-      <CommentBody comment={comment} />
-      {replies.map((reply) => (
-        <CommentBody key={reply.id} comment={reply} />
-      ))}
-      {replying ? (
-        <Composer
-          autoFocus
-          label={tr("回复", "Reply")}
-          send={async (body) => {
-            await write("comment.create", { issue: comment.issueId, parent: comment.id, body });
-            setReplying(false);
-          }}
-        />
-      ) : (
-        <button type="button" className="quiet" onClick={() => setReplying(true)}>
-          {tr("回复", "Reply")}
-        </button>
-      )}
-    </li>
-  );
-}
-
-export function CommentBody({
-  comment,
-}: {
-  comment: Pick<Comment, "id" | "by" | "body" | "createdAt" | "editedAt">;
-}) {
-  const { data: me } = useRead("member.me", {});
-  const [draft, setDraft] = useState<string | null>(null);
-  const save = async () => {
-    const saved = await attempt(() =>
-      write("comment.update", { comment: comment.id, body: draft ?? "" }),
-    );
-    if (saved) setDraft(null);
-  };
-  return (
-    <div className="comment-body" id={comment.id}>
-      <header>
-        <Avatar member={comment.by.member} />
-        <b>{sessionName(comment.by)}</b>
-        <Time at={comment.createdAt} />
-        {comment.editedAt && <span className="muted">{tr("已编辑", "Edited")}</span>}
-        <span className="grow" />
-        {comment.by.member.id === me?.id && draft === null && (
-          <button type="button" className="quiet" onClick={() => setDraft(comment.body)}>
-            {tr("编辑", "Edit")}
-          </button>
-        )}
-      </header>
-      {draft === null ? (
-        <Markdown text={comment.body} />
-      ) : (
-        <>
-          <textarea
-            autoFocus
-            className="editing"
-            aria-label={tr("编辑评论", "Edit comment")}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <div className="buttons">
-            <button type="button" className="primary" onClick={() => void save()}>
-              {tr("保存", "Save")}
-            </button>
-            <button type="button" onClick={() => setDraft(null)}>
-              {tr("放弃", "Discard")}
-            </button>
-          </div>
-        </>
-      )}
-    </div>
   );
 }

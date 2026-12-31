@@ -262,7 +262,7 @@ export function IssueDisplayPanel({
       <SortChoice
         names={SORTS}
         sort={sort}
-        ascending={["due", "identifier"]}
+        ascending={["due", "identifier", "manual"]}
         onChange={(next) => update({ sort: next ? [next] : [] })}
       />
       <hr />

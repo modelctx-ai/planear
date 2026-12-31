@@ -1,4 +1,4 @@
-import { Ellipsis, FolderInput, GripVertical, Plus } from "lucide-react";
+import { Ellipsis, FolderInput, GripVertical, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type {
   Label,
@@ -14,8 +14,9 @@ import { Choice, Segments, Switch } from "../display.tsx";
 import { updateProject } from "../fields.tsx";
 import { LANGUAGES, type Language, language, list, setLanguage, tr } from "../i18n.ts";
 import { PHASES, REVIEW_MODES } from "../names.ts";
+import { editTemplate } from "../templates.tsx";
 import { applyTheme, currentTheme, THEMES, type Theme } from "../theme.ts";
-import { attempt, Failed, IconButton, openMenu, PageHeader, toast } from "../ui.tsx";
+import { attempt, confirmMenu, Failed, IconButton, openMenu, PageHeader, toast } from "../ui.tsx";
 
 export const Page = ({
   title,
@@ -296,6 +297,52 @@ const LabelList = ({
     />
   </div>
 );
+
+/** 新建任务时可套用的模板。 */
+export function TemplateSettings() {
+  const { data: templates = [], error } = useRead("template.list", {});
+  return (
+    <Page
+      title={tr("模板", "Templates")}
+      actions={
+        <button type="button" className="quiet" onClick={() => void editTemplate()}>
+          <Plus /> {tr("新建模板", "New template")}
+        </button>
+      }
+    >
+      <Failed error={error} />
+      {templates.length > 0 && (
+        <div className="card">
+          {templates.map((template) => (
+            <div key={template.id} className="line">
+              <button
+                type="button"
+                className="bare grow"
+                onClick={() => void editTemplate(template, template)}
+              >
+                <span className="truncate">{template.name}</span>
+              </button>
+              {template.project && <span className="project-key">{template.project.key}</span>}
+              <IconButton
+                label={tr("删除模板", "Delete template")}
+                onClick={(event) =>
+                  confirmMenu(
+                    tr("删除模板", "Delete template"),
+                    tr(`删除“${template.name}”`, `Delete “${template.name}”`),
+                    () => write("template.delete", { template: template.id }),
+                    event.currentTarget,
+                  )
+                }
+              >
+                <Trash2 />
+              </IconButton>
+            </div>
+          ))}
+        </div>
+      )}
+    </Page>
+  );
+}
 
 export function ProjectSettings({ project: key }: { project: string }) {
   const { data: project, error } = useRead("project.get", { project: key });

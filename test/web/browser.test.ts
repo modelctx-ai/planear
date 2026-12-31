@@ -600,10 +600,7 @@ test("邀请：管理员生成链接，对方注册后进入团队，退出后�
 
   const logIn = async (password: string) => {
     await guest.goto(app.url);
-    await guest
-      .getByRole("button", { name: /^安娜|^Signal|工作空间/ })
-      .first()
-      .click();
+    await guest.getByRole("button", { name: /^安娜/ }).click();
     await guest.getByRole("option", { name: "退出登录" }).click();
     await guest.getByLabel("登录名").fill("anna");
     await guest.getByLabel("密码", { exact: true }).fill(password);

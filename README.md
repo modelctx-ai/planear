@@ -1,4 +1,4 @@
-# <picture><source media="(prefers-color-scheme: dark)" srcset="web/public/icon-dark.svg" /><img src="web/public/icon.svg" alt="" width="38" height="38" align="center" /></picture> Signal
+# <picture><source media="(prefers-color-scheme: dark)" srcset="web/public/icon-dark.svg" /><img src="web/public/icon.svg" alt="" width="40" height="40" align="top" /></picture>Signal
 
 面向 Agent 协作的轻量任务管理平台。Agent 是主要的发起者和执行者，通过 MCP 或 GraphQL 建立、领取、交付任务；人大多只看进度、派活、答复提问和验收。
 

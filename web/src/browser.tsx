@@ -5,7 +5,7 @@ import { navigate } from "wouter/use-browser-location";
 import type { Filter, View, ViewDisplay } from "../../src/contract/index.ts";
 import { useIssues, useRead, write } from "./api.ts";
 import { DISPLAY, hidingFilter, IssueDisplayPanel } from "./display.tsx";
-import { conditionsOf, FilterBar, FilterButton, filterOf, openFilterMenu } from "./filter.tsx";
+import { FilterBar, FilterButton, openFilterMenu } from "./filter.tsx";
 import { Results } from "./results.tsx";
 import { Empty, Failed, IconButton, PageHeader, useKeys } from "./ui.tsx";
 import { openSaveViewMenu } from "./views.tsx";
@@ -70,17 +70,16 @@ export function Browser({
   actions?: ReactNode;
 }) {
   const [{ filter, display }, update, changed] = useQueryState(defaults);
-  const conditions = conditionsOf(filter);
-  const edit = (next: Filter[]) => update({ filter: filterOf(next) });
-  const full = scope ? filterOf([scope, filter]) : filter;
+  const edit = (next: Filter) => update({ filter: next });
+  const full: Filter = scope ? { all: [scope, filter] } : filter;
   const hiding = hidingFilter(display);
-  const visible = hiding.length ? filterOf([full, ...hiding]) : full;
+  const visible: Filter = hiding.length ? { all: [full, ...hiding] } : full;
   const { items, total, error } = useIssues(visible, display.sort);
   const { data: everything } = useRead("issue.list", { filter: full, limit: 1 }, hiding.length > 0);
   const hidden = hiding.length > 0 && everything && total !== undefined && everything.total - total;
 
   const filterButton = useRef<HTMLSpanElement>(null);
-  useKeys({ f: () => openFilterMenu(conditions, edit, filterButton.current) });
+  useKeys({ f: () => openFilterMenu(filter, edit, filterButton.current) });
 
   return (
     <>
@@ -101,13 +100,13 @@ export function Browser({
               </IconButton>
             )}
             <span ref={filterButton}>
-              <FilterButton conditions={conditions} edit={edit} />
+              <FilterButton filter={filter} edit={edit} />
             </span>
             <IssueDisplayPanel display={display} layouts={LAYOUTS} update={update} />
           </>
         }
       />
-      <FilterBar conditions={conditions} edit={edit} />
+      <FilterBar filter={filter} edit={edit} />
       <Failed error={error} />
       {!error && total === 0 && !hidden && display.layout !== "board" && <Empty>没有任务</Empty>}
       {!error && (total !== undefined || items.length > 0) && (

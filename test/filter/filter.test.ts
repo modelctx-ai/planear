@@ -242,6 +242,27 @@ test("日期按工作空间时区，含首尾两日", () =>
     assert.equal((await ids({ field: "due", op: "empty" })).length, 7);
   }));
 
+test("相对日期按工作空间时区的今天代入", () =>
+  rolledBack(async (trx) => {
+    const due = (range: { from?: string; to?: string }, now?: string) =>
+      ids({ field: "due", op: "between", ...range }, viewer("lead", now));
+    await trx
+      .updateTable("issue")
+      .set({ created_at: "2026-01-08T12:00:00.000Z", due_date: "2026-01-11" })
+      .where("id", "=", "API-8")
+      .execute();
+    assert.deepEqual(await due({ to: "today" }), []);
+    assert.deepEqual(await due({ to: "today" }, "2026-01-11T00:00:00.000Z"), ["API-8"]);
+    assert.deepEqual(await due({ from: "today", to: "today+1" }), ["API-8"]);
+    const created = (day: string) => ids({ field: "created", op: "between", from: day, to: day });
+    assert.deepEqual(await created("today-2"), ["API-8"]);
+    await trx.updateTable("workspace").set({ time_zone: "Asia/Shanghai" }).execute();
+    assert.deepEqual(await due({ to: "today" }, "2026-01-10T16:00:00.000Z"), ["API-8"]);
+    for (const to of ["tomorrow", "today-", "today+1.5", "2026-02-30"]) {
+      assert.equal(Filter.safeParse({ field: "due", op: "between", to }).success, false, to);
+    }
+  }));
+
 test("夏令时切换日的边界", () => {
   assert.equal(startOfDay("2026-03-08", "America/New_York"), "2026-03-08T05:00:00.000Z");
   assert.equal(startOfDay("2026-03-08", "America/New_York", 1), "2026-03-09T04:00:00.000Z");

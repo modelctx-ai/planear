@@ -386,7 +386,21 @@ main {
   height: 14px;
 }
 .signal {
+  gap: 4px;
+  align-items: center;
+  width: auto;
+  min-width: 16px;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--warn);
+  font-size: 12px;
+}
+.signal .avatar {
+  width: 14px;
+  height: 14px;
+  font-size: 8px;
 }
 .signal.urgent {
   color: var(--danger);
@@ -582,18 +596,42 @@ main > section > .group {
   color: var(--muted);
 }
 .filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
   padding: 8px 16px;
   border-bottom: 1px solid var(--line);
 }
+.filters ul,
 .filters li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.filters .condition {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 6px;
+}
+.filters .nested {
+  padding: 3px;
+  background: var(--hover);
+}
+.filters .nested > ul .condition {
+  background: var(--page);
+}
+.filters .joiner {
+  min-height: 24px;
+  padding: 2px 4px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.filters .joiner:hover {
+  color: var(--text);
 }
 .filters .part {
   min-height: 24px;

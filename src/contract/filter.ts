@@ -4,10 +4,20 @@ import { MemberKind, Phase, Priority } from "./types.ts";
 const ids = z.array(z.string()).min(1);
 const members = ids.describe('成员 ID、@handle，或 "me"');
 const labels = ids.describe("标签 ID、标签组/标签名，或未分组的标签名");
-const dateRange = {
-  from: z.iso.date().optional().describe("含当日，YYYY-MM-DD"),
-  to: z.iso.date().optional().describe("含当日，YYYY-MM-DD"),
-};
+const RELATIVE_DAY = /^today(?:([+-]\d{1,4}))?$/;
+/** 相对今天的天数，固定日期返回 null。 */
+export function relativeDays(day: string): number | null {
+  const match = RELATIVE_DAY.exec(day);
+  return match && Number(match[1] ?? 0);
+}
+const day = z
+  .string()
+  .refine((value) => relativeDays(value) !== null || z.iso.date().safeParse(value).success, {
+    error: "日期须写成 YYYY-MM-DD、today、today-7 或 today+7",
+  })
+  .optional()
+  .describe("含当日。YYYY-MM-DD，或 today、today-7、today+7，查询时按当天代入");
+const dateRange = { from: day, to: day };
 
 /** 单个条件。语义见 docs/views.md 第 2 节。引用可用 ID，也可用项目短码、@handle、Issue 编号、
  * WEB/状态名、WEB/里程碑名、标签组/标签名、团队短码、FE/周期编号、@handle/会话标识。 */

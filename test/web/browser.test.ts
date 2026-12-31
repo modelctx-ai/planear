@@ -537,3 +537,191 @@ test("撤销令牌后网页回到登录", async (t) => {
   await page.getByRole("button", { name: "登录" }).click();
   await page.getByRole("alert").getByText("令牌无效，或不属于人").waitFor();
 });
+
+test("筛选：多个标签、或、嵌套与相对日期，存成视图后服务端得到相同条件", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  const { version } = await world.issue("API-8");
+  await lead.do("issue.update", { issue: "API-8", version, dueDate: "2026-01-10" });
+  const bar = page.getByRole("list", { name: "筛选条件" });
+  const option = (name: string) => page.getByRole("option", { name, exact: true }).click();
+  const shows = async (...issues: string[]) => {
+    const wanted = issues.sort().join();
+    let shown = "";
+    for (let tries = 0; tries < 50 && (tries === 0 || shown !== wanted); tries++) {
+      await page.waitForTimeout(100);
+      shown = await page.evaluate(
+        `[...document.querySelectorAll("[data-issue]")].map((row) => row.dataset.issue).sort().join()`,
+      );
+    }
+    assert.equal(shown, wanted);
+  };
+  await page.goto(`${app.url}/issues`);
+  await page.getByRole("button", { name: "移除条件" }).click();
+  await card(page, "WEB-44").waitFor();
+
+  // 同时具备两个标签。
+  await page.keyboard.press("f");
+  await option("标签");
+  await option("领域 / 搜索");
+  await option("领域 / 前端");
+  await page.keyboard.press("Escape");
+  await bar.getByRole("button", { name: "含任一" }).click();
+  await option("全含");
+  await shows("WEB-41", "WEB-42");
+
+  // 整体改为「或」，再加一组「且」。
+  await page.keyboard.press("f");
+  await option("条件组");
+  await option("截止日期");
+  await option("今天");
+  await shows();
+  await bar.getByRole("button", { name: "且" }).click();
+  await shows("WEB-41", "WEB-42", "API-8");
+  await bar.getByRole("button", { name: "添加条件" }).click();
+  await option("状态");
+  await page.getByRole("option", { name: "已完成" }).click();
+  await page.keyboard.press("Escape");
+  const nested = bar.getByRole("list", { name: "条件组" });
+  await nested.getByRole("button", { name: "或" }).click();
+  await shows("WEB-41", "WEB-42");
+  await nested.getByRole("button", { name: "是" }).click();
+  await option("不是");
+  await shows("WEB-41", "WEB-42", "API-8");
+
+  // 不晚于今天改为从昨天到三天后。
+  await nested.getByRole("button", { name: "不晚于" }).click();
+  await option("介于");
+  await option("昨天");
+  await nested.getByRole("button", { name: "今天" }).click();
+  await page.keyboard.type("5");
+  await option("5 天后");
+  await shows("WEB-41", "WEB-42", "API-8");
+
+  await page.getByRole("button", { name: "保存视图" }).click();
+  await option("保存为视图");
+  await page.getByLabel("名称").fill("临期");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await page.getByRole("heading", { name: "临期" }).waitFor();
+  await shows("WEB-41", "WEB-42", "API-8");
+  const view = (await lead.read("view.list", {})).find((v) => v.name === "临期");
+  assert.partialDeepStrictEqual(view?.filter, {
+    any: [
+      { field: "label", op: "all" },
+      {
+        all: [
+          { field: "due", op: "between", from: "today-1", to: "today+5" },
+          { field: "phase", op: "not_in", values: ["done"] },
+        ],
+      },
+    ],
+  });
+});
+
+test("Agent 建的复杂视图可在网页逐项修改", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await world.claim("codex/a", "WEB-45");
+  const created = await world.as("lead").do("view.create", {
+    name: "复杂",
+    filter: {
+      any: [
+        {
+          all: [
+            { field: "status", op: "in", values: ["WEB/待办"] },
+            { field: "label_group", op: "empty", value: "类型" },
+            { field: "assignee", op: "not_empty" },
+            { field: "creator_kind", op: "is", value: "agent" },
+          ],
+        },
+        { field: "claimant_session", op: "in", values: ["@codex/a"] },
+        { field: "parent", op: "in", values: ["WEB-40"] },
+        { field: "comment", op: "matches", value: "抽屉" },
+        { field: "ended", op: "between", from: "2026-01-01" },
+        { field: "question_addressee", op: "empty" },
+        { field: "archived", op: "is", value: "only" },
+      ],
+    },
+  });
+  await page.goto(`${app.url}/view/${created.view.id}`);
+  const bar = page.getByRole("list", { name: "筛选条件" });
+  await bar.getByRole("button", { name: "WEB-40" }).waitFor();
+  await bar.getByText("codex / codex/a").waitFor();
+  const chips = (await bar.locator(":scope > li > .condition").allInnerTexts()).map((text) =>
+    text.replace(/\s+/g, " ").trim(),
+  );
+  assert.deepEqual(chips, [
+    "具体状态 是 WEB 待办 且 标签 是 类型 / 无 且 经办人 不是 无 且 创建者类型 是 Agent",
+    "会话 是 codex / codex/a",
+    "父任务 是 WEB-40",
+    "评论包含 “抽屉”",
+    "结束日期 不早于 1月1日",
+    "答复对象 是 未指定",
+    "仅归档",
+  ]);
+
+  const chip = (text: string) => bar.locator(":scope > li > .condition").filter({ hasText: text });
+  const option = (name: string | RegExp) => page.getByRole("option", { name }).click();
+  await chip("具体状态").getByRole("button", { name: "类型 / 无" }).click();
+  await option("类型 / 缺陷");
+  await page.keyboard.press("Escape");
+  await chip("具体状态").getByRole("button", { name: "Agent" }).click();
+  await option("人");
+  await chip("具体状态").getByRole("button", { name: "不是" }).click();
+  await chip("父任务").getByRole("button", { name: "WEB-40" }).click();
+  await page.getByRole("combobox", { name: "父任务" }).fill("API-8");
+  await option(/API-8/);
+  await chip("评论包含").getByRole("button", { name: "抽屉" }).click();
+  await page.getByLabel("文字").fill("菜单");
+  await page.getByRole("button", { name: "确定" }).click();
+  await chip("结束日期").getByRole("button", { name: "1月1日" }).click();
+  await option("指定日期…");
+  await page.getByLabel("日期", { exact: true }).fill("2026-01-05");
+  await page.getByRole("button", { name: "确定" }).click();
+  for (const text of ["会话", "答复对象", "仅归档"]) {
+    await chip(text).getByRole("button", { name: "移除条件" }).click();
+  }
+  await page.getByRole("button", { name: "保存视图" }).click();
+  await option("更新");
+  await page.waitForURL(`${app.url}/view/${created.view.id}`);
+  const { filter } = await world.as("lead").read("view.get", { view: created.view.id });
+  const { labels } = await world.issue("WEB-45");
+  const { status } = await world.issue("WEB-42");
+  const bug = labels.find((l) => l.group?.name === "类型")?.id;
+  assert.deepEqual(filter, {
+    any: [
+      {
+        all: [
+          { field: "status", op: "in", values: [status.id] },
+          { field: "label", op: "any", values: [bug] },
+          { field: "assignee", op: "empty" },
+          { field: "creator_kind", op: "is", value: "human" },
+        ],
+      },
+      {
+        field: "parent",
+        op: "in",
+        values: [(await world.issue("WEB-40")).id, (await world.issue("API-8")).id],
+      },
+      { field: "comment", op: "matches", value: "菜单" },
+      { field: "ended", op: "between", from: "2026-01-05" },
+    ],
+  });
+});
+
+test("列表与首页直接显示被哪条任务、被谁卡住", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.locator('section:has(h2:text("被阻塞")) [data-issue="WEB-42"]').waitFor();
+  await page.goto(`${app.url}/issues`);
+  await card(page, "WEB-42").getByRole("link", { name: "被 API-7 阻塞" }).click();
+  await page.waitForURL(`${app.url}/issue/API-7`);
+
+  await world.as("lead").do("issue.create", {
+    project: "WEB",
+    title: "接入搜索",
+    dependencies: { mode: "all", conditions: [{ upstream: "API-7" }, { upstream: "API-8" }] },
+  });
+  await page.goto(`${app.url}/issues`);
+  await page.getByRole("button", { name: "被 API-7、API-8 阻塞" }).click();
+  await page.getByRole("option", { name: /API-8/ }).click();
+  await page.waitForURL(`${app.url}/issue/API-8`);
+});

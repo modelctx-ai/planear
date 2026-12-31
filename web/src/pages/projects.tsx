@@ -463,26 +463,32 @@ function ProjectFilters({ filter, update }: { filter: ProjectFilter; update: Upd
     return key === "none" ? "无" : (own.find((item) => item.id === key)?.name ?? key);
   };
   return (
-    <ul className="filters" aria-label="筛选条件">
-      {chosen.map((field) => (
-        <li key={field}>
-          <span className="part">{FILTERS[field]}</span>
-          <button
-            type="button"
-            className="part"
-            onClick={(event) => void openFilterValues(field, filter, update, event.currentTarget)}
-          >
-            {filter[field].map((key) => nameOf(field, key)).join("、")}
-          </button>
-          <IconButton
-            label="移除条件"
-            onClick={() => update({ filter: { ...filter, [field]: [] } })}
-          >
-            <X />
-          </IconButton>
-        </li>
-      ))}
-    </ul>
+    <div className="filters">
+      <ul aria-label="筛选条件">
+        {chosen.map((field) => (
+          <li key={field}>
+            <div className="condition">
+              <span className="part">{FILTERS[field]}</span>
+              <button
+                type="button"
+                className="part"
+                onClick={(event) =>
+                  void openFilterValues(field, filter, update, event.currentTarget)
+                }
+              >
+                {filter[field].map((key) => nameOf(field, key)).join("、")}
+              </button>
+              <IconButton
+                label="移除条件"
+                onClick={() => update({ filter: { ...filter, [field]: [] } })}
+              >
+                <X />
+              </IconButton>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

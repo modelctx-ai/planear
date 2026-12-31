@@ -19,6 +19,7 @@ export interface MenuItem {
   label: string;
   icon?: ReactNode;
   hint?: string;
+  end?: ReactNode;
   /** 名称之外也能搜到它的文字。 */
   words?: string;
   selected?: boolean;
@@ -148,7 +149,8 @@ function Menu({ anchor, placeholder, items, search }: MenuState) {
   // 菜单贴着触发它的元素，放不下时改到上方或左移。
   useLayoutEffect(() => {
     const element = box.current;
-    if (!element || !anchor) return;
+    // 触发它的元素已移除时留在原处。
+    if (!element || !anchor?.isConnected) return;
     const at = anchor.getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = element;
     const below = at.bottom + 4 + height <= innerHeight - 8;
@@ -216,6 +218,7 @@ function Menu({ anchor, placeholder, items, search }: MenuState) {
             >
               {item.icon}
               <span className="grow truncate">{item.label}</span>
+              {item.end}
               {item.selected && <span aria-hidden>✓</span>}
               {item.hint && <kbd>{item.hint}</kbd>}
             </div>

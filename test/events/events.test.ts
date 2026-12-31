@@ -181,8 +181,14 @@ test("失效或已删除的视图不影响业务写入", async () => {
   assert.deepEqual(await w.db.selectFrom("view_watch").selectAll().execute(), []);
 });
 
-test("含停滞的视图不能订阅", async () => {
+test("含停滞或相对日期的视图不能订阅", async () => {
   await assert.rejects(changes({ view: "stalled" }), { code: "invalid_input" });
+  const due = async (to: string) => {
+    const filter = { any: [{ field: "due", op: "between", to } as const] };
+    return (await w.as("lead").do("view.create", { name: to, filter })).view.id;
+  };
+  await assert.rejects(changes({ view: await due("today") }), { code: "invalid_input" });
+  await changes({ view: await due("2026-01-10") });
 });
 
 test("操作事件按位置增量读取，不含视图事件", async () => {

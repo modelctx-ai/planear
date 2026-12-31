@@ -310,7 +310,7 @@ async function withWatch<T>(
   const find = async (tx: Db) => {
     const view = await readView(tx, ref, actor.memberId);
     if (changesWithoutEvents(view.filter)) {
-      throw new SignalError("invalid_input", "含「停滞」或「关注者」条件的视图不能订阅");
+      throw new SignalError("invalid_input", "含「停滞」「关注者」或相对日期条件的视图不能订阅");
     }
     const key = { view_id: view.id, viewer_id: isPersonal(view) ? actor.memberId : "" };
     const watch = await tx

@@ -2,8 +2,10 @@ import { z } from "zod";
 import { type Definition, define, IssueKey, ProjectKey, page, StatusKey, text } from "./define.ts";
 import { Filter, Sort } from "./filter.ts";
 import {
+  Blocker,
   Completion,
   Issue,
+  IssueRef,
   Label,
   MemberRef,
   Phase,
@@ -291,6 +293,9 @@ export const organizeQueries = {
     z.object({ since: z.iso.datetime().optional().describe("上次查看的时间") }),
     z.object({
       ...attention,
+      blockers: z
+        .array(Blocker.omit({ reason: true }).extend({ blocks: z.array(IssueRef) }))
+        .describe("直接卡住别人的任务，卡住最多的在前"),
       completion: Completion.describe("全部项目合并后的完成数"),
       projects: z.array(ProjectOverview),
     }),

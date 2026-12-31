@@ -163,6 +163,17 @@ export const Claim = z.object({
 });
 export type Claim = z.infer<typeof Claim>;
 
+export const UnmetReason = z.enum(["not_done", "canceled", "result_missing", "result_mismatch"]);
+export type UnmetReason = z.infer<typeof UnmetReason>;
+
+/** 直接卡住某条 Issue 的上游。更上层的由它自己的 blockedBy 给出。 */
+export const Blocker = IssueRef.extend({
+  reason: UnmetReason,
+  assignee: MemberRef.nullable(),
+  session: SessionRef.nullable().describe("正在做它的会话"),
+});
+export type Blocker = z.infer<typeof Blocker>;
+
 export const Issue = IssueRef.extend({
   projectId: z.string(),
   projectKey: z.string(),
@@ -177,10 +188,12 @@ export const Issue = IssueRef.extend({
   milestone: z.object({ id: z.string(), name: z.string() }).nullable(),
   cycle: CycleRef.nullable(),
   blocked: z.boolean(),
+  blockedBy: z.array(Blocker).describe("被哪些上游卡住，未被阻塞时为空"),
   claimable: z.boolean(),
   unattendedSince: Timestamp.nullable().describe("未接手时，从何时开始等待"),
   stalled: z.boolean(),
   openQuestions: z.number().int(),
+  awaitingAnswerFrom: z.array(MemberRef).describe("未答复提问指定的答复对象"),
   claim: Claim.nullable().describe("当前有效领取"),
   endedAt: Timestamp.nullable().describe("进入已完成或已取消的时间"),
   archivedAt: Timestamp.nullable(),
@@ -189,9 +202,6 @@ export const Issue = IssueRef.extend({
   updatedAt: Timestamp.describe("最近活动时间"),
 });
 export type Issue = z.infer<typeof Issue>;
-
-export const UnmetReason = z.enum(["not_done", "canceled", "result_missing", "result_mismatch"]);
-export type UnmetReason = z.infer<typeof UnmetReason>;
 
 export const DependencyCondition = z.object({
   upstream: IssueRef,

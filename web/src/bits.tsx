@@ -17,7 +17,9 @@ import { useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Link } from "wouter";
+import { navigate } from "wouter/use-browser-location";
 import type {
+  Blocker,
   Cycle,
   Issue,
   LabelRef,
@@ -30,7 +32,8 @@ import type {
   TeamRef,
 } from "../../src/contract/index.ts";
 import { useRead } from "./api.ts";
-import { HEALTH, PHASES, PRIORITIES, PROJECT_STATES } from "./names.ts";
+import { HEALTH, PHASES, PRIORITIES, PROJECT_STATES, UNMET } from "./names.ts";
+import { openMenu } from "./ui.tsx";
 
 export function PhaseIcon({ phase, title = PHASES[phase] }: { phase: Phase; title?: string }) {
   const progress = { backlog: 0, todo: 0, in_progress: 0.5, in_review: 0.8, done: 1, canceled: 1 };
@@ -186,24 +189,72 @@ export const LabelChip = ({ label }: { label: LabelRef }) => (
 
 /** 需要注意的事实，没有则不占位置。 */
 export function Signals({ issue }: { issue: Issue }) {
-  const items = [
-    issue.openQuestions > 0 && { key: "question", text: "等待答复", Icon: CircleHelp },
-    issue.blocked && { key: "blocked", text: "被阻塞", Icon: Ban },
-    issue.stalled && { key: "stalled", text: "停滞", Icon: Hourglass },
-  ];
-  return items.map(
-    (item) =>
-      item && (
-        <span
-          key={item.key}
-          className={item.key === "blocked" ? "signal urgent" : "signal"}
-          role="img"
-          aria-label={item.text}
-          title={item.text}
-        >
-          <item.Icon />
+  const from = issue.awaitingAnswerFrom;
+  const waiting = from.length ? `等待 ${from.map((m) => m.name).join("、")} 答复` : "等待答复";
+  return (
+    <>
+      {issue.openQuestions > 0 && (
+        <span className="signal" role="img" aria-label={waiting} title={waiting}>
+          <CircleHelp />
+          {from.map((member) => (
+            <Avatar key={member.id} member={member} />
+          ))}
         </span>
-      ),
+      )}
+      {issue.blockedBy.length > 0 && <BlockedBy blockers={issue.blockedBy} />}
+      {issue.stalled && (
+        <span className="signal" role="img" aria-label="停滞" title="停滞">
+          <Hourglass />
+        </span>
+      )}
+    </>
+  );
+}
+
+/** 卡住它的任务和在做的人。不止一条时点开列出。 */
+function BlockedBy({ blockers }: { blockers: Blocker[] }) {
+  const [first] = blockers;
+  if (!first) return null;
+  const who = ({ session, assignee }: Blocker) => session?.member ?? assignee;
+  const content = (
+    <>
+      <Ban /> {first.identifier} {blockers.length > 1 && `+${blockers.length - 1}`}
+      <Avatar member={who(first)} />
+    </>
+  );
+  const props = {
+    className: "signal urgent",
+    "aria-label": `被 ${blockers.map((b) => b.identifier).join("、")} 阻塞`,
+    title: blockers
+      .map((b) => {
+        const by = b.session ? sessionName(b.session) : b.assignee?.name;
+        return [`${b.identifier} ${b.title}`, UNMET[b.reason], by].filter(Boolean).join(" · ");
+      })
+      .join("\n"),
+  };
+  if (blockers.length === 1) {
+    return (
+      <Link href={`/issue/${first.identifier}`} draggable={false} {...props}>
+        {content}
+      </Link>
+    );
+  }
+  const open = (anchor: Element) =>
+    openMenu({
+      anchor,
+      placeholder: "被阻塞",
+      items: blockers.map((b) => ({
+        key: b.id,
+        label: `${b.identifier} ${b.title}`,
+        icon: <PhaseIcon phase={b.phase} />,
+        end: <Avatar member={who(b)} />,
+        run: () => navigate(`/issue/${b.identifier}`),
+      })),
+    });
+  return (
+    <button type="button" onClick={(event) => open(event.currentTarget)} {...props}>
+      {content}
+    </button>
   );
 }
 

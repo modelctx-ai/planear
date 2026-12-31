@@ -8,5 +8,7 @@ export default defineConfig({
   root: import.meta.dirname,
   plugins: [documents(), react()],
   build: { outDir: "../dist/web", emptyOutDir: true },
-  server: { proxy: { "/graphql": server, "/session": server, "/files": server } },
+  server: {
+    proxy: { "/graphql": server, "/session": server, "/account": server, "/files": server },
+  },
 });

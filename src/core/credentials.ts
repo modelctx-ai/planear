@@ -1,19 +1,23 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { ExpressionBuilder } from "kysely";
 import { type Caller, type MemberKind, SignalError } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
 import type { Db } from "../db/open.ts";
+import type { Database } from "../db/schema.ts";
 import type { Row } from "./tx.ts";
 
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+export const newToken = (prefix: string) => `${prefix}_${randomBytes(32).toString("base64url")}`;
 
-/** 库中只存哈希，令牌只在此时可见。 */
+/** 库中只存哈希，令牌只在此时可见。给出到期时间的是密码登录。 */
 export async function issueCredential(
   db: Db,
   memberId: string,
   name: string,
   at: string,
+  expiresAt: string | null = null,
 ): Promise<{ credential: Row<"credential">; token: string }> {
-  const token = `sgn_${randomBytes(32).toString("base64url")}`;
+  const token = newToken("sgn");
   const credential = await db
     .insertInto("credential")
     .values({
@@ -23,23 +27,32 @@ export async function issueCredential(
       token_hash: hashToken(token),
       created_at: at,
       revoked_at: null,
+      login: Number(expiresAt !== null),
+      expires_at: expiresAt,
     })
     .returningAll()
     .executeTakeFirstOrThrow();
   return { credential, token };
 }
 
-type Identity = Required<Omit<Caller, "session">>;
+type Identity = Required<Omit<Caller, "session">> & { login: number };
 
-/** 令牌错误或已撤销时返回空。 */
+const notExpired = (eb: ExpressionBuilder<Database, "credential">) =>
+  eb.or([
+    eb("credential.expires_at", "is", null),
+    eb("credential.expires_at", ">", new Date().toISOString()),
+  ]);
+
+/** 令牌错误、过期或已撤销时返回空。 */
 export async function verifyToken(db: Db, token: string): Promise<Identity | null> {
   const member = await db
     .selectFrom("credential")
     .innerJoin("member", "member.id", "credential.member_id")
     .select(["member.id as memberId", "member.kind"])
-    .select("credential.id as credentialId")
+    .select(["credential.id as credentialId", "credential.login"])
     .where("credential.token_hash", "=", hashToken(token))
     .where("credential.revoked_at", "is", null)
+    .where(notExpired)
     .executeTakeFirst();
   return member ?? null;
 }
@@ -50,12 +63,13 @@ export async function requireCredential(db: Db, id: string) {
     .select("id")
     .where("id", "=", id)
     .where("revoked_at", "is", null)
+    .where(notExpired)
     .executeTakeFirst();
   if (!valid)
     throw new SignalError("not_allowed", tr("凭据已撤销", "The credential has been revoked"));
 }
 
-/** 以下供命令行使用：还没有成员时没有操作者，因此不经 execute，也不写事件。 */
+/** 以下供命令行使用：还没有成员时没有操作者，因此不经 execute，也不写事件。能用服务器命令行的人都可信，建立的人即管理员。 */
 
 export interface IssuedCredential {
   id: string;
@@ -82,7 +96,15 @@ export async function createMember(
     const id = randomUUID();
     await trx
       .insertInto("member")
-      .values({ id, handle, name, kind, scope, created_at: new Date().toISOString() })
+      .values({
+        id,
+        handle,
+        name,
+        kind,
+        scope,
+        created_at: new Date().toISOString(),
+        admin: Number(kind === "human"),
+      })
       .execute();
     return issue(trx, id, "default");
   });

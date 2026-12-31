@@ -17,7 +17,7 @@ src/graphql/    GraphQL 接口
 src/mcp/        MCP 工具、等待、Skills 与资源，约定见 mcp-tools.md
 src/events/     视图进出、增量读取与订阅，见 design/events.md
 src/links/      查询外部链接的标题，见 design/links.md
-src/server/     进程入口、HTTP、凭据认证、附件下载与网页文件
+src/server/     进程入口、HTTP、注册与登录、凭据认证、附件下载与网页文件
 web/            网页，见 web.md
 ```
 
@@ -34,6 +34,7 @@ web/            网页，见 web.md
 ## 约定
 
 - 接口层只调用 `SignalService` 的 `execute` 和 `query`，遍历 `operations`、`queries` 生成接口，不写业务规则，不直接改表。
+- 注册、登录与密码在 `core/accounts.ts`，不经 `execute`：那时还没有操作者，密码也不能写进幂等记录。
 - `Actor` 由认证层给出。成员身份来自凭据，不能来自参数。人的会话标识固定为 `web`。
 - `contract/index.ts` 导出的 zod 结构会以导出名成为 GraphQL 类型名，改名就是改接口。只在契约内部共用的放在 `contract/results.ts`，不从 `index.ts` 导出。
 - 事件的 `payload` 和错误的 `facts` 按类型写在 `src/contract/events.ts`、`errors.ts`，新增一种时先在那里定义结构。

@@ -149,6 +149,11 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
 
   "member.create": "people",
   "member.update": "people",
+  "member.reset_password": "people",
+  "invite.list": "people",
+  "invite.create": "people",
+  "invite.revoke": "people",
+  "invite.accept": "people",
   "credential.list": "people",
   "credential.create": "people",
   "credential.revoke": "people",
@@ -158,6 +163,11 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
 export const HUMAN_ONLY: ReadonlySet<string> = new Set<OperationName | QueryName>([
   "member.create",
   "member.update",
+  "member.reset_password",
+  "invite.list",
+  "invite.create",
+  "invite.revoke",
+  "invite.accept",
   "credential.list",
   "credential.create",
   "credential.revoke",

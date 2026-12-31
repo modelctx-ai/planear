@@ -94,6 +94,11 @@ export class Tx {
     if (!this.isHuman) throw new SignalError("human_required", message);
   }
 
+  requireAdmin(message: string) {
+    this.requireHuman(message);
+    if (!this.member.admin) throw new SignalError("not_allowed", message);
+  }
+
   /** 追加事件并返回序号。issue 事件带字段变更时附上变更后的版本，用于说明版本冲突。 */
   async emit<T extends EventType>(
     type: T,

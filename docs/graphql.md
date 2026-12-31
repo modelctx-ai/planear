@@ -7,9 +7,9 @@
 - **字段逐一对应操作。** `issue.claim_next` 是 mutation `issueClaimNext`，`issue.get` 是 query `issueGet`，类型在启动时由 `operations` 和 `queries` 生成。没有另设 Linear 那样可层层展开的对象图，否则 GraphQL 会出现 MCP 没有的查询。
 - **Agent 必须声明会话。** 请求头缺少 `Signal-Session` 时拒绝，读取也一样。放行会让同一成员的多个终端被当成一个会话，领取和自验收的判断随之失效。
 - **筛选条件是标量 `Filter`。** 它接收与 MCP 相同的 JSON，由业务层校验。GraphQL 没有能表达「字段决定可用运算」的入参类型，拆成宽松的对象会让两种接口写法不同。
-- **令牌是唯一的凭据。** 令牌只在创建时显示一次，库里只存哈希，不过期，可撤销。接口用 `Authorization` 请求头，网页用人的令牌换取 Cookie，不设账号密码。
-- **Cookie 存放令牌本身。** 不另建登录会话，撤销令牌即退出。Cookie 为 `HttpOnly`、`SameSite=Strict`，只用于 `/graphql`，并要求 `Origin` 与服务地址相同。
-- **首位成员由服务器上的命令创建。** 之后人可以在网页或接口中新建、停用成员，签发和撤销凭据。Agent 不能管理成员。
+- **接口只认令牌。** 令牌只在创建时显示一次，库里只存哈希，不过期，可撤销，放在 `Authorization` 请求头。人在网页上用登录名和密码登录，也可用令牌，注册与密码见[账号契约](design/accounts.md)。
+- **Cookie 存放凭据本身。** 密码登录会签发一份 90 天的凭据，退出或撤销后即失效；用令牌登录时存放令牌，撤销令牌即退出。Cookie 为 `HttpOnly`、`SameSite=Strict`，不用于 `/mcp`，并要求 `Origin` 与服务地址相同。
+- **首位成员由服务器上的命令创建，是管理员。** 之后由管理员生成邀请链接，对方自己注册。人都能新建 Agent 并管理其令牌，管理其他人的账号须是管理员。Agent 不能管理成员。
 - **默认只监听 `127.0.0.1`。** 对外提供服务时设置 `HOST`，并在前面放置 HTTPS 代理。
 - **外部平台的令牌可不配置。** 公开内容的标题不用令牌也能显示，配置后还能读到 GitHub、GitLab、Linear、Notion 上的私有内容，环境变量见[仓库与链接契约](design/links.md#配置)。
 
@@ -28,8 +28,9 @@
 | `POST /files?name=<文件名>` | 请求体为文件内容，`Content-Type` 为其类型；认证同上，网页用登录 Cookie | 400 空文件或缺少会话；401；413 超过 20 MB |
 | `GET /files/<ID>` | 令牌或登录 Cookie | 401；404 |
 | `/mcp` | 同上。会话可由 MCP 层补充 | 401 |
-| `POST /session` | 请求体为人的令牌，返回 Cookie | 401 令牌无效或属于 Agent；403 跨站 |
-| `DELETE /session` | 清除 Cookie | 403 跨站 |
+| `POST /session` | 请求体为 JSON 的 `handle`、`password`，或人的令牌原文，返回 Cookie | 401 不正确；403 跨站；429 失败过多 |
+| `POST /account/*` | 注册、重设和修改密码，见[账号契约](design/accounts.md#动作) | 同左 |
+| `DELETE /session` | 清除 Cookie，密码登录的凭据一并作废 | 403 跨站 |
 | `GET /health` | 无 | — |
 | `signal member create <handle> --kind human\|agent [--name] [--scope]` | 同一事务建立成员和首份凭据 | handle 重复或不合格 |
 | `signal member update <handle> [--name] [--scope]` | 修改显示名或工作范围 | 成员不存在 |

@@ -19,12 +19,14 @@ import {
   Star,
   SunMoon,
   Tag,
+  UserPlus,
   Users,
   UsersRound,
 } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
+import type { Me } from "../../../src/contract/index.ts";
 import { createIssue } from "../issue/create.tsx";
 import { signOut, useRead } from "../lib/api.ts";
 import { LANGUAGES, type Language, language, setLanguage, tr } from "../lib/i18n.ts";
@@ -33,6 +35,7 @@ import { cyclePath } from "../lib/paths.ts";
 import { applyTheme, currentTheme, THEMES, type Theme } from "../lib/theme.ts";
 import { createProject } from "../project/create.tsx";
 import { createTeam } from "../team/create.tsx";
+import { invitePeople } from "../team/invite.tsx";
 import { Avatar } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon, HealthIcon } from "../ui/icons.tsx";
@@ -62,7 +65,17 @@ function openLanguageMenu() {
   });
 }
 
-export const account = (): MenuItem[] => [
+export const account = (me: Me | undefined): MenuItem[] => [
+  ...(me?.admin
+    ? [
+        {
+          key: "invite",
+          icon: <UserPlus />,
+          label: tr("邀请成员", "Invite people"),
+          run: () => void invitePeople(),
+        },
+      ]
+    : []),
   {
     key: "settings",
     icon: <Settings />,
@@ -101,7 +114,7 @@ export function Sidebar({ openPalette }: { openPalette: () => void }) {
             openMenu({
               anchor: event.currentTarget,
               placeholder: me ? `${me.name} @${me.handle}` : tr("账户", "Account"),
-              items: account(),
+              items: account(me),
             })
           }
         >
@@ -208,6 +221,9 @@ export function SettingsNav() {
           <ChevronLeft /> {tr("设置", "Settings")}
         </Link>
       </header>
+      <NavItem href="/settings/account" icon={<CircleUser />}>
+        {tr("我的账号", "My account")}
+      </NavItem>
       <NavItem href="/settings" icon={<SlidersHorizontal />}>
         {tr("工作空间", "Workspace")}
       </NavItem>

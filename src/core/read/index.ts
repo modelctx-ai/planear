@@ -10,6 +10,7 @@ import { fileReaders } from "./file.ts";
 import { followReaders } from "./follow.ts";
 import { historyReaders } from "./history.ts";
 import { inboxReaders } from "./inbox.ts";
+import { inviteReaders } from "./invite.ts";
 import { issueReaders } from "./issue.ts";
 import { issueDetailReaders } from "./issue-detail.ts";
 import { issueGroupReaders } from "./issue-group.ts";
@@ -41,6 +42,7 @@ export const readers: Readers<Exclude<QueryName, OuterQuery>> = {
   ...followReaders,
   ...historyReaders,
   ...inboxReaders,
+  ...inviteReaders,
   ...issueDetailReaders,
   ...issueGroupReaders,
   ...issueReaders,

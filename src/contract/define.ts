@@ -59,6 +59,19 @@ export const DraftKey = text
 
 export const DiscussionKey = text.describe(tr("讨论 ID", "Discussion ID"));
 
+/** 成员的登录名，不带 @。 */
+export const Handle = text
+  .regex(/^[a-z][a-z0-9_-]*$/, {
+    error: () =>
+      tr(
+        "handle 须以小写字母开头，只含小写字母、数字、- 和 _",
+        "A handle must start with a lowercase letter and contain only lowercase letters, digits, - and _",
+      ),
+  })
+  .refine((handle) => handle !== "me", {
+    error: () => tr("handle 不能是 me", "A handle cannot be me"),
+  });
+
 export const date = z.iso.date();
 /** 项目与团队的短码。 */
 export const ShortKey = z.string().regex(/^[A-Z][A-Z0-9]{0,9}$/, {

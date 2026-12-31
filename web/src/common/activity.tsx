@@ -11,6 +11,7 @@ import type {
   Priority,
   Project,
   ReviewMode,
+  SessionRef,
   SettingsObject,
   Team,
 } from "../../../src/contract/index.ts";
@@ -162,6 +163,8 @@ const SETTINGS: Record<SettingsObject, string> = {
   workspace: tr("工作空间", "workspace"),
   member: tr("成员", "member"),
   credential: tr("令牌", "token"),
+  password_link: tr("重设密码的链接", "password reset link"),
+  invite: tr("邀请", "invite"),
   team: tr("团队", "team"),
   label: tr("标签", "label"),
   label_group: tr("标签组", "label group"),
@@ -185,11 +188,16 @@ const FIELDS: Record<string, string> = {
 };
 
 function settingsText(
-  { object, name, action, changes }: EventPayloads["settings.updated"],
+  { object, id, name, action, changes }: EventPayloads["settings.updated"],
+  by: SessionRef | null,
   memberName: (id: unknown) => string,
 ): ReactNode {
   if (object === "credential")
     return tr(`${VERBS[action]} @${name} 的令牌`, `${VERBS[action]} a token of @${name}`);
+  if (object === "password_link")
+    return tr(`为 @${name} 生成了重设密码的链接`, `created a password reset link for @${name}`);
+  if (object === "member" && action === "created" && by?.member.id === id)
+    return tr("注册了账号", "signed up");
   const what = tr(
     `${VERBS[action]}${SETTINGS[object]}“${name}”`,
     `${VERBS[action]} ${SETTINGS[object]} “${name}”`,
@@ -200,6 +208,10 @@ function settingsText(
     parts.push(tr(`名称原为“${changes.name[0]}”`, `renamed from “${changes.name[0]}”`));
   if (changes.disabled)
     parts.push(changes.disabled[1] ? tr("停用", "disabled") : tr("启用", "enabled"));
+  if (changes.admin)
+    parts.push(
+      changes.admin[1] ? tr("设为管理员", "made admin") : tr("取消管理员", "removed as admin"),
+    );
   if (changes.visibility)
     parts.push(
       changes.visibility[1] === "shared"
@@ -296,7 +308,7 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): Rea
         `${VERBS[event.payload.action]} cycle ${event.payload.number}`,
       );
     case "settings.updated":
-      return settingsText(event.payload, memberName);
+      return settingsText(event.payload, event.by, memberName);
     case "comment.created":
       return tr("发表了评论", "commented");
     case "comment.updated":

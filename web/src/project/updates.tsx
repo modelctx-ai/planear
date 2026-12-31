@@ -25,7 +25,7 @@ export const writeUpdate = (project: Project) =>
         });
       }}
     >
-      <fieldset className="healths" aria-label={tr("健康度", "Health")}>
+      <fieldset className="pills" aria-label={tr("健康度", "Health")}>
         {(Object.keys(HEALTH) as ProjectHealth[]).map((health) => (
           <label key={health}>
             <input

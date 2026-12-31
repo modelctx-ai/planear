@@ -8,7 +8,7 @@ npm run signal -- member create lead --kind human
 npm start
 ```
 
-打开 http://127.0.0.1:4000 ，用创建成员时显示的令牌登录。Agent 接入见 [MCP 工具](docs/mcp-tools.md)。
+打开 http://127.0.0.1:4000 ，点「用令牌登录」，填入创建成员时显示的令牌，再到「我的账号」设置密码。其他人用管理员生成的邀请链接注册。Agent 接入见 [MCP 工具](docs/mcp-tools.md)。
  本仓库采用 [Apache License 2.0](LICENSE)。
 
 ## 一条 Issue，多种看法

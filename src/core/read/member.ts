@@ -23,7 +23,18 @@ export const toMemberProfile = (m: Row<"member">): Member => ({
   ...toMember(m),
   scope: m.scope,
   disabled: m.disabled_at !== null,
+  admin: Boolean(m.admin),
 });
+
+/** 人人可以管理自己和 Agent，管理其他人须是管理员。 */
+export const manages = (me: Row<"member">, target: Row<"member">) =>
+  me.kind === "human" && (me.admin === 1 || target.id === me.id || target.kind === "agent");
+
+export const adminRequired = () =>
+  new SignalError(
+    "not_allowed",
+    tr("只有管理员能管理其他人的账号", "Only an admin can manage other people's accounts"),
+  );
 
 export async function membersById(db: Db, ids: (string | null)[]): Promise<Map<string, MemberRef>> {
   const wanted = unique(ids);
@@ -57,10 +68,19 @@ export const toCredential = (row: Row<"credential">): Credential => ({
   name: row.name,
   createdAt: row.created_at,
   revokedAt: row.revoked_at,
+  login: Boolean(row.login),
+  expiresAt: row.expires_at,
 });
 
 export const memberReaders: Readers<"member.me" | "member.list" | "credential.list"> = {
-  "member.me": async ({ me }) => toMemberProfile(me),
+  "member.me": async ({ db, me }) => {
+    const password = await db
+      .selectFrom("password")
+      .select("member_id")
+      .where("member_id", "=", me.id)
+      .executeTakeFirst();
+    return { ...toMemberProfile(me), hasPassword: password !== undefined };
+  },
 
   "member.list": async ({ db }) =>
     (await db.selectFrom("member").selectAll().orderBy("handle").execute()).map(toMemberProfile),
@@ -72,11 +92,17 @@ export const memberReaders: Readers<"member.me" | "member.list" | "credential.li
         tr("只有人能查看凭据", "Only a human can view credentials"),
       );
     const member = args.member ? await findMember(db, args.member, me) : null;
+    if (member && !manages(me, member)) throw adminRequired();
     const rows = await db
       .selectFrom("credential")
-      .selectAll()
-      .$if(member !== null, (q) => q.where("member_id", "=", member?.id ?? ""))
-      .orderBy("created_at")
+      .innerJoin("member", "member.id", "credential.member_id")
+      .selectAll("credential")
+      .$if(member !== null, (q) => q.where("member.id", "=", member?.id ?? ""))
+      // 普通成员只看得到自己和 Agent 的。
+      .$if(!me.admin, (q) =>
+        q.where((eb) => eb.or([eb("member.id", "=", me.id), eb("member.kind", "=", "agent")])),
+      )
+      .orderBy("credential.created_at")
       .execute();
     return rows.map(toCredential);
   },

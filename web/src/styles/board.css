@@ -144,3 +144,11 @@ main:has(.board) .facets {
   font-weight: 500;
   overflow-wrap: anywhere;
 }
+.card-title > [role="img"] {
+  margin-right: 5px;
+  vertical-align: -2px;
+}
+.card-title > [role="img"] svg {
+  display: inline;
+  vertical-align: baseline;
+}

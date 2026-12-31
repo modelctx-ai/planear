@@ -233,7 +233,7 @@ kbd {
   flex: 1;
   display: grid;
 }
-.healths {
+.pills {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -241,7 +241,7 @@ kbd {
   padding: 0;
   border: 0;
 }
-.healths label {
+.pills label {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -251,14 +251,14 @@ kbd {
   border-radius: var(--radius-control);
   cursor: pointer;
 }
-.healths label:has(:checked) {
+.pills label:has(:checked) {
   border-color: var(--accent);
   background: var(--active);
 }
-.healths label:has(:focus-visible) {
+.pills label:has(:focus-visible) {
   outline: 2px solid var(--accent);
 }
-.healths input {
+.pills input {
   position: absolute;
   width: 1px;
   padding: 0;
@@ -340,6 +340,13 @@ kbd {
 }
 .login input {
   height: 36px;
+}
+.login .who {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 4px;
 }
 /* 链接旁的工具条 */
 .link-bar {

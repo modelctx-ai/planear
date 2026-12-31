@@ -9,6 +9,7 @@ import { draftOps } from "./draft.ts";
 import { fileOps } from "./file.ts";
 import { followOps } from "./follow.ts";
 import { inboxOps } from "./inbox.ts";
+import { inviteOps } from "./invite.ts";
 import { issueOps } from "./issue.ts";
 import { issueActionOps } from "./issue-actions.ts";
 import { labelOps } from "./label.ts";
@@ -38,6 +39,7 @@ export const handlers: Handlers<OperationName> = {
   ...fileOps,
   ...followOps,
   ...inboxOps,
+  ...inviteOps,
   ...issueActionOps,
   ...issueOps,
   ...labelOps,

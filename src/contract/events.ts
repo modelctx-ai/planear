@@ -30,6 +30,8 @@ export const SettingsObject = z.enum([
   "workspace",
   "member",
   "credential",
+  "password_link",
+  "invite",
   "team",
   "label",
   "label_group",
@@ -155,7 +157,12 @@ const payloads = {
     id: z.string(),
     name: z
       .string()
-      .describe(tr("凭据为所属成员的 handle", "For a credential, the handle of its member")),
+      .describe(
+        tr(
+          "凭据和重设密码的链接为所属成员的 handle，邀请为所带的团队",
+          "The member's handle for a credential or password reset link, and the teams for an invite",
+        ),
+      ),
     action: z.enum(["created", "edited", "deleted", "revoked"]),
     changes: Changes,
   }),

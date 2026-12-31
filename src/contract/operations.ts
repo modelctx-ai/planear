@@ -11,6 +11,7 @@ import { feedQueries } from "./feed.ts";
 import { fileOperations, fileQueries } from "./file.ts";
 import { followOperations, followQueries } from "./follow.ts";
 import { inboxOperations, inboxQueries } from "./inbox.ts";
+import { inviteOperations, inviteQueries } from "./invite.ts";
 import { issueOperations, issueQueries } from "./issue.ts";
 import { issueGroupQueries } from "./issue-group.ts";
 import { labelOperations, labelQueries } from "./label.ts";
@@ -37,6 +38,7 @@ import { workspaceOperations, workspaceQueries } from "./workspace.ts";
  */
 export const operations = {
   ...memberOperations,
+  ...inviteOperations,
   ...projectOperations,
   ...labelOperations,
   ...issueOperations,
@@ -65,6 +67,7 @@ export const operations = {
 
 export const queries = {
   ...memberQueries,
+  ...inviteQueries,
   ...projectQueries,
   ...labelQueries,
   ...issueQueries,

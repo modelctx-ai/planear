@@ -30,12 +30,12 @@ import { Home } from "../pages/home.tsx";
 import { InboxPage } from "../pages/inbox.tsx";
 import { IssuePage } from "../pages/issue.tsx";
 import { AllIssues, MyIssues } from "../pages/issues.tsx";
-import { Login } from "../pages/login.tsx";
+import { Join, Login, Reset } from "../pages/login.tsx";
 import { MemberProfile, Members } from "../pages/member.tsx";
 import { ActivityPage, ProjectIssues, ProjectOverview } from "../pages/project.tsx";
 import { ProjectsPage } from "../pages/projects.tsx";
 import { LabelSettings } from "../pages/settings/labels.tsx";
-import { MemberPage, MemberSettings } from "../pages/settings/members.tsx";
+import { AccountSettings, MemberPage, MemberSettings } from "../pages/settings/members.tsx";
 import { ProjectSettings } from "../pages/settings/project.tsx";
 import { TeamSettings } from "../pages/settings/teams.tsx";
 import { TemplateSettings } from "../pages/settings/templates.tsx";
@@ -65,11 +65,20 @@ export function App() {
       ),
     staleTime: Number.POSITIVE_INFINITY,
   });
+  const [location] = useLocation();
   if (error) return <Empty>{error.message}</Empty>;
   if (signedIn === undefined) return null;
   return (
     <>
-      {signedIn ? <Workspace /> : <Login />}
+      {location === "/join" ? (
+        <Join signedIn={signedIn} />
+      ) : location === "/reset" ? (
+        <Reset />
+      ) : signedIn ? (
+        <Workspace />
+      ) : (
+        <Login />
+      )}
       <Overlays />
     </>
   );
@@ -81,6 +90,7 @@ function Workspace() {
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [location]);
 
+  const { data: me } = useRead("member.me", {});
   const { data: projects } = useRead("project.list", {});
   const { data: views } = useRead("view.list", {});
   const { data: projectViews } = useRead("project_view.list", {});
@@ -208,7 +218,7 @@ function Workspace() {
           label: tr("新建项目", "New project"),
           run: () => createProject(),
         },
-        ...account(),
+        ...account(me),
       ],
       search: searchAll,
     });
@@ -295,6 +305,9 @@ function Workspace() {
           <Route path="/document/:id">{({ id }) => <DocumentPage key={id} id={id} />}</Route>
           <Route path="/settings">
             <WorkspaceSettings />
+          </Route>
+          <Route path="/settings/account">
+            <AccountSettings />
           </Route>
           <Route path="/settings/members">
             <MemberSettings />

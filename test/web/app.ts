@@ -63,8 +63,9 @@ export function launch(): Promise<Browser> {
 
 export async function signIn(page: Page, app: App) {
   await page.goto(app.url);
+  await page.getByRole("button", { name: "用令牌登录" }).click();
   await page.getByLabel("令牌").fill(app.human.token);
-  await page.getByRole("button", { name: "登录" }).click();
+  await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.getByRole("heading", { name: "等我处理" }).waitFor();
 }
 

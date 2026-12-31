@@ -36,6 +36,15 @@ export const IssueGroup = z.object({
     .describe(tr("分组值，未指派或无标签时为空", "Group value. Null when unassigned or unlabeled")),
   name: z.string(),
   count: z.number().int(),
+  points: z
+    .number()
+    .int()
+    .describe(
+      tr(
+        "预估点数之和，只计所属团队使用预估的",
+        "Sum of estimates, counting only issues whose team uses them",
+      ),
+    ),
 });
 export type IssueGroup = z.infer<typeof IssueGroup>;
 

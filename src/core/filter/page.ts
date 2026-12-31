@@ -49,6 +49,11 @@ function fieldKeys({ field, direction }: Sort): Key[] {
         { expression: sql`case when issue.due_date is null then 1 else 0 end`, direction: "asc" },
         { expression: sql`coalesce(issue.due_date, '')`, direction },
       ];
+    case "estimate":
+      return [
+        { expression: sql`case when issue.estimate is null then 1 else 0 end`, direction: "asc" },
+        { expression: sql`coalesce(issue.estimate, 0)`, direction },
+      ];
     case "identifier":
       return [
         {

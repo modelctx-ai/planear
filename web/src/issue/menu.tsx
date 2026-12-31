@@ -22,6 +22,7 @@ import {
   isAvailable,
 } from "./actions.tsx";
 import { common, listOf, type Targets } from "./change.ts";
+import { areEstimated } from "./estimate.tsx";
 
 /** 任务操作的几个入口，内容都取自操作清单。 */
 
@@ -37,7 +38,7 @@ const LAYOUT: Entry[][] = [
     {
       name: tr("更多属性", "More properties"),
       icon: <Ellipsis />,
-      of: ["cycle", "milestone", "project", "review", "rename"],
+      of: ["estimate", "cycle", "milestone", "project", "review", "rename"],
     },
   ],
   [
@@ -57,7 +58,7 @@ const LAYOUT: Entry[][] = [
     "clone",
     { name: tr("转换", "Convert"), icon: <Replace />, of: ["template", "repeat"] },
   ],
-  ["remind", "follow"],
+  ["favorite", "remind", "follow"],
   ["reopen", "cancel", "archive", "restore", "delete"],
 ];
 
@@ -86,12 +87,13 @@ async function contextOf(issues: Issue[]): Promise<Context> {
   const [first] = issues;
   const waiting = issues.length === 1 && first?.phase === "in_review";
   const project = common(issues, (issue) => issue.projectId);
-  const [me, home, detail] = await Promise.all([
+  const [me, home, estimated, detail] = await Promise.all([
     readCached("member.me", {}),
     project ? readCached("project.get", { project }) : undefined,
+    areEstimated(issues),
     waiting ? readCached("issue.get", { issue: first.id }) : undefined,
   ]);
-  return { me, project: home, detail };
+  return { me, project: home, estimated, detail };
 }
 
 export const openIssueMenu = (targets: Targets, anchor?: Anchor) =>

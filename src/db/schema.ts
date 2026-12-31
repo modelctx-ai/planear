@@ -1,7 +1,10 @@
 import type { ColumnType } from "kysely";
 import type {
   ClaimEndReason,
+  ColorName,
   DraftKind,
+  FavoriteKind,
+  IconName,
   InboxReason,
   MemberKind,
   Phase,
@@ -78,6 +81,8 @@ export interface Database {
     id: string;
     key: string;
     name: string;
+    icon: Defaulted<IconName | null>;
+    color: Defaulted<ColorName | null>;
     goal: string;
     description: string;
     repositories: Defaulted<string>;
@@ -103,6 +108,8 @@ export interface Database {
     id: string;
     key: string;
     name: string;
+    icon: Defaulted<IconName | null>;
+    color: Defaulted<ColorName | null>;
     description: string;
     created_at: string;
     /** 每个周期几周，为空时不自动排期。 */
@@ -114,6 +121,8 @@ export interface Database {
     cycle_upcoming: Defaulted<number>;
     /** 开工和完成的任务自动放入当前周期。 */
     cycle_collect: Defaulted<Flag>;
+    /** 显示预估点数。 */
+    estimates: Defaulted<Flag>;
   };
   recurrence: {
     id: string;
@@ -123,6 +132,7 @@ export interface Database {
     description: string;
     acceptance: string;
     priority: Priority;
+    estimate: Defaulted<number | null>;
     labels: string;
     assignee_id: string | null;
     review_mode: ReviewMode | null;
@@ -164,6 +174,8 @@ export interface Database {
   project_view: {
     id: string;
     name: string;
+    icon: Defaulted<IconName | null>;
+    color: Defaulted<ColorName | null>;
     visibility: "private" | "shared";
     owner_id: string;
     filter: string;
@@ -172,7 +184,6 @@ export interface Database {
     created_at: string;
     updated_at: string;
   };
-  project_view_favorite: { member_id: string; view_id: string };
   status: { id: string; project_id: string; name: string; phase: Phase; position: number };
   label_group: { id: string; name: string; exclusive: Flag };
   label: {
@@ -192,6 +203,7 @@ export interface Database {
     acceptance: string;
     status_id: string;
     priority: Priority;
+    estimate: Defaulted<number | null>;
     due_date: string | null;
     creator_id: string;
     assignee_id: string | null;
@@ -326,6 +338,8 @@ export interface Database {
   saved_view: {
     id: string;
     name: string;
+    icon: Defaulted<IconName | null>;
+    color: Defaulted<ColorName | null>;
     visibility: "private" | "shared";
     owner_id: string | null;
     projects: string;
@@ -337,7 +351,7 @@ export interface Database {
     updated_at: string;
     deleted_at: string | null;
   };
-  view_favorite: { member_id: string; view_id: string };
+  favorite: { member_id: string; kind: FavoriteKind; target_id: string; position: number };
   discussion: {
     id: string;
     project_id: string;

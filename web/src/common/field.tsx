@@ -1,6 +1,6 @@
 import Combobox from "@github/combobox-nav";
 import { InputRange } from "dom-input-range";
-import { Box, FileText } from "lucide-react";
+import { FileText } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -16,6 +16,7 @@ import { read, useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { placeBy } from "../ui/overlay.tsx";
 import { uploads } from "./uploads.tsx";
 
@@ -160,7 +161,7 @@ function useCandidates(query: string): Candidate[] {
         .slice(0, 4)
         .map((p) => ({
           key: p.id,
-          icon: <Box />,
+          icon: <ObjectIcon kind="project" of={p} />,
           label: p.name,
           text: link(p.name, `/project/${p.key}`),
         })),

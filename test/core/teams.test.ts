@@ -135,7 +135,7 @@ test("里程碑：属于项目，可筛选和分组，删除后任务保留", as
     filter: { field: "project", op: "in", values: ["WEB"] },
     groupBy: { field: "milestone" },
   });
-  assert.deepEqual(groups[0], { key: milestone.id, name: "WEB/灰度", count: 2 });
+  assert.deepEqual(groups[0], { key: milestone.id, name: "WEB/灰度", count: 2, points: 0 });
   await lead.do("milestone.delete", { project: "WEB", milestone: "灰度" });
   assert.equal((await world.issue("WEB-45")).milestone, null);
 });
@@ -179,7 +179,11 @@ test("项目视图：条件由服务端判断，个人视图只有自己能看�
   assert.deepEqual(await keys({ view: view.id, filter: { health: ["at_risk"] } }), []);
   const codex = world.as("codex/a");
   assert.deepEqual(await codex.read("project_view.list", {}), []);
-  await codex.rejected("project_view.favorite", { view: view.id, favorite: true }, "not_found");
+  await codex.rejected(
+    "favorite.set",
+    { kind: "project_view", id: view.id, favorite: true },
+    "not_found",
+  );
   const { view: shared } = await lead.do("project_view.update", {
     view: view.id,
     version: view.version,
@@ -190,10 +194,11 @@ test("项目视图：条件由服务端判断，个人视图只有自己能看�
     { view: view.id, version: shared.version, name: "x" },
     "not_allowed",
   );
-  await codex.do("project_view.favorite", { view: view.id, favorite: true });
-  assert.equal((await codex.read("project_view.list", {}))[0]?.favorite, true);
-  assert.equal((await lead.read("project_view.list", {}))[0]?.favorite, false);
+  await codex.do("favorite.set", { kind: "project_view", id: view.id, favorite: true });
+  assert.equal((await codex.read("favorite.list", {}))[0]?.name, "前端项目");
+  assert.deepEqual(await lead.read("favorite.list", {}), []);
   await lead.do("project_view.delete", { view: view.id });
+  assert.deepEqual(await codex.read("favorite.list", {}), []);
   assert.deepEqual(await codex.read("project_view.list", {}), []);
 });
 

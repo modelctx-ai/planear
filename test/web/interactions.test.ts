@@ -466,3 +466,44 @@ test("新建任务：按所在列表预填，继续新建保留属性，换项�
   });
   assert.deepEqual([items[0]?.projectKey, items[0]?.priority], ["WEB", "high"]);
 });
+
+test("图标与颜色、预估点数、收藏任务并拖动排序", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  await lead.do("team.create", { key: "FE", name: "前端" });
+  const { version } = await lead.read("project.get", { project: "WEB" });
+  await lead.do("project.update", { project: "WEB", version, team: "FE" });
+
+  await page.goto(`${app.url}/project/WEB`);
+  await page.getByRole("button", { name: "图标与颜色" }).click();
+  await page.getByRole("button", { name: "橙色" }).click();
+  await page.keyboard.type("火箭");
+  await page.keyboard.press("Enter");
+  await page.locator(".content .lucide-rocket").waitFor();
+  const project = await lead.read("project.get", { project: "WEB" });
+  assert.deepEqual([project.icon, project.color], ["rocket", "orange"]);
+  await page.getByRole("button", { name: /^收藏 / }).click();
+
+  await page.goto(`${app.url}/settings/teams`);
+  await page.getByRole("switch", { name: "预估" }).click();
+  await until(page, `document.querySelector('[role="switch"]').checked`);
+  await page.goto(`${app.url}/issues`);
+  const row = page.locator('[data-issue="WEB-45"]');
+  await row.hover();
+  await page.keyboard.press("Shift+E");
+  await page.getByRole("option", { name: "5 点" }).waitFor();
+  await page.keyboard.press("5");
+  await row.getByTitle("预估").waitFor();
+  await page.locator(".group", { hasText: "· 5 点" }).waitFor();
+  assert.equal((await world.issue("WEB-45")).estimate, 5);
+
+  await row.hover();
+  await page.keyboard.press("Alt+F");
+  const favorites = page.locator(".favorite");
+  await until(page, `document.querySelectorAll(".favorite").length === 2`);
+  await favorites.nth(1).dragTo(favorites.nth(0), { targetPosition: { x: 40, y: 2 } });
+  await until(page, `document.querySelector(".favorite").textContent.includes("修复移动端菜单")`);
+  await favorites.nth(0).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "取消收藏" }).click();
+  await until(page, `document.querySelectorAll(".favorite").length === 1`);
+});

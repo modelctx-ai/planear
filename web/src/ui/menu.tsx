@@ -1,5 +1,6 @@
 import { ChevronRight, X } from "lucide-react";
 import {
+  type CSSProperties,
   Fragment,
   type KeyboardEvent,
   type PointerEvent,
@@ -119,7 +120,7 @@ function Panel({
   push?: (item: MenuItem, menu: Menu) => void;
   place?: Child;
 }) {
-  const { placeholder, plain = false, typed, search, footer, hint } = menu;
+  const { placeholder, plain = false, typed, search, head, footer, hint, grid } = menu;
   const [text, setText] = useState("");
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const all = typeof menu.items === "function" ? menu.items() : menu.items;
@@ -252,6 +253,8 @@ function Panel({
   const move = (step: number) => {
     if (!shown.length) return;
     const next = active < 0 && step < 0 ? shown.length - 1 : active + step;
+    // 网格里上下移动到头就停住，其他循环。
+    if (Math.abs(step) > 1 && !shown[next]) return;
     const index = (next + shown.length) % shown.length;
     setActive(index);
     scrollTo(index);
@@ -263,8 +266,10 @@ function Panel({
     const empty = text === "";
     const digit = empty && /^\d$/.test(name) && shown.find((i) => i.digit === Number(name));
     const direct = plain && shown.find((i) => i.shortcut === name);
-    if (event.key === "ArrowDown") move(1);
-    else if (event.key === "ArrowUp") move(-1);
+    if (event.key === "ArrowDown") move(grid ?? 1);
+    else if (event.key === "ArrowUp") move(-(grid ?? 1));
+    else if (grid && event.key === "ArrowRight") move(1);
+    else if (grid && event.key === "ArrowLeft") move(-1);
     else if (event.key === "Enter") choose(item, active, event.metaKey || event.ctrlKey);
     else if (event.key === "ArrowRight" && empty && item?.menu) choose(item);
     else if (digit) choose(digit);
@@ -309,11 +314,13 @@ function Panel({
             {hint && <kbd>{hint}</kbd>}
           </div>
         )}
+        {head?.(refresh)}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: 角色在 listProps 中 */}
         <div
           // 点选后焦点留在输入框，可接着输入。
           onMouseDown={(event) => event.preventDefault()}
           {...listProps}
+          {...(grid && { className: "grid", style: { "--columns": grid } as CSSProperties })}
           {...(plain && {
             ref: field as React.RefObject<HTMLDivElement>,
             tabIndex: -1,
@@ -345,16 +352,19 @@ function Panel({
                   ]
                     .filter(Boolean)
                     .join(" ")}
+                  {...(grid && { "aria-label": item.label, title: item.label })}
                   onPointerMove={(event) => hover(event, item, index)}
                   onClick={(event) => choose(item, index, event.metaKey || event.ctrlKey)}
                 >
                   {item.icon && <span className="option-icon">{item.icon}</span>}
-                  <span className="grow truncate">
-                    {item.label}
-                    {item.detail && <span className="muted"> {item.detail}</span>}
-                  </span>
+                  {!grid && (
+                    <span className="grow truncate">
+                      {item.label}
+                      {item.detail && <span className="muted"> {item.detail}</span>}
+                    </span>
+                  )}
                   {item.end}
-                  {item.selected && <span aria-hidden>✓</span>}
+                  {item.selected && !grid && <span aria-hidden>✓</span>}
                   {item.hint && <kbd>{item.hint}</kbd>}
                   {item.digit !== undefined && <kbd>{item.digit}</kbd>}
                   {item.menu && plain && <ChevronRight className="chevron" />}

@@ -1,17 +1,20 @@
-import { Layers, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "wouter";
 import type { Filter, ProjectView, View } from "../../../src/contract/index.ts";
-import { DeleteViewButton, FavoriteButton } from "../common/views.tsx";
+import { FavoriteButton } from "../common/favorites.tsx";
+import { DeleteViewButton } from "../common/views.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
 import { DISPLAY, groupByOf } from "../issue/display.tsx";
-import { useRead, write } from "../lib/api.ts";
+import { read, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { useVisited } from "../lib/recent.ts";
 import { ProjectBrowser } from "../project/browser.tsx";
 import { ProjectTabs, ProjectTitle } from "../project/header.tsx";
 import { queryOf } from "../project/query.ts";
 import { Avatar } from "../ui/bits.tsx";
+import { type Look, LookButton, ObjectIcon } from "../ui/object-icon.tsx";
+import { attempt } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
 
 export function ViewsPage({ tab }: { tab?: string | undefined }) {
@@ -36,7 +39,7 @@ export function ViewsPage({ tab }: { tab?: string | undefined }) {
       {tab === "projects"
         ? projectViews.map((view) => (
             <ViewRow key={view.id} href={`/projects/${view.id}`} view={view}>
-              <FavoriteProjectView view={view} />
+              <FavoriteButton row kind="project_view" id={view.id} />
             </ViewRow>
           ))
         : views.map((view) => (
@@ -46,7 +49,7 @@ export function ViewsPage({ tab }: { tab?: string | undefined }) {
                   {projects.find((p) => p.id === id)?.key}
                 </span>
               ))}
-              <Favorite view={view} />
+              <FavoriteButton row kind="view" id={view.id} />
             </ViewRow>
           ))}
       {tab === "projects" && !projectViews.length && <Empty>{tr("没有视图", "No views")}</Empty>}
@@ -60,11 +63,11 @@ const ViewRow = ({
   children,
 }: {
   href: string;
-  view: Pick<View, "name" | "owner" | "visibility">;
+  view: Pick<View, "name" | "icon" | "color" | "owner" | "visibility">;
   children: ReactNode;
 }) => (
   <div className="row">
-    <Layers className="muted" />
+    <ObjectIcon kind="view" of={view} />
     <Link href={href} className="row-title truncate">
       {view.name}
     </Link>
@@ -75,12 +78,29 @@ const ViewRow = ({
   </div>
 );
 
-const Favorite = ({ view }: { view: View }) => (
-  <FavoriteButton
-    favorite={view.favorite}
-    save={(favorite) => write("view.favorite", { view: view.id, favorite })}
-  />
-);
+/** 图标、名称与星标。只有创建者能改图标。 */
+function ViewTitle({
+  kind,
+  view,
+  save,
+}: {
+  kind: "view" | "project_view";
+  view: Pick<View, "id" | "name" | "icon" | "color" | "owner">;
+  save: (look: Look) => Promise<unknown>;
+}) {
+  const { data: me } = useRead("member.me", {});
+  return (
+    <>
+      {view.owner && view.owner.id === me?.id ? (
+        <LookButton kind="view" of={view} save={(look) => attempt(() => save(look))} />
+      ) : (
+        <ObjectIcon kind="view" of={view} />
+      )}
+      <h1>{view.name}</h1>
+      <FavoriteButton kind={kind} id={view.id} />
+    </>
+  );
+}
 
 /** project 为空时是工作空间的视图，否则显示在该项目的页签中。 */
 export function ViewPage({ id, project }: { id: string; project?: string }) {
@@ -121,22 +141,33 @@ export function ViewPage({ id, project }: { id: string; project?: string }) {
         </p>
       ))}
       <Browser
-        title={project ? <ProjectTitle project={project} /> : <h1>{view.name}</h1>}
+        title={
+          project ? (
+            <ProjectTitle project={project} />
+          ) : (
+            <ViewTitle
+              kind="view"
+              view={view}
+              save={async (look) => {
+                const { version } = await read("view.get", { view: id });
+                await write("view.update", { view: id, version, ...look });
+              }}
+            />
+          )
+        }
         {...(project && { project, tabs: <ProjectTabs project={project} /> })}
         defaults={defaults}
         scope={scope}
         view={view}
         actions={
-          <>
-            <Favorite view={view} />
-            {view.owner && view.owner.id === me?.id && (
-              <DeleteViewButton
-                name={view.name}
-                back={project ? `/project/${project}/issues` : "/views"}
-                remove={() => write("view.delete", { view: id })}
-              />
-            )}
-          </>
+          view.owner &&
+          view.owner.id === me?.id && (
+            <DeleteViewButton
+              name={view.name}
+              back={project ? `/project/${project}/issues` : "/views"}
+              remove={() => write("view.delete", { view: id })}
+            />
+          )
         }
       />
     </>
@@ -156,30 +187,30 @@ function SavedView({ view }: { view: ProjectView }) {
   const [query, setQuery] = useState(saved);
   return (
     <ProjectBrowser
-      title={<h1>{view.name}</h1>}
+      title={
+        <ViewTitle
+          kind="project_view"
+          view={view}
+          save={async (look) => {
+            const views = await read("project_view.list", {});
+            const version = views.find((v) => v.id === view.id)?.version ?? view.version;
+            await write("project_view.update", { view: view.id, version, ...look });
+          }}
+        />
+      }
       query={query}
       changed={JSON.stringify(query) !== JSON.stringify(saved)}
       setQuery={setQuery}
       view={view}
       actions={
-        <>
-          <FavoriteProjectView view={view} />
-          {view.owner.id === me?.id && (
-            <DeleteViewButton
-              name={view.name}
-              back="/views/projects"
-              remove={() => write("project_view.delete", { view: view.id })}
-            />
-          )}
-        </>
+        view.owner.id === me?.id && (
+          <DeleteViewButton
+            name={view.name}
+            back="/views/projects"
+            remove={() => write("project_view.delete", { view: view.id })}
+          />
+        )
       }
     />
   );
 }
-
-const FavoriteProjectView = ({ view }: { view: ProjectView }) => (
-  <FavoriteButton
-    favorite={view.favorite}
-    save={(favorite) => write("project_view.favorite", { view: view.id, favorite })}
-  />
-);

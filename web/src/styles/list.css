@@ -310,7 +310,6 @@ main:has(> .page-header > .bar + .bar) {
 .chip.project svg {
   flex: none;
   width: 12px;
-  color: var(--muted);
 }
 .row-labels {
   display: flex;

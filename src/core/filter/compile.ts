@@ -164,6 +164,12 @@ function condition(c: FilterCondition, facts: Facts): Where {
     }
     case "priority":
       return membership(c.op, sql`issue.priority in (${list(c.values)})`);
+    case "estimate":
+      if (!("values" in c)) return sql`issue.estimate is null`;
+      return membership(
+        c.op,
+        sql`(issue.estimate is not null and issue.estimate in (${list(c.values)}))`,
+      );
     case "creator":
       return membership(c.op, sql`issue.creator_id in (${members(c.values)})`);
     case "assignee":

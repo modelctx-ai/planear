@@ -57,6 +57,7 @@ const FIELD_NAMES: Partial<Record<keyof Row<"issue">, string>> = {
   acceptance: "acceptance",
   status_id: "status",
   priority: "priority",
+  estimate: "estimate",
   due_date: "dueDate",
   assignee_id: "assignee",
   parent_id: "parent",

@@ -6,12 +6,13 @@ import { resolveGroupBy } from "../read/issue-group.ts";
 import { loadViews, readView, type SavedView } from "../read/view.ts";
 import { findProject } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
+import { dropFavorites } from "./shared/favorite.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { emitView } from "./shared/settings.ts";
 
 const viewOutcome = (tx: Tx, id: string) => ({
   data: async () => {
-    const [view] = await loadViews(tx.db, [await readView(tx.db, id, tx.member.id)], tx.member.id);
+    const [view] = await loadViews(tx.db, [await readView(tx.db, id, tx.member.id)]);
     if (!view) throw new Error(`视图不存在：${id}`);
     return { view };
   },
@@ -31,7 +32,7 @@ const resolveDisplay = async (tx: Tx, display: ViewDisplay): Promise<ViewDisplay
 
 async function insertView(
   tx: Tx,
-  view: Pick<OperationArgs<"view.create">, "name" | "visibility" | "display"> & {
+  view: Pick<OperationArgs<"view.create">, "name" | "icon" | "color" | "visibility" | "display"> & {
     projects: string[];
     filter: Filter;
   },
@@ -42,6 +43,8 @@ async function insertView(
     .values({
       id,
       name: view.name,
+      icon: view.icon ?? null,
+      color: view.color ?? null,
       visibility: view.visibility,
       owner_id: tx.member.id,
       projects: JSON.stringify(view.projects),
@@ -72,12 +75,12 @@ async function requireOwned(tx: Tx, id: string): Promise<SavedView> {
   return view;
 }
 
-export const viewOps: Handlers<
-  "view.create" | "view.update" | "view.copy" | "view.delete" | "view.favorite"
-> = {
+export const viewOps: Handlers<"view.create" | "view.update" | "view.copy" | "view.delete"> = {
   async "view.create"(tx, args) {
     return insertView(tx, {
       name: args.name,
+      icon: args.icon,
+      color: args.color,
       visibility: args.visibility,
       projects: await resolveProjects(tx, args.projects),
       filter: await resolveFilter(tx.db, args.filter),
@@ -90,7 +93,7 @@ export const viewOps: Handlers<
     if (view.version !== args.version) {
       throw new SignalError("version_conflict", tr("视图已被修改", "The view has been changed"), {
         version: view.version,
-        current: (await loadViews(tx.db, [view], tx.member.id))[0],
+        current: (await loadViews(tx.db, [view]))[0],
       });
     }
     const projects = JSON.stringify(
@@ -103,6 +106,8 @@ export const viewOps: Handlers<
       projects !== JSON.stringify(view.projects) || filter !== JSON.stringify(view.ownFilter);
     const next = {
       name: args.name ?? view.name,
+      icon: args.icon === undefined ? view.icon : args.icon,
+      color: args.color === undefined ? view.color : args.color,
       visibility: args.visibility ?? view.visibility,
       projects,
       filter,
@@ -118,15 +123,16 @@ export const viewOps: Handlers<
       })
       .where("id", "=", view.id)
       .execute();
-    const fields = ({ name, visibility, projects, filter, display }: typeof next) => ({
-      name,
-      visibility,
+    const fields = ({ projects, filter, display, ...plain }: typeof next) => ({
+      ...plain,
       projects: JSON.parse(projects),
       filter: JSON.parse(filter),
       display: JSON.parse(display),
     });
     const before = {
       name: view.name,
+      icon: view.icon,
+      color: view.color,
       visibility: view.visibility,
       projects: view.projects,
       filter: view.ownFilter,
@@ -140,6 +146,8 @@ export const viewOps: Handlers<
     const view = await readView(tx.db, args.view, tx.member.id);
     return insertView(tx, {
       name: args.name,
+      icon: view.icon,
+      color: view.color,
       visibility: "private",
       projects: view.projects,
       filter: view.ownFilter,
@@ -154,27 +162,8 @@ export const viewOps: Handlers<
       .set({ deleted_at: tx.at })
       .where("id", "=", view.id)
       .execute();
-    await tx.db.deleteFrom("view_favorite").where("view_id", "=", view.id).execute();
+    await dropFavorites(tx, "view", view.id);
     await emitView(tx, "view", view.id, { ...view }, null);
     return { data: async () => ({ id: view.id }) };
-  },
-
-  async "view.favorite"(tx, args) {
-    const view = await readView(tx.db, args.view, tx.member.id);
-    const key = { member_id: tx.member.id, view_id: view.id };
-    if (args.favorite) {
-      await tx.db
-        .insertInto("view_favorite")
-        .values(key)
-        .onConflict((c) => c.doNothing())
-        .execute();
-    } else {
-      await tx.db
-        .deleteFrom("view_favorite")
-        .where("member_id", "=", key.member_id)
-        .where("view_id", "=", key.view_id)
-        .execute();
-    }
-    return viewOutcome(tx, view.id);
   },
 };

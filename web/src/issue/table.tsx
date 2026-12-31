@@ -4,7 +4,7 @@ import type { DisplayProperty, GroupBy, Issue } from "../../../src/contract/inde
 import { tr } from "../lib/i18n.ts";
 import { PROPERTIES } from "../lib/names.ts";
 import { issuePath } from "../lib/paths.ts";
-import { GroupMark } from "./group.tsx";
+import { GroupCount, GroupMark } from "./group.tsx";
 import { classOf, type Picking, Property, pointerOf } from "./row.tsx";
 import type { Section } from "./sections.ts";
 import { Pick } from "./selection.tsx";
@@ -38,7 +38,7 @@ export function TableView({
         <span className={className}>
           <GroupMark section={section} groupBy={by} />
           {section.name}
-          <span className="count">{section.count}</span>
+          <GroupCount section={section} />
         </span>
       </th>
     </tr>

@@ -1,8 +1,9 @@
-import { Ellipsis, Plus, Settings, UsersRound } from "lucide-react";
+import { Ellipsis, Plus, Settings } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Cycle, Filter, Team } from "../../../src/contract/index.ts";
+import { FavoriteButton } from "../common/favorites.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
 import { BY_PHASE, phaseScope, phaseTabs } from "../issue/scopes.ts";
 import { useRead, write } from "../lib/api.ts";
@@ -16,6 +17,7 @@ import { canClose, closeCycle, createCycle, openCycleActions } from "../team/cyc
 import { Avatar, CycleDates, Progress } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon } from "../ui/icons.tsx";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt } from "../ui/overlay.tsx";
 import { Crumbs, Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
 
@@ -39,8 +41,12 @@ export function TeamPage({ team: key, tab }: { team: string; tab?: string | unde
     return teams ? <Empty>{tr("没有这个团队", "Team not found")}</Empty> : <Failed error={error} />;
   const title = (
     <Crumbs>
-      <Link href={`/team/${key}`}>{team.name}</Link>
+      <Link href={`/team/${key}`}>
+        <ObjectIcon kind="team" of={team} />
+        {team.name}
+      </Link>
       <h1>{(tab && SECTIONS[tab]) ?? tr("任务", "Issues")}</h1>
+      <FavoriteButton kind="team" id={team.id} />
       <Link
         className="crumb-settings"
         href="/settings/teams"
@@ -138,6 +144,7 @@ export function CyclePage({ team, number }: { team: string; number: string }) {
             {teams?.find((t) => t.key === team)?.name ?? team}
           </Link>
           <h1>{cycleName(cycle)}</h1>
+          <FavoriteButton kind="cycle" id={cycle.id} />
         </Crumbs>
       }
       actions={
@@ -188,7 +195,7 @@ export function Teams() {
         const joined = me && team.members.some((m) => m.id === me.id);
         return (
           <div key={team.id} className="row">
-            <UsersRound className="muted" />
+            <ObjectIcon kind="team" of={team} />
             <Link href={`/team/${team.key}`} className="row-title truncate">
               {team.name}
             </Link>

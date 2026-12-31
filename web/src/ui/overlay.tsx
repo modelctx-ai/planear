@@ -51,7 +51,11 @@ export interface Menu {
   search?: (text: string) => Promise<MenuItem[]>;
   /** 命令菜单针对的对象，以及去掉它之后的菜单。 */
   target?: { name: string; clear: Menu };
+  /** 输入框与条目之间的内容，改动后用 refresh 重新取条目。 */
+  head?: (refresh: () => void) => ReactNode;
   footer?: (close: () => void) => ReactNode;
+  /** 每行几个，只显示图标。 */
+  grid?: number;
 }
 export interface MenuState extends Menu {
   /** 没有时居中显示。 */

@@ -32,6 +32,7 @@ export const PICKS = {
   phase: tr("状态", "Status"),
   status: tr("具体状态", "Exact status"),
   priority: tr("优先级", "Priority"),
+  estimate: tr("预估", "Estimate"),
   label: tr("标签", "Label"),
   assignee: tr("经办人", "Assignee"),
   creator: tr("创建者", "Creator"),
@@ -88,7 +89,7 @@ export const ARCHIVED = {
 } as const;
 
 export const valuesOf = (condition: Filter | null): string[] =>
-  condition && "values" in condition ? condition.values : [];
+  condition && "values" in condition ? condition.values.map(String) : [];
 export function daysName(days: number): string {
   const named = {
     "-1": tr("昨天", "yesterday"),

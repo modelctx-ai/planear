@@ -1,4 +1,4 @@
-import { Calendar, CalendarCheck, Plus, Tag, UsersRound } from "lucide-react";
+import { Calendar, CalendarCheck, Plus, Tag } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { Link } from "wouter";
 import type { Filter, Project } from "../../../src/contract/index.ts";
@@ -8,7 +8,7 @@ import { Editable } from "../common/editable.tsx";
 import { ItemLink } from "../common/links.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
 import { DISPLAY } from "../issue/display.tsx";
-import { useRead, write } from "../lib/api.ts";
+import { read, useRead, write } from "../lib/api.ts";
 import { shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { HEALTH, PRIORITIES, PROJECT_STATES } from "../lib/names.ts";
@@ -21,6 +21,7 @@ import { ProjectUpdates, writeUpdate } from "../project/updates.tsx";
 import { Avatar, LabelChip, Progress } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon, PriorityIcon, StateIcon } from "../ui/icons.tsx";
+import { LookButton, ObjectIcon } from "../ui/object-icon.tsx";
 import { Failed } from "../ui/page.tsx";
 import { Value } from "../ui/value.tsx";
 
@@ -76,6 +77,15 @@ export function ProjectOverview({ project: key }: { project: string }) {
       <ProjectHeader project={key} />
       <div className="detail">
         <article className="content">
+          <LookButton
+            kind="project"
+            of={project}
+            save={async (look) => {
+              // 选颜色后接着选图标时，版本已经变了。
+              const { version } = await read("project.get", { project: project.id });
+              await updateProject({ ...project, version }, look);
+            }}
+          />
           <Editable
             label={tr("项目名称", "Project name")}
             value={project.name}
@@ -176,7 +186,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
             <Value
               name={PROJECT_FIELDS.team}
               value={project.team?.name}
-              icon={<UsersRound />}
+              icon={<ObjectIcon kind="team" of={project.team} />}
               menu={() => fieldMenu(project, "team")}
             />
             <ProjectDate project={project} field="startDate" name={tr("开始日期", "Start date")} />

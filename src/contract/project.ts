@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appearanceInput } from "./appearance.ts";
 import {
   type Definition,
   date,
@@ -28,6 +29,7 @@ export const projectOperations = {
     z.object({
       key: ShortKey,
       name: text,
+      ...appearanceInput,
       goal: z.string().default(""),
       description: z.string().default(""),
       repositories: Repositories.default([]),
@@ -54,6 +56,7 @@ export const projectOperations = {
       project: ProjectKey,
       version: z.number().int(),
       name: text.optional(),
+      ...appearanceInput,
       goal: z.string().optional(),
       description: z.string().optional(),
       repositories: Repositories.optional(),

@@ -11,7 +11,7 @@ import {
 } from "./define.ts";
 import { DiscussionRef } from "./discussion.ts";
 import { tr } from "./locale.ts";
-import { IssueRef, Priority, Timestamp } from "./types.ts";
+import { Estimate, IssueRef, Priority, Timestamp } from "./types.ts";
 
 export const DraftKind = z.enum(["issue", "comment", "discussion", "reply"]);
 export type DraftKind = z.infer<typeof DraftKind>;
@@ -21,6 +21,7 @@ export const DraftFields = z.object({
   acceptance: z.string().optional(),
   status: z.string().optional(),
   priority: Priority.optional(),
+  estimate: Estimate.optional(),
   dueDate: z.iso.date().nullable().optional(),
   labels: z.array(z.string()).optional(),
   assignee: MemberKey.optional(),

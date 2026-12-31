@@ -4,6 +4,7 @@ import { MarkdownField } from "../common/field.tsx";
 import { write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Dialog, textOf } from "../ui/dialog.tsx";
+import { LookField, lookOf } from "../ui/object-icon.tsx";
 import { openDialog } from "../ui/overlay.tsx";
 
 /** 从团队页新建的项目直接属于该团队。 */
@@ -16,6 +17,7 @@ export const createProject = (team?: TeamRef) =>
         const { project } = await write("project.create", {
           key: textOf(form, "key").toUpperCase(),
           name: textOf(form, "name"),
+          ...lookOf(form),
           goal: textOf(form, "goal"),
           lead: "me",
           ...(team && { team: team.id }),
@@ -24,6 +26,7 @@ export const createProject = (team?: TeamRef) =>
       }}
     >
       <div className="pair">
+        <LookField kind="project" />
         <input
           name="name"
           required

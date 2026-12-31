@@ -7,7 +7,7 @@ import { IconButton } from "../ui/controls.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
 import { openMenu } from "../ui/overlay.tsx";
 import type { useDrag } from "./drag.ts";
-import { AddToGroup, GroupMark, phaseOf, presetOf } from "./group.tsx";
+import { AddToGroup, GroupCount, GroupMark, phaseOf, presetOf } from "./group.tsx";
 import { classOf, type Picking, Property, pointerOf } from "./row.tsx";
 import type { Section } from "./sections.ts";
 import { Signals } from "./signals.tsx";
@@ -59,7 +59,7 @@ export function Board({
     <h2 className="group" data-phase={phaseOf(section, groupBy)}>
       <GroupMark section={section} groupBy={groupBy} />
       <span className="truncate">{section.name}</span>
-      <span className="count">{section.count}</span>
+      <GroupCount section={section} />
       <span className="grow" />
       <IconButton
         label={tr(`${section.name}的操作`, `${section.name} actions`)}
@@ -138,7 +138,7 @@ export function Board({
         >
           <GroupMark section={section} groupBy={groupBy} />
           <span className="truncate">{section.name}</span>
-          <span className="count">{section.count}</span>
+          <GroupCount section={section} />
           <span className="grow" />
           <Eye />
         </button>
@@ -182,7 +182,7 @@ export function Board({
                 <ChevronRight className="chevron" />
                 <GroupMark section={lane} groupBy={subGroupBy} />
                 {lane.name}
-                <span className="count">{lane.count}</span>
+                <GroupCount section={lane} />
               </button>
             </h3>
             {open && (

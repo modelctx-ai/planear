@@ -1,30 +1,14 @@
-import { Star, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import type { MemberRef, View } from "../../../src/contract/index.ts";
 import { read } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
+import { LookField, lookOf } from "../ui/object-icon.tsx";
 import { type Anchor, attempt, type MenuItem, openDialog, openMenu } from "../ui/overlay.tsx";
 
-/** 任务视图与项目视图共用的收藏、删除和保存。 */
-
-export const FavoriteButton = ({
-  favorite,
-  save,
-}: {
-  favorite: boolean;
-  save: (favorite: boolean) => Promise<unknown>;
-}) => (
-  <IconButton
-    label={favorite ? tr("取消收藏", "Remove from favorites") : tr("收藏", "Favorites")}
-    pressed={favorite}
-    className="star"
-    onClick={() => void attempt(() => save(!favorite))}
-  >
-    <Star />
-  </IconButton>
-);
+/** 任务视图与项目视图共用的删除和保存。 */
 
 export const DeleteViewButton = ({
   name,
@@ -69,7 +53,7 @@ export function openSaveViewMenu({
 }: {
   anchor: Anchor;
   view: { name: string; owner: MemberRef | null } | undefined;
-  create: (fields: { name: string; visibility: View["visibility"] }) => Promise<unknown>;
+  create: (fields: Pick<View, "name" | "icon" | "color" | "visibility">) => Promise<unknown>;
   update: () => Promise<unknown>;
 }) {
   const items: MenuItem[] = [
@@ -84,17 +68,21 @@ export function openSaveViewMenu({
             onSubmit={(form) =>
               create({
                 name: textOf(form, "name"),
+                ...lookOf(form),
                 visibility: form.has("shared") ? "shared" : "private",
               })
             }
           >
-            <input
-              name="name"
-              required
-              data-focus
-              aria-label={tr("名称", "Name")}
-              placeholder={tr("名称", "Name")}
-            />
+            <div className="named">
+              <LookField kind="view" />
+              <input
+                name="name"
+                required
+                data-focus
+                aria-label={tr("名称", "Name")}
+                placeholder={tr("名称", "Name")}
+              />
+            </div>
             <label className="check">
               <input type="checkbox" name="shared" /> {tr("共享", "Shared")}
             </label>

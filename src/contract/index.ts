@@ -1,4 +1,5 @@
 export * from "./account.ts";
+export * from "./appearance.ts";
 export * from "./body-links.ts";
 export * from "./checklist.ts";
 export * from "./claim.ts";
@@ -13,6 +14,7 @@ export * from "./domains.ts";
 export * from "./draft.ts";
 export * from "./errors.ts";
 export * from "./events.ts";
+export * from "./favorite.ts";
 export * from "./feed.ts";
 export * from "./file.ts";
 export * from "./filter.ts";

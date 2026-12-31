@@ -1,4 +1,4 @@
-import { Box, FileText, Keyboard, Layers, List, Search, UsersRound } from "lucide-react";
+import { Box, FileText, Keyboard, Layers, List, Search } from "lucide-react";
 import type { ReactNode } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { Me } from "../../../src/contract/index.ts";
@@ -9,6 +9,7 @@ import { tr } from "../lib/i18n.ts";
 import { type Recent, recents } from "../lib/recent.ts";
 import { PhaseIcon } from "../ui/icons.tsx";
 import { keyText } from "../ui/keys.ts";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt, type Menu, type MenuItem, openMenu } from "../ui/overlay.tsx";
 import { type Command, CREATE, PLACES } from "./commands.tsx";
 import { toggleShortcuts } from "./shortcuts.tsx";
@@ -50,14 +51,34 @@ async function objects(): Promise<MenuItem[]> {
   });
   return [
     ...projects.map((p) =>
-      item(tr("项目", "Projects"), <Box />, p.id, `${p.key} ${p.name}`, `/project/${p.key}`),
+      item(
+        tr("项目", "Projects"),
+        <ObjectIcon kind="project" of={p} />,
+        p.id,
+        `${p.key} ${p.name}`,
+        `/project/${p.key}`,
+      ),
     ),
-    ...views.map((v) => item(tr("视图", "Views"), <Layers />, v.id, v.name, `/view/${v.id}`)),
+    ...views.map((v) =>
+      item(tr("视图", "Views"), <ObjectIcon kind="view" of={v} />, v.id, v.name, `/view/${v.id}`),
+    ),
     ...projectViews.map((v) =>
-      item(tr("视图", "Views"), <Layers />, v.id, v.name, `/projects/${v.id}`),
+      item(
+        tr("视图", "Views"),
+        <ObjectIcon kind="view" of={v} />,
+        v.id,
+        v.name,
+        `/projects/${v.id}`,
+      ),
     ),
     ...teams.map((t) =>
-      item(tr("团队", "Teams"), <UsersRound />, t.id, `${t.key} ${t.name}`, `/team/${t.key}`),
+      item(
+        tr("团队", "Teams"),
+        <ObjectIcon kind="team" of={t} />,
+        t.id,
+        `${t.key} ${t.name}`,
+        `/team/${t.key}`,
+      ),
     ),
   ];
 }

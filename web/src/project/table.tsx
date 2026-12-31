@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import type { ProjectProperty } from "../../../src/contract/index.ts";
 import { tr } from "../lib/i18n.ts";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { Cell, GroupTitle } from "./cells.tsx";
 import type { ProjectField } from "./fields.tsx";
 import { type Group, PROPERTIES } from "./query.ts";
@@ -42,9 +43,17 @@ export function ProjectTable({
             {group.projects.map((project) => (
               <tr key={project.id} data-project={project.key}>
                 <td>
-                  <Link href={`/project/${project.key}`} className="truncate cell-title">
-                    {project.name}
-                  </Link>
+                  <div className="project-name">
+                    <ObjectIcon kind="project" of={project} />
+                    <span>
+                      <Link href={`/project/${project.key}`} className="truncate cell-title">
+                        {project.name}
+                      </Link>
+                      {project.progress && (
+                        <span className="truncate cell-title muted">{project.progress}</span>
+                      )}
+                    </span>
+                  </div>
                 </td>
                 {columns.map((name) => (
                   <td key={name} data-column={name}>

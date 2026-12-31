@@ -97,6 +97,8 @@ textarea.title {
 }
 .values > * > svg:not(.phase) {
   width: 16px;
+}
+.values > * > svg:not(.phase, .tinted) {
   color: var(--muted);
 }
 .values .phase {
@@ -563,4 +565,11 @@ section .delivery {
 .more {
   display: flex;
   margin: 0 auto 32px;
+}
+.detail > .content > .look {
+  margin-left: -4px;
+}
+.detail > .content > .look svg {
+  width: 20px;
+  height: 20px;
 }

@@ -180,7 +180,11 @@ export async function resolveFilter(db: Db, filter: Filter): Promise<Filter> {
     const lookup = tables[node.field];
     if (!lookup) return node;
     const values =
-      "values" in node ? node.values : node.field === "label_group" ? [node.value] : undefined;
+      "values" in node
+        ? node.values.map(String)
+        : node.field === "label_group"
+          ? [node.value]
+          : undefined;
     if (!values) return node;
     const found = await lookup(values);
     const missing = values.filter((value) => !found.has(value));

@@ -8,7 +8,8 @@ import { attempt } from "../ui/overlay.tsx";
 import { Board } from "./board.tsx";
 import { propertiesOf } from "./display.tsx";
 import { type Manual, reorder, useDrag } from "./drag.ts";
-import { AddToGroup, GroupMark, phaseOf, presetOf } from "./group.tsx";
+import { useEstimated } from "./estimate.tsx";
+import { AddToGroup, GroupCount, GroupMark, phaseOf, presetOf } from "./group.tsx";
 import { openIssueMenu, useIssueKeys } from "./menu.tsx";
 import { Peek } from "./peek.tsx";
 import { IssueRow, type Picking } from "./row.tsx";
@@ -46,12 +47,14 @@ export function Results({
     if (!next.delete(key)) next.add(key);
     setCollapsed(next);
   };
+  const { any: estimated, has: estimates } = useEstimated();
   const shown = useMemo(() => {
     const names = new Set(propertiesOf(display));
     // 都在同一项目内时不必逐条写出。
     if (project) names.delete("project");
+    if (!estimated) names.delete("estimate");
     return names;
-  }, [display, project]);
+  }, [display, project, estimated]);
   const nested = display.nested && display.subIssues && display.layout === "list";
   const ancestors = useAncestors(items, nested || board);
   const byId = useMemo(
@@ -64,7 +67,12 @@ export function Results({
     if (!subGroupBy) return [section];
     return subSections.flatMap((sub) => {
       const own = section.items.filter((issue) => keysOf(issue, subGroupBy).includes(sub.key));
-      return own.length ? [{ ...sub, items: own, count: own.length }] : [];
+      if (!own.length) return [];
+      const points = own.reduce(
+        (sum, { projectId, estimate }) => sum + (estimates(projectId) ? (estimate ?? 0) : 0),
+        0,
+      );
+      return [{ ...sub, items: own, count: own.length, points }];
     });
   };
   const linesOf = (part: Section) =>
@@ -260,7 +268,7 @@ export function Results({
                 <Fold open={!collapsed.has(key)} toggle={() => fold(key)}>
                   <GroupMark section={section} groupBy={groupBy} />
                   {section.name}
-                  <span className="count">{section.count}</span>
+                  <GroupCount section={section} />
                 </Fold>
                 <AddToGroup presets={[preset]} project={project} />
               </h2>
@@ -276,7 +284,7 @@ export function Results({
                         <Fold open={!collapsed.has(partKey)} toggle={() => fold(partKey)}>
                           <GroupMark section={part} groupBy={subGroupBy} />
                           {part.name}
-                          <span className="count">{part.count}</span>
+                          <GroupCount section={part} />
                         </Fold>
                         <AddToGroup
                           presets={[preset, presetOf(part, subGroupBy)]}

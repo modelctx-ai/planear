@@ -6,6 +6,7 @@ import { deliveryReaders } from "./delivery.ts";
 import { discussionReaders } from "./discussion.ts";
 import { documentReaders } from "./document.ts";
 import { draftReaders } from "./draft.ts";
+import { favoriteReaders } from "./favorite.ts";
 import { fileReaders } from "./file.ts";
 import { followReaders } from "./follow.ts";
 import { historyReaders } from "./history.ts";
@@ -40,6 +41,7 @@ export const readers: Readers<Exclude<QueryName, OuterQuery>> = {
   ...discussionReaders,
   ...documentReaders,
   ...draftReaders,
+  ...favoriteReaders,
   ...fileReaders,
   ...followReaders,
   ...historyReaders,

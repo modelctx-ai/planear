@@ -1,4 +1,4 @@
-import { ArchiveRestore, Box, FileText } from "lucide-react";
+import { ArchiveRestore, FileText } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Link } from "wouter";
 import type { Filter } from "../../../src/contract/index.ts";
@@ -8,6 +8,7 @@ import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt } from "../ui/overlay.tsx";
 import { Empty, Failed, PageHeader, Tabs } from "../ui/page.tsx";
 
@@ -57,7 +58,7 @@ function Projects() {
         <Row
           key={project.id}
           href={`/project/${project.key}`}
-          icon={<Box className="muted" />}
+          icon={<ObjectIcon kind="project" of={project} />}
           name={project.name}
           detail={project.key}
           at={project.archivedAt}

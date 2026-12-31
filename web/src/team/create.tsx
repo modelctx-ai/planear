@@ -2,6 +2,7 @@ import type { TeamRef } from "../../../src/contract/index.ts";
 import { write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Dialog, textOf } from "../ui/dialog.tsx";
+import { LookField, lookOf } from "../ui/object-icon.tsx";
 import { openDialog } from "../ui/overlay.tsx";
 
 export const createTeam = (done: (team: TeamRef) => void) =>
@@ -13,11 +14,13 @@ export const createTeam = (done: (team: TeamRef) => void) =>
         const { team } = await write("team.create", {
           key: textOf(form, "key").toUpperCase(),
           name: textOf(form, "name"),
+          ...lookOf(form),
         });
         done(team);
       }}
     >
       <div className="pair">
+        <LookField kind="team" />
         <input
           name="name"
           required

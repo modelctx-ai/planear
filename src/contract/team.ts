@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { appearanceInput } from "./appearance.ts";
 import { Cycle } from "./cycle.ts";
 import { type Definition, define, deleted, MemberKey, ShortKey, TeamKey, text } from "./define.ts";
 import { tr } from "./locale.ts";
@@ -45,6 +46,7 @@ export const Team = TeamRef.extend({
   members: z.array(MemberRef),
   currentCycle: Cycle.nullable(),
   cycleSchedule: CycleSchedule.nullable(),
+  estimates: z.boolean().describe(tr("使用预估点数", "Uses estimates")),
 });
 export type Team = z.infer<typeof Team>;
 
@@ -56,6 +58,7 @@ export const teamOperations = {
     z.object({
       key: ShortKey,
       name: text,
+      ...appearanceInput,
       description: z.string().default(""),
       members: z.array(MemberKey).default(["me"]),
     }),
@@ -68,7 +71,17 @@ export const teamOperations = {
       team: TeamKey,
       key: ShortKey.optional(),
       name: text.optional(),
+      ...appearanceInput,
       description: z.string().optional(),
+      estimates: z
+        .boolean()
+        .optional()
+        .describe(
+          tr(
+            "关闭后只是不显示，已填的点数保留",
+            "Turning it off only hides estimates and keeps the values",
+          ),
+        ),
       addMembers: z.array(MemberKey).default([]),
       removeMembers: z.array(MemberKey).default([]),
       cycleSchedule: CycleSchedule.nullable()

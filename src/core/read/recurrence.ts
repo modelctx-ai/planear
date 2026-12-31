@@ -35,6 +35,7 @@ async function toRecurrences(db: Db, rows: RecurrenceRow[]): Promise<Recurrence[
       description: row.description,
       acceptance: row.acceptance,
       priority: row.priority,
+      estimate: row.estimate,
       labels: labels.filter((label) => own.includes(label.id)),
       assignee: members.get(row.assignee_id ?? "") ?? null,
       every: { unit: row.unit, count: row.count },

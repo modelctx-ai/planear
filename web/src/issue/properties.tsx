@@ -1,7 +1,6 @@
 import {
   AlarmClock,
   BadgeCheck,
-  Box,
   Calendar,
   Eye,
   FileText,
@@ -11,6 +10,7 @@ import {
   RefreshCw,
   Repeat,
   Tag,
+  Triangle,
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -35,10 +35,12 @@ import { Avatar, LabelChip, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { type Menu, type MenuItem, openDialog, openMenu, showMenu } from "../ui/overlay.tsx";
 import { Value } from "../ui/value.tsx";
 import { reminderMenu } from "./actions.tsx";
 import { updateIssue } from "./change.ts";
+import { estimateMenu, pointsName, useEstimated } from "./estimate.tsx";
 import { groupMenu, perform } from "./menu.tsx";
 import {
   assigneeMenu,
@@ -66,6 +68,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
   const conditions = issue.dependencies.conditions;
   const { data: me } = useRead("member.me", {});
   const { data: project } = useRead("project.get", { project: issue.projectId });
+  const estimated = useEstimated().has(issue.projectId);
   const { data: reminders } = useRead("reminder.list", {});
   const reminder = reminders?.find((r) => r.issue.id === issue.id);
   const remove = (gone: DependencyCondition) =>
@@ -124,6 +127,14 @@ export function Properties({ issue }: { issue: IssueDetail }) {
           icon={<Calendar />}
           menu={() => dueMenu(issue)}
         />
+        {estimated && (
+          <Value
+            name={tr("预估", "Estimate")}
+            value={issue.estimate ? pointsName(issue.estimate) : null}
+            icon={<Triangle />}
+            menu={() => estimateMenu(issue)}
+          />
+        )}
         <Value
           name={tr("验收方式", "Review mode")}
           value={reviewMode}
@@ -144,7 +155,8 @@ export function Properties({ issue }: { issue: IssueDetail }) {
       </section>
       <section className="values">
         <Link href={`/project/${issue.projectKey}`}>
-          <Box /> <span className="truncate">{project?.name ?? issue.projectKey}</span>
+          <ObjectIcon kind="project" of={project} />
+          <span className="truncate">{project?.name ?? issue.projectKey}</span>
         </Link>
         {Boolean(issue.milestone || project?.milestones.length) && (
           <Value

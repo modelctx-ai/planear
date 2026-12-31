@@ -4,9 +4,11 @@ import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Avatar, Dot, labelColor } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
-import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
+import { PhaseIcon, PriorityIcon, TeamIcon } from "../ui/icons.tsx";
+import { ObjectIcon } from "../ui/object-icon.tsx";
 import { isOpen } from "./change.ts";
 import { createIssue, type IssueDefaults } from "./create.tsx";
+import { pointsName, useEstimated } from "./estimate.tsx";
 import type { Section } from "./sections.ts";
 
 export function GroupMark({ section, groupBy }: { section: Section; groupBy: GroupBy }) {
@@ -15,13 +17,31 @@ export function GroupMark({ section, groupBy }: { section: Section; groupBy: Gro
   const byLabel = field === "label" || field === "label_group";
   const { data: labels } = useRead("label.list", {}, byLabel);
   const { data: members } = useRead("member.list", {}, field === "assignee");
+  const { data: projects } = useRead("project.list", {}, field === "project");
+  const { data: teams } = useRead("team.list", {}, field === "team");
   if (field === "phase") return <PhaseIcon phase={section.key as Phase} />;
   if (field === "status") return first ? <PhaseIcon phase={first.phase} /> : null;
   if (field === "priority") return <PriorityIcon priority={section.key as Priority} />;
+  if (field === "project") {
+    const project = projects?.find((p) => p.id === section.key);
+    return <ObjectIcon kind="project" of={project} />;
+  }
+  if (field === "team") return <TeamIcon team={teams?.find((t) => t.id === section.key) ?? null} />;
   if (field === "assignee")
     return <Avatar member={members?.find((m) => m.id === section.key) ?? null} />;
   const label = byLabel && labels?.find((l) => l.id === section.key);
   return label ? <Dot color={labelColor(label)} /> : null;
+}
+
+/** 数量，使用预估时后接总点数。 */
+export function GroupCount({ section: { count, points } }: { section: Section }) {
+  const estimated = useEstimated().any;
+  return (
+    <span className="count">
+      {count}
+      {estimated && points > 0 && ` · ${pointsName(points)}`}
+    </span>
+  );
 }
 
 /** 按进度分组时所在的进度，用来给组标题着色。 */

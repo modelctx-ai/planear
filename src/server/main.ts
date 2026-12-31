@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -16,6 +17,14 @@ import {
 } from "../core/index.ts";
 import { type Db, openDatabase } from "../db/open.ts";
 import { createEventsExtension, projectViews, withEvents } from "../events/index.ts";
+import {
+  createFiles,
+  type FileStore,
+  keepFilesSettled,
+  localStore,
+  probe,
+  withFiles,
+} from "../files/index.ts";
 import { createMcpHandler, createWaits, loadSignalSkills, serveMcpStdio } from "../mcp/index.ts";
 import { withCredentials } from "./auth.ts";
 import { createHttpServer } from "./http.ts";
@@ -32,6 +41,7 @@ const USAGE = tr(
 
 环境变量：SIGNAL_DB（默认 signal.db）、HOST（默认 127.0.0.1）、PORT（默认 4000）、
 SIGNAL_LANG（zh 或 en，默认 zh）
+附件默认存在 <数据库文件>-files，设置 SIGNAL_S3_BUCKET 后改存 S3，见 docs/file-storage.md
 signal mcp 以 stdio 提供 MCP，用 SIGNAL_TOKEN 指定身份，
 用 SIGNAL_SESSION 和 SIGNAL_SESSION_NAME 指定会话标识和名称`,
   `Usage:
@@ -45,6 +55,8 @@ signal mcp 以 stdio 提供 MCP，用 SIGNAL_TOKEN 指定身份，
 
 Environment: SIGNAL_DB (default signal.db), HOST (default 127.0.0.1), PORT (default 4000),
 SIGNAL_LANG (zh or en, default zh)
+Attachments are kept in <database file>-files, or in S3 once SIGNAL_S3_BUCKET is set.
+See docs/file-storage.md
 signal mcp serves MCP over stdio. SIGNAL_TOKEN sets the identity,
 SIGNAL_SESSION and SIGNAL_SESSION_NAME set the session key and name`,
 );
@@ -59,14 +71,63 @@ function databaseFile(): string {
   return setting("DB") ?? (old ? "planear.db" : "signal.db");
 }
 
+/** 设置了存储桶就用 S3；SIGNAL_STORAGE=local 时仍连着 S3，但把附件搬回本地。 */
+async function fileStores(): Promise<{ target: FileStore; others: FileStore[] }> {
+  const local = localStore(`${await realpath(databaseFile())}-files`);
+  const bucket = setting("S3_BUCKET");
+  const choice = setting("STORAGE") ?? (bucket ? "s3" : "local");
+  if (choice !== "local" && choice !== "s3")
+    throw new Error(tr("SIGNAL_STORAGE 只能是 local 或 s3", "SIGNAL_STORAGE must be local or s3"));
+  if (!bucket) {
+    if (choice === "local") return { target: local, others: [] };
+    throw new Error(
+      tr("使用 S3 须设置 SIGNAL_S3_BUCKET", "SIGNAL_S3_BUCKET is required to use S3"),
+    );
+  }
+  const accessKeyId = setting("S3_ACCESS_KEY_ID");
+  const secretAccessKey = setting("S3_SECRET_ACCESS_KEY");
+  if (!accessKeyId !== !secretAccessKey)
+    throw new Error(
+      tr(
+        "SIGNAL_S3_ACCESS_KEY_ID 和 SIGNAL_S3_SECRET_ACCESS_KEY 须同时设置",
+        "SIGNAL_S3_ACCESS_KEY_ID and SIGNAL_S3_SECRET_ACCESS_KEY must be set together",
+      ),
+    );
+  const endpoint = setting("S3_ENDPOINT");
+  if (endpoint && !/^https?:$/.test(URL.parse(endpoint)?.protocol ?? ""))
+    throw new Error(
+      tr(
+        "SIGNAL_S3_ENDPOINT 须为 http:// 或 https:// 开头的地址",
+        "SIGNAL_S3_ENDPOINT must be an http:// or https:// address",
+      ),
+    );
+  // 只在用到时加载 SDK，不拖慢 stdio 进程启动。
+  const { s3Store } = await import("../files/s3.ts");
+  const s3 = s3Store({
+    bucket,
+    endpoint,
+    region: setting("S3_REGION"),
+    credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
+  });
+  return choice === "s3" ? { target: s3, others: [local] } : { target: local, others: [s3] };
+}
+
 /** 接口层使用的完整服务。 */
-const createSignalService = (db: Db) =>
-  withCredentials(db, withEvents(db, createService({ db, onCommit: projectViews })));
+async function createSignalService(db: Db) {
+  const { target, others } = await fileStores();
+  const files = createFiles(db, target, others);
+  const core = createService({ db, onCommit: projectViews });
+  return {
+    files,
+    target,
+    service: withCredentials(db, withFiles(files, withEvents(db, core))),
+  };
+}
 
 async function serve(db: Db) {
   const host = process.env.HOST ?? "127.0.0.1";
   const port = Number(process.env.PORT ?? 4000);
-  const service = createSignalService(db);
+  const { service, files, target } = await createSignalService(db);
   const server = createHttpServer({
     db,
     service,
@@ -88,6 +149,16 @@ async function serve(db: Db) {
       `Signal is running at http://${host}:${address.port}`,
     ),
   );
+  console.log(tr(`附件存储：${target.location}`, `Attachments: ${target.location}`));
+  probe(target).catch((error) =>
+    console.error(
+      tr(
+        `附件存储不可用，新附件暂存在数据库中：${error.message}`,
+        `Attachment storage is unavailable. New attachments stay in the database: ${error.message}`,
+      ),
+    ),
+  );
+  const stopSettling = keepFilesSettled(files, target.location);
 
   await new Promise<void>((resolve) => {
     const stop = () => {
@@ -98,6 +169,7 @@ async function serve(db: Db) {
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);
   });
+  await stopSettling();
 }
 
 /** 标准输出只能放协议消息。标准输入关闭即结束。 */
@@ -116,7 +188,7 @@ async function serveMcp(db: Db) {
   const session =
     member.kind === "human" ? { key: "web" } : key ? { key, ...(name && { name }) } : null;
   const closed = new Promise((resolve) => process.stdin.once("close", resolve));
-  const service = createSignalService(db);
+  const { service } = await createSignalService(db);
   const { memberId, credentialId, kind } = member;
   const caller = { memberId, credentialId, kind, session };
   const handle = serveMcpStdio({

@@ -55,6 +55,17 @@ export async function readOnly<T>(db: Db, read: (tx: Db) => Promise<T>): Promise
   });
 }
 
+/** 空闲空间超过一半时整理数据库，让文件变小。只用于 SQLite。 */
+export async function compact(db: Db): Promise<void> {
+  const { rows } = await sql<{ free: number; total: number }>`
+    select freelist_count as free, page_count as total
+    from pragma_freelist_count, pragma_page_count`.execute(db);
+  const [size] = rows;
+  if (!size || size.free * 2 <= size.total) return;
+  await sql`vacuum`.execute(db);
+  await sql`pragma wal_checkpoint(truncate)`.execute(db);
+}
+
 /** migrations 目录下的文件按文件名执行，新增迁移只需加文件。 */
 async function migrate(db: Db): Promise<void> {
   const directory = new URL("./migrations/", import.meta.url);

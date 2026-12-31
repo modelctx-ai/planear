@@ -72,6 +72,8 @@ url = "http://localhost:4000/mcp"
 bearer_token_env_var = "SIGNAL_TOKEN"
 ```
 
+附件改存 S3 时，stdio 的 `env` 要写同样的 `SIGNAL_S3_*`，见[附件存储](file-storage.md)。
+
 stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话标识和名称。其他客户端用 HTTP 时，发送 `Signal-Session` 请求头，或由 Agent 在每次调用中填写同一个 `session`。
 
 ### 从 Planear 改名

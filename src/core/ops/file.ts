@@ -34,7 +34,16 @@ export const fileOps: Handlers<"file.create" | "file.delete"> = {
   async "file.delete"(tx, args) {
     const file = await findFile(tx.db, args.file);
     await requireAuthor(tx, file.session_id);
-    await tx.db.deleteFrom("file").where("id", "=", file.id).execute();
+    if (file.store) {
+      // 存储中的内容在提交后由 src/files 清除，届时删除整行。
+      await tx.db
+        .updateTable("file")
+        .set({ deleted_at: tx.at })
+        .where("id", "=", file.id)
+        .execute();
+    } else {
+      await tx.db.deleteFrom("file").where("id", "=", file.id).execute();
+    }
     return { data: async () => ({ id: file.id }) };
   },
 };

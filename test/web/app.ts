@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -94,5 +95,5 @@ export async function until(page: Page, expression: string) {
     if (await page.evaluate(expression)) return;
     await page.waitForTimeout(50);
   }
-  throw new Error(`一直不成立：${expression}`);
+  assert.fail(`一直不成立：${expression}`);
 }

@@ -63,3 +63,29 @@ export interface SignalService {
     input: QueryInput<N>,
   ): Promise<ReadResult<QueryOutput<N>>>;
 }
+
+/** 接口层交来的一步。result 只用来看出涉及哪条任务，不保存。 */
+export interface StepRecord {
+  operation: string;
+  input?: unknown;
+  select?: string[] | undefined;
+  error?: { code: string; message: string } | undefined;
+  skipped?: boolean;
+  ms?: number;
+  chars?: number;
+  result?: unknown;
+}
+
+export interface CallRecord {
+  caller: Caller;
+  /** 客户端名称与版本。 */
+  client?: string | undefined;
+  tool: string;
+  at: Date;
+  ms: number;
+  chars: number;
+  steps: StepRecord[];
+}
+
+/** 由进程入口交给各接口层，在回应之后调用。不抛错，也不等待写入。 */
+export type RecordCall = (call: CallRecord) => void;

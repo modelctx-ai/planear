@@ -33,6 +33,7 @@ import { statusOperations } from "./status.ts";
 import { teamOperations, teamQueries } from "./team.ts";
 import { templateOperations, templateQueries } from "./template.ts";
 import { textOperations, textQueries } from "./text.ts";
+import { traceQueries } from "./trace.ts";
 import { viewOperations, viewQueries } from "./view.ts";
 import { workspaceOperations, workspaceQueries } from "./workspace.ts";
 
@@ -105,6 +106,7 @@ export const queries = {
   ...feedQueries,
   ...searchQueries,
   ...linkQueries,
+  ...traceQueries,
 } as const satisfies Record<string, Definition>;
 
 export type Operations = typeof operations;

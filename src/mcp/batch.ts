@@ -7,12 +7,14 @@ import {
   type QueryName,
   SignalError,
   type SignalService,
+  type StepRecord,
 } from "../contract/index.ts";
 import { tr } from "../contract/locale.ts";
 import { brief, compact, readsWhole, resolvePaths, valueAt } from "./brief.ts";
 import { type Entry, parse, type Result } from "./entries.ts";
 import { fileResult } from "./files.ts";
 import { entryFor, type Gate, type Step, usage } from "./tools.ts";
+import { failure, pointTo } from "./trace.ts";
 
 /** 一次调用中的一步，已核对过操作名、字段和引用。 */
 interface Ready {
@@ -55,7 +57,7 @@ export function prepare(caller: Caller, gate: Gate, steps: Step[]): Ready[] {
     );
   };
 
-  return steps.map(({ operation, input: given, as, select }) => {
+  const ready = ({ operation, input: given, as, select }: Step): Ready => {
     const entry = entryFor(caller, gate, operation);
     let refers = false;
     const input = replace(given, (name, path) => {
@@ -85,6 +87,14 @@ export function prepare(caller: Caller, gate: Gate, steps: Step[]): Ready[] {
     const { fields, ...rest } = input as { fields?: string[] };
     const chosen = whole ? undefined : (select ?? fields?.map((field) => `items.${field}`));
     return { entry, input: fields ? rest : input, as, paths: chosen && pathsOf(entry, chosen) };
+  };
+  return steps.map((step, index) => {
+    try {
+      return ready(step);
+    } catch (error) {
+      pointTo(error, index);
+      throw error;
+    }
   });
 }
 
@@ -119,7 +129,7 @@ export async function runBatch(
   service: SignalService,
   actor: Actor,
   steps: Ready[],
-  options: { localFiles: boolean; onerror: (error: unknown) => void },
+  options: { localFiles: boolean; onerror: (error: unknown) => void; log: StepRecord[] },
 ): Promise<CallToolResult> {
   const results: unknown[] = [];
   const attached: CallToolResult["content"] = [];
@@ -131,7 +141,7 @@ export async function runBatch(
   let wrong: Entry | undefined;
   let done = 0;
 
-  const run = async ({ entry, input: given, as, paths }: Ready) => {
+  const run = async ({ entry, input: given, as, paths }: Ready, log: StepRecord) => {
     const input = replace(given, (name, path) => {
       if (!steps.some((step) => step.as === name)) return `$${name}.${path}`;
       const value = outputs.has(name) ? valueAt(outputs.get(name), path) : undefined;
@@ -140,8 +150,10 @@ export async function runBatch(
       }
       return value;
     }) as Record<string, unknown>;
+    log.input = input;
     check(entry, input);
     let result: Result = await entry.call(service, actor, input, { ...options, whole: true });
+    log.result = result.data;
     if (as) outputs.set(as, result.data);
     if (entry.name === "file.get") {
       const { content, structuredContent } = fileResult(result);
@@ -160,23 +172,32 @@ export async function runBatch(
     return !entry.write && isList(result.data) ? fits(data) : data;
   };
 
-  for (const step of steps) {
+  for (const [index, step] of steps.entries()) {
+    const { entry, input } = step;
+    const log: StepRecord = { ...options.log[index], operation: entry.name, input };
+    options.log[index] = log;
+    const started = performance.now();
     try {
-      results.push(await run(step));
+      results.push(await run(step, log));
       done += 1;
     } catch (error) {
+      log.error = failure(error);
       if (error instanceof SignalError) {
         results.push({ error: compact(error.toJSON()) });
-        if (error.code === "invalid_input") wrong ??= step.entry;
+        if (error.code === "invalid_input") wrong ??= entry;
       } else {
         options.onerror(error);
         const message = tr("服务内部错误", "Internal server error");
         results.push({ error: { code: "internal_error", message } });
       }
       // 查询互不影响；写操作往往依赖前面的，出错就停。
-      if (step.entry.write) break;
+      if (entry.write) break;
+    } finally {
+      log.ms = performance.now() - started;
+      log.chars = JSON.stringify(results[index] ?? null).length;
     }
   }
+  for (const log of options.log.slice(results.length)) log.skipped = true;
   // 只取了部分字段时，另读一次没有越过未读输入的位置。
   if (position === undefined && done > 0) {
     ({ position, unread } = await service.query(actor, "member.me", {}));

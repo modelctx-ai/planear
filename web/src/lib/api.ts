@@ -87,7 +87,11 @@ const PREVIEW = "link.preview";
 const LINK = "account-link";
 /** 链接标题来自外部平台，本站的改动不影响它。 */
 const isData = ({ queryKey }: { queryKey: readonly unknown[] }) =>
-  queryKey[0] !== SIGNED_IN[0] && queryKey[0] !== PREVIEW && queryKey[0] !== LINK;
+  queryKey[0] !== SIGNED_IN[0] &&
+  queryKey[0] !== PREVIEW &&
+  queryKey[0] !== LINK &&
+  // 汇总要扫过全部轨迹，打开页面时才算。
+  queryKey[0] !== "trace.stats";
 
 export const queryClient = new QueryClient({
   defaultOptions: {

@@ -29,6 +29,7 @@ import { searchReaders } from "./search.ts";
 import { teamReaders } from "./team.ts";
 import { templateReaders } from "./template.ts";
 import { textReaders } from "./text.ts";
+import { traceReaders } from "./trace.ts";
 import { viewReaders } from "./view.ts";
 import { workspaceReaders } from "./workspace.ts";
 
@@ -65,6 +66,7 @@ export const readers: Readers<Exclude<QueryName, OuterQuery>> = {
   ...teamReaders,
   ...templateReaders,
   ...textReaders,
+  ...traceReaders,
   ...viewReaders,
   ...workspaceReaders,
 };

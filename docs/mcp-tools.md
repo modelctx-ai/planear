@@ -56,6 +56,19 @@
 - **业务拒绝**：出错那一步的结果为 `error`，含 `code`、`message`、`facts`，与 GraphQL 相同，整次调用带 `isError`。核对未通过时只返回这三项，什么都没有执行。
 - **意外错误**：那一步的 `error` 为 `internal_error`，细节只写入服务端日志。
 
+## 复盘
+
+Agent 的每次调用都留下轨迹：操作、入参、错误、耗时、返回大小和重复查询。改工具、说明或 Skill 之前先看实际用法：
+
+```json
+{"calls":[
+  {"operation":"trace.stats","input":{"days":7}},
+  {"operation":"trace.calls","input":{"failed":true,"newestFirst":true,"limit":20}}
+]}
+```
+
+先从 `failures` 找写错最多的，从 `operations` 找 `repeats` 和 `chars` 最大的，再用 `trace.calls` 按会话读前后经过。记什么、保留多久见[轨迹契约](design/traces.md)。
+
 ## 等待人处理
 
 `question.get` 和 `delivery.get` 单独调用时接受 `wait: true`。对方尚未处理且客户端支持 [Tasks](https://modelcontextprotocol.io/extensions/tasks/overview) 时返回任务，客户端约每 10 秒查一次，答复或验收后得到与直接调用相同的结果。已有结果或客户端不支持时立即返回当前状态。

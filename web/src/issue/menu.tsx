@@ -58,6 +58,7 @@ const LAYOUT: Entry[][] = [
     "clone",
     { name: tr("转换", "Convert"), icon: <Replace />, of: ["template", "repeat"] },
     "history",
+    "trace",
   ],
   ["favorite", "remind", "follow"],
   ["reopen", "cancel", "archive", "restore", "delete"],

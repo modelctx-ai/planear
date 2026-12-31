@@ -28,4 +28,5 @@ export { readerState } from "./read/notice.ts";
 export { findView, readView, type SavedView } from "./read/view.ts";
 export { findIssue, findMember, findProject } from "./refs.ts";
 export { type CoreOptions, createService } from "./service.ts";
+export { createTraces, type Traces, withTraces } from "./traces.ts";
 export { latestSeq, newId, type Row, requireMember, sessionKey } from "./tx.ts";

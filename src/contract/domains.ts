@@ -159,6 +159,9 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "event.list": "observe",
   "view.snapshot": "observe",
   "view.changes": "observe",
+  "trace.list": "observe",
+  "trace.calls": "observe",
+  "trace.stats": "observe",
 
   "member.create": "people",
   "member.update": "people",

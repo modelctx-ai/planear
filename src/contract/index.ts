@@ -43,6 +43,7 @@ export * from "./status.ts";
 export * from "./team.ts";
 export * from "./template.ts";
 export * from "./text.ts";
+export * from "./trace.ts";
 export * from "./types.ts";
 export * from "./view.ts";
 export * from "./workspace.ts";

@@ -31,6 +31,7 @@ import { useRead } from "../lib/api.ts";
 import { shortDate } from "../lib/date.ts";
 import { list, tr } from "../lib/i18n.ts";
 import { cycleName, everyName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
+import { tracePath } from "../lib/paths.ts";
 import { Avatar, LabelChip, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
@@ -85,7 +86,13 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         <section className={issue.stalled ? "holder stalled" : "holder"}>
           <header>
             <Avatar member={held.session.member} />
-            <b className="truncate">{sessionName(held.session)}</b>
+            <b className="truncate">
+              {held.session.member.kind === "agent" ? (
+                <Link href={tracePath(held.session.key)}>{sessionName(held.session)}</Link>
+              ) : (
+                sessionName(held.session)
+              )}
+            </b>
             <span className="grow" />
             <Time at={progress?.at ?? held.startedAt} />
           </header>

@@ -10,11 +10,13 @@ import {
   createCredential,
   createMember,
   createService,
+  createTraces,
   type IssuedCredential,
   listMembers,
   revokeCredential,
   updateMember,
   verifyToken,
+  withTraces,
 } from "../core/index.ts";
 import { type Db, openDatabase } from "../db/open.ts";
 import { createEventsExtension, projectViews, withEvents } from "../events/index.ts";
@@ -139,9 +141,11 @@ async function fileStores(): Promise<{ target: FileStore; others: FileStore[] }>
 async function createSignalService(db: Db) {
   const { target, others } = await fileStores();
   const files = createFiles(db, target, others);
-  const core = createService({ db, onCommit: projectViews });
+  const traces = createTraces(db);
+  const core = withTraces(createService({ db, onCommit: projectViews }), traces);
   return {
     files,
+    traces,
     target,
     automate: createAutomation({ db, onCommit: projectViews }),
     service: withCredentials(
@@ -168,12 +172,14 @@ function everyMinute(task: () => Promise<void>): () => Promise<void> {
 async function serve(db: Db) {
   const host = process.env.HOST ?? "127.0.0.1";
   const port = Number(process.env.PORT ?? 4000);
-  const { service, files, target, automate } = await createSignalService(db);
+  const { service, files, target, automate, traces } = await createSignalService(db);
   const server = createHttpServer({
     db,
     service,
+    record: traces.record,
     mcp: createMcpHandler({
       service,
+      record: traces.record,
       extensions: [createEventsExtension({ service }), await loadSignalSkills()],
       waits: createWaits(service),
     }),
@@ -201,6 +207,7 @@ async function serve(db: Db) {
   );
   const stopSettling = keepFilesSettled(files, target.location);
   const stopAutomation = everyMinute(automate);
+  const stopPruning = everyMinute(traces.prune);
 
   await new Promise<void>((resolve) => {
     const stop = () => {
@@ -213,6 +220,8 @@ async function serve(db: Db) {
   });
   await stopSettling();
   await stopAutomation();
+  await stopPruning();
+  await traces.flush();
 }
 
 /** 标准输出只能放协议消息。标准输入关闭即结束。 */
@@ -231,18 +240,20 @@ async function serveMcp(db: Db) {
   const session =
     member.kind === "human" ? { key: "web" } : key ? { key, ...(name && { name }) } : null;
   const closed = new Promise((resolve) => process.stdin.once("close", resolve));
-  const { service } = await createSignalService(db);
+  const { service, traces } = await createSignalService(db);
   const { memberId, credentialId, kind } = member;
   const caller = { memberId, credentialId, kind, session };
   const handle = serveMcpStdio({
     service,
     caller,
+    record: traces.record,
     extensions: [createEventsExtension({ service, caller }), await loadSignalSkills()],
     waits: createWaits(service, caller),
     localFiles: true,
   });
   await closed;
   await handle.close();
+  await traces.flush();
 }
 
 function printCredential({ id, token }: IssuedCredential) {

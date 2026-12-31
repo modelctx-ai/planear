@@ -169,11 +169,10 @@ async function replaceReferences(
     .execute();
   if (!identifiers.length) return;
   const own = "issue" in source ? source.issue.id : "";
-  const issues = await tx.db
+  const current = await tx.db
     .selectFrom("issue")
     .innerJoin("project", "project.id", "issue.project_id")
     .select("issue.id")
-    .where("issue.id", "<>", own)
     .where((eb) =>
       eb.or(
         identifiers.map(({ key, number }) =>
@@ -182,11 +181,25 @@ async function replaceReferences(
       ),
     )
     .execute();
-  if (!issues.length) return;
+  const former = await tx.db
+    .selectFrom("issue_alias")
+    .innerJoin("project", "project.id", "issue_alias.project_id")
+    .select("issue_alias.issue_id as id")
+    .where((eb) =>
+      eb.or(
+        identifiers.map(({ key, number }) =>
+          eb.and([eb("project.key", "=", key), eb("issue_alias.number", "=", number)]),
+        ),
+      ),
+    )
+    .execute();
+  const issues = new Set([...current, ...former].map((issue) => issue.id));
+  issues.delete(own);
+  if (!issues.size) return;
   await tx.db
     .insertInto("issue_reference")
     .values(
-      issues.map(({ id }) => ({ source_kind: source.kind, source_id: source.id, issue_id: id })),
+      [...issues].map((id) => ({ source_kind: source.kind, source_id: source.id, issue_id: id })),
     )
     .execute();
 }

@@ -25,6 +25,7 @@ description: 把一个目标拆成 Signal 中的项目、Issue 和依赖。用�
 6. 标签先用 `label_list` 查已有的。状态、经办人、阻塞已有专门字段，不要再建同义标签。
 7. 多条任务共同遵循的方案或规范用 `document_create` 写成文档，正文写上相关编号，这些任务便会列出它。不要在每条描述里重复。
 8. 目标分几个阶段达成时，用 `milestone_create` 建里程碑，建 Issue 时填 `milestone`。用户说了哪些要在近期做，且项目有团队时，填 `cycle`，`current` 为当前周期；没说就留空。团队没有当前周期时可用 `cycle_create` 新建，并把起止日期告诉用户。
-9. 不确定由谁做时留空经办人，有空的 Agent 可以领取。
+9. 不确定由谁做时留空经办人，有空的 Agent 可以领取。同一优先级内按手动排序领取，用 `issue_reorder` 安排先后。
+10. 发现两条说的是同一件事，用 `issue_mark_duplicate` 指向保留的那条。建错项目用 `issue_move`，不要重建。多条做相同修改用 `issue_update_many`。
 
 完成后用 `issue_list` 核对，向用户给出编号、顺序和哪些现在就能开工。

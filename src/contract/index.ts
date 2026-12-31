@@ -10,4 +10,5 @@ export * from "./organize.ts";
 export * from "./people.ts";
 export * from "./service.ts";
 export * from "./teams.ts";
+export * from "./templates.ts";
 export * from "./types.ts";

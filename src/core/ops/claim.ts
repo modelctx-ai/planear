@@ -1,4 +1,4 @@
-import { SignalError } from "../../contract/index.ts";
+import { SignalError, type Sort } from "../../contract/index.ts";
 import { orderIssues, pageWhere } from "../filter/index.ts";
 import { loadUnmet } from "../read.ts";
 import { findIssue, findProject } from "../refs.ts";
@@ -19,6 +19,12 @@ import {
   target,
   touch,
 } from "./shared.ts";
+
+/** 视图未规定次序时，同一优先级内按手动排序领取。 */
+const QUEUE: Sort[] = [
+  { field: "priority", direction: "desc" },
+  { field: "manual", direction: "asc" },
+];
 
 export const claimOps: Handlers<
   | "issue.claim"
@@ -70,7 +76,12 @@ export const claimOps: Handlers<
       )
       .where(matches)
       .$if(project !== null, (q) => q.where("issue.project_id", "=", project?.id ?? ""));
-    const next = await orderIssues(candidates, view?.display.sort).limit(1).executeTakeFirst();
+    const next = await orderIssues(
+      candidates,
+      view?.display.sort.length ? view.display.sort : QUEUE,
+    )
+      .limit(1)
+      .executeTakeFirst();
     if (!next) return { data: async () => null };
     const issue = await findIssue(tx.db, next.id);
     return claimOutcome(tx, issue, await startClaim(tx, issue, null));

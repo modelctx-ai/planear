@@ -646,6 +646,12 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
   const accepted = deliveries.find((d) => d.id === row.accepted_delivery_id);
   const ancestors = await loadAncestors(db, row.parent_id);
   const [discoveredFrom] = await loadIssueRefs(db, [row.discovered_from_id]);
+  const [duplicateOf] = await loadIssueRefs(db, [row.duplicate_of_id]);
+  const duplicates = await db
+    .selectFrom("issue")
+    .select("id")
+    .where("duplicate_of_id", "=", id)
+    .execute();
 
   return {
     ...issue,
@@ -663,6 +669,12 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
       relations.map((r) => (r.issue_id === id ? r.related_id : r.issue_id)),
     ),
     discoveredFrom: discoveredFrom ?? null,
+    duplicateOf: duplicateOf ?? null,
+    duplicates: await loadIssueRefs(
+      db,
+      duplicates.map((d) => d.id),
+    ),
+    links: JSON.parse(row.links),
     dependencies: {
       mode: row.dependency_mode,
       satisfied: fact.dependencies_satisfied === 1,

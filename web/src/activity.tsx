@@ -43,11 +43,18 @@ export const TIMELINE: ListedEventType[] = [
   "settings.updated",
 ];
 /** 单独列出操作的页面，没有正文可看，因此也显示评论。 */
-export const ACTIONS: ListedEventType[] = [...TIMELINE, "comment.created", "cycle.updated"];
+export const ACTIONS: ListedEventType[] = [
+  ...TIMELINE,
+  "issue.reordered",
+  "comment.created",
+  "cycle.updated",
+];
 
 function changesText(changes: Changes, memberName: (id: unknown) => string): string[] {
   const after = (field: string) => changes[field]?.[1];
   const parts: string[] = [];
+  if (changes.identifier) parts.push(`从 ${changes.identifier[0]} 移为 ${after("identifier")}`);
+  if (after("duplicateOf")) parts.push("标为重复");
   if (changes.title) parts.push(`把标题改为“${after("title")}”`);
   if (changes.phase) parts.push(`移到${PHASES[after("phase") as Phase]}`);
   else if (changes.status) parts.push("修改了状态");
@@ -98,6 +105,7 @@ const SETTINGS: Record<SettingsObject, string> = {
   label: "标签",
   label_group: "标签组",
   status: "状态",
+  template: "模板",
   view: "视图",
   project_view: "项目视图",
 };
@@ -162,6 +170,8 @@ function describe(event: HistoryEntry, memberName: (id: unknown) => string): str
       );
     case "issue.assigned":
       return changesText(event.payload.changes, memberName).join("，") || null;
+    case "issue.reordered":
+      return "调整了排序";
     case "issue.dependencies_changed":
       if (event.payload.before.satisfied === event.payload.after.satisfied) return null;
       return event.payload.after.satisfied ? "依赖已满足" : "依赖不再满足";

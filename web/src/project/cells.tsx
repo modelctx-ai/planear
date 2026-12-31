@@ -10,7 +10,8 @@ import { tr } from "../lib/i18n.ts";
 import { HEALTH, PRIORITIES, PROJECT_STATES } from "../lib/names.ts";
 import { Avatar, LabelChip, Time } from "../ui/bits.tsx";
 import { HealthIcon, PriorityIcon, StateIcon, TeamIcon } from "../ui/icons.tsx";
-import { openFieldMenu, type ProjectField } from "./fields.tsx";
+import { showMenu } from "../ui/overlay.tsx";
+import { fieldMenu, type ProjectField } from "./fields.tsx";
 import { type Group, ratio } from "./query.ts";
 
 export type Fixed = "state" | "health" | "priority";
@@ -64,7 +65,7 @@ export const FieldButton = ({ project, field }: { project: Project; field: Proje
   <button
     type="button"
     className="bare"
-    onClick={(event) => void openFieldMenu(project, field, event.currentTarget)}
+    onClick={(event) => void showMenu(fieldMenu(project, field), event.currentTarget)}
   >
     <FieldIcon project={project} field={field} />
   </button>

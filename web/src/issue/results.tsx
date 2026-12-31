@@ -14,6 +14,7 @@ import { Peek } from "./peek.tsx";
 import { IssueRow, type Picking } from "./row.tsx";
 import { nest, type Section, useAncestors, useKeysOf, useSections } from "./sections.ts";
 import { SelectionBar } from "./selection.tsx";
+import { useSequence } from "./sequence.ts";
 import { TableView } from "./table.tsx";
 
 export function Results({
@@ -79,6 +80,7 @@ export function Results({
     const lines = open.flatMap(linesOf);
     return lines.flatMap((line) => (line.context ? [] : line.issue));
   });
+  useSequence(order);
   const [activeId, setActive] = useState<string | null>(null);
   const active = order.find((issue) => issue.id === activeId);
   const step = (by: number) => {

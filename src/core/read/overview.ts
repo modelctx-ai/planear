@@ -19,7 +19,13 @@ const FILTERS: Record<Attention, Filter> = {
       { field: "question_addressee", op: "empty" },
     ],
   },
-  pendingReview: { field: "pending_review", op: "is", value: true },
+  // 还有提问没答复时不能通过，先算在等答复里。
+  pendingReview: {
+    all: [
+      { field: "pending_review", op: "is", value: true },
+      { field: "open_question", op: "is", value: false },
+    ],
+  },
   unattended: { field: "unattended", op: "is", value: true },
   stalled: { field: "stalled", op: "is", value: true },
   blocked: { field: "blocked", op: "is", value: true },

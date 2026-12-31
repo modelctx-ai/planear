@@ -43,6 +43,7 @@ import { applyTheme, currentTheme, THEMES, type Theme } from "../lib/theme.ts";
 import { createProject } from "../project/create.tsx";
 import { createTeam } from "../team/create.tsx";
 import { invitePeople } from "../team/invite.tsx";
+import { Avatar } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon, HealthIcon } from "../ui/icons.tsx";
 import { type MenuItem, openMenu } from "../ui/overlay.tsx";
@@ -72,7 +73,8 @@ function openLanguageMenu() {
   });
 }
 
-export const account = (me: Me | undefined): MenuItem[] => [
+/** 工作空间头像的菜单。 */
+export const administration = (me: Me | undefined): MenuItem[] => [
   ...(me?.admin
     ? [
         {
@@ -89,6 +91,15 @@ export const account = (me: Me | undefined): MenuItem[] => [
     label: tr("设置", "Settings"),
     hint: "G S",
     run: () => navigate("/settings"),
+  },
+];
+/** 我的头像的菜单。 */
+export const account = (): MenuItem[] => [
+  {
+    key: "account",
+    icon: <CircleUser />,
+    label: tr("我的账号", "My account"),
+    run: () => navigate("/settings/account"),
   },
   { key: "theme", icon: <SunMoon />, label: tr("主题", "Theme"), run: openThemeMenu },
   { key: "language", icon: <Languages />, label: tr("语言", "Language"), run: openLanguageMenu },
@@ -111,8 +122,9 @@ export function Rail() {
         onClick={(event) =>
           openMenu({
             anchor: event.currentTarget,
-            placeholder: me ? `${me.name} @${me.handle}` : tr("账户", "Account"),
-            items: account(me),
+            placeholder: workspace?.name ?? "",
+            plain: true,
+            items: administration(me),
           })
         }
       >
@@ -136,9 +148,22 @@ export function Rail() {
       >
         <CircleHelp />
       </button>
-      <RailLink href="/settings" under="/settings" name={tr("设置", "Settings")}>
-        <Settings />
-      </RailLink>
+      {me && (
+        <button
+          type="button"
+          aria-label={tr(`我的账户：${me.name}`, `Your account: ${me.name}`)}
+          onClick={(event) =>
+            openMenu({
+              anchor: event.currentTarget,
+              placeholder: `${me.name} @${me.handle}`,
+              plain: true,
+              items: account(),
+            })
+          }
+        >
+          <Avatar member={me} />
+        </button>
+      )}
     </nav>
   );
 }
@@ -160,14 +185,9 @@ function RailLink({
   const current = location === href || (under !== undefined && location.startsWith(`${under}/`));
   const label = count ? `${name} ${count}` : name;
   return (
-    <Link
-      href={href}
-      aria-label={label}
-      title={label}
-      aria-current={current ? "page" : undefined}
-      {...(count > 0 && { "data-waiting": true })}
-    >
+    <Link href={href} aria-label={label} title={label} aria-current={current ? "page" : undefined}>
       {children}
+      {count > 0 && <span className="badge">{count > 99 ? "99+" : count}</span>}
     </Link>
   );
 }

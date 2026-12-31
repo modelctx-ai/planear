@@ -205,11 +205,13 @@ test("项目动态、模板、全局搜索、链接与快捷键帮助", async (t
   assert.equal(await dialog.getByLabel("描述").inputValue(), "重现步骤");
   await dialog.getByLabel("标题").fill("按钮错位");
   await dialog.getByRole("button", { name: "新建" }).click();
+  await page.getByRole("button", { name: "打开" }).click();
   await page.waitForURL(/\/issue\//);
   const created = await world.issue(page.url().split("/").at(-1) ?? "");
   assert.deepEqual([created.priority, created.description], ["high", "重现步骤"]);
 
-  await page.getByRole("button", { name: "添加链接" }).click();
+  await page.getByRole("button", { name: "添加关系" }).click();
+  await page.getByRole("menuitem", { name: "链接…" }).click();
   await dialog.getByLabel("网址").fill("https://example.com/design");
   await dialog.getByRole("button", { name: "添加" }).click();
   await page.locator(".properties").getByRole("link", { name: "example.com" }).waitFor();
@@ -387,4 +389,80 @@ test("命令菜单针对当前任务，数字键选优先级，标签连续选�
   await page.getByRole("link", { name: /^任务/ }).click();
   await row(page, "WEB-42").waitFor();
   assert.match(page.url(), /\/search\/issues\?q=/);
+});
+
+test("任务详情：上下条、数字键答复、逐条新建子任务、随状态变化的主按钮", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issues`);
+  await row(page, "WEB-42").getByRole("link", { name: "接入搜索结果高亮" }).click();
+  await page.getByText("5 / 8").waitFor();
+  await page.keyboard.press("j");
+  await page.waitForURL(/\/issue\/API-8$/);
+  await page.getByText("6 / 8").waitFor();
+  // 返回时直接回到列表。
+  await page.goBack();
+  await page.waitForURL(`${app.url}/issues`);
+
+  await page.goto(`${app.url}/issue/WEB-43`);
+  const accept = page.getByRole("button", { name: "通过", exact: true });
+  assert.equal(await accept.isDisabled(), true);
+  await page.getByText("带建议").waitFor();
+  await page.keyboard.press("2");
+  await page.getByText("已答复，WEB-43 可继续").waitFor();
+  assert.equal((await world.issue("WEB-43")).questions[0]?.answers[0]?.option, 1);
+  await accept.click();
+  await page.getByText("WEB-43 已完成").waitFor();
+
+  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.locator(".add-parts").getByRole("button", { name: "子任务" }).click();
+  const field = page.getByLabel("子任务标题");
+  await field.fill("第一步");
+  await field.press("Enter");
+  await page.locator(".sub-list").getByRole("link", { name: "第一步" }).waitFor();
+  await field.fill("第二步");
+  await field.press("Enter");
+  await page.locator(".sub-list").getByRole("link", { name: "第二步" }).waitFor();
+  const children = (await world.issue("WEB-45")).children.map((child) => child.title);
+  assert.deepEqual(children, ["第一步", "第二步"]);
+  await field.press("Escape");
+  await field.waitFor({ state: "detached" });
+
+  const header = page.locator(".page-header");
+  await header.getByRole("button", { name: "复制开工指令" }).waitFor();
+  const { statuses } = await world.as("lead").read("project.get", { project: "WEB" });
+  const { version } = await world.issue("WEB-45");
+  const backlog = statuses.find((status) => status.phase === "backlog")?.id;
+  if (backlog)
+    await world.as("lead").do("issue.update", { issue: "WEB-45", version, status: backlog });
+  await header.getByRole("button", { name: "移到待办" }).click();
+  await header.getByRole("button", { name: "复制开工指令" }).waitFor();
+});
+
+test("新建任务：按所在列表预填，继续新建保留属性，换项目后去掉不适用的", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  const filter = { all: [{ field: "priority", op: "in", values: ["high"] }] };
+  await page.goto(
+    `${app.url}/project/API/issues?q=${encodeURIComponent(JSON.stringify({ filter }))}`,
+  );
+  await row(page, "API-7").waitFor();
+  await page.keyboard.press("c");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "项目：接口建设" }).waitFor();
+  await dialog.getByRole("button", { name: "优先级：高" }).waitFor();
+  assert.equal(await dialog.getByRole("button", { name: "新建任务" }).isDisabled(), true);
+  await dialog.getByRole("switch", { name: "继续新建" }).click();
+  await dialog.getByLabel("标题").fill("限流");
+  await page.keyboard.press("Control+Enter");
+  await page.getByText(/已新建 API-\d+/).waitFor();
+  await until(page, `document.querySelector("dialog input.title")?.value === ""`);
+  await dialog.getByLabel("标题").fill("重试");
+  await dialog.getByRole("button", { name: "项目：接口建设" }).click();
+  await page.getByRole("option", { name: "搜索改版" }).click();
+  await page.keyboard.press("Control+Enter");
+  await page.getByText(/已新建 WEB-\d+/).waitFor();
+  const { items } = await lead.read("issue.list", {
+    filter: { field: "text", op: "matches", value: "重试" },
+  });
+  assert.deepEqual([items[0]?.projectKey, items[0]?.priority], ["WEB", "high"]);
 });

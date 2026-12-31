@@ -74,6 +74,13 @@ function itemOf(id: ActionId, issues: Issue[], section?: string | number): MenuI
   };
 }
 
+/** 清单中的几项合成一个菜单。 */
+export const groupMenu = (placeholder: string, ids: ActionId[], issues: Issue[]): Menu => ({
+  placeholder,
+  plain: true,
+  items: ids.map((id) => itemOf(id, issues)),
+});
+
 /** 判断哪些操作可用要用到的事实。 */
 async function contextOf(issues: Issue[]): Promise<Context> {
   const [first] = issues;
@@ -97,14 +104,8 @@ export const openIssueMenu = (targets: Targets, anchor?: Anchor) =>
         if (typeof entry === "string") return usable(entry) ? [itemOf(entry, issues, section)] : [];
         const own = entry.of.filter(usable);
         if (!own.length) return [];
-        const menu: Menu = {
-          placeholder: entry.name,
-          plain: true,
-          items: own.map((id) => itemOf(id, issues)),
-        };
-        return [
-          { key: entry.name, label: entry.name, icon: entry.icon, section, menu: () => menu },
-        ];
+        const menu = () => groupMenu(entry.name, own, issues);
+        return [{ key: entry.name, label: entry.name, icon: entry.icon, section, menu }];
       }),
     );
     openMenu({
@@ -161,8 +162,10 @@ export function useIssueKeys(issues: Issue[], anchorOf: () => Anchor = () => nul
       () => {
         const action = actionOf(id);
         const go = () => perform(id, issues, anchorOf());
-        // 复制要在按键的当下决定是否接管，不能先等服务端。
-        if (!action.when || (issues.length > 1 && !action.many)) return go();
+        if (issues.length > 1 && !action.many) return go();
+        // 只看任务自身的立即执行，紧接着输入的字才不会丢；复制也要在按键的当下决定是否接管。
+        if (action.many !== "project" && !action.given)
+          return (action.when?.(issues) ?? true) ? go() : undefined;
         void attempt(async () => {
           if (isAvailable(action, issues, await contextOf(issues))) go();
         });

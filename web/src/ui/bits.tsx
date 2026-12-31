@@ -36,8 +36,14 @@ export function Avatar({ member }: { member: MemberRef | null }) {
 }
 
 export const sessionLabel = ({ name, key }: SessionRef) => name ?? key.slice(0, 8);
-export const sessionName = (by: SessionRef) =>
-  by.member.kind === "human" ? by.member.name : `${by.member.name} / ${sessionLabel(by)}`;
+/** 会话名已经以成员开头的，不再重复成员。 */
+export function sessionName(by: SessionRef): string {
+  const { kind, name, handle } = by.member;
+  if (kind === "human") return name;
+  const label = sessionLabel(by);
+  const named = [name, handle].some((start) => label.startsWith(`${start}/`));
+  return named ? label : `${name} / ${label}`;
+}
 
 const COLORS = ["#5b7fd6", "#4c9a6a", "#c08a2e", "#c25f5f", "#8a63c4", "#3f97a6", "#b3638f"];
 /** 没有指定颜色的标签按编号取一个固定颜色。 */

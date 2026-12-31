@@ -12,7 +12,7 @@ import { keyText } from "../ui/keys.ts";
 import { attempt, type Menu, type MenuItem, openMenu } from "../ui/overlay.tsx";
 import { type Command, CREATE, PLACES } from "./commands.tsx";
 import { toggleShortcuts } from "./shortcuts.tsx";
-import { account } from "./sidebar.tsx";
+import { account, administration } from "./sidebar.tsx";
 
 const RECENT_ICONS: Record<Recent["kind"], ReactNode> = {
   issue: <List />,
@@ -123,6 +123,6 @@ const accountItems = (me: Me): MenuItem[] => {
       section,
       run: toggleShortcuts,
     },
-    ...account(me).map((item) => ({ ...item, section })),
+    ...[...administration(me), ...account()].map((item) => ({ ...item, section })),
   ];
 };

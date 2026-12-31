@@ -3,9 +3,8 @@ import {
   BadgeCheck,
   Box,
   Calendar,
+  Eye,
   FileText,
-  GitBranch,
-  Hash,
   Link2,
   Milestone,
   Plus,
@@ -29,27 +28,30 @@ import { ItemLink, isUntitled, titleOr } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { pasteLink } from "../common/pasted.ts";
 import { useRead, write } from "../lib/api.ts";
-import { tr } from "../lib/i18n.ts";
+import { shortDate } from "../lib/date.ts";
+import { list, tr } from "../lib/i18n.ts";
 import { cycleName, everyName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
 import { Avatar, LabelChip, sessionName, Time } from "../ui/bits.tsx";
-import { DateInput, IconButton } from "../ui/controls.tsx";
+import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
-import { openDialog, showMenu } from "../ui/overlay.tsx";
+import { type Menu, type MenuItem, openDialog, openMenu, showMenu } from "../ui/overlay.tsx";
+import { Value } from "../ui/value.tsx";
 import { reminderMenu } from "./actions.tsx";
 import { updateIssue } from "./change.ts";
-import { copies } from "./copies.ts";
-import { pickIssue } from "./pick.tsx";
+import { groupMenu, perform } from "./menu.tsx";
 import {
   assigneeMenu,
   cycleMenu,
+  dueMenu,
   labelsMenu,
   milestoneMenu,
   priorityMenu,
   reviewModeMenu,
 } from "./property-menus.tsx";
 import { recurMenu } from "./recurrence.tsx";
-import { statusMenu } from "./status.tsx";
+import { blockedByMenu, blocksMenu, relatedMenu } from "./relations.tsx";
+import { endClaim, statusMenu } from "./status.tsx";
 
 export const RefRow = ({ issue }: { issue: IssueRef }) => (
   <Link href={`/issue/${issue.identifier}`} className="ref">
@@ -59,138 +61,28 @@ export const RefRow = ({ issue }: { issue: IssueRef }) => (
   </Link>
 );
 
-/** 还没填的属性，写出点它会做什么。 */
-const Unset = ({ children }: { children: ReactNode }) => <span className="muted">{children}</span>;
-
 export function Properties({ issue }: { issue: IssueDetail }) {
   const { claim: held, progress } = issue;
   const conditions = issue.dependencies.conditions;
+  const { data: me } = useRead("member.me", {});
   const { data: project } = useRead("project.get", { project: issue.projectId });
   const { data: reminders } = useRead("reminder.list", {});
   const reminder = reminders?.find((r) => r.issue.id === issue.id);
-  const replace = (next: DependencyCondition[], added: { upstream: string }[] = []) =>
+  const remove = (gone: DependencyCondition) =>
     updateIssue(issue, {
       dependencies: {
         mode: issue.dependencies.mode,
-        conditions: [
-          ...next.map((c) => ({
+        conditions: conditions
+          .filter((c) => c !== gone)
+          .map((c) => ({
             upstream: c.upstream.id,
             ...(c.field !== null && c.equals !== null && { field: c.field, equals: c.equals }),
           })),
-          ...added,
-        ],
       },
     });
+  const reviewMode = REVIEW_MODES[issue.reviewMode.effective];
   return (
     <aside className="properties">
-      <div className="copies">
-        <IconButton label={tr("复制链接", "Copy link")} onClick={() => copies.link(issue)}>
-          <Link2 />
-        </IconButton>
-        <IconButton label={tr("复制编号", "Copy ID")} onClick={() => copies.id(issue)}>
-          <Hash />
-        </IconButton>
-        <IconButton
-          label={tr("复制分支名", "Copy branch name")}
-          onClick={() => copies.branch(issue)}
-        >
-          <GitBranch />
-        </IconButton>
-      </div>
-      <section className="values">
-        <h3>{tr("属性", "Properties")}</h3>
-        <button type="button" onClick={(e) => void showMenu(statusMenu(issue), e.currentTarget)}>
-          <PhaseIcon phase={issue.phase} /> {issue.status.name}
-        </button>
-        <button type="button" onClick={(e) => void showMenu(priorityMenu(issue), e.currentTarget)}>
-          <PriorityIcon priority={issue.priority} />
-          {issue.priority === "none" ? (
-            <Unset>{tr("设置优先级", "Set priority")}</Unset>
-          ) : (
-            PRIORITIES[issue.priority]
-          )}
-        </button>
-        <button type="button" onClick={(e) => void showMenu(assigneeMenu(issue), e.currentTarget)}>
-          <Avatar member={issue.assignee} />
-          {issue.assignee?.name ?? <Unset>{tr("指派给", "Assign")}</Unset>}
-        </button>
-        {Boolean(issue.milestone || project?.milestones.length) && (
-          <button
-            type="button"
-            aria-label={tr("里程碑", "Milestone")}
-            onClick={(e) => void showMenu(milestoneMenu(issue), e.currentTarget)}
-          >
-            <Milestone />
-            {issue.milestone?.name ?? <Unset>{tr("归入里程碑", "Add to milestone")}</Unset>}
-          </button>
-        )}
-        {Boolean(issue.cycle || project?.team) && (
-          <button
-            type="button"
-            aria-label={tr("周期", "Cycle")}
-            onClick={(e) => void showMenu(cycleMenu(issue), e.currentTarget)}
-          >
-            <RefreshCw />
-            {issue.cycle ? cycleName(issue.cycle) : <Unset>{tr("排入周期", "Add to cycle")}</Unset>}
-          </button>
-        )}
-        <span className="due-value">
-          <Calendar />
-          <DateInput
-            label={tr("截止日期", "Due date")}
-            empty={tr("设置截止日期", "Set due date")}
-            value={issue.dueDate ?? ""}
-            onChange={(date) => void updateIssue(issue, { dueDate: date || null })}
-          />
-        </span>
-        <button
-          type="button"
-          onClick={(e) => void showMenu(reviewModeMenu(issue), e.currentTarget)}
-        >
-          <BadgeCheck /> {REVIEW_MODES[issue.reviewMode.effective]}
-        </button>
-        {issue.recurrence && (
-          <button
-            type="button"
-            aria-label={tr("定时重复", "Repeat")}
-            onClick={(e) => void showMenu(recurMenu(issue), e.currentTarget)}
-          >
-            <Repeat /> {everyName(issue.recurrence.every)}
-          </button>
-        )}
-        {reminder && (
-          <button
-            type="button"
-            aria-label={tr("提醒", "Reminder")}
-            onClick={(e) => void showMenu(reminderMenu(issue), e.currentTarget)}
-          >
-            <AlarmClock /> {timeText(new Date(reminder.at))}
-          </button>
-        )}
-      </section>
-      <section className="values">
-        <h3>{tr("标签", "Labels")}</h3>
-        <button
-          type="button"
-          aria-label={tr("标签", "Labels")}
-          onClick={(e) => void showMenu(labelsMenu(issue), e.currentTarget)}
-        >
-          {issue.labels.map((label) => (
-            <LabelChip key={label.id} label={label} />
-          ))}
-          {issue.labels.length === 0 && (
-            <>
-              <Tag /> <Unset>{tr("添加标签", "Add label")}</Unset>
-            </>
-          )}
-        </button>
-      </section>
-      <section className="values">
-        <h3>{tr("项目", "Project")}</h3>
-        <Link href={`/project/${issue.projectKey}`}>
-          <Box /> <span className="truncate">{project?.name ?? issue.projectKey}</span>
-        </Link>
-      </section>
       {held && (
         <section className={issue.stalled ? "holder stalled" : "holder"}>
           <header>
@@ -200,39 +92,142 @@ export function Properties({ issue }: { issue: IssueDetail }) {
             <Time at={progress?.at ?? held.startedAt} />
           </header>
           {progress && <Markdown text={progress.text} />}
+          {issue.stalled && held.session.member.id !== me?.id && (
+            <button type="button" onClick={() => void endClaim(issue)}>
+              {tr("收回", "Revoke")}
+            </button>
+          )}
         </section>
       )}
-      <section>
-        <h3>
-          {tr("依赖", "Dependencies")}
-          <IconButton
-            label={tr("添加依赖", "Add dependency")}
-            onClick={(e) =>
-              pickIssue(
-                tr("要等哪条任务", "Which issue must finish first"),
-                e.currentTarget,
-                (upstream) => replace(conditions, [{ upstream: upstream.id }]),
-              )
-            }
-          >
-            <Plus />
-          </IconButton>
-        </h3>
+      <section className="values">
+        <Value
+          name={tr("状态", "Status")}
+          value={issue.status.name}
+          icon={<PhaseIcon phase={issue.phase} />}
+          menu={() => statusMenu(issue)}
+        />
+        <Value
+          name={tr("优先级", "Priority")}
+          value={issue.priority === "none" ? null : PRIORITIES[issue.priority]}
+          icon={<PriorityIcon priority={issue.priority} />}
+          menu={() => priorityMenu(issue)}
+        />
+        <Value
+          name={tr("经办人", "Assignee")}
+          value={issue.assignee?.name}
+          icon={<Avatar member={issue.assignee} />}
+          menu={() => assigneeMenu(issue)}
+        />
+        <Value
+          name={tr("截止日期", "Due date")}
+          value={issue.dueDate && shortDate(new Date(`${issue.dueDate}T00:00:00`))}
+          icon={<Calendar />}
+          menu={() => dueMenu(issue)}
+        />
+        <Value
+          name={tr("验收方式", "Review mode")}
+          value={reviewMode}
+          icon={<BadgeCheck />}
+          menu={() => reviewModeMenu(issue)}
+        />
+      </section>
+      <section className="values">
+        <Value
+          name={tr("标签", "Labels")}
+          value={issue.labels.map((label) => label.name).join(tr("、", ", ")) || null}
+          icon={<Tag />}
+          menu={() => labelsMenu(issue)}
+        >
+          {issue.labels.length > 0 &&
+            issue.labels.map((label) => <LabelChip key={label.id} label={label} />)}
+        </Value>
+      </section>
+      <section className="values">
+        <Link href={`/project/${issue.projectKey}`}>
+          <Box /> <span className="truncate">{project?.name ?? issue.projectKey}</span>
+        </Link>
+        {Boolean(issue.milestone || project?.milestones.length) && (
+          <Value
+            name={tr("里程碑", "Milestone")}
+            value={issue.milestone?.name}
+            icon={<Milestone />}
+            menu={() => milestoneMenu(issue)}
+          />
+        )}
+        {Boolean(issue.cycle || project?.team) && (
+          <Value
+            name={tr("周期", "Cycle")}
+            value={issue.cycle && cycleName(issue.cycle)}
+            icon={<RefreshCw />}
+            menu={() => cycleMenu(issue)}
+          />
+        )}
+      </section>
+      {(issue.recurrence || reminder) && (
+        <section className="values">
+          {issue.recurrence && (
+            <Value
+              name={tr("定时重复", "Repeat")}
+              value={everyName(issue.recurrence.every)}
+              icon={<Repeat />}
+              menu={() => recurMenu(issue)}
+            />
+          )}
+          {reminder && (
+            <Value
+              name={tr("提醒", "Reminder")}
+              value={timeText(new Date(reminder.at))}
+              icon={<AlarmClock />}
+              menu={() => reminderMenu(issue)}
+            />
+          )}
+        </section>
+      )}
+      <Relation
+        name={tr("依赖", "Dependencies")}
+        add={[tr("添加依赖", "Add dependency"), () => blockedByMenu(issue)]}
+      >
         {conditions.map((c) => (
           <Condition
             key={`${c.upstream.id} ${c.field}`}
             condition={c}
-            remove={() => void replace(conditions.filter((other) => other !== c))}
+            remove={() => void remove(c)}
           />
         ))}
-      </section>
-      <section>
-        <h3>
-          {tr("链接", "Links")}
-          <IconButton label={tr("添加链接", "Add link")} onClick={() => addLink(issue)}>
-            <Plus />
-          </IconButton>
-        </h3>
+      </Relation>
+      <Relation
+        name={tr("阻塞", "Blocking")}
+        add={[tr("添加被它阻塞的任务", "Add blocked issue"), () => blocksMenu(issue)]}
+      >
+        {issue.dependents.map((d) => (
+          <RefRow key={d.id} issue={d} />
+        ))}
+      </Relation>
+      <Relation
+        name={tr("相关", "Related")}
+        add={[tr("添加相关任务", "Add related issue"), () => relatedMenu(issue)]}
+      >
+        {[...issue.related, ...(issue.discoveredFrom ? [issue.discoveredFrom] : [])].map((r) => (
+          <RefRow key={r.id} issue={r} />
+        ))}
+      </Relation>
+      <Relation
+        name={issue.duplicateOf ? tr("重复，以此为准", "Duplicate of") : tr("重复", "Duplicates")}
+      >
+        {[...(issue.duplicateOf ? [issue.duplicateOf] : []), ...issue.duplicates].map((d) => (
+          <RefRow key={d.id} issue={d} />
+        ))}
+      </Relation>
+      <Relation
+        name={tr("链接", "Links")}
+        add={[
+          tr("添加链接", "Add link"),
+          () => {
+            addLink(issue);
+            return undefined;
+          },
+        ]}
+      >
         {issue.links.map((link) => (
           <div key={link.url} className="condition">
             <LinkEditor
@@ -250,57 +245,94 @@ export function Properties({ issue }: { issue: IssueDetail }) {
             </IconButton>
           </div>
         ))}
-      </section>
-      {issue.documents.length > 0 && (
-        <section>
-          <h3>{tr("文档", "Documents")}</h3>
-          {issue.documents.map((d) => (
-            <Link key={d.id} href={`/document/${d.id}`} className="ref">
-              <FileText className="muted" />
-              <span className="truncate">{d.title}</span>
-            </Link>
+      </Relation>
+      <Relation name={tr("文档", "Documents")}>
+        {issue.documents.map((d) => (
+          <Link key={d.id} href={`/document/${d.id}`} className="ref">
+            <FileText className="muted" />
+            <span className="truncate">{d.title}</span>
+          </Link>
+        ))}
+      </Relation>
+      <button
+        type="button"
+        className="quiet add-relation"
+        onClick={(event) =>
+          openMenu({ anchor: event.currentTarget, ...relationsMenu(issue), plain: true })
+        }
+      >
+        <Plus /> {tr("添加关系", "Add relation")}
+      </button>
+      {issue.followers.length > 0 && (
+        <button
+          type="button"
+          className="quiet followers"
+          title={tr("关注或取消关注 ⇧S", "Follow or unfollow ⇧S")}
+          aria-label={tr(
+            `关注者：${list(issue.followers.map((m) => m.name))}`,
+            `Followers: ${list(issue.followers.map((m) => m.name))}`,
+          )}
+          onClick={() => void perform("follow", [issue])}
+        >
+          <Eye />
+          {issue.followers.map((member) => (
+            <Avatar key={member.id} member={member} />
           ))}
-        </section>
+        </button>
       )}
-      {issue.dependents.length > 0 && (
-        <section>
-          <h3>{tr("影响", "Blocking")}</h3>
-          {issue.dependents.map((d) => (
-            <RefRow key={d.id} issue={d} />
-          ))}
-        </section>
-      )}
-      {(issue.duplicateOf || issue.duplicates.length > 0) && (
-        <section>
-          <h3>
-            {issue.duplicateOf ? tr("重复，以此为准", "Duplicate of") : tr("重复", "Duplicates")}
-          </h3>
-          {issue.duplicateOf && <RefRow issue={issue.duplicateOf} />}
-          {issue.duplicates.map((d) => (
-            <RefRow key={d.id} issue={d} />
-          ))}
-        </section>
-      )}
-      <section>
-        <h3>
-          {tr("相关", "Related")}
+    </aside>
+  );
+}
+
+const relationsMenu = (issue: IssueDetail): Menu => {
+  const relations = groupMenu(
+    tr("添加关系", "Add relation"),
+    ["parent", "blocked-by", "blocks", "related", "duplicate"],
+    [issue],
+  );
+  return {
+    ...relations,
+    items: [
+      ...(relations.items as MenuItem[]),
+      {
+        key: "link",
+        label: tr("链接…", "Link…"),
+        icon: <Link2 />,
+        run: () => addLink(issue),
+      },
+    ],
+  };
+};
+
+/** 一类关系，没有内容时整段不出现。 */
+function Relation({
+  name,
+  add,
+  children,
+}: {
+  name: string;
+  add?: [label: string, open: () => Menu | undefined];
+  children: ReactNode[];
+}) {
+  if (!children.length) return null;
+  return (
+    <section>
+      <h3>
+        {name}
+        {add && (
           <IconButton
-            label={tr("添加相关任务", "Add related issue")}
-            onClick={(e) =>
-              pickIssue(tr("相关任务", "Related issues"), e.currentTarget, (other) =>
-                updateIssue(issue, { related: [...issue.related.map((r) => r.id), other.id] }),
-              )
-            }
+            label={add[0]}
+            onClick={(event) => {
+              const menu = add[1]();
+              if (menu) void showMenu(menu, event.currentTarget);
+            }}
           >
             <Plus />
           </IconButton>
-        </h3>
-        {issue.related.map((r) => (
-          <RefRow key={r.id} issue={r} />
-        ))}
-        {issue.discoveredFrom && <RefRow issue={issue.discoveredFrom} />}
-      </section>
-    </aside>
+        )}
+      </h3>
+      {children}
+    </section>
   );
 }
 

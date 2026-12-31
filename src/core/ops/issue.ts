@@ -497,7 +497,8 @@ export const issueOps: Handlers<
         await tx.emit("issue.updated", target(issue), { changes });
       });
     }
-    return { data: async () => ({ issues: await loadIssues(tx.db, roots, tx.now) }) };
+    const ids = doomed.map((issue) => issue.id);
+    return { data: async () => ({ issues: await loadIssues(tx.db, ids, tx.now) }) };
   },
 
   async "issue.reopen"(tx, args) {

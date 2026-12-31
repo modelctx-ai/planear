@@ -257,7 +257,11 @@ export const issueOperations = {
       "Delete issues with all their sub-issues. Undo with issue.restore. Only humans can delete, agents use issue.cancel. Issues in progress cannot be deleted",
     ),
     z.object({ issues: z.array(IssueKey).min(1).max(200) }),
-    z.object({ issues: z.array(Issue) }),
+    z.object({
+      issues: z
+        .array(Issue)
+        .describe(tr("删掉的全部任务，含下级", "Every deleted issue, sub-issues included")),
+    }),
   ),
 
   "issue.reopen": define(

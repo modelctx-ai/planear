@@ -41,8 +41,14 @@ export function MenuDialog({ anchor, id: _, ...root }: MenuState & { id: number 
     element.showModal();
     // 浏览器会把焦点给第一个可聚焦的元素，这里要的是输入框或列表。
     element.querySelector<HTMLElement>(".menu-panel :is(input, [role='menu'])")?.focus();
+    // 回到对话框或用键盘聚焦的按钮。用鼠标点开的不回去，否则列表的回车会再次打开它。
+    if (!previous?.matches("dialog *, :focus-visible")) return;
     return () => {
-      if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+      // 菜单移除之前，其他元素都不能获得焦点。
+      queueMicrotask(() => {
+        const idle = document.activeElement === document.body;
+        if (idle && previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+      });
     };
   }, []);
   // 菜单贴着触发它的元素。已移除时留在原处。

@@ -44,6 +44,14 @@ const GROUPS: { name: string; at?: RegExp; lines: Line[] }[] = [
     ],
   },
   {
+    name: tr("任务详情", "Issue page"),
+    at: /^\/issue\//,
+    lines: [
+      [["j", "k"], tr("列表中的下一条、上一条", "Next, previous in the list")],
+      [["1", "2"], tr("选择答复", "Choose an answer")],
+    ],
+  },
+  {
     name: tr("看板", "Boards"),
     at: /^\/(project|view)\b/,
     lines: [

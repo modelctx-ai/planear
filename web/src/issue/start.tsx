@@ -1,10 +1,22 @@
 import { Bot, Clipboard } from "lucide-react";
 import { tr } from "../lib/i18n.ts";
-import { copy, type Menu } from "../ui/overlay.tsx";
+import { type Anchor, copy, type Menu, type MenuItem, showMenu } from "../ui/overlay.tsx";
 import { listOf, type Targets } from "./change.ts";
 
+type Form = "claude" | "text";
+const FORM = "signal.prompt";
+
+/** 直接复制上次用的那种，第一次先选。 */
+export function copyPrompt(issues: Targets, anchor?: Anchor, done?: () => void) {
+  const menu = startMenu(issues, done);
+  const items = menu.items as MenuItem[];
+  const used = items.find(({ key }) => key === localStorage.getItem(FORM));
+  if (used) used.run?.();
+  else void showMenu(menu, anchor);
+}
+
 /** 平台不启动 Agent，由人把指令粘贴到自己的客户端。 */
-export function startMenu(issues: Targets): Menu {
+export function startMenu(issues: Targets, done?: () => void): Menu {
   const all = listOf(issues).map((issue) => issue.identifier);
   const command = all.map((id) => `/signal:work ${id}`).join("\n");
   const names = all.join(tr("、", ", "));
@@ -22,6 +34,10 @@ If you need a decision from me, ask a question on the issue. Submit a delivery w
           `Claim ${names} in Signal and complete it. Read the issue and its dependencies first, and start only after the claim succeeds.
 If you need a decision from me, ask a question on the issue. When you are done, submit a delivery with evidence.`,
         );
+  const use = (form: Form, text: string) => () => {
+    localStorage.setItem(FORM, form);
+    void copy(text).then((copied) => copied && done?.());
+  };
   return {
     placeholder: tr("复制开工指令", "Copy prompt"),
     items: [
@@ -30,13 +46,13 @@ If you need a decision from me, ask a question on the issue. When you are done, 
         label: `/signal:work ${all[0]}`,
         icon: <Bot />,
         hint: "Claude Code",
-        run: () => void copy(command),
+        run: use("claude", command),
       },
       {
         key: "text",
         label: tr("文字指令", "Plain text"),
         icon: <Clipboard />,
-        run: () => void copy(generic),
+        run: use("text", generic),
       },
     ],
   };

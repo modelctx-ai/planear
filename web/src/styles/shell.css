@@ -53,20 +53,28 @@
 .rail .avatar {
   width: 26px;
   height: 26px;
-  border-radius: 7px;
   font-size: 13px;
 }
+.rail .avatar.workspace {
+  border-radius: 7px;
+}
 /* 有等我处理或未读的内容 */
-.rail [data-waiting]::after {
-  content: "";
+.rail .badge {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 7px;
-  height: 7px;
+  top: 0;
+  left: 18px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
   border: 1.5px solid var(--side);
-  border-radius: 50%;
+  border-radius: 9px;
   background: var(--accent);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
   box-sizing: content-box;
 }
 .sidebar {

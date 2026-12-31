@@ -21,22 +21,15 @@ main {
     margin-left: var(--gutter);
     margin-right: var(--gutter);
   }
-  .detail > .content > :is(h1, textarea.title),
-  .detail:has(.ratio-line) > .content > :nth-child(2) {
+  .detail > .content > :is(h1, textarea.title) {
     order: 0;
   }
   .detail > .content > :is(h1, textarea.title) {
     margin-top: 20px;
   }
   .detail > .content > :is(.question.open, .delivery.pending),
-  .detail > .properties > :is(dl, .values, .holder, .ratio-line, .ratio-line ~ section) {
+  .detail > .properties > :is(.values, .holder) {
     order: 1;
-  }
-  .detail > .properties > dl {
-    margin-block: 8px 16px;
-  }
-  .detail > .properties > .copies {
-    display: none;
   }
   .detail > .properties > .values {
     display: flex;
@@ -45,17 +38,14 @@ main {
     margin-block: 6px 0;
     padding: 6px;
   }
-  .detail > .properties > .values h3 {
-    display: none;
-  }
-  .values > :is(button, a, .due-value) {
+  .values > :is(button, a) {
     width: auto;
+  }
+  .values > :is(section, .completion) {
+    width: 100%;
   }
   .detail > .content > h1 ~ .editable {
     margin-top: 12px;
-  }
-  .detail > .properties > .ratio-line {
-    margin-block: 12px 4px;
   }
   .detail > .content > h2:has(+ .activity),
   .detail > .content > :is(.activity, .composer) {
@@ -70,14 +60,6 @@ main {
     color: var(--text);
     font-size: 13px;
     font-weight: 600;
-  }
-}
-@container (min-width: 560px) and (max-width: 820px) {
-  .detail > .properties > dl {
-    grid-template-columns: 62px minmax(0, 1fr) 62px minmax(0, 1fr);
-  }
-  :lang(en) .detail > .properties > dl {
-    grid-template-columns: 74px minmax(0, 1fr) 74px minmax(0, 1fr);
   }
 }
 

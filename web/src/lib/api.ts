@@ -8,6 +8,8 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useSyncExternalStore } from "react";
 import type {
+  AccessDecision,
+  AccessPreview,
   Failure,
   Filter,
   InvitePreview,
@@ -218,9 +220,11 @@ type AccountPath =
   | "/account/register"
   | "/account/reset-link"
   | "/account/reset"
-  | "/account/password";
+  | "/account/password"
+  | "/oauth/preview"
+  | "/oauth/decide";
 
-/** 注册、登录与密码不经 GraphQL。body 为文字时是令牌。 */
+/** 注册、登录、密码与客户端授权不经 GraphQL。body 为文字时是令牌。 */
 async function account(path: AccountPath, body: object | string) {
   const token = typeof body === "string";
   const response = await fetch(path, {
@@ -260,6 +264,17 @@ const useLink = <T>(path: AccountPath, token: string): UseQueryResult<T> =>
 /** 邀请或重设密码的链接指向什么，链接失效时为错误。 */
 export const useInvite = (token: string) => useLink<InvitePreview>("/account/invite", token);
 export const useReset = (token: string) => useLink<MemberRef>("/account/reset-link", token);
+
+/** 请求接入的客户端。request 是地址里的参数，由服务端核对。 */
+export const useAccess = (request: object): UseQueryResult<AccessPreview> =>
+  useQuery({
+    queryKey: [LINK, "/oauth/preview", request],
+    queryFn: () => account("/oauth/preview", request) as Promise<AccessPreview>,
+    retry: false,
+  });
+/** 得到要转去的地址。 */
+export const decideAccess = async (decision: AccessDecision): Promise<string> =>
+  (await account("/oauth/decide", decision)).redirect;
 
 export async function signOut() {
   await fetch("/session", { method: "DELETE" });

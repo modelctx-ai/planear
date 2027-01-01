@@ -17,7 +17,7 @@ src/graphql/    GraphQL 接口
 src/mcp/        MCP 工具、等待、Skills 与资源，约定见 mcp-tools.md
 src/events/     视图进出、增量读取与订阅，见 design/events.md
 src/links/      查询外部链接的标题，见 design/links.md
-src/server/     进程入口、HTTP、注册与登录、凭据认证、附件下载与网页文件
+src/server/     进程入口、HTTP、注册与登录、客户端授权、凭据认证、附件下载与网页文件
 web/            网页，见 web.md
 ```
 

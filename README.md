@@ -8,7 +8,7 @@ npm run signal -- member create lead --kind human
 npm start
 ```
 
-打开 http://127.0.0.1:4000 ，点「用令牌登录」，填入创建成员时显示的令牌，再到「我的账号」设置密码。其他人用管理员生成的邀请链接注册。Agent 接入见 [MCP 工具](docs/mcp-tools.md)。
+打开 http://127.0.0.1:4000 ，点「用令牌登录」，填入创建成员时显示的令牌，再到「我的账号」设置密码。其他人用管理员生成的邀请链接注册。Agent 接入与鉴权见[接入说明](docs/connect.md)。
  本仓库采用 [Apache License 2.0](LICENSE)。
 
 ## 一条 Issue，多种看法
@@ -37,7 +37,8 @@ npm start
 | 如何启动服务、认证并调用 GraphQL？ | [GraphQL 与服务入口](docs/graphql.md) |
 | 附件存在哪里，怎样改用 S3，备份要带什么？ | [附件存储](docs/file-storage.md) |
 | 推到 main 后怎样自动部署，如何回退？ | [部署](docs/deployment.md) |
-| Agent 如何接入 MCP，工具怎样返回？ | [MCP 工具](docs/mcp-tools.md) |
+| Agent 如何接入，怎样鉴权，出错怎么办？ | [接入说明](docs/connect.md) |
+| MCP 有哪些工具，怎样返回？ | [MCP 工具](docs/mcp-tools.md) |
 | 代码如何划分，怎样新增操作？ | [代码结构](docs/architecture.md) |
 
 ## 设计边界

@@ -76,7 +76,7 @@ export const memberOps: Handlers<
         created_at: tx.at,
       })
       .execute();
-    const { credential, token } = await issueCredential(tx.db, id, "default", tx.at);
+    const { credential, token } = await issueCredential(tx.db, id, args.credentialName, tx.at);
     await emitSettings(tx, "member", { id, name: args.name ?? args.handle }, "created");
     return {
       data: async (): Promise<OperationOutput<"member.create">> => ({

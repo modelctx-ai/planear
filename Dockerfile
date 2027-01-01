@@ -19,6 +19,7 @@ RUN install -d -o node -g node /data
 COPY package.json ./
 COPY --from=deps /app/node_modules node_modules
 COPY src src
+COPY docs/connect.md docs/
 COPY --from=build /app/dist dist
 USER node
 VOLUME /data

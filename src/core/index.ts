@@ -17,6 +17,7 @@ export {
   listMembers,
   requireCredential,
   revokeCredential,
+  revokeToken,
   updateMember,
   verifyToken,
 } from "./credentials.ts";

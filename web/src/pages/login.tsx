@@ -15,7 +15,7 @@ import { Avatar } from "../ui/bits.tsx";
 import { textOf } from "../ui/dialog.tsx";
 
 /** 居中的窄表单，未登录时的各页共用。 */
-function Gate({
+export function Gate({
   title,
   submit,
   onSubmit,
@@ -132,7 +132,7 @@ const useLinkToken = () =>
     () => window.location.hash.slice(1),
   );
 
-const Broken = ({ error }: { error: Error }) => (
+export const Broken = ({ error }: { error: Error }) => (
   <Gate
     title={error.message}
     submit={tr("打开 Signal", "Open Signal")}

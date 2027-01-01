@@ -9,6 +9,12 @@ export default defineConfig({
   plugins: [documents(), react()],
   build: { outDir: "../dist/web", emptyOutDir: true },
   server: {
-    proxy: { "/graphql": server, "/session": server, "/account": server, "/files": server },
+    proxy: {
+      "/graphql": server,
+      "/session": server,
+      "/account": server,
+      "/files": server,
+      "/oauth": server,
+    },
   },
 });

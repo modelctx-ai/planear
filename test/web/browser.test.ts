@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { after, before, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { TasksClientExtension } from "@modelcontextprotocol/client/ext/tasks";
@@ -579,9 +580,10 @@ test("成员：新建并拿到一次性令牌，停用后令牌失效且不能�
   await page.getByRole("button", { name: "新建 Agent" }).click();
   await page.getByRole("dialog").getByLabel("标识").fill("designer");
   await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
-  const token = await page.getByLabel("新令牌", { exact: true }).inputValue();
+  const token = await page.getByLabel("令牌", { exact: true }).inputValue();
   await page.getByRole("dialog").getByRole("button", { name: "复制" }).click();
   await page.getByText("已复制").waitFor();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "活动" }).click();
   await page.getByRole("link", { name: "活动" }).click();
   await page.getByText("还没有操作").waitFor();
@@ -606,6 +608,56 @@ test("成员：新建并拿到一次性令牌，停用后令牌失效且不能�
   await page.locator(".properties").getByRole("button", { name: "经办人" }).click();
   await page.getByRole("option", { name: "无经办人" }).waitFor();
   assert.equal(await page.getByRole("option", { name: "designer" }).count(), 0);
+});
+
+test("接入：复制命令；客户端请求授权，人选身份并允许后，客户端换到令牌", async (t) => {
+  const { app, page, context } = await openApp(t, browser);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto(`${app.url}/settings/members`);
+  await page.getByRole("button", { name: "接入" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Codex" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "复制" }).click();
+  await page.getByText("已复制").waitFor();
+  const copied = await page.evaluate("navigator.clipboard.readText()");
+  assert.equal(copied, `codex mcp add signal --url ${app.url}/mcp`);
+
+  // 本机的客户端，用 Signal 自己的一个地址接收返回。
+  const redirect = `${app.url}/health`;
+  const registered = await fetch(`${app.url}/oauth/register`, {
+    method: "POST",
+    body: JSON.stringify({ client_name: "Claude Code (signal)", redirect_uris: [redirect] }),
+  });
+  const { client_id } = JSON.parse(await registered.text());
+  const verifier = "v".repeat(43);
+  const ask = async () => {
+    const query = new URLSearchParams({
+      ...{ response_type: "code", client_id, redirect_uri: redirect, state: "s" },
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+    });
+    await page.goto(`${app.url}/authorize?${query}`);
+    await page.getByRole("heading", { name: "允许 Claude Code 接入" }).waitFor();
+  };
+  await ask();
+  await page.getByText("授权交给这台电脑上的程序").waitFor();
+  assert.equal(await page.getByLabel("标识").inputValue(), "claude-code");
+  await page.getByRole("button", { name: "允许" }).click();
+  await page.waitForURL(/\/health\?/);
+  const code = new URL(page.url()).searchParams.get("code") ?? "";
+  const exchanged = await fetch(`${app.url}/oauth/token`, {
+    method: "POST",
+    body: new URLSearchParams({
+      ...{ grant_type: "authorization_code", code, client_id, redirect_uri: redirect },
+      code_verifier: verifier,
+    }),
+  });
+  assert.equal(exchanged.status, 200);
+
+  // 再次接入时默认仍用它；这次拒绝。
+  await ask();
+  assert.ok(await page.getByRole("radio", { name: "Claude Code" }).isChecked());
+  await page.getByRole("button", { name: "拒绝" }).click();
+  await page.waitForURL(/error=access_denied/);
 });
 
 test("邀请：管理员生成链接，对方注册后进入团队，退出后能用密码登录，也可由管理员重设密码", async (t) => {

@@ -632,6 +632,56 @@ kbd {
   gap: 6px;
   margin: 0 0 4px;
 }
+.identities {
+  display: flex;
+  flex-direction: column;
+  max-height: 232px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.identities label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: calc(var(--radius-card) - 4px);
+  cursor: pointer;
+}
+.identities label:hover {
+  background: var(--hover);
+}
+.identities label:has(:checked) {
+  background: var(--active);
+}
+.identities label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+}
+.identities input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.identities svg {
+  width: 16px;
+  height: 16px;
+  color: var(--icon);
+}
+/* 可复制的命令 */
+.dialog .command {
+  padding: 12px;
+  border-color: transparent;
+  background: var(--active);
+  font:
+    12px / 20px ui-monospace,
+    monospace;
+  resize: none;
+}
 /* 链接旁的工具条 */
 .link-bar {
   z-index: 6;

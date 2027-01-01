@@ -33,6 +33,7 @@ const REASONS: Record<InboxReason, string> = {
   mention: tr("提到了你", "mentioned you"),
   reply: tr("回复了你", "replied to you"),
   question: tr("向你提问", "asked you"),
+  answer: tr("改了答复", "changed an answer"),
   follow: tr("有更新", "posted an update"),
   assignment: tr("交给你", "assigned you"),
   update: tr("发布了项目动态", "posted a project update"),
@@ -41,6 +42,7 @@ const REASONS: Record<InboxReason, string> = {
 };
 const KINDS: Record<InboxReason, string> = {
   question: tr("提问", "Questions"),
+  answer: tr("答复有变", "Changed answers"),
   mention: tr("提及", "Mentions"),
   reply: tr("回复", "Replies"),
   assignment: tr("指派", "Assignments"),

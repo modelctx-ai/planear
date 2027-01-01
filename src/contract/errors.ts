@@ -61,6 +61,11 @@ export const ErrorFacts = {
     condition: FilterCondition.optional(),
     missing: z.array(z.string()).optional(),
   }),
+  ambiguous_project: z.object({
+    candidates: z
+      .array(z.object({ key: z.string(), name: z.string() }))
+      .describe(tr("绑定了同一仓库的项目", "Projects linked to the same repository")),
+  }),
   not_allowed: z.object({ ownerId: z.string().optional() }),
   invalid_input: z.object({
     issues: z

@@ -1,4 +1,5 @@
 import { type Phase, type ReviewMode, SignalError } from "../contract/index.ts";
+import { repositoryKey } from "../contract/link-target.ts";
 import { tr } from "../contract/locale.ts";
 import type { Db } from "../db/open.ts";
 import type { Row } from "./tx.ts";
@@ -53,7 +54,63 @@ export async function findIssue(db: Db, ref: string): Promise<IssueRow> {
   return { ...row, identifier: `${row.project_key}-${row.number}` };
 }
 
+/** 短码和 ID 都不含这两个字符，含有的就是仓库地址。 */
+export const isRepository = (ref: string) => /[/:]/.test(ref);
+
+/**
+ * 按绑定的仓库找项目。已归档的不算；还有未结束的项目时，已完成和已取消的也不算。
+ * 仍有多个时拒绝并给出候选，由用户选。报错只写主机和路径，不带地址里可能有的凭据。
+ */
+async function findProjectByRepository(db: Db, address: string): Promise<Row<"project">> {
+  const repository = repositoryKey(address);
+  if (!repository) {
+    throw new SignalError(
+      "invalid_input",
+      tr(
+        "不是仓库地址。写完整的远端地址，如 https://github.com/acme/shop",
+        "Not a repository URL. Give the full remote URL, e.g. https://github.com/acme/shop",
+      ),
+    );
+  }
+  const bound = (await db.selectFrom("project").selectAll().orderBy("key").execute()).filter((p) =>
+    (JSON.parse(p.repositories) as string[]).some((url) => repositoryKey(url) === repository),
+  );
+  const listed = bound.filter((p) => !p.archived_at);
+  const open = listed.filter((p) => p.state !== "completed" && p.state !== "canceled");
+  const [project, ...others] = open.length ? open : listed;
+  if (!project) {
+    const archived = bound.map((p) => p.key).join(", ");
+    throw new SignalError(
+      "not_found",
+      archived
+        ? tr(
+            `绑定 ${repository} 的项目已归档：${archived}`,
+            `The projects linked to ${repository} are archived: ${archived}`,
+          )
+        : tr(
+            `没有项目绑定 ${repository}。问用户用哪个项目，改用项目短码；要绑定就把地址加进 project.update 的 repositories`,
+            `No project is linked to ${repository}. Ask the user which project to use and give its key. To link it, add the URL to repositories with project.update`,
+          ),
+      { ref: repository },
+    );
+  }
+  if (others.length) {
+    const candidates = [project, ...others].map(({ key, name }) => ({ key, name }));
+    const names = candidates.map(({ key, name }) => tr(`${key}「${name}」`, `${key} (${name})`));
+    throw new SignalError(
+      "ambiguous_project",
+      tr(
+        `${repository} 绑定了多个项目：${names.join("、")}。请用户选一个，再用它的短码重试`,
+        `${repository} is linked to several projects: ${names.join(", ")}. Ask the user to choose one, then retry with its key`,
+      ),
+      { candidates },
+    );
+  }
+  return project;
+}
+
 export async function findProject(db: Db, ref: string): Promise<Row<"project">> {
+  if (isRepository(ref)) return findProjectByRepository(db, ref);
   const row = await db
     .selectFrom("project")
     .selectAll()

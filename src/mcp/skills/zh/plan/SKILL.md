@@ -8,7 +8,7 @@ description: 把一个目标拆成 Signal 中的项目、Issue 和依赖。用�
 
 `project.list` 这样的名称是操作名，用 `signal_find` 查写法，用 `signal_read` 或 `signal_write` 执行。整批任务放进一次 `signal_write`，后一条用 `"$a.issue.identifier"` 引用前面名为 a 的那条，不必等编号返回。
 
-1. 先查后建。用 `project.list` 找项目，用 `search` 搜索已有的任务、文档和讨论。目标相同就补充原记录。
+1. 先查后建。用 `project.list` 找项目，已知代码仓库时用 `project.get`，`project` 填仓库的远端地址，用 `search` 搜索已有的任务、文档和讨论。目标相同就补充原记录。
 2. 没有合适的项目才用 `project.create`，`goal` 写可判断是否达成的结果。涉及代码时填 `repositories`，领取任务的 Agent 才知道去哪里改。
 3. 只为能独立验收的事建 Issue。一次会话做不完的继续拆，几分钟的步骤写进描述。
 4. 每条 Issue 写清三样：

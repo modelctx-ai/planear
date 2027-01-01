@@ -11,7 +11,9 @@ The argument is an issue identifier. Without one, claim the next available issue
 Names such as `claim.mine` are operations, run with `signal_read` or `signal_write`. When the tool descriptions do not show the input, look it up with `signal_find`, several at once if needed.
 
 1. Call `claim.mine`. If `unread` is above 0, first read what others sent you with `inbox.list`. If this session already holds a claim, continue with it and do not claim another issue.
-2. Use `issue.claim` with an identifier, or `issue.claim_next` without one. If refused:
+2. Use `issue.claim` with an identifier, or `issue.claim_next` without one. Inside a code repository, set `project` to the output of `git remote get-url origin`, without any credentials. Otherwise you may claim an issue from another project. If the user named a project or view, use that instead. An empty result means this project has nothing to claim: tell the user, and do not move on to another project. If refused:
+   - `ambiguous_project`: show the user the `candidates`, then retry with the key they choose.
+   - `not_found`: no project is linked to this repository. Ask the user which project to use.
    - `already_claimed`, `assigned_to_other`: tell the user, then pick another issue or stop. Use `claim.takeover` only when the user explicitly asks for it.
    - `blocked`: list the unmet conditions, then pick another issue or stop.
 3. The claim response already includes the description, acceptance criteria, dependencies, past deliveries, comments by humans and the last handoff note. `project` describes the project, and its `repositories` are the code repository URLs. Read all of it before you start. `documents` lists the documents that mention this issue. Read the ones relevant to your work with `document.get`. `/files/<ID>` in a text is an image or attachment. View it with `file.get`. If the last delivery was rejected, deal with the reason first.

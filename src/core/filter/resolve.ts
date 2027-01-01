@@ -6,6 +6,7 @@ import {
 } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
+import { findProject, isRepository } from "../refs.ts";
 
 type Lookup = (values: string[]) => Promise<Map<string, string>>;
 
@@ -19,14 +20,17 @@ function lookups(db: Db) {
     return found;
   };
 
-  const project: Lookup = async (values) =>
-    index(
+  const project: Lookup = async (values) => {
+    const found = index(
       await db
         .selectFrom("project")
         .select(["id", "key as ref"])
         .where((eb) => eb.or([eb("id", "in", values), eb("key", "in", values)]))
         .execute(),
     );
+    for (const ref of values.filter(isRepository)) found.set(ref, (await findProject(db, ref)).id);
+    return found;
+  };
 
   const member: Lookup = async (values) => {
     const handles = values.filter((v) => v.startsWith("@")).map((v) => v.slice(1));

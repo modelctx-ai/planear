@@ -320,3 +320,22 @@ export function repositoryUrl(text: string): string | null {
     : url.pathname.replaceAll(/^\/+|\/+$/g, "").replace(/\.git$/, "");
   return name ? `${url.origin}/${name}` : null;
 }
+
+/** 平台提供的 SSH 备用域名，与主域名是同一批仓库。 */
+const SSH_HOSTS: Record<string, string> = {
+  "ssh.github.com": "github.com",
+  "altssh.gitlab.com": "gitlab.com",
+};
+
+/**
+ * 用来比较两个地址是否指向同一仓库，如 github.com/acme/shop。协议、账号、端口、www、大小写
+ * 和 .git 不影响结果，也可以省略协议。只有「组/仓库」没有主机时返回空。
+ */
+export function repositoryKey(text: string): string | null {
+  const address = text.trim().replace(/^git:\/\//, "https://");
+  const bare = /^[\w-]+(?:\.[\w-]+)+(?::\d+)?\//.test(address);
+  const url = URL.parse(repositoryUrl(bare ? `https://${address}` : address) ?? "");
+  if (!url) return null;
+  const host = url.hostname.replace(/^www\./, "");
+  return `${SSH_HOSTS[host] ?? host}${url.pathname}`.toLowerCase();
+}

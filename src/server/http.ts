@@ -13,7 +13,10 @@ import { createGraphqlHandler } from "../graphql/handler.ts";
 import { createAccountRoutes } from "./account.ts";
 import { authenticate, type CredentialSource } from "./auth.ts";
 import { sendFile } from "./files.ts";
+import { GUIDE_PATH, sendGuide } from "./guide.ts";
 import { readBody, readBytes, sendError, sendJson } from "./messages.ts";
+import { challenge, createOAuthRoutes } from "./oauth.ts";
+import { originOf } from "./origin.ts";
 import { sendWeb } from "./static.ts";
 
 /** 认证后的处理函数。请求体尚未读取。 */
@@ -42,11 +45,14 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
   };
 
   const accounts = createAccountRoutes(db);
+  const oauth = createOAuthRoutes(db, service);
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const path = (req.url ?? "/").split("?", 1)[0] as string;
     if (path === "/health") return sendJson(res, 200, { status: "ok" });
     if (accounts.has(path)) return accounts.handle(path, req, res);
+    if (oauth.has(path)) return oauth.handle(path, req, res);
+    if (path === GUIDE_PATH) return sendGuide(req, res);
     const route = path === "/files" || path.startsWith("/files/") ? files : routes.get(path);
     if (!route) {
       if (web && req.method === "GET" && (await sendWeb(web, path, res))) return;
@@ -59,12 +65,18 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
       route === files && req.method === "GET",
     );
     if (!caller) {
-      res.setHeader("www-authenticate", "Bearer");
+      const origin = originOf(req.headers);
+      const signIn = origin !== null && path === "/mcp";
+      res.setHeader("www-authenticate", signIn ? challenge(origin) : "Bearer");
+      const guide = `${origin ?? ""}${GUIDE_PATH}`;
       return sendError(
         res,
         401,
         "unauthenticated",
-        tr("令牌缺失、错误或已撤销", "The token is missing, wrong or revoked"),
+        tr(
+          `令牌缺失、错误或已撤销。接入方法见 ${guide}`,
+          `The token is missing, wrong or revoked. To connect, see ${guide}`,
+        ),
       );
     }
     await route.handle(req, res, caller);

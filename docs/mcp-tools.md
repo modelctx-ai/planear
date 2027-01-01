@@ -1,6 +1,6 @@
 # MCP 工具
 
-[返回首页](../README.md) · [操作表](operations.md#4-操作表) · [MCP 与事件](mcp-events.md) · [代码结构](architecture.md)
+[返回首页](../README.md) · [接入说明](connect.md) · [操作表](operations.md#4-操作表) · [MCP 与事件](mcp-events.md) · [代码结构](architecture.md)
 
 ## 决定
 
@@ -93,7 +93,9 @@ Agent 的每次调用都留下轨迹：操作、入参、错误、耗时、返�
 
 ## 接入
 
-Claude Code 用 stdio 时会把会话标识交给子进程，无需配置：
+经网址接入、浏览器登录和令牌的用法见[接入说明](connect.md)，鉴权的取舍见[契约](design/agent-access.md)。
+
+与服务端在同一台机器上时，也可以用 stdio 直接打开数据库。Claude Code 用 stdio 时会把会话标识交给子进程，无需配置：
 
 ```json
 {
@@ -107,17 +109,9 @@ Claude Code 用 stdio 时会把会话标识交给子进程，无需配置：
 }
 ```
 
-Codex 用 HTTP，会话标识随每次调用自动发送：
-
-```toml
-[mcp_servers.signal]
-url = "http://localhost:4000/mcp"
-bearer_token_env_var = "SIGNAL_TOKEN"
-```
-
 附件改存 S3 时，stdio 的 `env` 要写同样的 `SIGNAL_S3_*`，见[附件存储](file-storage.md)。
 
-stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话标识和名称。其他客户端用 HTTP 时，发送 `Signal-Session` 请求头，或由 Agent 在每次调用中填写同一个 `session`。
+stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话标识和名称。经网址接入时的会话标识见[接入说明](connect.md#会话标识)。
 
 ### 从 Planear 改名
 
@@ -141,7 +135,7 @@ stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话�
 | 资源 | 保留，不扩充 | 主要给人用 `@` 引用；Agent 多数时候直接调用工具 |
 | Tasks | 保留现有两处等待 | Claude Code 和 Claude 网页版支持；不支持时可隔一会儿再查 |
 | Events | 保留轮询和推送，不做回调 | Claude Code 仍是实验开关；主流程不依赖推送 |
-| OAuth 及两个授权扩展 | 暂不做 | 本机和自托管用令牌即可，Claude 网页版的自定义连接器也能填固定请求头。要让他人自助接入，或目标客户端只收 OAuth 时再做 |
+| OAuth | 已做 | 接入只需一个网址，见[契约](design/agent-access.md)。两个授权扩展分别面向机器对机器和企业统一管理，用不上，不做 |
 | MCP Apps | 暂不做 | Claude Code 终端不显示，Codex 文档未列出 |
 | Server Cards 及实验扩展 | 不做 | 面向公开目录的发现，或尚未稳定 |
 
@@ -175,6 +169,10 @@ stdio 可用环境变量 `SIGNAL_SESSION`、`SIGNAL_SESSION_NAME` 指定会话�
 最后一种已采用。用 Claude Code 2.1.358 接假模型核对过开场请求：服务说明完整，四个工具只有名称、没有定义。真实模型在 Claude Code 里的工具搜索没有测。
 
 每种只做了一次，个别差异可能是偶然；答错的两处是抄反评论人和手算点数。Agent 经命令行模拟客户端连接真实服务，没有用真实的 Claude Code 或 Codex 复测，也没有测客户端自带的 code mode。
+
+### 接入
+
+2027-01-01 用 Claude Code 2.1.358 和 Codex 0.180.0 连接本机服务，各自经浏览器登录接入，分别新建和选用已有的 Agent。Claude Code 登录后显示已连接，Codex 显示已登录。Claude 网页版、Cursor 和 VS Code 没有测。
 
 ### 更早的结果
 

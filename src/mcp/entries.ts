@@ -101,8 +101,8 @@ const SessionKey = z.string().trim().min(1);
 export const sessionArgument = {
   session: SessionKey.optional().describe(
     tr(
-      "本次对话的标识。自拟一个不易重复的值，整个对话中每次调用都填同一个",
-      "Identifies this conversation. Make up a value unlikely to repeat, and pass the same one in every call",
+      "本次对话的标识，每次调用都填同一个。能读到环境变量 CLAUDE_CODE_SESSION_ID 就用它的值，否则自拟一个不易重复的",
+      "Identifies this conversation. Pass the same value in every call: the environment variable CLAUDE_CODE_SESSION_ID if you can read it, otherwise one you make up that is unlikely to repeat",
     ),
   ),
 };
@@ -296,8 +296,8 @@ export function resolveActor(
     throw new SignalError(
       "invalid_input",
       tr(
-        "缺少会话标识。请在参数 session 中填写本次对话的标识，并在之后每次调用中使用同一个值",
-        "The session is missing. Put an identifier for this conversation in the session parameter, and use the same value in every later call",
+        "缺少会话标识。请在参数 session 中填写本次对话的标识，并在之后每次调用中使用同一个值。能读到环境变量 CLAUDE_CODE_SESSION_ID 就用它的值，否则自拟一个",
+        "The session is missing. Put an identifier for this conversation in the session parameter, and use the same value in every later call. Use the environment variable CLAUDE_CODE_SESSION_ID if you can read it, otherwise make one up",
       ),
       { issues: [{ path: "session", message: tr("必填", "Required") }] },
     );

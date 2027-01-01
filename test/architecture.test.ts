@@ -75,7 +75,7 @@ test("模块之间没有循环引用", async () => {
 
 test("网页只经 GraphQL 读写数据，因此 MCP 都能做到", async () => {
   // 登录与账号只供人使用；上传在 MCP 中是 file.create。新增地址前，先想清楚 Agent 怎样做同一件事。
-  const known = /^\/(graphql|session|files|account\/[a-z-]+)$/;
+  const known = /^\/(graphql|session|files|account\/[a-z-]+|oauth\/[a-z]+)$/;
   const names = await readdir(join(root, "web/src"), { recursive: true });
   const wrong: string[] = [];
   let calls = 0;

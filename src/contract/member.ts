@@ -41,6 +41,9 @@ export const memberOperations = {
         .string()
         .default("")
         .describe(tr("工作范围说明", "Description of the member's scope of work")),
+      credentialName: text
+        .default("default")
+        .describe(tr("首份凭据的用途", "Purpose of the first credential")),
     }),
     Issued.extend({ member: Member }),
   ),

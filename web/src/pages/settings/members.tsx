@@ -1,4 +1,4 @@
-import { Plus, UserPlus } from "lucide-react";
+import { Plug, Plus, UserPlus } from "lucide-react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Credential, Member, OperationInput } from "../../../../src/contract/index.ts";
@@ -6,6 +6,7 @@ import { useRead, write } from "../../lib/api.ts";
 import { shortDate } from "../../lib/date.ts";
 import { list, tr } from "../../lib/i18n.ts";
 import { memberPath } from "../../lib/paths.ts";
+import { connectAgent } from "../../team/connect.tsx";
 import { editPassword, invitePeople, offerReset, showSecret } from "../../team/invite.tsx";
 import { Avatar, Time } from "../../ui/bits.tsx";
 import { AddLine, Inline, Switch } from "../../ui/controls.tsx";
@@ -13,12 +14,14 @@ import { Dialog, textOf } from "../../ui/dialog.tsx";
 import { attempt, openDialog } from "../../ui/overlay.tsx";
 import { Failed, Page } from "../../ui/page.tsx";
 
-const showToken = (token: string | null) =>
-  showSecret(
-    tr("令牌只显示这一次", "This token is shown only once"),
-    tr("新令牌", "New token"),
-    token,
-  );
+const showToken = ({ kind }: Member, token: string | null) =>
+  kind === "agent"
+    ? connectAgent(token)
+    : showSecret(
+        tr("令牌只显示这一次", "This token is shown only once"),
+        tr("新令牌", "New token"),
+        token,
+      );
 
 const createAgent = () =>
   openDialog(
@@ -35,7 +38,7 @@ const createAgent = () =>
         });
         navigate(memberPath(member.handle));
         // 等这个对话框关闭后再打开，否则会被一起关掉。
-        setTimeout(() => showToken(token));
+        setTimeout(() => showToken(member, token));
       }}
     >
       <div className="pair">
@@ -65,6 +68,9 @@ export function MemberSettings() {
       title={tr("成员", "Members")}
       actions={
         <>
+          <button type="button" className="quiet" onClick={() => connectAgent()}>
+            <Plug /> {tr("接入", "Connect")}
+          </button>
           <button type="button" className="quiet" onClick={createAgent}>
             <Plus /> {tr("新建 Agent", "New agent")}
           </button>
@@ -258,7 +264,10 @@ function Credentials({ member }: { member: Member }) {
           <AddLine
             label={tr("新令牌的用途", "Purpose of new token")}
             add={async (name) =>
-              showToken((await write("credential.create", { member: member.id, name })).token)
+              showToken(
+                member,
+                (await write("credential.create", { member: member.id, name })).token,
+              )
             }
           />
         )}

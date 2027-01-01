@@ -69,6 +69,16 @@ export async function requireCredential(db: Db, id: string) {
     throw new SignalError("not_allowed", tr("凭据已撤销", "The credential has been revoked"));
 }
 
+/** 客户端退出登录时作废自己的令牌。持有令牌即可作废它，密码登录的除外。 */
+export const revokeToken = (db: Db, token: string) =>
+  db
+    .updateTable("credential")
+    .set({ revoked_at: new Date().toISOString() })
+    .where("token_hash", "=", hashToken(token))
+    .where("login", "=", 0)
+    .where("revoked_at", "is", null)
+    .execute();
+
 /** 以下供命令行使用：还没有成员时没有操作者，因此不经 execute，也不写事件。能用服务器命令行的人都可信，建立的人即管理员。 */
 
 export interface IssuedCredential {

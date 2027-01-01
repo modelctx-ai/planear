@@ -639,7 +639,6 @@ test("接入：复制命令；客户端请求授权，人选身份并允许后�
     await page.getByRole("heading", { name: "允许 Claude Code 接入" }).waitFor();
   };
   await ask();
-  await page.getByText("授权交给这台电脑上的程序").waitFor();
   assert.equal(await page.getByLabel("标识").inputValue(), "claude-code");
   await page.getByRole("button", { name: "允许" }).click();
   await page.waitForURL(/\/health\?/);
@@ -658,6 +657,28 @@ test("接入：复制命令；客户端请求授权，人选身份并允许后�
   assert.ok(await page.getByRole("radio", { name: "Claude Code" }).isChecked());
   await page.getByRole("button", { name: "拒绝" }).click();
   await page.waitForURL(/error=access_denied/);
+
+  // 客户端在别的机器上时不跳转，给出在那里运行的命令。
+  await ask();
+  await page.getByRole("button", { name: "在别的机器" }).click();
+  await page.getByRole("button", { name: "允许" }).click();
+  const command = await page.getByLabel("命令").inputValue();
+  assert.ok(command.startsWith(`curl '${redirect}?iss=`), command);
+
+  // 那台机器显示代码，人在这里输入。
+  const post = async (path: string, body: string | URLSearchParams) =>
+    JSON.parse(await (await fetch(app.url + path, { method: "POST", body })).text());
+  const grant = "urn:ietf:params:oauth:grant-type:device_code";
+  const input = { client_name: "Codex · p-mini", grant_types: [grant] };
+  const device = await post("/oauth/register", JSON.stringify(input));
+  const asked = await post("/oauth/device", new URLSearchParams({ client_id: device.client_id }));
+  await page.goto(`${app.url}/device`);
+  await page.getByLabel("代码").fill(asked.user_code);
+  await page.getByRole("button", { name: "继续" }).click();
+  await page.getByText(asked.user_code).waitFor();
+  assert.ok(await page.getByRole("radio", { name: "codex" }).isChecked());
+  await page.getByRole("button", { name: "允许" }).click();
+  await page.getByRole("heading", { name: "可以回到客户端了" }).waitFor();
 });
 
 test("邀请：管理员生成链接，对方注册后进入团队，退出后能用密码登录，也可由管理员重设密码", async (t) => {

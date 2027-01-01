@@ -272,8 +272,8 @@ export const useAccess = (request: object): UseQueryResult<AccessPreview> =>
     queryFn: () => account("/oauth/preview", request) as Promise<AccessPreview>,
     retry: false,
   });
-/** 得到要转去的地址。 */
-export const decideAccess = async (decision: AccessDecision): Promise<string> =>
+/** 得到要转去的地址。用代码登录的没有。 */
+export const decideAccess = async (decision: AccessDecision): Promise<string | null> =>
   (await account("/oauth/decide", decision)).redirect;
 
 export async function signOut() {

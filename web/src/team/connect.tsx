@@ -11,8 +11,9 @@ const bySignIn = () => ({
   "Claude Code": `claude mcp add --scope user --transport http signal ${server()}
 claude mcp login signal`,
   Codex: `codex mcp add signal --url ${server()}`,
+  [tr("服务器", "Server")]: `curl -fsSL ${location.origin}/connect.sh | sh`,
   [tr("网址", "URL")]: server(),
-  [tr("文字指令", "Prompt")]: tr(
+  [tr("指令", "Prompt")]: tr(
     `读 ${location.origin}/connect.md ，把 Signal 接入你自己。需要我登录时把网址给我。`,
     `Read ${location.origin}/connect.md and connect yourself to Signal. Give me the URL when I need to sign in.`,
   ),

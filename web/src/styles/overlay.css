@@ -632,6 +632,23 @@ kbd {
   gap: 6px;
   margin: 0 0 4px;
 }
+.login .segments {
+  margin: 0;
+}
+.login .segments button {
+  min-height: 28px;
+}
+.dialog .segments button,
+.login .segments button {
+  padding: 0 4px;
+}
+.login .code {
+  font:
+    16px ui-monospace,
+    monospace;
+  text-align: center;
+  text-transform: uppercase;
+}
 .identities {
   display: flex;
   flex-direction: column;
@@ -673,7 +690,8 @@ kbd {
   color: var(--icon);
 }
 /* 可复制的命令 */
-.dialog .command {
+.dialog .command,
+.login .command {
   padding: 12px;
   border-color: transparent;
   background: var(--active);

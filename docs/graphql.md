@@ -29,8 +29,8 @@
 | `POST /files?name=<文件名>` | 请求体为文件内容，`Content-Type` 为其类型；认证同上，网页用登录 Cookie | 400 空文件或缺少会话；401；413 超过 20 MB |
 | `GET /files/<ID>` | 令牌或登录 Cookie | 401；404 |
 | `/mcp` | 同上。会话可由 MCP 层补充 | 401，并说明到哪里登录 |
-| `/.well-known/*`、`/authorize`、`/oauth/*` | 客户端经浏览器接入，见[契约](design/agent-access.md#动作) | 同左 |
-| `GET /connect.md` | 无，公开的接入说明 | — |
+| `/.well-known/*`、`/authorize`、`/device`、`/oauth/*` | 客户端经浏览器接入，见[契约](design/agent-access.md#动作) | 同左 |
+| `GET /connect.md`、`/connect.sh` | 无，公开的接入说明和登录脚本 | — |
 | `POST /session` | 请求体为 JSON 的 `handle`、`password`，或人的令牌原文，返回 Cookie | 401 不正确；403 跨站；429 失败过多 |
 | `POST /account/*` | 注册、重设和修改密码，见[账号契约](design/accounts.md#动作) | 同左 |
 | `DELETE /session` | 清除 Cookie，密码登录的凭据一并作废 | 403 跨站 |

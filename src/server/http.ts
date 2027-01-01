@@ -13,7 +13,7 @@ import { createGraphqlHandler } from "../graphql/handler.ts";
 import { createAccountRoutes } from "./account.ts";
 import { authenticate, type CredentialSource } from "./auth.ts";
 import { sendFile } from "./files.ts";
-import { GUIDE_PATH, sendGuide } from "./guide.ts";
+import { GUIDE_PATH, isGuide, sendGuide } from "./guide.ts";
 import { readBody, readBytes, sendError, sendJson } from "./messages.ts";
 import { challenge, createOAuthRoutes } from "./oauth.ts";
 import { originOf } from "./origin.ts";
@@ -52,7 +52,7 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
     if (path === "/health") return sendJson(res, 200, { status: "ok" });
     if (accounts.has(path)) return accounts.handle(path, req, res);
     if (oauth.has(path)) return oauth.handle(path, req, res);
-    if (path === GUIDE_PATH) return sendGuide(req, res);
+    if (isGuide(path)) return sendGuide(path, req, res);
     const route = path === "/files" || path.startsWith("/files/") ? files : routes.get(path);
     if (!route) {
       if (web && req.method === "GET" && (await sendWeb(web, path, res))) return;

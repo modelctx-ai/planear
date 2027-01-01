@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
+import { get } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type TestContext, test } from "node:test";
 import { createMember, createService, verifyToken } from "../src/core/index.ts";
@@ -102,7 +105,7 @@ test("选已有的 Agent：换到的是它的令牌，只能换一次，退出�
   const app = await start(t);
   const request = await app.request();
   const preview = await app.post("/oauth/preview", request, app.signedIn);
-  assert.deepEqual(preview.body, { client: "Claude Code", host: null });
+  assert.deepEqual(preview.body, { client: "Claude Code", host: null, code: null });
   const { back } = await app.decide({ request, member: await app.idOf("codex") });
   assert.deepEqual([back?.get("state"), back?.get("iss")], ["s", app.base]);
   const before = (await app.credentials()).length;
@@ -200,6 +203,93 @@ test("返回地址、校验码和目标服务不符时拒绝", async (t) => {
     const { body } = await app.exchange(request, back?.get("code") ?? "", changes);
     assert.equal(body.error, "invalid_grant", JSON.stringify(changes));
   }
+});
+
+const DEVICE = "urn:ietf:params:oauth:grant-type:device_code";
+
+/** 没有浏览器的机器申请一个代码，返回它和查询结果的函数。 */
+async function askForCode(app: Awaited<ReturnType<typeof start>>) {
+  const input = { client_name: "Codex · p-mini", grant_types: [DEVICE] };
+  const { client_id } = (await app.post("/oauth/register", input)).body;
+  const { status, body } = await app.post("/oauth/device", new URLSearchParams({ client_id }));
+  const poll = (changes = {}) =>
+    app.post(
+      "/oauth/token",
+      new URLSearchParams({
+        ...{ grant_type: DEVICE, device_code: body.device_code, client_id },
+        ...changes,
+      }),
+    );
+  return { status, body, poll };
+}
+
+test("设备码：在别处输入代码并允许后，那台机器换到令牌，代码只能用一次", async (t) => {
+  const app = await start(t);
+  const { body, poll } = await askForCode(app);
+  assert.match(body.user_code, /^[A-Z]{4}-[A-Z]{4}$/);
+  assert.equal(body.verification_uri_complete, `${app.base}/device?code=${body.user_code}`);
+  assert.equal((await poll()).body.error, "authorization_pending");
+  assert.equal((await poll()).body.error, "slow_down");
+
+  // 大小写和分隔符怎么输都行。
+  const request = { user_code: body.user_code.toLowerCase().replace("-", " ") };
+  const preview = await app.post("/oauth/preview", request, app.signedIn);
+  assert.deepEqual(preview.body, { client: "Codex · p-mini", host: null, code: body.user_code });
+  const member = await app.idOf("codex");
+  assert.deepEqual((await app.decide({ request, member })).body, { redirect: null });
+  assert.equal((await app.decide({ request, member })).status, 400);
+
+  assert.equal((await poll({ client_id: "x" })).body.error, "expired_token");
+  const { body: issued } = await poll();
+  assert.equal((await verifyToken(app.db, issued.access_token))?.memberId, member);
+  assert.equal((await poll()).body.error, "expired_token");
+});
+
+test("设备码：拒绝后那台机器得知，申请过多时暂停", async (t) => {
+  const app = await start(t);
+  const { body, poll } = await askForCode(app);
+  await app.decide({ request: { user_code: body.user_code } });
+  assert.equal((await poll()).body.error, "access_denied");
+  const wrong = { request: { user_code: "AAAA-AAAA" }, member: await app.idOf("codex") };
+  assert.equal((await app.decide(wrong)).status, 400);
+  let last = 200;
+  for (let i = 0; i < 30; i++) last = (await askForCode(app)).status;
+  assert.equal(last, 429);
+});
+
+test("登录脚本：给出网址和代码，允许后把令牌写到标准输出", async (t) => {
+  const app = await start(t);
+  const script = await (await fetch(`${app.base}/connect.sh`)).text();
+  assert.ok(script.includes(`server='${app.base}'`));
+  const run = spawn("sh", ["-s", "--", "token"], { stdio: ["pipe", "pipe", "pipe"] });
+  t.after(() => run.kill());
+  run.stdin.end(script);
+  let output = "";
+  run.stdout.on("data", (chunk) => {
+    output += chunk;
+  });
+  let code: string | undefined;
+  for await (const chunk of run.stderr) {
+    code ??= /\/device\?code=(\S+)/.exec(String(chunk))?.[1];
+    if (code) break;
+  }
+  const member = await app.idOf("codex");
+  await app.decide({ request: { user_code: code }, member });
+  await once(run, "close");
+  assert.equal((await verifyToken(app.db, output.trim()))?.memberId, member);
+});
+
+test("请求头里的主机名混入命令时，不写进脚本", async (t) => {
+  const { base } = await start(t);
+  const { port } = new URL(base);
+  const text = await new Promise<string>((resolve) => {
+    get({ port, path: "/connect.sh", headers: { host: "x';id;'" } }, async (res) => {
+      let body = "";
+      for await (const chunk of res) body += chunk;
+      resolve(body);
+    });
+  });
+  assert.ok(text.includes("server='https://signal.example.com'"));
 });
 
 test("接入说明公开，示例地址换成访问者所用的", async (t) => {

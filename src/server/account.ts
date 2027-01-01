@@ -16,16 +16,13 @@ import {
 import type { Db } from "../db/open.ts";
 import { authenticate, cookieToken, LOGOUT_COOKIES, loginCookie, sameOrigin } from "./auth.ts";
 import { readBody, sendError, sendJson } from "./messages.ts";
+import { addressOf } from "./origin.ts";
 import { createThrottle } from "./throttle.ts";
 
 const ADDRESS_FAILURES = 30;
 const ACCOUNT_FAILURES = 100;
 
 const STATUS: Partial<Record<string, number>> = { not_found: 404, not_allowed: 403 };
-
-/** 经 Cloudflare 隧道访问时，连接来自本机的隧道程序，来源在请求头里。 */
-const addressOf = (req: IncomingMessage) =>
-  String(req.headers["cf-connecting-ip"] ?? req.socket.remoteAddress);
 
 /** 「Chrome · macOS」这样的名称，供本人在账号页辨认各处登录。 */
 function deviceOf({ "user-agent": agent = "" }: IncomingHttpHeaders): string {

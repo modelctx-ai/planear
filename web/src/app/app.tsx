@@ -8,7 +8,7 @@ import { tr } from "../lib/i18n.ts";
 import { useScrollMemory } from "../lib/returning.ts";
 import { useStored } from "../lib/stored.ts";
 import { ArchivePage } from "../pages/archive.tsx";
-import { Authorize } from "../pages/authorize.tsx";
+import { Authorize, Device } from "../pages/authorize.tsx";
 import { Discussions } from "../pages/discussions.tsx";
 import { DocumentPage, Documents } from "../pages/documents.tsx";
 import { Drafts } from "../pages/drafts.tsx";
@@ -69,6 +69,8 @@ export function App() {
         <Reset />
       ) : signedIn && location === "/authorize" ? (
         <Authorize />
+      ) : signedIn && location === "/device" ? (
+        <Device />
       ) : signedIn ? (
         <Workspace />
       ) : (

@@ -1,4 +1,4 @@
-import { FileText, MessageSquare, Newspaper } from "lucide-react";
+import { CircleHelp, FileText, MessageSquare, Newspaper, PackageCheck } from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import type { SearchHit } from "../../../src/contract/index.ts";
 import { read } from "../lib/api.ts";
@@ -11,6 +11,8 @@ export const pathOf = (hit: SearchHit) => {
   const project = `/project/${hit.projectKey}`;
   switch (hit.kind) {
     case "issue":
+    case "question":
+    case "delivery":
       return `/issue/${hit.issue?.identifier}`;
     case "comment":
       return `/issue/${hit.issue?.identifier}#${hit.id}`;
@@ -28,6 +30,8 @@ export const pathOf = (hit: SearchHit) => {
 };
 export const iconOf = (hit: SearchHit) => {
   if (hit.kind === "issue" && hit.issue) return <PhaseIcon phase={hit.issue.phase} />;
+  if (hit.kind === "question") return <CircleHelp className="muted" />;
+  if (hit.kind === "delivery") return <PackageCheck className="muted" />;
   if (hit.kind === "document") return <FileText className="muted" />;
   if (hit.kind === "project") return <span className="project-key">{hit.projectKey}</span>;
   if (hit.kind === "project_update") return <Newspaper className="muted" />;
@@ -37,11 +41,17 @@ export const iconOf = (hit: SearchHit) => {
 /** 标题里已有的不再重复显示命中的句子。 */
 export const nameOf = (hit: SearchHit) =>
   hit.issue ? `${hit.issue.identifier} ${hit.issue.title}` : hit.title;
-export const excerptOf = (hit: SearchHit) =>
-  hit.excerpt && !nameOf(hit).includes(hit.excerpt) ? hit.excerpt : "";
+export const excerptOf = (hit: SearchHit) => {
+  if (hit.answer?.text) return `${hit.excerpt} → ${hit.answer.text}`;
+  return hit.excerpt && !nameOf(hit).includes(hit.excerpt) ? hit.excerpt : "";
+};
 
 export const HIT_GROUPS = {
   issues: { name: tr("任务", "Issues"), kinds: ["issue"] },
+  conclusions: {
+    name: tr("提问与交付", "Questions and deliveries"),
+    kinds: ["question", "delivery"],
+  },
   projects: { name: tr("项目", "Projects"), kinds: ["project", "project_update"] },
   documents: { name: tr("文档", "Documents"), kinds: ["document"] },
   comments: {

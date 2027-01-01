@@ -7,7 +7,7 @@ import { MarkdownField } from "./field.tsx";
 import { Markdown } from "./markdown.tsx";
 
 /**
- * 点击文字即可编辑，离开或 ⌘↵ 保存，Esc 放弃。
+ * 点击文字即可编辑，离开、⌘↵ 或 Esc 保存。想放弃用 ⌘Z 或历史版本。
  * 以开始编辑时的版本提交；期间被他人改过则保留草稿并提示，再次保存才覆盖。
  */
 export function Editable({
@@ -80,9 +80,8 @@ export function Editable({
         }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return;
-          if (event.key === "Escape") close();
-          const submit = event.key === "Enter" && (title || event.metaKey || event.ctrlKey);
-          if (submit) {
+          const enter = event.key === "Enter" && (title || event.metaKey || event.ctrlKey);
+          if (enter || event.key === "Escape") {
             event.preventDefault();
             void finish();
           }
@@ -116,7 +115,7 @@ export function Editable({
       aria-label={tr(`编辑${label}`, `Edit ${label.toLowerCase()}`)}
       onClick={(event) => {
         const selecting = !getSelection()?.isCollapsed;
-        if (!selecting && !(event.target as Element).closest("a, button, input")) edit();
+        if (!selecting && !(event.target as Element).closest("a, button, input, summary")) edit();
       }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" || event.target !== event.currentTarget) return;

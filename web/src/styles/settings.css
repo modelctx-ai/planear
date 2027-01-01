@@ -33,6 +33,25 @@
 .settings section + section > .sub-group {
   border-top: 1px solid var(--line);
 }
+.settings .guidance {
+  padding: 14px 16px;
+}
+.guidance > :is(.editable, .editing) {
+  min-height: 260px;
+}
+.guidance textarea.editing {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.guidance > summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+.guidance[open] > summary {
+  margin-bottom: 10px;
+}
 .line {
   display: flex;
   align-items: center;
@@ -49,6 +68,18 @@
 }
 .line.disabled > :not(button) {
   opacity: 0.5;
+}
+.line.pickable {
+  position: relative;
+}
+.line > .pick {
+  position: absolute;
+  left: -24px;
+}
+.line > .ratio {
+  flex: none;
+  min-width: 28px;
+  text-align: right;
 }
 .line .grip {
   cursor: grab;
@@ -138,4 +169,8 @@ input[role="switch"]:checked::before {
   width: 12px;
   height: 12px;
   vertical-align: -1px;
+}
+.header-search {
+  width: 180px;
+  min-height: 28px;
 }

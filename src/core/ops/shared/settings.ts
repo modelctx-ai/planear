@@ -21,6 +21,12 @@ export async function emitSettings(
   await tx.emit("settings.updated", { projectId }, { object, id, name, action, changes });
 }
 
+/** Agent 若能改，就能放宽对自己和其他 Agent 的要求。 */
+export const requireGuide = (tx: Tx) =>
+  tx.requireHuman(
+    tr("只有人能修改给 Agent 的说明", "Only a human can change the guidance for agents"),
+  );
+
 /** 名称已被占用。 */
 export const duplicate = (what: string, name: string, facts: { refs?: string[] } = {}) =>
   new SignalError(

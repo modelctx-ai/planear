@@ -15,12 +15,13 @@ import { Drafts } from "../pages/drafts.tsx";
 import { Home } from "../pages/home.tsx";
 import { InboxPage } from "../pages/inbox.tsx";
 import { IssuePage } from "../pages/issue.tsx";
-import { AllIssues, MyIssues } from "../pages/issues.tsx";
+import { AllIssues, MyIssues, TheseIssues } from "../pages/issues.tsx";
 import { Join, Login, Reset } from "../pages/login.tsx";
 import { MemberProfile, Members } from "../pages/member.tsx";
 import { ActivityPage, ProjectIssues, ProjectOverview } from "../pages/project.tsx";
 import { ProjectsPage } from "../pages/projects.tsx";
 import { SearchPage } from "../pages/search.tsx";
+import { ProjectGuidance, WorkspaceGuidance } from "../pages/settings/guidance.tsx";
 import { LabelSettings } from "../pages/settings/labels.tsx";
 import { AccountSettings, MemberPage, MemberSettings } from "../pages/settings/members.tsx";
 import { ProjectSettings } from "../pages/settings/project.tsx";
@@ -37,7 +38,9 @@ import { hasOverlay } from "../ui/overlay.tsx";
 import { Overlays } from "../ui/overlays.tsx";
 import { Empty } from "../ui/page.tsx";
 import { useResize } from "../ui/resize.tsx";
+import { usePhone } from "../ui/screen.ts";
 import { undoLast } from "../ui/undo.ts";
+import { BottomNav } from "./bottom-nav.tsx";
 import { commandKeys } from "./commands.tsx";
 import { NewIssue } from "./new-issue.tsx";
 import { OPEN_KEYS } from "./open.tsx";
@@ -94,6 +97,7 @@ function Workspace() {
   useEffect(listenForHolds, []);
   const [location] = useLocation();
   const pane = useRef<HTMLElement>(null);
+  const phone = usePhone();
   useScrollMemory(pane, location);
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [location]);
@@ -151,6 +155,7 @@ function Workspace() {
         aria-label={tr("收起导航", "Collapse navigation")}
         onClick={() => setOpen(false)}
       />
+      {phone && <BottomNav more={() => setOpen(true)} />}
       <main ref={pane}>
         <Offline />
         <div className="nav-toggle">
@@ -168,7 +173,15 @@ function Workspace() {
           <Route path="/new">
             <NewIssue />
           </Route>
-          <Route path="/issues/:tab?">{({ tab }) => <AllIssues key={tab} tab={tab} />}</Route>
+          <Route path="/issues/:tab?">
+            {({ tab }) =>
+              tab && /\d/.test(tab) ? (
+                <TheseIssues key={tab} ids={tab} />
+              ) : (
+                <AllIssues key={tab} tab={tab} />
+              )
+            }
+          </Route>
           <Route path="/my/:tab?">{({ tab }) => <MyIssues key={tab} tab={tab} />}</Route>
           <Route path="/search/:tab?">{({ tab }) => <SearchPage tab={tab} />}</Route>
           <Route path="/drafts">
@@ -184,15 +197,16 @@ function Workspace() {
           <Route path="/team/:key/cycle/:number">
             {({ key, number }) => <CyclePage key={`${key} ${number}`} team={key} number={number} />}
           </Route>
+          <Route path="/team/:key/view/:id">
+            {({ key, id }) => <ViewPage key={id} id={id} team={key} />}
+          </Route>
           <Route path="/team/:key/:tab?">
             {({ key, tab }) => <TeamPage key={`${key} ${tab}`} team={key} tab={tab} />}
           </Route>
           <Route path="/teams">
             <Teams />
           </Route>
-          <Route path="/members">
-            <Members />
-          </Route>
+          <Route path="/members/:kind?">{({ kind }) => <Members kind={kind} />}</Route>
           <Route path="/member/:handle/:tab?">
             {({ handle, tab }) => (
               <MemberProfile key={`${handle} ${tab}`} handle={handle} tab={tab} />
@@ -225,6 +239,12 @@ function Workspace() {
           </Route>
           <Route path="/settings/recurring">
             <RecurringSettings />
+          </Route>
+          <Route path="/settings/guidance">
+            <WorkspaceGuidance />
+          </Route>
+          <Route path="/settings/project/:key/guidance">
+            {({ key }) => <ProjectGuidance key={key} project={key} />}
           </Route>
           <Route path="/settings/project/:key">
             {({ key }) => <ProjectSettings key={key} project={key} />}

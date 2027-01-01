@@ -134,14 +134,14 @@ export const textOperations = {
 export const textQueries = {
   "text.revisions": define(
     tr(
-      "任务描述、评论、讨论、回复或文档编辑前的原文，最近的在前",
-      "List earlier versions of an issue description, comment, discussion, reply or document, most recent first",
+      "任务描述、评论、讨论、回复、文档或给 Agent 的说明编辑前的原文，最近的在前",
+      "List earlier versions of an issue description, comment, discussion, reply, document or guidance for agents, most recent first",
     ),
     z.object({
       id: text.describe(
         tr(
-          "任务的编号或 ID，评论、讨论、回复或文档的 ID",
-          "Issue identifier or ID, or the ID of a comment, discussion, reply or document",
+          "任务的编号或 ID，评论、讨论、回复或文档的 ID。给 Agent 的说明填项目 ID，工作空间的填 workspace",
+          "Issue identifier or ID, or the ID of a comment, discussion, reply or document. For guidance, the project ID, or workspace for the workspace's",
         ),
       ),
     }),

@@ -27,6 +27,23 @@ const put = async (
   return world.as("lead").do("issue.update", { issue, version, ...change });
 };
 
+test("待整理的任务放入周期后成为待办，指定了状态的以指定的为准", async () => {
+  const { lead, world } = await withTeam();
+  const backlog = async (title: string) =>
+    (await lead.do("issue.create", { project: "WEB", title, status: "待整理" })).issue;
+  const planned = await backlog("放入周期");
+  await put(world, planned.identifier, { cycle: "current" });
+  assert.equal((await world.issue(planned.identifier)).phase, "todo");
+  const kept = await backlog("仍待整理");
+  await lead.do("issue.update", {
+    issue: kept.identifier,
+    version: kept.version,
+    cycle: "current",
+    status: "待整理",
+  });
+  assert.equal((await world.issue(kept.identifier)).phase, "backlog");
+});
+
 test("周期：默认日期、当前周期与日期约束", async () => {
   const { lead, cycle, world } = await withTeam();
   assert.equal(cycle.state, "current");
@@ -258,4 +275,67 @@ test("批量修改项目：全部成功，或全部不改并指出是哪个", as
   );
   assert.equal((await lead.read("project.get", { project: "WEB" })).priority, "high");
   await lead.rejected("project.update_many", { projects: ["WEB"] }, "invalid_input");
+});
+
+test("合并标签：任务、项目、视图和模板都改用保留的，只有人能做", async () => {
+  const world = await World.sample();
+  const lead = world.as("lead");
+  const { label: kept } = await lead.do("label.create", { name: "搜索体验" });
+  const { label: typo } = await lead.do("label.create", { name: "搜素体验" });
+  const { label: other } = await lead.do("label.create", { name: "查找体验" });
+  for (const [issue, addLabels] of [
+    ["WEB-45", [typo.id]],
+    ["WEB-42", [typo.id, kept.id]],
+    ["API-8", [other.id]],
+  ] as const) {
+    const { version } = await world.issue(issue);
+    await lead.do("issue.update", { issue, version, addLabels: [...addLabels] });
+  }
+  const { version } = await lead.read("project.get", { project: "WEB" });
+  await lead.do("project.update", { project: "WEB", version, addLabels: [typo.id] });
+  const { view } = await lead.do("view.create", {
+    name: "搜索体验",
+    filter: { field: "label", op: "any", values: [typo.id] },
+  });
+  await lead.do("template.create", { name: "体验", labels: [other.id] });
+
+  const merge = { labels: [typo.id, other.id], into: kept.id };
+  await world.as("codex/a").rejected("label.merge", merge, "human_required");
+  await lead.rejected("label.merge", { labels: [kept.id], into: kept.id }, "invalid_input");
+  const merged = await lead.do("label.merge", merge);
+  assert.deepEqual([merged.label.id, merged.issues], [kept.id, 3]);
+
+  const names = (await lead.read("label.list", {})).map(({ name }) => name);
+  assert.ok(names.includes("搜索体验") && !names.includes("搜素体验"));
+  const shown = await lead.read("view.issues", { view: view.id });
+  assert.deepEqual(shown.items.map(({ identifier }) => identifier).toSorted(), [
+    "API-8",
+    "WEB-42",
+    "WEB-45",
+  ]);
+  const has = (labels: { id: string }[]) => labels.filter(({ id }) => id === kept.id).length;
+  assert.equal(has((await world.issue("WEB-42")).labels), 1);
+  assert.equal(has((await lead.read("project.get", { project: "WEB" })).labels), 1);
+  assert.equal(has((await lead.read("template.list", {})).at(-1)?.labels ?? []), 1);
+});
+
+test("合并标签：单选组里会同时挂两个时拒绝，并指出是哪条", async () => {
+  const world = await World.sample();
+  const lead = world.as("lead");
+  const { group } = await lead.do("label_group.create", { name: "平台", exclusive: true });
+  const { label: ios } = await lead.do("label.create", { name: "苹果", group: group.id });
+  const { label: android } = await lead.do("label.create", { name: "安卓", group: group.id });
+  const { label: loose } = await lead.do("label.create", { name: "iOS" });
+  const { version } = await world.issue("WEB-45");
+  await lead.do("issue.update", {
+    issue: "WEB-45",
+    version,
+    addLabels: [android.id, loose.id],
+  });
+  const facts = await lead.rejected(
+    "label.merge",
+    { labels: [loose.id], into: ios.id },
+    "invalid_input",
+  );
+  assert.deepEqual((facts as { refs?: string[] }).refs, ["WEB-45"]);
 });

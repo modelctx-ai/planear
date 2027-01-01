@@ -2,10 +2,11 @@ import { type DragEvent, useState } from "react";
 import type { GroupBy, Issue, Phase, Priority } from "../../../src/contract/index.ts";
 import { read, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
+import { isOpen } from "../lib/phase.ts";
 import { isTouch } from "../ui/hold.ts";
 import { attempt } from "../ui/overlay.tsx";
 import { remember, together } from "../ui/undo.ts";
-import { change, isOpen, updateIssue } from "./change.ts";
+import { change, updateIssue } from "./change.ts";
 import { moveTo } from "./status.tsx";
 
 /** 拖到另一组时执行的操作，结果为假表示没有改成。没有对应操作的分组不能拖动。 */

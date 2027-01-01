@@ -3,7 +3,8 @@ import type { ClipboardEvent, DragEvent } from "react";
 import { linkSource } from "../../../src/contract/body-links.ts";
 import { locale, tr } from "../lib/i18n.ts";
 import { attempt } from "../ui/overlay.tsx";
-import { pastedLink } from "./pasted.ts";
+import { link } from "./format.ts";
+import { pastedLink, richText } from "./pasted.ts";
 
 /** 粘贴、拖入或选择的文件上传后，以 Markdown 写进光标处。 */
 
@@ -36,7 +37,7 @@ function replace(field: HTMLTextAreaElement, from: string, to: string) {
 }
 
 let count = 0;
-async function insertFiles(field: HTMLTextAreaElement, files: File[]) {
+export async function insertFiles(field: HTMLTextAreaElement, files: File[]) {
   field.dataset.uploading = "";
   await Promise.all(
     files.map((file) =>
@@ -72,11 +73,29 @@ const receive = (
 /** 展开到写 Markdown 的 textarea 上。 */
 export const uploads = {
   onPaste: (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const link = pastedLink(event.clipboardData);
-    if (!link) return receive(event, event.clipboardData);
+    const { clipboardData: data, currentTarget: field } = event;
+    // ⌘⇧V 只粘贴文字，浏览器此时不给出带格式的内容。
+    const write = (text: string) => {
+      event.preventDefault();
+      // 这样写入可以撤销。
+      document.execCommand("insertText", false, text);
+    };
+    const { selectionStart: start, selectionEnd: end, value } = field;
+    const url = data.getData("text/plain").trim();
+    if (start < end && /^https?:\/\/\S+$/.test(url) && URL.canParse(url))
+      return write(link({ text: value, start, end }, url).insert);
+    // 正在写链接的网址部分。
+    if (value.slice(0, start).endsWith("](") && url) return write(url);
+    const titled = pastedLink(data);
+    if (titled) return write(linkSource(titled.title, titled.url));
+    const html = richText(data);
+    if (!html) return receive(event, data);
     event.preventDefault();
-    // 这样写入可以撤销。
-    document.execCommand("insertText", false, linkSource(link.title, link.url));
+    void attempt(async () => {
+      const { markdownOf } = await import("./from-html.ts");
+      field.focus();
+      document.execCommand("insertText", false, markdownOf(html));
+    });
   },
   onDrop: (event: DragEvent<HTMLTextAreaElement>) => receive(event, event.dataTransfer),
   onDragOver: (event: DragEvent<HTMLTextAreaElement>) => {

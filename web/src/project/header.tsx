@@ -2,9 +2,11 @@ import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { FavoriteButton } from "../common/favorites.tsx";
+import { viewMenu } from "../common/views.tsx";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { ObjectIcon } from "../ui/object-icon.tsx";
+import { type Anchor, showMenu } from "../ui/overlay.tsx";
 import { Crumbs, PageHeader, Tabs } from "../ui/page.tsx";
 
 export function ProjectHeader({
@@ -52,6 +54,7 @@ export function ProjectTitle({ project }: { project: string }) {
 export function ProjectTabs({ project }: { project: string }) {
   const base = `/project/${project}`;
   const { data } = useRead("project.get", { project });
+  const pathOf = (id: string) => `${base}/view/${id}`;
   const { data: views = [] } = useRead("view.list", {});
   const own = views.filter((view) => view.projects.length === 1 && view.projects[0] === data?.id);
   return (
@@ -63,7 +66,15 @@ export function ProjectTabs({ project }: { project: string }) {
         { href: `${base}/documents`, name: tr("文档", "Documents") },
         { href: `${base}/discussions`, name: tr("讨论", "Discussions") },
         { href: `${base}/activity`, name: tr("活动", "Activity") },
-        ...own.map((view) => ({ href: `${base}/view/${view.id}`, name: view.name })),
+        ...own.map((view) => ({
+          href: pathOf(view.id),
+          name: view.name,
+          menu: (anchor: Anchor) =>
+            void showMenu(
+              viewMenu("view", view, { pathOf, back: `${base}/issues` }, anchor),
+              anchor,
+            ),
+        })),
       ]}
     />
   );

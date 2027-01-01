@@ -93,6 +93,7 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "label.list": "organize",
   "label.create": "organize",
   "label.update": "organize",
+  "label.merge": "organize",
   "label_group.list": "organize",
   "label_group.create": "organize",
   "label_group.update": "organize",

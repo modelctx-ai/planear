@@ -28,6 +28,7 @@ export interface Database {
     time_zone: string;
     /** 结束多久后自动归档，为空时不自动。 */
     archive_months: Defaulted<number | null>;
+    guidance: Defaulted<string>;
   };
   member: {
     id: string;
@@ -97,6 +98,7 @@ export interface Database {
     lead_id: string | null;
     review_mode: ReviewMode;
     stall_minutes: number;
+    guidance: Defaulted<string>;
     progress: string | null;
     last_number: number;
     version: number;

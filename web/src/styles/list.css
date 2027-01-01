@@ -233,8 +233,8 @@ main:has(> .page-header > .bar + .bar) {
   flex-direction: column;
   gap: 12px;
   max-height: calc(100dvh - var(--bar) - 32px);
-  width: min(460px, calc(100vw - 32px));
-  padding: 12px 20px 24px;
+  width: min(480px, calc(100vw - 32px));
+  padding: 12px 20px 0;
   overflow-y: auto;
   border: 1px solid var(--rim);
   border-radius: var(--radius-dialog);
@@ -243,6 +243,17 @@ main:has(> .page-header > .bar + .bar) {
 }
 .peek > * {
   flex: none;
+}
+/* 内容超出时底部渐隐 */
+.peek::after {
+  content: "";
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  height: 28px;
+  margin: 0 -20px;
+  background: linear-gradient(transparent, var(--over));
+  pointer-events: none;
 }
 .peek header {
   display: flex;
@@ -380,7 +391,7 @@ main:has(> .page-header > .bar + .bar) {
   flex: none;
 }
 .row .updated {
-  width: 52px;
+  width: 60px;
   text-align: right;
 }
 .attention .gone {
@@ -530,4 +541,49 @@ mark {
   background: var(--primary);
   color: var(--on-primary);
   font-weight: 500;
+}
+
+/* 存为视图时代替标题 */
+.save-view {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.save-view input[name="name"] {
+  flex: 1;
+  min-width: 80px;
+  font-weight: 500;
+}
+.save-view .check {
+  white-space: nowrap;
+}
+.bar:has(.save-view) > .grow {
+  display: none;
+}
+
+/* 成员之下，会话正在做的任务 */
+.held-row {
+  padding-left: calc(var(--gutter) + 27px);
+}
+.held-row > .identifier:first-child {
+  width: 88px;
+}
+.held-row .row-title {
+  flex: 0 1 auto;
+  font-weight: 400;
+}
+.held-row .said {
+  flex: 1 1 0;
+}
+.held-row .when {
+  flex: none;
+  min-width: 84px;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.held-row:not(:hover, :focus-within) > .icon {
+  visibility: hidden;
 }

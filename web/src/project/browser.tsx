@@ -1,10 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Box, ChartGantt, Columns3, List, ListFilter, Plus, Save } from "lucide-react";
-import type { ReactNode } from "react";
+import { Box, ChartGantt, Columns3, List, ListFilter, Plus } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { EndedRange, ProjectDisplay, ProjectView, Team } from "../../../src/contract/index.ts";
-import { openSaveViewMenu } from "../common/views.tsx";
-import { read, write } from "../lib/api.ts";
+import { SaveViewButtons, SaveViewForm } from "../common/views.tsx";
+import { read, useRead, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { ENDED } from "../lib/names.ts";
 import {
@@ -16,6 +16,8 @@ import {
   SortChoice,
   Switch,
 } from "../ui/controls.tsx";
+import { useKeys } from "../ui/keys.ts";
+import { attempt } from "../ui/overlay.tsx";
 import { Empty, Loading, PageHeader } from "../ui/page.tsx";
 import { ProjectBoard } from "./board.tsx";
 import { createProject } from "./create.tsx";
@@ -48,30 +50,13 @@ const SORTS = {
   completion: tr("完成率", "Progress"),
 } as const satisfies Record<NonNullable<ProjectDisplay["sort"]>["field"], string>;
 
-const openSaveMenu = (
-  { filter, display }: ProjectQuery,
-  view: ProjectView | undefined,
-  anchor: Element,
-) =>
-  openSaveViewMenu({
-    anchor,
-    view,
-    create: async (fields) => {
-      const { view: saved } = await write("project_view.create", { ...fields, filter, display });
-      navigate(`/projects/${saved.id}`);
-    },
-    update: () =>
-      view
-        ? write("project_view.update", { view: view.id, version: view.version, filter, display })
-        : Promise.resolve(),
-  });
-
 export function ProjectBrowser({
   title,
   tabs,
   query,
   changed = false,
   setQuery,
+  revert,
   view,
   team,
   actions,
@@ -82,6 +67,8 @@ export function ProjectBrowser({
   /** 与默认或已保存的不同，可以存成视图。 */
   changed?: boolean;
   setQuery: (query: ProjectQuery) => void;
+  /** 放弃未保存的改动，在视图里才有。 */
+  revert?: () => void;
   view?: ProjectView;
   /** 只看该团队的项目。 */
   team?: Team;
@@ -96,6 +83,18 @@ export function ProjectBrowser({
     placeholderData: keepPreviousData,
     select: (all) => (team ? all.filter((p) => p.team?.id === team.id) : all),
   });
+  const { data: me } = useRead("member.me", {});
+  const own = Boolean(view && view.owner.id === me?.id);
+  const [naming, setNaming] = useState(() => new URLSearchParams(location.search).has("save"));
+  const save = () =>
+    view &&
+    void attempt(() =>
+      write("project_view.update", { view: view.id, version: view.version, filter, display }),
+    );
+  useKeys({
+    "alt+v": () => setNaming(true),
+    "alt+s": () => changed && own && save(),
+  });
   const board = display.layout === "board";
   const groupBy = display.groupBy ?? (board ? "state" : null);
   const items = (projects ?? [])
@@ -108,24 +107,41 @@ export function ProjectBrowser({
   return (
     <>
       <PageHeader
-        title={title}
+        title={
+          naming ? (
+            <SaveViewForm
+              create={async (fields) => {
+                const input = { ...fields, filter, display };
+                const { view: saved } = await write("project_view.create", input);
+                setNaming(false);
+                navigate(`/projects/${saved.id}`);
+              }}
+              close={() => setNaming(false)}
+            />
+          ) : (
+            title
+          )
+        }
         tabs={tabs}
         actions={
-          actions ?? (
-            <button type="button" className="quiet" onClick={() => createProject(team)}>
-              <Plus /> {tr("新建项目", "New project")}
-            </button>
-          )
+          naming
+            ? null
+            : (actions ?? (
+                <button type="button" className="quiet" onClick={() => createProject(team)}>
+                  <Plus /> {tr("新建项目", "New project")}
+                </button>
+              ))
         }
         tools={
           <>
-            {changed && (
-              <IconButton
-                label={tr("保存视图", "Save view")}
-                onClick={(event) => openSaveMenu(query, view, event.currentTarget)}
-              >
-                <Save />
-              </IconButton>
+            {changed && !naming && (
+              <SaveViewButtons
+                own={own}
+                view={Boolean(view)}
+                reset={() => revert?.()}
+                save={() => setNaming(true)}
+                update={save}
+              />
             )}
             <IconButton
               label={tr("筛选", "Filter")}

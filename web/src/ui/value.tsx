@@ -4,12 +4,15 @@ import { type Menu, showMenu } from "./overlay.tsx";
 
 /** 一个属性：图标和值，点开选择。没有值时以灰字写属性名。 */
 export function Value({
+  id,
   name,
   value,
   icon,
   menu,
   children,
 }: {
+  /** 对应的操作，快捷键打开的菜单贴着它。 */
+  id?: string;
   name: string;
   value: string | null | undefined;
   icon?: ReactNode;
@@ -20,6 +23,7 @@ export function Value({
   return (
     <button
       type="button"
+      data-value={id}
       aria-label={value ? tr(`${name}：${value}`, `${name}: ${value}`) : name}
       onClick={(event) => void showMenu(menu(), event.currentTarget)}
     >

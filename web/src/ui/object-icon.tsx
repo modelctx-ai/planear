@@ -142,7 +142,7 @@ export interface Look {
 const DEFAULTS = { project: "box", team: "team", view: "layers" } as const;
 export type Kind = keyof typeof DEFAULTS;
 
-const tint = (color: ColorName | null | undefined) =>
+export const tint = (color: ColorName | null | undefined) =>
   ({ "--tint": `var(--tint-${color ?? "gray"})` }) as CSSProperties;
 
 /** 项目、团队、视图的图标。还没读到时用默认的。 */
@@ -232,8 +232,8 @@ export const LookButton = ({
 );
 
 /** 新建表单里的图标，随表单提交。 */
-export function LookField({ kind }: { kind: Kind }) {
-  const [look, setLook] = useState<Look>({});
+export function LookField({ kind, of = {} }: { kind: Kind; of?: Look }) {
+  const [look, setLook] = useState(of);
   return (
     <>
       <LookButton

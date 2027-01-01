@@ -21,7 +21,12 @@ const nameOf = (issue: Issue) => `${issue.identifier} ${issue.title}`;
 
 export const copies = {
   id: (issues: Targets) => copy(joined(issues, (issue) => issue.identifier)),
-  link: (issues: Targets) => copy(joined(issues, urlOf)),
+  /** 多条的链接打开只含它们的列表。 */
+  link: (issues: Targets) => {
+    const [first, ...rest] = listOf(issues);
+    const ids = listOf(issues).map(({ identifier }) => identifier);
+    return copy(first && !rest.length ? urlOf(first) : `${location.origin}/issues/${ids}`);
+  },
   branch: (issues: Targets) => copy(joined(issues, branchName)),
   /** 粘贴到富文本处是带链接的标题，粘贴到纯文本处是 Markdown。 */
   title: (issues: Targets) =>

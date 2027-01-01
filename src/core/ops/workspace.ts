@@ -4,7 +4,7 @@ import { usesField } from "../filter/index.ts";
 import { allViews } from "../read/view.ts";
 import { readWorkspace } from "../read/workspace.ts";
 import type { Handlers } from "./shared/handlers.ts";
-import { diff, emitSettings } from "./shared/settings.ts";
+import { diff, emitSettings, requireGuide } from "./shared/settings.ts";
 
 function requireTimeZone(timeZone: string) {
   try {
@@ -22,14 +22,17 @@ export const workspaceOps: Handlers<"workspace.update"> = {
     const current = await readWorkspace(tx.db);
     const timeZone = args.timeZone ?? current.timeZone;
     requireTimeZone(timeZone);
+    const guidance = args.guidance ?? current.guidance;
+    if (guidance !== current.guidance) requireGuide(tx);
     const after = {
       name: args.name ?? current.name,
       timeZone,
       archiveMonths: args.archiveMonths === undefined ? current.archiveMonths : args.archiveMonths,
+      guidance,
     };
     await tx.db
       .updateTable("workspace")
-      .set({ name: after.name, time_zone: timeZone, archive_months: after.archiveMonths })
+      .set({ name: after.name, time_zone: timeZone, archive_months: after.archiveMonths, guidance })
       .execute();
     if (timeZone !== current.timeZone) {
       // 自然日的边界变了，按日期筛选的视图等于换了条件。

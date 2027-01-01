@@ -7,28 +7,29 @@ import {
   Link2,
   List,
   PanelRight,
-  Save,
   Table2,
 } from "lucide-react";
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import type { Filter, View, ViewDisplay } from "../../../src/contract/index.ts";
-import { openSaveViewMenu } from "../common/views.tsx";
+import type { Filter, Issue, View, ViewDisplay } from "../../../src/contract/index.ts";
+import { SaveViewButtons, SaveViewForm } from "../common/views.tsx";
 import { useIssues, useRead, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { useStored } from "../lib/stored.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { keyText, useKeys } from "../ui/keys.ts";
-import { type Anchor, copy, type MenuItem, openMenu } from "../ui/overlay.tsx";
+import { attempt, copy, type MenuItem, showMenu } from "../ui/overlay.tsx";
 import { Empty, Loading, PageHeader } from "../ui/page.tsx";
 import { createIssue, useCreateDefaults } from "./create.tsx";
 import { DISPLAY, hidingFilter, IssueDisplayPanel } from "./display.tsx";
 import { exportIssues } from "./export.ts";
 import { Facets } from "./facets.tsx";
 import { FilterBar, FilterButton, openFilterMenu } from "./filter/bar.tsx";
+import { wordsOf } from "./filter/menus.tsx";
 import { filterOf, groupOf } from "./filter/model.ts";
 import { Results } from "./results.tsx";
+import { scopeItem } from "./start.tsx";
 
 type Layout = ViewDisplay["layout"];
 const LAYOUTS: Record<Layout, [string, ReactNode]> = {
@@ -43,6 +44,8 @@ export interface Query {
 }
 type Patch = { filter?: Filter } & Partial<ViewDisplay>;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const KEPT = ["groupBy", "subGroupBy", "sort", "ended"] as const;
 
 /**
  * 筛选放在地址中，前进后退和分享都保留。页面自己的显示选项记在本浏览器，
@@ -73,10 +76,14 @@ function useQueryState(defaults: Query, own: boolean) {
   };
   const update = ({ filter = query.filter, ...display }: Patch) =>
     put({ filter, display: { ...query.display, ...display } });
+  const differs = (key: keyof ViewDisplay) => !same(query.display[key], defaults.display[key]);
   return {
     ...query,
     update,
-    changed: !same(query, defaults),
+    /** 只换布局或显示的属性，不必提示存为视图。 */
+    changed: !same(query.filter, defaults.filter) || KEPT.some((key) => differs(key)),
+    edited: !same(query, defaults),
+    revert: () => put(defaults),
     ...(!same(query.display, defaults.display) && {
       reset: () => put({ filter: query.filter, display: defaults.display }),
     }),
@@ -92,7 +99,8 @@ export function Browser({
   project,
   actions,
   panel,
-  more = [],
+  more = () => [],
+  order,
 }: {
   title: ReactNode;
   tabs?: ReactNode;
@@ -104,10 +112,16 @@ export function Browser({
   actions?: ReactNode;
   /** 放在统计栏上方的内容。有时统计栏默认打开。 */
   panel?: ReactNode;
+  /** 没有选排序时按这些编号的次序。 */
+  order?: string[];
   /** 「⋯」中排在最前的操作。 */
-  more?: MenuItem[];
+  more?: (anchor: Element) => MenuItem[] | Promise<MenuItem[]>;
 }) {
-  const { filter, display, update, changed, reset } = useQueryState(defaults, !view);
+  const query = useQueryState(defaults, !view);
+  const { filter, display, update, reset, revert } = query;
+  const changed = view ? query.edited : query.changed;
+  const { data: me } = useRead("member.me", {});
+  const own = Boolean(view?.owner && view.owner.id === me?.id);
   const edit = (next: Filter) => update({ filter: next });
   const full: Filter = scope ? { all: [scope, filter] } : filter;
   useCreateDefaults(full);
@@ -115,7 +129,12 @@ export function Browser({
   const visible: Filter = hiding.length ? { all: [full, ...hiding] } : full;
   /** 选值的菜单里，数量在这个范围内统计。 */
   const within: Filter = { all: [...(scope ? [scope] : []), ...hiding] };
-  const { items, total, error } = useIssues(visible, display.sort);
+  const { items: found, total, error } = useIssues(visible, display.sort);
+  const items = useMemo(() => {
+    if (!order || display.sort.length) return found;
+    const place = ({ identifier }: Issue) => order.indexOf(identifier);
+    return found.toSorted((a, b) => place(a) - place(b));
+  }, [found, order, display.sort]);
   const { data: everything } = useRead("issue.list", { filter: full, limit: 1 }, hiding.length > 0);
   const hidden = hiding.length > 0 && everything && total !== undefined && everything.total - total;
   // 看板留着空列时，列本身就是可放任务的地方。
@@ -126,8 +145,20 @@ export function Browser({
   const toggleFacets = () => setFacets(!facets);
 
   const filterButton = useRef<HTMLSpanElement>(null);
-  const saveButton = useRef<HTMLSpanElement>(null);
-  const own = scope && project;
+  // 从视图页新建时，打开列表就在存。
+  const [naming, setNaming] = useState(() => new URLSearchParams(location.search).has("save"));
+  const create = async (fields: Parameters<Parameters<typeof SaveViewForm>[0]["create"]>[0]) => {
+    const projects = view?.projects ?? (scope && project ? [project] : []);
+    const { view: saved } = await write("view.create", { ...fields, filter, display, projects });
+    setNaming(false);
+    navigate(project ? `/project/${project}/view/${saved.id}` : `/view/${saved.id}`);
+  };
+  const save = () =>
+    void attempt(async () => {
+      if (!view) return;
+      await write("view.update", { view: view.id, version: view.version, filter, display });
+      navigate(location.pathname, { replace: true });
+    });
   useKeys({
     f: () => openFilterMenu(filter, edit, filterButton.current, within),
     "shift+f": () => {
@@ -135,7 +166,8 @@ export function Browser({
       if (items.length) edit(filterOf({ mode, items: items.slice(0, -1) }));
     },
     "alt+shift+f": () => edit({ all: [] }),
-    "alt+v": () => changed && openSaveMenu({ filter, display }, saveButton.current, view, own),
+    "alt+v": () => setNaming(true),
+    "alt+s": () => changed && own && save(),
     "mod+b": () => update({ layout: display.layout === "board" ? "list" : "board" }),
     "mod+i": toggleFacets,
     "]": toggleFacets,
@@ -143,12 +175,18 @@ export function Browser({
 
   const openMore = (anchor: Element) => {
     const inProject = project && JSON.stringify({ filter: full, display: DISPLAY });
-    openMenu({
-      anchor,
+    const range = {
+      filter: full,
+      sort: display.sort,
+      ...(!changed && view && { view }),
+      ...(same(filter, { all: [] }) && !view && project && { project }),
+    };
+    const load = async () => ({
       placeholder: tr("更多操作", "More actions"),
       plain: true,
       items: [
-        ...more,
+        await scopeItem(range),
+        ...(await more(anchor)),
         {
           key: "copy",
           label: tr("复制链接", "Copy link"),
@@ -174,35 +212,47 @@ export function Browser({
         },
       ],
     });
+    void showMenu(load(), anchor);
   };
 
   return (
     <>
       <PageHeader
-        title={title}
+        title={
+          naming ? (
+            <SaveViewForm
+              name={() => wordsOf(filter)}
+              create={create}
+              close={() => setNaming(false)}
+            />
+          ) : (
+            title
+          )
+        }
         actions={
-          <>
-            {actions}
-            <IconButton
-              label={tr("更多操作", "More actions")}
-              onClick={(event) => openMore(event.currentTarget)}
-            >
-              <Ellipsis />
-            </IconButton>
-          </>
+          !naming && (
+            <>
+              {actions}
+              <IconButton
+                label={tr("更多操作", "More actions")}
+                onClick={(event) => openMore(event.currentTarget)}
+              >
+                <Ellipsis />
+              </IconButton>
+            </>
+          )
         }
         tabs={tabs}
         tools={
           <>
-            {changed && (
-              <span ref={saveButton}>
-                <IconButton
-                  label={tr("保存视图", "Save view")}
-                  onClick={(e) => openSaveMenu({ filter, display }, e.currentTarget, view, own)}
-                >
-                  <Save />
-                </IconButton>
-              </span>
+            {changed && !naming && (
+              <SaveViewButtons
+                own={own}
+                view={Boolean(view)}
+                reset={revert}
+                save={() => setNaming(true)}
+                update={save}
+              />
             )}
             <span ref={filterButton}>
               <FilterButton filter={filter} edit={edit} within={within} />
@@ -277,24 +327,3 @@ export function Browser({
     </>
   );
 }
-
-const openSaveMenu = (
-  { filter, display }: Query,
-  anchor: Anchor,
-  view: View | undefined,
-  project: string | undefined,
-) =>
-  openSaveViewMenu({
-    anchor,
-    view,
-    create: async (fields) => {
-      const projects = view?.projects ?? (project ? [project] : []);
-      const { view: saved } = await write("view.create", { ...fields, filter, display, projects });
-      navigate(project ? `/project/${project}/view/${saved.id}` : `/view/${saved.id}`);
-    },
-    update: async () => {
-      if (!view) return;
-      await write("view.update", { view: view.id, version: view.version, filter, display });
-      navigate(location.pathname, { replace: true });
-    },
-  });

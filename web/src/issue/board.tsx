@@ -5,10 +5,10 @@ import { tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
-import { openMenu } from "../ui/overlay.tsx";
+import type { Anchor } from "../ui/overlay.tsx";
 import type { useDrag } from "./drag.ts";
 import { AddToGroup, GroupCount, GroupMark, phaseOf, presetOf } from "./group.tsx";
-import { classOf, type Picking, Property, pointerOf } from "./row.tsx";
+import { classOf, onContextMenu, type Picking, Property, pointerOf } from "./row.tsx";
 import type { Section } from "./sections.ts";
 import { Signals } from "./signals.tsx";
 
@@ -23,6 +23,7 @@ export function Board({
   parentOf,
   collapsed,
   fold,
+  openMenu,
   project,
   shown,
   activeId,
@@ -41,6 +42,8 @@ export function Board({
   parentOf: (issue: Issue) => Issue | undefined;
   collapsed: ReadonlySet<string>;
   fold: (key: string) => void;
+  /** 列头的菜单。 */
+  openMenu: (section: Section, anchor: Anchor) => void;
   project: string | undefined;
   shown: ReadonlySet<string>;
   activeId: string | undefined;
@@ -56,7 +59,11 @@ export function Board({
   const folded = sections.filter(isHidden);
 
   const heading = (section: Section) => (
-    <h2 className="group" data-phase={phaseOf(section, groupBy)}>
+    <h2
+      className="group"
+      data-phase={phaseOf(section, groupBy)}
+      {...onContextMenu((anchor) => openMenu(section, anchor))}
+    >
       <GroupMark section={section} groupBy={groupBy} />
       <span className="truncate">{section.name}</span>
       <GroupCount section={section} />
@@ -64,19 +71,7 @@ export function Board({
       <IconButton
         label={tr(`${section.name}的操作`, `${section.name} actions`)}
         className="column-menu"
-        onClick={(event) =>
-          openMenu({
-            anchor: event.currentTarget,
-            placeholder: section.name,
-            items: [
-              {
-                key: "hide",
-                label: tr("隐藏这一列", "Hide column"),
-                run: () => update({ hiddenGroups: [...hidden, section.key ?? ""] }),
-              },
-            ],
-          })
-        }
+        onClick={(event) => openMenu(section, event.currentTarget)}
       >
         <Ellipsis />
       </IconButton>

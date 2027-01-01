@@ -1,6 +1,11 @@
-import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { ChevronDown, ChevronLeft } from "lucide-react";
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
+import { navigate } from "wouter/use-browser-location";
 import { tr } from "../lib/i18n.ts";
+import { goBack } from "../lib/returning.ts";
+import { type Anchor, openMenu, pointOf } from "./overlay.tsx";
+import { usePhone } from "./screen.ts";
 
 /** 第一行是标题与操作。有页签时，页签与筛选、显示占第二行。 */
 export function PageHeader({
@@ -41,23 +46,74 @@ export function Tabs({
   query = "",
 }: {
   label: string;
-  items: { href: string; name: string; exact?: boolean; count?: number | undefined }[];
+  items: {
+    href: string;
+    name: string;
+    exact?: boolean;
+    /** 同属这一项的其他地址。 */
+    also?: string[];
+    count?: number | undefined;
+    /** 右键菜单。 */
+    menu?: (anchor: Anchor) => unknown;
+  }[];
   /** 各页签共用的查询串，如 ?q=文字。 */
   query?: string;
 }) {
   const [location] = useLocation();
   const box = useRef<HTMLElement>(null);
+  const phone = usePhone();
   // 窄屏放不下时横向滚动，当前页签须看得见。
   useLayoutEffect(() => {
     const tab = box.current?.querySelector<HTMLElement>("[aria-current]");
     if (box.current && tab) box.current.scrollLeft = tab.offsetLeft - box.current.offsetLeft - 48;
   }, [location]);
+  const isCurrent = ({ href, exact, also }: (typeof items)[number]) =>
+    location === href ||
+    also?.includes(location) === true ||
+    (!exact && location.startsWith(`${href}/`));
+  if (phone && items.length > 1)
+    return (
+      <nav className="tabs" aria-label={label}>
+        <button
+          type="button"
+          onClick={(event) =>
+            openMenu({
+              anchor: event.currentTarget,
+              placeholder: label,
+              plain: true,
+              items: items.map((item) => ({
+                key: item.href,
+                label: item.name,
+                selected: isCurrent(item),
+                ...(item.count !== undefined && { hint: String(item.count) }),
+                run: () => navigate(item.href + query),
+              })),
+            })
+          }
+        >
+          {(items.find(isCurrent) ?? items[0])?.name}
+          <ChevronDown />
+        </button>
+      </nav>
+    );
   return (
     <nav ref={box} className="tabs" aria-label={label}>
-      {items.map(({ href, name, exact, count }) => {
-        const current = location === href || (!exact && location.startsWith(`${href}/`));
+      {items.map((item) => {
+        const { href, name, count, menu } = item;
+        const current = isCurrent(item);
         return (
-          <Link key={href} href={href + query} aria-current={current ? "page" : undefined}>
+          <Link
+            key={href}
+            href={href + query}
+            aria-current={current ? "page" : undefined}
+            {...(menu && {
+              onContextMenu: (event: MouseEvent) => {
+                if (event.shiftKey) return;
+                event.preventDefault();
+                menu(pointOf(event));
+              },
+            })}
+          >
             {name}
             {count !== undefined && <span className="count">{count}</span>}
           </Link>
@@ -140,6 +196,16 @@ export const Page = ({
 /** 页头里通往上级的链接。 */
 export const Crumbs = ({ children }: { children: ReactNode }) => (
   <nav className="crumbs" aria-label={tr("位置", "Breadcrumb")}>
+    <button
+      type="button"
+      className="icon crumb-back"
+      aria-label={tr("返回", "Back")}
+      onClick={({ currentTarget }) =>
+        goBack(currentTarget.parentElement?.querySelector("a")?.getAttribute("href") ?? "/")
+      }
+    >
+      <ChevronLeft />
+    </button>
     {children}
   </nav>
 );

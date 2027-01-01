@@ -10,11 +10,13 @@ import {
   ListFilter,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Link } from "wouter";
 import type { InboxReason, InboxTopic, Project } from "../../../src/contract/index.ts";
 import { laterMenu } from "../common/later.tsx";
 import { MarkdownLine } from "../common/markdown.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { issuePath } from "../lib/paths.ts";
 import { useStored } from "../lib/stored.ts";
 import { Thread } from "../project/discussion.tsx";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
@@ -58,6 +60,10 @@ const SYSTEM: Partial<Record<InboxReason, ReactNode>> = {
 };
 const keyOf = (topic: InboxTopic) =>
   (topic.issue ?? topic.discussion ?? topic.document ?? topic.projectUpdate)?.id;
+/** 答复改了之后要核对的任务。 */
+const affectedBy = ({ items }: InboxTopic) => [
+  ...new Map(items.flatMap(({ affects }) => affects).map((issue) => [issue.id, issue])).values(),
+];
 const idsOf = (topic: InboxTopic) => topic.items.map((item) => item.id);
 
 function titleOf(topic: InboxTopic, projects: Project[]) {
@@ -384,11 +390,20 @@ export function InboxPage() {
                           </>
                         )}
                       </span>
+                      {topic.unread > 1 && <span className="count">{topic.unread}</span>}
                       <Time at={latest.at} />
                     </span>
                   )}
                 </span>
               </button>
+              {affectedBy(topic).map((issue) => (
+                <Link key={issue.id} href={issuePath(issue)} className="topic-affected">
+                  <PhaseIcon phase={issue.phase} />
+                  <span className="truncate">
+                    {issue.identifier} {issue.title}
+                  </span>
+                </Link>
+              ))}
               <span className="topic-actions">{toolsOf(topic)}</span>
             </div>
           );

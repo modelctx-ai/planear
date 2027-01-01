@@ -2,7 +2,11 @@ import {
   AlarmClock,
   Archive,
   ArchiveRestore,
+  ArrowDown,
+  ArrowDownToLine,
   ArrowRight,
+  ArrowUp,
+  ArrowUpToLine,
   BadgeCheck,
   Ban,
   Calendar,
@@ -46,17 +50,19 @@ import { openVersions } from "../common/versions.tsx";
 import { read, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
+import { isEnded, isOpen } from "../lib/phase.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt, type Menu, openDialog, toast } from "../ui/overlay.tsx";
 import { remember, together } from "../ui/undo.ts";
-import { change, commit, common, isEnded, isOpen, latest, listOf, type Targets } from "./change.ts";
+import { change, commit, common, latest, listOf, type Targets } from "./change.ts";
 import { copies } from "./copies.ts";
 import { createIssue } from "./create.tsx";
 import { acceptDelivery, deliver, rejectDelivery, withdrawDelivery } from "./delivery.tsx";
 import { estimateMenu } from "./estimate.tsx";
+import { canMove, moveBy, type Step } from "./manual.ts";
 import {
   assigneeMenu,
   cycleMenu,
@@ -245,6 +251,19 @@ function undoTo(issues: Issue[], gone: Issue[], done: string) {
   });
   toast(done, false, { label: tr("撤销", "Undo"), run });
 }
+
+/** 手动排序的列表里才有。 */
+const move = <S extends Step>(step: S, name: string, icon: ReactNode, key: string) =>
+  ({
+    [`move-${step}`]: {
+      name,
+      icon,
+      keys: [key],
+      many: true,
+      when: canMove,
+      run: (issues: Issue[]) => attempt(async () => moveBy(issues, step)),
+    },
+  }) as Record<`move-${S}`, Action>;
 
 export const ACTIONS = {
   prompt: {
@@ -453,6 +472,11 @@ export const ACTIONS = {
     when: all((issue) => !isGone(issue) && !isEnded(issue.phase)),
     menu: oneMenu(duplicateMenu),
   },
+
+  ...move("top", tr("移到最前", "Move to top"), <ArrowUpToLine />, "alt+shift+ArrowUp"),
+  ...move("up", tr("上移", "Move up"), <ArrowUp />, "alt+ArrowUp"),
+  ...move("down", tr("下移", "Move down"), <ArrowDown />, "alt+ArrowDown"),
+  ...move("bottom", tr("移到最后", "Move to bottom"), <ArrowDownToLine />, "alt+shift+ArrowDown"),
 
   "copy-id": {
     name: tr("复制编号", "Copy ID"),

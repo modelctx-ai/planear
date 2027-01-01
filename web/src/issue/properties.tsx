@@ -99,24 +99,28 @@ export function Properties({ issue }: { issue: IssueDetail }) {
       )}
       <section className="values">
         <Value
+          id="status"
           name={tr("状态", "Status")}
           value={issue.status.name}
           icon={<PhaseIcon phase={issue.phase} />}
           menu={() => statusMenu(issue)}
         />
         <Value
+          id="priority"
           name={tr("优先级", "Priority")}
           value={issue.priority === "none" ? null : PRIORITIES[issue.priority]}
           icon={<PriorityIcon priority={issue.priority} />}
           menu={() => priorityMenu(issue)}
         />
         <Value
+          id="assignee"
           name={tr("经办人", "Assignee")}
           value={issue.assignee?.name}
           icon={<Avatar member={issue.assignee} />}
           menu={() => assigneeMenu(issue)}
         />
         <Value
+          id="due"
           name={tr("截止日期", "Due date")}
           value={issue.dueDate && shortDate(new Date(`${issue.dueDate}T00:00:00`))}
           icon={<Calendar />}
@@ -124,6 +128,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         />
         {estimated && (
           <Value
+            id="estimate"
             name={tr("预估", "Estimate")}
             value={issue.estimate ? pointsName(issue.estimate) : null}
             icon={<Triangle />}
@@ -131,6 +136,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
           />
         )}
         <Value
+          id="review"
           name={tr("验收方式", "Review mode")}
           value={reviewMode}
           icon={<BadgeCheck />}
@@ -139,6 +145,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
       </section>
       <section className="values">
         <Value
+          id="labels"
           name={tr("标签", "Labels")}
           value={issue.labels.map((label) => label.name).join(tr("、", ", ")) || null}
           icon={<Tag />}
@@ -149,12 +156,13 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         </Value>
       </section>
       <section className="values">
-        <Link href={`/project/${issue.projectKey}`}>
+        <Link href={`/project/${issue.projectKey}`} data-value="project">
           <ObjectIcon kind="project" of={project} />
           <span className="truncate">{project?.name ?? issue.projectKey}</span>
         </Link>
         {Boolean(issue.milestone || project?.milestones.length) && (
           <Value
+            id="milestone"
             name={tr("里程碑", "Milestone")}
             value={issue.milestone?.name}
             icon={<Milestone />}
@@ -163,6 +171,7 @@ export function Properties({ issue }: { issue: IssueDetail }) {
         )}
         {Boolean(issue.cycle || project?.team) && (
           <Value
+            id="cycle"
             name={tr("周期", "Cycle")}
             value={issue.cycle && cycleName(issue.cycle)}
             icon={<RefreshCw />}

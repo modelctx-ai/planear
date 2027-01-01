@@ -5,14 +5,17 @@ import type { Readers } from "./context.ts";
 import { sessionsById } from "./member.ts";
 import { topicOf, topicRefs, toTextSource } from "./topic.ts";
 
-/** 任务的描述不另存旧文，从修改记录中取。 */
-async function descriptionsBefore(db: Db, ref: string): Promise<TextRevision[]> {
-  const issue = await findIssue(db, ref);
+/** 任务的描述和给 Agent 的说明不另存旧文，从修改记录中取。 */
+async function changesOf(
+  db: Db,
+  field: "description" | "guidance",
+  where: { issue_id: string } | { project_id: string } | { type: "settings.updated" },
+): Promise<TextRevision[]> {
   const events = await db
     .selectFrom("event")
     .select(["payload", "session_id", "created_at"])
-    .where("issue_id", "=", issue.id)
-    .where("payload", "like", '%"description":[%')
+    .where((eb) => eb.and(where))
+    .where("payload", "like", `%"${field}":[%`)
     .orderBy("seq", "desc")
     .execute();
   const sessions = await sessionsById(
@@ -21,10 +24,11 @@ async function descriptionsBefore(db: Db, ref: string): Promise<TextRevision[]> 
   );
   return events.flatMap((event) => {
     const { changes } = JSON.parse(event.payload) as { changes?: Changes };
-    if (!changes?.description) return [];
+    const change = changes?.[field];
+    if (!change) return [];
     return {
       title: null,
-      body: String(changes.description[0]),
+      body: String(change[0]),
       replacedAt: event.created_at,
       by: sessions.get(event.session_id ?? "") ?? null,
     };
@@ -33,7 +37,10 @@ async function descriptionsBefore(db: Db, ref: string): Promise<TextRevision[]> 
 
 export const textReaders: Readers<"text.revisions" | "issue.references"> = {
   "text.revisions": async ({ db }, args) => {
-    if (/^iss_|^[a-z][a-z0-9]*-\d+$/i.test(args.id)) return descriptionsBefore(db, args.id);
+    if (/^iss_|^[a-z][a-z0-9]*-\d+$/i.test(args.id))
+      return changesOf(db, "description", { issue_id: (await findIssue(db, args.id)).id });
+    if (args.id === "workspace") return changesOf(db, "guidance", { type: "settings.updated" });
+    if (args.id.startsWith("prj_")) return changesOf(db, "guidance", { project_id: args.id });
     const rows = await db
       .selectFrom("text_revision")
       .selectAll()

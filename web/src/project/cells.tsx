@@ -1,3 +1,4 @@
+import { Link } from "wouter";
 import type {
   Priority,
   Project,
@@ -6,6 +7,7 @@ import type {
   ProjectState,
 } from "../../../src/contract/index.ts";
 import { useRead } from "../lib/api.ts";
+import { ago } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { HEALTH, PRIORITIES, PROJECT_STATES } from "../lib/names.ts";
 import { Avatar, LabelChip, Time } from "../ui/bits.tsx";
@@ -71,6 +73,30 @@ export const FieldButton = ({ project, field }: { project: Project; field: Proje
   </button>
 );
 
+/** 两周没有更新的淡显。从没写过动态的，点击去写。 */
+function Health({ project }: { project: Project }) {
+  const { health, lastUpdateAt } = project;
+  if (!health && !lastUpdateAt)
+    return (
+      <Link href={`/project/${project.key}?write`} className="muted silent">
+        {tr("无动态", "No updates")}
+      </Link>
+    );
+  const old = lastUpdateAt && Date.now() - Date.parse(lastUpdateAt) > 14 * 86_400_000;
+  return (
+    <button
+      type="button"
+      className={old ? "bare health-cell old" : "bare health-cell"}
+      title={[project.progress, lastUpdateAt && ago(new Date(lastUpdateAt))]
+        .filter(Boolean)
+        .join("\n")}
+      onClick={(event) => void showMenu(fieldMenu(project, "health"), event.currentTarget)}
+    >
+      <HealthIcon health={health} /> {valueName("health", health ?? "")}
+    </button>
+  );
+}
+
 export function Cell({ project, name }: { project: Project; name: ProjectProperty }) {
   switch (name) {
     case "identifier":
@@ -78,6 +104,7 @@ export function Cell({ project, name }: { project: Project; name: ProjectPropert
     case "progress":
       return <span className="muted">{project.progress}</span>;
     case "health":
+      return <Health project={project} />;
     case "priority":
     case "lead":
     case "team":

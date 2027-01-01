@@ -1,4 +1,5 @@
 import { Ellipsis, Plus } from "lucide-react";
+import { useState } from "react";
 import { Link } from "wouter";
 import type { Milestone, Project } from "../../../src/contract/index.ts";
 import { MarkdownField } from "../common/field.tsx";
@@ -6,21 +7,21 @@ import { write } from "../lib/api.ts";
 import { today } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { Ring, Time } from "../ui/bits.tsx";
-import { DateInput, IconButton } from "../ui/controls.tsx";
+import { AddLine, DateInput, IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
+import { isTouch } from "../ui/hold.ts";
 import { attempt, type MenuItem, openDialog, openMenu } from "../ui/overlay.tsx";
 
 /** 项目概览中的里程碑，按次序排列。点击查看其中的任务。 */
 export function Milestones({ project }: { project: Project }) {
   const { milestones } = project;
+  const [adding, setAdding] = useState(false);
+  const [dragged, setDragged] = useState<number | null>(null);
   return (
     <section>
       <h3>
         {tr("里程碑", "Milestones")}
-        <IconButton
-          label={tr("新建里程碑", "New milestone")}
-          onClick={() => editMilestone(project)}
-        >
+        <IconButton label={tr("新建里程碑", "New milestone")} onClick={() => setAdding(true)}>
           <Plus />
         </IconButton>
       </h3>
@@ -33,9 +34,40 @@ export function Milestones({ project }: { project: Project }) {
         const late =
           targetDate && targetDate < today() && completion.done < completion.total ? "late" : "";
         return (
-          <div key={milestone.id} className="milestone" title={milestone.description}>
+          // biome-ignore lint/a11y/noStaticElementInteractions: 键盘用户在「⋯」里上移、下移
+          <div
+            key={milestone.id}
+            className="milestone"
+            title={milestone.description}
+            draggable={!isTouch()}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = "move";
+              setDragged(index);
+            }}
+            onDragEnd={() => setDragged(null)}
+            onDragOver={(event) => {
+              if (dragged === null || dragged === index) return;
+              event.preventDefault();
+              event.currentTarget.dataset.drop = dragged < index ? "below" : "above";
+            }}
+            onDragLeave={({ currentTarget }) => delete currentTarget.dataset.drop}
+            onDrop={(event) => {
+              event.preventDefault();
+              delete event.currentTarget.dataset.drop;
+              const moved = dragged !== null && milestones[dragged];
+              if (moved)
+                void attempt(() =>
+                  write("milestone.update", {
+                    project: project.id,
+                    milestone: moved.id,
+                    position: index,
+                  }),
+                );
+            }}
+          >
             <Ring {...completion} />
             <Link
+              draggable={false}
               href={`/project/${project.key}/issues?q=${encodeURIComponent(JSON.stringify(query))}`}
               className="grow truncate"
             >
@@ -58,6 +90,14 @@ export function Milestones({ project }: { project: Project }) {
           </div>
         );
       })}
+      {adding && (
+        <AddLine
+          label={tr("里程碑名称", "Milestone name")}
+          autoFocus
+          add={(name) => write("milestone.create", { project: project.id, name })}
+          onLeave={() => setAdding(false)}
+        />
+      )}
     </section>
   );
 }
@@ -85,22 +125,20 @@ function openActions(project: Project, index: number, anchor: Element) {
   openMenu({ anchor, placeholder: milestone.name, items: items.filter((item) => item !== false) });
 }
 
-const editMilestone = (project: Project, milestone?: Milestone) =>
+const editMilestone = (project: Project, milestone: Milestone) =>
   openDialog(
     <Dialog
-      title={milestone ? tr("修改里程碑", "Edit milestone") : tr("新建里程碑", "New milestone")}
-      submit={milestone ? tr("保存", "Save") : tr("新建", "Create")}
-      onSubmit={(form) => {
-        const fields = {
+      title={tr("修改里程碑", "Edit milestone")}
+      submit={tr("保存", "Save")}
+      onSubmit={(form) =>
+        write("milestone.update", {
           project: project.id,
+          milestone: milestone.id,
           name: textOf(form, "name"),
           description: textOf(form, "description"),
           targetDate: textOf(form, "targetDate") || null,
-        };
-        return milestone
-          ? write("milestone.update", { ...fields, milestone: milestone.id })
-          : write("milestone.create", fields);
-      }}
+        })
+      }
     >
       <div className="pair">
         <input
@@ -109,13 +147,13 @@ const editMilestone = (project: Project, milestone?: Milestone) =>
           data-focus
           aria-label={tr("名称", "Name")}
           placeholder={tr("名称", "Name")}
-          defaultValue={milestone?.name}
+          defaultValue={milestone.name}
         />
         <DateInput
           name="targetDate"
           label={tr("目标日期", "Target date")}
           empty={tr("目标日期", "Target date")}
-          defaultValue={milestone?.targetDate ?? ""}
+          defaultValue={milestone.targetDate ?? ""}
         />
       </div>
       <MarkdownField
@@ -123,7 +161,7 @@ const editMilestone = (project: Project, milestone?: Milestone) =>
         rows={3}
         aria-label={tr("说明", "Description")}
         placeholder={tr("说明", "Description")}
-        defaultValue={milestone?.description}
+        defaultValue={milestone.description}
       />
     </Dialog>,
   );

@@ -20,6 +20,7 @@ import {
   daysName,
   filterOf,
   type Group,
+  groupOf,
   OTHER,
   operatorsOf,
   PICKS,
@@ -227,27 +228,32 @@ export const openValues = (
       };
     });
     const bySearch = field === "issue" || field === "parent";
-    const show = (current: Filter | null) => {
-      const choose = (value: string) => {
-        const next = toggled(current, field, value);
-        put(next);
-        // 任务靠搜索查找，选中即关闭。
-        if (!bySearch) show(next);
-      };
-      openMenu({
-        anchor,
-        placeholder: PICKS[field],
-        items: options.map(({ condition: whole, ...option }) => ({
-          ...option,
-          selected: whole
-            ? JSON.stringify(whole) === JSON.stringify(current)
-            : valuesOf(current).includes(option.key),
-          run: () => (whole ? put(whole) : choose(option.key)),
-        })),
-        ...(bySearch && { search: searchIssues((issue) => choose(issue.id)) }),
-      });
+    let current = condition;
+    const choose = (next: Filter | null) => {
+      current = next;
+      put(next);
     };
-    show(condition);
+    openMenu({
+      anchor,
+      placeholder: PICKS[field],
+      items: () =>
+        options.map(({ condition: whole, ...option }) => {
+          const selected = whole
+            ? JSON.stringify(whole) === JSON.stringify(current)
+            : valuesOf(current).includes(option.key);
+          return {
+            ...option,
+            selected,
+            // 可接着勾别的。任务靠搜索查找，选中即关闭。
+            stay: !bySearch,
+            run: () =>
+              choose(whole ? (selected ? null : whole) : toggled(current, field, option.key)),
+          };
+        }),
+      ...(bySearch && {
+        search: searchIssues((issue) => choose(toggled(current, field, issue.id))),
+      }),
+    });
   });
 
 /** 截止日期多为往后看，其余都是过去的事。 */
@@ -352,6 +358,24 @@ export function openRanges(condition: DateCondition, put: Put, anchor: Anchor) {
       run: () => key !== current && run[key](),
     })),
   });
+}
+
+/** 条件的文字，如「待办 · 前端」，用作视图的名称。 */
+export async function wordsOf(filter: Filter): Promise<string> {
+  const names = await Promise.all(
+    groupOf(filter).items.map(async (item) => {
+      if (!("field" in item) || !(item.field in PICKS)) return [];
+      const field = item.field as Pick;
+      const chosen = valuesOf(item);
+      if (["not_in", "none"].includes(item.op)) return [];
+      return (await optionsOf(field, chosen))
+        .filter(({ key, condition: whole }) =>
+          whole ? JSON.stringify(whole) === JSON.stringify(item) : chosen.includes(key),
+        )
+        .map(({ label }) => label);
+    }),
+  );
+  return names.flat().join(" · ");
 }
 
 const NAMED = ["phase", "priority", "assignee", "label", "project", "cycle", "milestone"] as const;

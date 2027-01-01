@@ -3,6 +3,7 @@ import { tr } from "../../../contract/locale.ts";
 import { activeClaim, loadClaim } from "../../read/claim.ts";
 import { loadIssueDetail } from "../../read/issue-detail.ts";
 import { loadProjectBrief } from "../../read/project.ts";
+import { guidanceFor } from "../../read/workspace.ts";
 import type { IssueRow } from "../../refs.ts";
 import { newId, type Row, type Tx } from "../../tx.ts";
 import { readIssueInbox } from "./inbox.ts";
@@ -14,6 +15,7 @@ export const claimOutcome = (tx: Tx, issue: IssueRow, claimId: string) => ({
     claim: await loadClaim(tx.db, claimId),
     issue: await loadIssueDetail(tx.db, issue.id, tx.now),
     project: await loadProjectBrief(tx.db, issue.project_id),
+    guidance: await guidanceFor(tx.db, issue.project_id),
   }),
 });
 

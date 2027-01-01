@@ -151,6 +151,3 @@ export function common<T>(issues: Targets, pickFrom: (issue: Issue) => T): T | u
   const [first, ...rest] = listOf(issues).map(pickFrom);
   return rest.every((value) => value === first) ? first : undefined;
 }
-
-export const isOpen = (phase: Issue["phase"]) => phase === "backlog" || phase === "todo";
-export const isEnded = (phase: Issue["phase"]) => phase === "done" || phase === "canceled";

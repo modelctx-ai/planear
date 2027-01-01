@@ -1,4 +1,4 @@
-import { Copy, Ellipsis, Replace, Waypoints } from "lucide-react";
+import { ArrowUpDown, Copy, Ellipsis, Replace, Waypoints } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 import type { Issue } from "../../../src/contract/index.ts";
 import { readCached } from "../lib/api.ts";
@@ -47,6 +47,11 @@ const LAYOUT: Entry[][] = [
       name: tr("关系", "Relations"),
       icon: <Waypoints />,
       of: ["parent", "blocked-by", "blocks", "related", "duplicate"],
+    },
+    {
+      name: tr("移动", "Move"),
+      icon: <ArrowUpDown />,
+      of: ["move-top", "move-up", "move-down", "move-bottom"],
     },
   ],
   [
@@ -154,8 +159,23 @@ export function currentCommands(): { name: string; load: () => Promise<MenuItem[
   };
 }
 
+/** 行和属性栏里没有对应位置的，始终在上方居中。 */
+const CENTERED: ReadonlySet<ActionId> = new Set<ActionId>([
+  "due",
+  "remind",
+  "parent",
+  "blocked-by",
+  "blocks",
+  "related",
+  "duplicate",
+]);
+
 /** 对 issues 生效的快捷键。为空时不占用按键。 */
-export function useIssueKeys(issues: Issue[], anchorOf: () => Anchor = () => null) {
+export function useIssueKeys(
+  issues: Issue[],
+  /** 菜单贴着哪里，没有对应位置的居中。 */
+  anchorOf: (id: ActionId) => Anchor = () => null,
+) {
   useEffect(() => {
     current = issues;
     return () => {
@@ -167,7 +187,7 @@ export function useIssueKeys(issues: Issue[], anchorOf: () => Anchor = () => nul
       key,
       () => {
         const action = actionOf(id);
-        const go = () => perform(id, issues, anchorOf());
+        const go = () => perform(id, issues, CENTERED.has(id) ? null : anchorOf(id));
         if (issues.length > 1 && !action.many) return go();
         // 只看任务自身的立即执行，紧接着输入的字才不会丢；复制也要在按键的当下决定是否接管。
         if (action.many !== "project" && !action.given)

@@ -35,6 +35,7 @@ import { shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES } from "../lib/names.ts";
 import { issuePath } from "../lib/paths.ts";
+import { isOpen } from "../lib/phase.ts";
 import { createProject } from "../project/create.tsx";
 import { Avatar, Dot, labelColor } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
@@ -51,7 +52,6 @@ import {
   showMenu,
   toast,
 } from "../ui/overlay.tsx";
-import { isOpen } from "./change.ts";
 import type { Content } from "./content-fields.tsx";
 import { chooseEstimate, pointsName, useEstimated } from "./estimate.tsx";
 import { issueMenu } from "./pick.tsx";
@@ -392,7 +392,7 @@ function CreateIssue({
     const [name, body] = [textOf(form, "title"), textOf(form, "description")];
     if (!name && !body && !criteria.trim()) return;
     void attempt(async () => {
-      await saveDraft({
+      const id = await saveDraft({
         ...(from.current && { draft: from.current }),
         kind: "issue",
         project: project.id,
@@ -400,10 +400,17 @@ function CreateIssue({
         body,
         fields: values(),
       });
-      toast(tr("已存为草稿", "Saved as draft"));
+      toast(tr("已存为草稿", "Saved as draft"), false, {
+        label: tr("打开", "Open"),
+        run: () =>
+          void attempt(async () => {
+            const saved = (await read("draft.list", {})).find((own) => own.id === id);
+            if (saved) await createIssue({ draft: saved });
+          }),
+      });
     });
   };
-  const send = async (form: FormData) => {
+  const send = async (form: FormData, openIt: boolean) => {
     const { issue } = await write("issue.create", {
       project: project.id,
       title: textOf(form, "title"),
@@ -412,6 +419,7 @@ function CreateIssue({
       ...(from.current && { draft: from.current }),
     });
     localStorage.setItem(LAST, project.id);
+    if (openIt) return navigate(issuePath(issue));
     toast(
       tr(`已新建 ${issue.identifier}`, `Created ${issue.identifier}`),
       false,
@@ -614,7 +622,7 @@ function CreateIssue({
 }
 
 /** 单选组内换选时，去掉同组的其他标签。 */
-function relabel(
+export function relabel(
   now: LabelRef[],
   all: Awaited<ReturnType<typeof read<"label.list">>>,
   added: string[],

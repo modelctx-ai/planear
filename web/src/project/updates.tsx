@@ -1,13 +1,14 @@
+import { useEffect, useState } from "react";
 import type { Filter, Project, ProjectHealth } from "../../../src/contract/index.ts";
 import { Post } from "../common/comments.tsx";
 import { MarkdownField } from "../common/field.tsx";
 import { read, useRead, write } from "../lib/api.ts";
-import { dateOf } from "../lib/date.ts";
+import { dateOf, shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { HEALTH, UNFINISHED } from "../lib/names.ts";
-import { Dialog, textOf } from "../ui/dialog.tsx";
+import { textOf } from "../ui/dialog.tsx";
 import { HealthIcon } from "../ui/icons.tsx";
-import { attempt, openDialog } from "../ui/overlay.tsx";
+import { attempt } from "../ui/overlay.tsx";
 
 /** 项目动态：写明健康度、现状和进展，最近的在前。 */
 
@@ -35,22 +36,78 @@ async function changesOf(project: Project): Promise<string> {
   return written.filter(Boolean).join("\n\n");
 }
 
-export const writeUpdate = (project: Project) =>
-  attempt(async () => openUpdate(project, await changesOf(project)));
+interface Draft {
+  health: ProjectHealth;
+  progress: string;
+  body: string;
+}
+const draftKey = (project: string) => `update-draft:${project}`;
+const draftOf = (project: string): Draft | null =>
+  JSON.parse(localStorage.getItem(draftKey(project)) ?? "null");
 
-const openUpdate = (project: Project, changes: string) =>
-  openDialog(
-    <Dialog
-      title={tr("发布动态", "Post update")}
-      submit={tr("发布", "Post")}
-      onSubmit={(form) => {
-        const progress = textOf(form, "progress");
-        return write("project_update.create", {
-          project: project.id,
-          health: textOf(form, "health") as ProjectHealth,
-          ...(progress && { progress }),
-          body: textOf(form, "body"),
-        });
+/** 上次动态以来完成比例的变化，如「1月3日起 14% → 33%」。 */
+function useGrowth(project: Project): string | null {
+  const { data } = useRead("progress.chart", { project: project.id });
+  const since = project.lastUpdateAt && dateOf(new Date(project.lastUpdateAt));
+  const now = data?.days.at(-1);
+  const then = since ? data?.days.findLast(({ day }) => day <= since) : data?.days[0];
+  if (!now?.total || !then) return null;
+  const share = ({ done, total }: typeof now) => (total ? Math.floor((done / total) * 100) : 0);
+  const day = shortDate(new Date(`${since ?? then.day}T00:00:00`));
+  return tr(
+    `${day}起 ${share(then)}% → ${share(now)}%`,
+    `${share(then)}% → ${share(now)}% since ${day}`,
+  );
+}
+
+/** 就地写一条动态。收起后写过的内容留在本浏览器，发布后清除。 */
+export function WriteUpdate({ project, onClose }: { project: Project; onClose: () => void }) {
+  const [start, setStart] = useState(() => draftOf(project.id));
+  const growth = useGrowth(project);
+  const { health, progress } = project;
+  const ready = start !== null;
+  // 只在打开时取一次，写的过程中不再覆盖
+  useEffect(() => {
+    if (ready) return;
+    const open = (body: string) =>
+      setStart({ health: health ?? "on_track", progress: progress ?? "", body });
+    changesOf(project).then(open, () => open(""));
+  }, []);
+  if (!start) return null;
+  const valuesOf = (element: HTMLFormElement): Draft => {
+    const form = new FormData(element);
+    return {
+      health: textOf(form, "health") as ProjectHealth,
+      progress: textOf(form, "progress"),
+      body: textOf(form, "body"),
+    };
+  };
+  return (
+    <form
+      className="write-update"
+      onInput={({ currentTarget }) =>
+        localStorage.setItem(draftKey(project.id), JSON.stringify(valuesOf(currentTarget)))
+      }
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+        if (event.key === "Escape") onClose();
+        else if (event.key === "Enter" && (event.metaKey || event.ctrlKey))
+          event.currentTarget.requestSubmit();
+      }}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const { body, progress, health } = valuesOf(event.currentTarget);
+        const posted = await attempt(() =>
+          write("project_update.create", {
+            project: project.id,
+            health,
+            ...(progress && { progress }),
+            body: growth ? `${body}\n\n${growth}` : body,
+          }),
+        );
+        if (!posted) return;
+        localStorage.removeItem(draftKey(project.id));
+        onClose();
       }}
     >
       <fieldset className="pills" aria-label={tr("健康度", "Health")}>
@@ -61,7 +118,7 @@ const openUpdate = (project: Project, changes: string) =>
               name="health"
               value={health}
               required
-              defaultChecked={health === (project.health ?? "on_track")}
+              defaultChecked={health === start.health}
             />
             <HealthIcon health={health} /> {HEALTH[health]}
           </label>
@@ -71,19 +128,30 @@ const openUpdate = (project: Project, changes: string) =>
         name="progress"
         aria-label={tr("一句话现状", "Status in one sentence")}
         placeholder={tr("一句话现状", "Status in one sentence")}
-        defaultValue={project.progress ?? ""}
+        defaultValue={start.progress}
       />
       <MarkdownField
         name="body"
         required
-        data-focus
-        rows={10}
-        defaultValue={changes}
+        autoFocus
+        rows={8}
+        defaultValue={start.body}
         aria-label={tr("进展、风险和接下来要做的", "Progress, risks and what comes next")}
         placeholder={tr("进展、风险和接下来要做的", "Progress, risks and what comes next")}
       />
-    </Dialog>,
+      <footer>
+        <span className="muted">{growth}</span>
+        <span className="grow" />
+        <button type="button" className="quiet" onClick={onClose}>
+          {tr("取消", "Cancel")}
+        </button>
+        <button type="submit" className="primary">
+          {tr("发布", "Post")}
+        </button>
+      </footer>
+    </form>
   );
+}
 
 export function ProjectUpdates({ project }: { project: Project }) {
   const { data } = useRead("project_update.list", { project: project.id, limit: 50 });

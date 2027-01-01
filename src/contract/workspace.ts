@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { type Definition, define, text } from "./define.ts";
 import { tr } from "./locale.ts";
+import { Guidance } from "./types.ts";
 
 export const Workspace = z.object({
   name: z.string(),
@@ -22,19 +23,21 @@ export const Workspace = z.object({
         "Archive closed issues and projects after this many months without activity. null means never",
       ),
     ),
+  guidance: Guidance,
 });
 export type Workspace = z.infer<typeof Workspace>;
 
 export const workspaceOperations = {
   "workspace.update": define(
     tr(
-      "修改工作空间名称、时区或自动归档的时间",
-      "Change the workspace name, time zone or how soon closed work is archived",
+      "修改工作空间名称、时区、自动归档的时间，或给 Agent 的说明。说明只有人能修改",
+      "Change the workspace name, time zone, how soon closed work is archived, or the guidance for agents. Only a human can change the guidance",
     ),
     z.object({
       name: text.optional(),
       timeZone: text.optional(),
       archiveMonths: z.number().int().min(1).max(12).nullable().optional(),
+      guidance: Guidance.optional(),
     }),
     z.object({ workspace: Workspace }),
   ),

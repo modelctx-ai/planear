@@ -178,10 +178,10 @@ test("筛选、保存视图，再次打开结果相同", async (t) => {
   const shown = () => page.locator("[data-issue]").count();
   assert.equal(await shown(), 5);
 
-  await page.getByRole("button", { name: "保存视图" }).click();
-  await page.getByRole("option", { name: "保存为视图" }).click();
+  await page.getByRole("button", { name: "存为视图" }).click();
+  // 名称按条件先填好。
+  assert.equal(await page.getByLabel("名称").inputValue(), "领域 / 搜索");
   await page.getByLabel("名称").fill("跨项目搜索");
-  await page.getByLabel("共享").check();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByRole("heading", { name: "跨项目搜索" }).waitFor();
   await card(page, "API-7").waitFor();
@@ -315,13 +315,14 @@ test("显示选项：嵌套子任务、隐藏已结束，存入视图后原样�
   // WEB-42 的父任务在另一组，淡显在它上方。
   assert.match((await page.locator(".row.context").textContent()) ?? "", /WEB-40/);
 
-  await page.getByRole("button", { name: "保存视图" }).click();
-  await page.getByRole("option", { name: "保存为视图" }).click();
+  await page.keyboard.press("Alt+v");
   await page.getByLabel("名称").fill("按层级");
+  await page.getByLabel("仅自己可见").check();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.waitForURL(/\/view\//);
   await page.locator(".row.context").waitFor();
   const view = (await world.as("lead").read("view.list", {})).find((v) => v.name === "按层级");
+  assert.equal(view?.visibility, "private");
   assert.deepEqual(view?.display.subGroupBy, { field: "priority" });
   assert.deepEqual([view?.display.ended, view?.display.nested], ["none", true]);
   assert.ok(view?.display.properties?.includes("creator"));
@@ -349,11 +350,14 @@ test("设置：标签、项目状态与工作空间", async (t) => {
   await group.getByLabel("新标签").fill("安卓");
   await page.keyboard.press("Enter");
   await group.locator('input[value="安卓"]').waitFor();
-  await group.getByRole("button", { name: "停用" }).click();
-  await group.getByRole("button", { name: "启用" }).waitFor();
+  const actions = group.getByRole("button", { name: "安卓的操作" });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "停用" }).click();
+  await group.locator(".disabled").waitFor();
   const label = (await lead.read("label.list", {})).find((l) => l.name === "安卓");
   assert.deepEqual([label?.group?.name, label?.disabled], ["平台", true]);
-  await group.getByRole("button", { name: "移动安卓" }).click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "移到组" }).click();
   await page.getByRole("option", { name: "未分组" }).click();
   await group.locator('input[value="安卓"]').waitFor({ state: "detached" });
   const moved = (await lead.read("label.list", {})).find((l) => l.name === "安卓");
@@ -380,9 +384,11 @@ test("设置：标签、项目状态与工作空间", async (t) => {
 
 test("项目：改健康度、看板拖动、时间线，选项下次沿用", async (t) => {
   const { app, world, page } = await openApp(t, browser);
+  const { version } = await world.as("lead").read("project.get", { project: "WEB" });
+  await world.as("lead").do("project.update", { project: "WEB", version, health: "on_track" });
   await page.goto(`${app.url}/projects`);
   const project = page.locator('[data-project="WEB"]');
-  await project.getByRole("button", { name: "未填写健康度" }).click();
+  await project.getByRole("button", { name: "正常" }).click();
   await page.getByRole("option", { name: "有风险" }).click();
   await project.getByRole("img", { name: "有风险" }).waitFor();
   const show = async (layout: string) => {
@@ -457,7 +463,11 @@ test("草稿：评论自动保存，关闭新建任务时保存，发出后消�
   await page.getByRole("link", { name: "草稿" }).click();
   await page.getByRole("button", { name: "补充埋点" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "新建任务" }).click();
-  await page.getByRole("button", { name: "打开" }).click();
+  await page
+    .getByText(/^已新建/)
+    .locator("..")
+    .getByRole("button", { name: "打开" })
+    .click();
   await page.getByRole("heading", { name: "补充埋点" }).waitFor();
   const created = await world.issue(page.url().split("/").at(-1) ?? "");
   assert.equal(created.priority, "high");
@@ -498,8 +508,8 @@ test("团队与周期：新建团队、加入项目、排入周期、结束时�
   await page.getByRole("dialog").getByLabel("短码").fill("fe");
   await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
   await page.waitForURL(/\/team\/FE$/);
-  await page.getByRole("link", { name: "周期", exact: true }).click();
-  await page.getByRole("button", { name: "新建周期" }).click();
+  await page.locator(".tabs").getByRole("link", { name: "周期" }).click();
+  await page.locator(".empty").getByRole("button", { name: "新建周期" }).click();
   await page.locator('[data-cycle="1"]').waitFor();
 
   await page.goto(`${app.url}/project/WEB`);
@@ -530,9 +540,8 @@ test("里程碑与项目标签：概览中新建，任务归入后按里程碑�
   const { app, world, page } = await openApp(t, browser);
   await page.goto(`${app.url}/project/WEB`);
   await page.getByRole("button", { name: "新建里程碑" }).click();
-  await page.getByRole("dialog").getByLabel("名称").fill("公测");
-  await page.getByRole("dialog").getByLabel("目标日期").fill("2027-02-01");
-  await page.getByRole("dialog").getByRole("button", { name: "新建" }).click();
+  await page.getByLabel("里程碑名称").fill("公测");
+  await page.keyboard.press("Enter");
   await page.locator(".milestone", { hasText: "公测" }).waitFor();
   const [label] = await world.as("lead").read("label.list", {});
   assert.ok(label);
@@ -556,19 +565,17 @@ test("项目视图：筛选后保存，修改后更新，收藏进侧栏", async
   await page.getByRole("option", { name: "负责人" }).click();
   await page.getByRole("option", { name: "无负责人" }).click();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "保存视图" }).click();
-  await page.getByRole("option", { name: "保存为视图" }).click();
-  await page.getByRole("dialog").getByLabel("名称").fill("没人负责");
-  await page.getByRole("dialog").getByRole("button", { name: "保存" }).click();
+  await page.getByRole("button", { name: "存为视图" }).click();
+  await page.getByLabel("名称").fill("没人负责");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.waitForURL(/\/projects\/pvw_/);
   await page.getByRole("button", { name: /^收藏 / }).click();
   await page.locator(".sidebar").getByRole("link", { name: "没人负责" }).waitFor();
   await page.getByRole("button", { name: "显示", exact: true }).click();
   await page.getByRole("button", { name: "看板", exact: true }).click();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "保存视图" }).click();
-  await page.getByRole("option", { name: "更新“没人负责”" }).click();
-  await page.getByRole("button", { name: "保存视图" }).waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "更新", exact: true }).click();
+  await page.getByRole("button", { name: "更新", exact: true }).waitFor({ state: "detached" });
   const [view] = await world.as("lead").read("project_view.list", {});
   assert.deepEqual([view?.filter.lead, view?.display.layout], [["none"], "board"]);
 });
@@ -842,8 +849,7 @@ test("筛选：多个标签、或、嵌套与相对日期，存成视图后服�
   await option("5 天后");
   await shows("WEB-41", "WEB-42", "API-8");
 
-  await page.getByRole("button", { name: "保存视图" }).click();
-  await option("保存为视图");
+  await page.getByRole("button", { name: "存为视图" }).click();
   await page.getByLabel("名称").fill("临期");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByRole("heading", { name: "临期" }).waitFor();
@@ -911,6 +917,7 @@ test("Agent 建的复杂视图可在网页逐项修改", async (t) => {
   await page.keyboard.press("Escape");
   await chip("具体状态").getByRole("button", { name: "Agent" }).click();
   await option("人");
+  await page.keyboard.press("Escape");
   await chip("具体状态").getByRole("button", { name: "不是" }).click();
   await chip("父任务").getByRole("button", { name: "WEB-40" }).click();
   await page.getByRole("combobox", { name: "父任务" }).fill("API-8");
@@ -925,8 +932,7 @@ test("Agent 建的复杂视图可在网页逐项修改", async (t) => {
   for (const text of ["会话", "答复对象", "仅归档"]) {
     await chip(text).getByRole("button", { name: "移除条件" }).click();
   }
-  await page.getByRole("button", { name: "保存视图" }).click();
-  await option("更新");
+  await page.getByRole("button", { name: "更新", exact: true }).click();
   await page.waitForURL(`${app.url}/view/${created.view.id}`);
   const { filter } = await world.as("lead").read("view.get", { view: created.view.id });
   const { labels } = await world.issue("WEB-45");
@@ -1163,7 +1169,7 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
   const reply = page.getByRole("textbox", { name: "评论" });
   assert.equal(await paste(reply, doc, `<a href="${doc}">支付方案 [v2] - 飞书云文档</a>`), false);
   assert.equal(await reply.inputValue(), `[支付方案 \\[v2\\]](${doc})`);
-  for (const html of [`<a href="${doc}">${doc}</a>`, `先看 <a href="${doc}">支付方案</a>`, ""])
+  for (const html of [`<a href="${doc}">${doc}</a>`, ""])
     assert.equal(await paste(reply, doc, html), true);
   await reply.press("ControlOrMeta+z");
   assert.equal(await reply.inputValue(), "");

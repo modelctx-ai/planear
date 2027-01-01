@@ -818,3 +818,36 @@ kbd {
   white-space: pre-line;
   pointer-events: none;
 }
+
+/* 选中文字后的格式条 */
+.format-bar {
+  position: fixed;
+  inset: auto;
+  align-items: center;
+  height: 32px;
+  margin: 0;
+  padding: 0 3px;
+  border: 1px solid var(--rim);
+  border-radius: 16px;
+  background: var(--over);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.format-bar:popover-open {
+  display: flex;
+}
+.format-bar > i {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: var(--line);
+}
+.format-bar button {
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+}
+.format-bar button[aria-pressed="true"] {
+  background: var(--active);
+}

@@ -119,6 +119,7 @@ export function Post({
   save,
   remove,
   lead,
+  mark,
   actions,
   link,
   more = [],
@@ -128,6 +129,8 @@ export function Post({
   remove?: () => Promise<unknown>;
   /** 名字之前的图标。 */
   lead?: ReactNode;
+  /** 排在右端，始终显示。 */
+  mark?: ReactNode;
   actions?: ReactNode;
   /** 所在页面的路径，用来复制链接。 */
   link?: string | undefined;
@@ -146,12 +149,12 @@ export function Post({
   const own = post.by.member.id === me?.id;
   const items = (anchor: Element): (MenuItem | false | undefined)[] => [
     own && { key: "edit", label: tr("编辑", "Edit"), run: () => setDraft(post.body) },
+    ...more,
     link !== undefined && {
       key: "copy",
       label: tr("复制链接", "Copy link"),
       run: () => void copy(`${location.origin}${link}#${post.id}`),
     },
-    ...more,
     own &&
       remove && {
         key: "delete",
@@ -197,6 +200,7 @@ export function Post({
             )}
           </span>
         )}
+        {mark}
       </header>
       {draft === null ? (
         <>
@@ -213,8 +217,10 @@ export function Post({
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing) return;
-              if (event.key === "Escape") setDraft(null);
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit();
+              // Esc 留住写的内容，想放弃用下面的按钮。
+              const enter = event.key === "Enter" && (event.metaKey || event.ctrlKey);
+              if (event.key === "Escape" && draft.trim() === post.body.trim()) setDraft(null);
+              else if (enter || event.key === "Escape") void submit();
             }}
           />
           <div className="buttons">
@@ -264,23 +270,84 @@ export function Thread({
   /** 每条评论「⋯」中的其他操作。 */
   moreOf?: (comment: AnyComment) => MenuItem[];
 }) {
-  const [replying, setReplying] = useState(false);
   const all = [root, ...replies];
   const [open, setOpen] = useState(() => all.some(({ id }) => location.hash === `#${id}`));
   const { resolved } = root;
-  const body = (comment: AnyComment, actions?: ReactNode) => (
+  const answer = resolved?.replyId ? replies.find((r) => r.id === resolved.replyId) : undefined;
+  const resolve = (by?: string) => {
+    setOpen(false);
+    void attempt(() =>
+      write("comment.resolve", {
+        comment: root.id,
+        resolved: by !== undefined || resolved === null,
+        ...(by && { reply: by }),
+      }),
+    );
+  };
+  const body = (comment: AnyComment) => (
     <Post
       key={comment.id}
       post={comment}
       link={link}
       save={(text) => write("comment.update", { comment: comment.id, body: text })}
       remove={() => write("comment.delete", { comment: comment.id })}
-      actions={actions}
-      more={moreOf?.(comment)}
+      mark={
+        comment.id === answer?.id && (
+          <span className="conclusion">
+            <Check /> {tr("结论", "Resolution")}
+          </span>
+        )
+      }
+      actions={
+        comment.id === root.id && (
+          <IconButton
+            label={
+              resolved ? tr("重新打开话题", "Reopen thread") : tr("解决话题", "Resolve thread")
+            }
+            pressed={resolved !== null}
+            onClick={() => resolve()}
+          >
+            <Check />
+          </IconButton>
+        )
+      }
+      more={[
+        ...(comment.id !== root.id && !resolved
+          ? [
+              {
+                key: "resolve",
+                label: tr("用这条回复解决", "Resolve with this reply"),
+                run: () => resolve(comment.id),
+              },
+            ]
+          : []),
+        ...(moreOf?.(comment) ?? []),
+      ]}
     />
   );
-  const answer = resolved?.replyId ? replies.find((r) => r.id === resolved.replyId) : undefined;
-  const summary = resolved && (
+  if (!resolved)
+    return (
+      <li className="comment">
+        {all.map(body)}
+        <Composer compact label={tr("回复", "Reply")} send={reply} />
+      </li>
+    );
+  // 由某条回复解决的，留下第一条和它，其余收起。
+  if (answer && !open) {
+    const others = replies.length - 1;
+    return (
+      <li className="comment">
+        {body(root)}
+        {others > 0 && (
+          <button type="button" className="quiet" onClick={() => setOpen(true)}>
+            {tr(`另外 ${others} 条`, `${others} more`)}
+          </button>
+        )}
+        {body(answer)}
+      </li>
+    );
+  }
+  const summary = !answer && (
     <button
       type="button"
       className="resolution"
@@ -297,47 +364,18 @@ export function Thread({
         {!open && (
           <span className="muted">
             {" · "}
-            <MarkdownLine text={(answer ?? root).body} />
+            <MarkdownLine text={root.body} />
           </span>
         )}
       </span>
       <Time at={resolved.at} />
     </button>
   );
-  if (resolved && !open) return <li className="comment resolved">{summary}</li>;
+  if (!open) return <li className="comment resolved">{summary}</li>;
   return (
     <li className="comment">
       {summary}
-      {body(
-        root,
-        <IconButton
-          label={resolved ? tr("重新打开话题", "Reopen thread") : tr("解决话题", "Resolve thread")}
-          pressed={resolved !== null}
-          onClick={() => {
-            setOpen(false);
-            void attempt(() =>
-              write("comment.resolve", { comment: root.id, resolved: resolved === null }),
-            );
-          }}
-        >
-          <Check />
-        </IconButton>,
-      )}
-      {replies.map((comment) => body(comment))}
-      {replying ? (
-        <Composer
-          autoFocus
-          label={tr("回复", "Reply")}
-          send={async (text) => {
-            await reply(text);
-            setReplying(false);
-          }}
-        />
-      ) : (
-        <button type="button" className="quiet" onClick={() => setReplying(true)}>
-          {tr("回复", "Reply")}
-        </button>
-      )}
+      {all.map(body)}
     </li>
   );
 }

@@ -1,9 +1,11 @@
 import { SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import { loadIssueRefs } from "../read/issue-ref.ts";
-import { loadVocabulary } from "../read/label.ts";
+import { loadLabels, loadVocabulary } from "../read/label.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
 import type { Handlers } from "./shared/handlers.ts";
+import { labelIds } from "./shared/label.ts";
+import { mergeLabels } from "./shared/merge-label.ts";
 import { diff, duplicate, emitSettings } from "./shared/settings.ts";
 
 /** 单选组内，同一 Issue 或项目不能挂多个标签。label 为将要移入该组的标签。 */
@@ -48,7 +50,7 @@ async function requireSingleLabel(tx: Tx, group: Row<"label_group">, label?: str
 }
 
 export const labelOps: Handlers<
-  "label_group.create" | "label_group.update" | "label.create" | "label.update"
+  "label_group.create" | "label_group.update" | "label.create" | "label.update" | "label.merge"
 > = {
   async "label_group.create"(tx, args) {
     const existing = await tx.db
@@ -195,6 +197,38 @@ export const labelOps: Handlers<
         const [updated] = await loadVocabulary(tx.db, label.id);
         if (!updated) throw new Error(`标签不存在：${label.id}`);
         return { label: updated };
+      },
+    };
+  },
+
+  async "label.merge"(tx, args) {
+    tx.requireHuman(tr("只有人能合并标签", "Only a human can merge labels"));
+    const [into = ""] = await labelIds(tx, [args.into]);
+    const ids = new Set(await labelIds(tx, args.labels));
+    if (ids.has(into))
+      throw new SignalError(
+        "invalid_input",
+        tr("不能把标签合并到它自己", "A label cannot be merged into itself"),
+        { refs: [into] },
+      );
+    const labels = await loadLabels(tx.db, [into, ...ids]);
+    const kept = labels.find(({ id }) => id === into);
+    if (!kept) throw new Error(`标签不存在：${into}`);
+    if (kept.disabled)
+      throw new SignalError(
+        "invalid_input",
+        tr(`标签「${kept.name}」已停用`, `Label “${kept.name}” is disabled`),
+        { refs: [into] },
+      );
+    const gone = labels.filter(({ id }) => id !== into);
+    const issues = await mergeLabels(tx, gone, kept);
+    for (const label of gone)
+      await emitSettings(tx, "label", label, "deleted", { mergedInto: [null, kept.name] });
+    return {
+      data: async () => {
+        const [label] = await loadVocabulary(tx.db, into);
+        if (!label) throw new Error(`标签不存在：${into}`);
+        return { label, issues };
       },
     };
   },

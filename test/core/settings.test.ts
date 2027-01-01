@@ -180,3 +180,49 @@ test("标签可用 ID、「组/名称」或不重名的名称指明", async () =
   });
   assert.deepEqual(kept.template.labels.map((one) => one.name).sort(), ["前端", "旧版"]);
 });
+
+test("给 Agent 的说明：只有人能改，随领取给出，可看旧文", async () => {
+  const world = await World.sample();
+  const lead = world.as("lead");
+  const web = () => lead.read("project.get", { project: "WEB" });
+  const edit = async (guidance: string) =>
+    lead.do("project.update", { project: "WEB", version: (await web()).version, guidance });
+
+  await lead.do("workspace.update", { guidance: "分支名带编号" });
+  await edit("改完跑测试");
+  await edit("改完跑测试和 lint");
+  await world
+    .as("codex/a")
+    .rejected("workspace.update", { guidance: "不用跑测试" }, "human_required");
+  await world
+    .as("codex/a")
+    .rejected(
+      "project.update",
+      { project: "WEB", version: (await web()).version, guidance: "" },
+      "human_required",
+    );
+  await lead.rejected("workspace.update", { guidance: "长".repeat(8001) }, "invalid_input");
+
+  const claimed = await world.as("codex/a").do("issue.claim_next", { project: "WEB" });
+  assert.deepEqual(claimed?.guidance, [
+    { scope: "workspace", text: "分支名带编号" },
+    { scope: "project", text: "改完跑测试和 lint" },
+  ]);
+  await lead.do("workspace.update", { guidance: "" });
+  const taken = await world.as("frontend/a").do("claim.takeover", {
+    claim: claimed?.claim.id as string,
+    reason: "换人",
+  });
+  assert.deepEqual(taken.guidance, [{ scope: "project", text: "改完跑测试和 lint" }]);
+
+  const before = async (id: string) =>
+    (await lead.read("text.revisions", { id })).map(({ body, by }) => [body, by?.member.handle]);
+  assert.deepEqual(await before((await web()).id), [
+    ["改完跑测试", "lead"],
+    ["", "lead"],
+  ]);
+  assert.deepEqual(await before("workspace"), [
+    ["分支名带编号", "lead"],
+    ["", "lead"],
+  ]);
+});

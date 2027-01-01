@@ -122,7 +122,6 @@ test("评论：表情、回复、解决后收起、删除；粘贴图片写进�
   await thread.getByRole("button", { name: "添加表情" }).click();
   await option(page, "赞同").first().click();
   await thread.getByRole("button", { name: "👍 lead" }).waitFor();
-  await thread.getByRole("button", { name: "回复" }).click();
   await thread.getByRole("textbox", { name: "回复" }).fill("用 lucide");
   await page.keyboard.press("Control+Enter");
   await thread.locator(".comment-body", { hasText: "用 lucide" }).waitFor();
@@ -194,10 +193,15 @@ test("项目动态、模板、全局搜索、链接与快捷键帮助", async (t
   const dialog = page.getByRole("dialog");
   await page.goto(`${app.url}/project/WEB`);
   await page.getByRole("button", { name: "发布动态" }).click();
-  await dialog.getByText("有风险").click();
-  await dialog.getByLabel("一句话现状").fill("等接口");
-  await dialog.getByLabel("进展、风险").fill("字段还没定");
-  await dialog.getByRole("button", { name: "发布" }).click();
+  const form = page.locator(".write-update");
+  await form.getByText("有风险").click();
+  await form.getByLabel("一句话现状").fill("等接口");
+  await form.getByLabel("进展、风险").fill("字段还没定");
+  await page.keyboard.press("Escape");
+  await form.waitFor({ state: "detached" });
+  // 收起后再打开，写过的还在。
+  await page.getByRole("button", { name: "发布动态" }).click();
+  await form.getByRole("button", { name: "发布" }).click();
   await page.locator(".updates", { hasText: "字段还没定" }).waitFor();
   const project = await world.as("lead").read("project.get", { project: "WEB" });
   assert.deepEqual([project.health, project.progress], ["at_risk", "等接口"]);
@@ -299,6 +303,7 @@ test("输入 @ 选择成员、项目、任务和文档；Esc 只收起候选，�
   await page.keyboard.press("Control+z");
   assert.match(await editor.inputValue(), / @code$/);
   await page.keyboard.press("Escape");
+  await list.waitFor({ state: "detached" });
   await page.keyboard.press("Escape");
   await editor.waitFor({ state: "detached" });
 
@@ -447,12 +452,22 @@ test("任务详情：上下条、数字键答复、逐条新建子任务、随�
   const field = page.getByLabel("子任务标题");
   await field.fill("第一步");
   await field.press("Enter");
+  await page.keyboard.type("先做这一步");
+  await page.keyboard.press("Alt+p");
+  await page.keyboard.press("2");
+  await page.keyboard.press("Control+Enter");
   await page.locator(".sub-list").getByRole("link", { name: "第一步" }).waitFor();
+  await until(page, `document.activeElement.ariaLabel === "子任务标题"`);
   await field.fill("第二步");
-  await field.press("Enter");
+  await field.press("Control+Enter");
   await page.locator(".sub-list").getByRole("link", { name: "第二步" }).waitFor();
-  const children = (await world.issue("WEB-45")).children.map((child) => child.title);
-  assert.deepEqual(children, ["第一步", "第二步"]);
+  const { children } = await world.issue("WEB-45");
+  assert.deepEqual(
+    children.map((child) => child.title),
+    ["第一步", "第二步"],
+  );
+  const first = await world.issue(children[0]?.identifier ?? "");
+  assert.deepEqual([first.priority, first.description], ["high", "先做这一步"]);
   await field.press("Escape");
   await field.waitFor({ state: "detached" });
 
@@ -669,7 +684,7 @@ test("项目列表：快捷键、右键菜单、点列头排序", async (t) => {
   await page.getByRole("columnheader", { name: "优先级" }).getByRole("button").click();
   await until(page, `${first} === "API"`);
 
-  await project("API").getByRole("link").click({ button: "right" });
+  await project("API").getByRole("link", { name: "接口建设" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "收藏" }).click();
   await page.locator(".favorite", { hasText: "接口建设" }).waitFor();
 });

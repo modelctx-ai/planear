@@ -4,6 +4,9 @@ import { createPortal } from "react-dom";
 import { tr } from "../lib/i18n.ts";
 import { IconButton } from "./controls.tsx";
 
+/** 全选时至多选这么多，与一次能改的条数一致。 */
+export const MOST = 200;
+
 /** 任务与项目列表共用的多选。order 为显示的次序，同一条可出现多次。 */
 export function usePicked<T extends { id: string }>(order: T[]) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -14,7 +17,7 @@ export function usePicked<T extends { id: string }>(order: T[]) {
       picked.has(id),
     ),
     clear: () => setPicked(new Set()),
-    pickAll: () => setPicked(new Set(order.map(({ id }) => id))),
+    pickAll: () => setPicked(new Set([...new Set(order.map(({ id }) => id))].slice(0, MOST))),
     /** range 为真时选到上次选的那一条，否则切换。 */
     pick: ({ id }: T, range: boolean) => {
       const next = new Set(picked);
@@ -78,7 +81,7 @@ export const SelectionBar = ({
 }: {
   count: string;
   actions: BulkAction[];
-  more: (anchor: Element) => unknown;
+  more?: (anchor: Element) => unknown;
   clear: () => void;
 }) =>
   createPortal(
@@ -95,12 +98,14 @@ export const SelectionBar = ({
           {icon} <span>{name}</span>
         </button>
       ))}
-      <IconButton
-        label={tr("更多操作", "More actions")}
-        onClick={(event) => void more(event.currentTarget)}
-      >
-        <Ellipsis />
-      </IconButton>
+      {more && (
+        <IconButton
+          label={tr("更多操作", "More actions")}
+          onClick={(event) => void more(event.currentTarget)}
+        >
+          <Ellipsis />
+        </IconButton>
+      )}
       <IconButton label={tr("取消选择", "Clear selection")} onClick={clear}>
         <X />
       </IconButton>

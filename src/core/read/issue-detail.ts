@@ -3,7 +3,7 @@ import type { Db } from "../../db/open.ts";
 import { required } from "../lookup.ts";
 import { findIssue, type IssueRow } from "../refs.ts";
 import { effectiveReviewMode } from "../review-mode.ts";
-import { toClaim } from "./claim.ts";
+import { selectClaims, toClaim } from "./claim.ts";
 import { loadComments } from "./comment.ts";
 import type { Readers } from "./context.ts";
 import { loadDeliveries } from "./delivery.ts";
@@ -54,11 +54,9 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
     .orderBy("seq", "desc")
     .limit(1)
     .executeTakeFirst();
-  const claims = await db
-    .selectFrom("claim")
-    .selectAll()
-    .where("issue_id", "=", id)
-    .where("ended_at", "is not", null)
+  const claims = await selectClaims(db)
+    .where("claim.issue_id", "=", id)
+    .where("claim.ended_at", "is not", null)
     .execute();
   // 同一毫秒内可能先后结束又建立领取，按结束事件的顺序排列。
   const endedOrder = await db

@@ -166,15 +166,6 @@ main:has(.board) .facets {
 .card-bottom {
   flex-wrap: wrap;
 }
-/* 与所在的列重复，悬停或键盘移到时才出现 */
-.regroup {
-  display: flex;
-  opacity: 0;
-}
-.card:hover .regroup,
-.regroup:focus-within {
-  opacity: 1;
-}
 .card-title {
   color: var(--strong);
   display: -webkit-box;

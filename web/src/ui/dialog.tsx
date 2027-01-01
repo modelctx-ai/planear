@@ -21,8 +21,8 @@ export function Dialog({
   title: string;
   /** 只供查看的对话框没有提交按钮。 */
   submit?: string;
-  /** 抛出错误或得到 false 时对话框保持打开。 */
-  onSubmit?: (form: FormData) => Promise<unknown>;
+  /** 抛出错误或得到 false 时对话框保持打开。alt 为按住 ⌥ 提交。 */
+  onSubmit?: (form: FormData, alt: boolean) => Promise<unknown>;
   /** 未提交就关闭时调用。 */
   onDismiss?: (form: FormData) => void;
   className?: string;
@@ -39,6 +39,7 @@ export function Dialog({
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
+  const alt = useRef(false);
   const box = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useLayoutEffect(() => {
@@ -55,10 +56,12 @@ export function Dialog({
     event.preventDefault();
     if (busy || !onSubmit) return;
     const form = new FormData(event.currentTarget);
+    const held = alt.current;
+    alt.current = false;
     setBusy(true);
     let stay = false;
     const sent = await attempt(async () => {
-      stay = (await onSubmit(form)) === false;
+      stay = (await onSubmit(form, held)) === false;
     });
     if (sent && !stay) closeDialog();
     else setBusy(false);
@@ -76,6 +79,7 @@ export function Dialog({
         onKeyDown={(event) => {
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
             event.preventDefault();
+            alt.current = event.altKey;
             if (ready) event.currentTarget.requestSubmit();
             return;
           }

@@ -54,7 +54,7 @@ export const ViewDisplay = z.object({
   hiddenGroups: z
     .array(z.string())
     .default([])
-    .describe(tr("看板中收起的列，为分组值", "Collapsed board columns, as group values")),
+    .describe(tr("隐藏的分组，看板中是收起的列", "Hidden groups, or collapsed board columns")),
   properties: z
     .array(DisplayProperty)
     .nullable()

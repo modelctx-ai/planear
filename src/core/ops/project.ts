@@ -15,6 +15,7 @@ import { requireOpenProject, setProjectArchived, unfinishedIn } from "./shared/a
 import type { Handlers } from "./shared/handlers.ts";
 import { patchEach } from "./shared/issue.ts";
 import { nextLabels } from "./shared/label.ts";
+import { requireGuide } from "./shared/settings.ts";
 
 /** 用创建项目时的语言。 */
 const defaultStatuses = (): [name: string, phase: Phase][] => [
@@ -89,6 +90,7 @@ async function updateProject(
       ),
     );
   }
+  if (args.guidance !== undefined && args.guidance !== project.guidance) requireGuide(tx);
   const lead =
     args.lead === undefined
       ? undefined
@@ -113,6 +115,7 @@ async function updateProject(
     review_mode: args.reviewMode as ReviewMode | undefined,
     stall_minutes: args.stallMinutes,
     progress: args.progress,
+    guidance: args.guidance,
   };
   const fields: Record<keyof typeof next, string> = {
     name: "name",
@@ -132,6 +135,7 @@ async function updateProject(
     review_mode: "reviewMode",
     stall_minutes: "stallMinutes",
     progress: "progress",
+    guidance: "guidance",
   };
   const changes: Changes = {};
   for (const column of Object.keys(next) as (keyof typeof next)[]) {

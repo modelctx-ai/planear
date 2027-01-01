@@ -16,10 +16,12 @@ import { Timeline } from "../issue/timeline.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
+import { isOpen } from "../lib/phase.ts";
 import { useVisited } from "../lib/recent.ts";
 import { useStored } from "../lib/stored.ts";
+import { sessionName } from "../ui/bits.tsx";
 import { useKeys } from "../ui/keys.ts";
-import { attempt } from "../ui/overlay.tsx";
+import { attempt, toast } from "../ui/overlay.tsx";
 import { Loading } from "../ui/page.tsx";
 
 export function IssuePage({ id }: { id: string }) {
@@ -37,7 +39,7 @@ export function IssuePage({ id }: { id: string }) {
 }
 
 function Detail({ issue }: { issue: IssueDetail }) {
-  useIssueKeys([issue]);
+  useIssueKeys([issue], (id) => document.querySelector(`.properties [data-value="${id}"]`));
   useCreateDefaults({ field: "project", op: "in", values: [issue.projectId] });
   const [folded, setFolded] = useStored<true>("issue aside");
   useKeys({ "]": () => setFolded(folded ? null : true) });
@@ -140,10 +142,23 @@ function Detail({ issue }: { issue: IssueDetail }) {
           <Timeline issue={issue} />
           <Composer
             label={tr("评论", "Comment")}
+            {...(issue.claim && {
+              placeholder: tr(
+                `告诉 ${sessionName(issue.claim.session)}…`,
+                `Tell ${sessionName(issue.claim.session)}…`,
+              ),
+            })}
             draftOf={{ kind: "comment", issue: issue.id }}
-            send={(body, draft) =>
-              write("comment.create", { issue: issue.id, body, ...(draft && { draft }) })
-            }
+            send={async (body, draft) => {
+              await write("comment.create", { issue: issue.id, body, ...(draft && { draft }) });
+              if (!issue.claim && isOpen(issue.phase))
+                toast(
+                  tr(
+                    "没有会话在做，下次领取时会读到",
+                    "No session is working on it. The next one will read this",
+                  ),
+                );
+            }}
           />
         </article>
         {!folded && <Properties issue={issue} />}

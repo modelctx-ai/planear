@@ -1,5 +1,6 @@
 import { Archive, ArchiveRestore, Ellipsis, GripVertical, Plus } from "lucide-react";
 import { useState } from "react";
+import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Phase, Project, ReviewMode, StatusRef } from "../../../../src/contract/index.ts";
 import { ApiError, useRead, write } from "../../lib/api.ts";
@@ -78,6 +79,15 @@ function Statuses({ project }: { project: Project }) {
   const { statuses } = project;
   const [dragging, setDragging] = useState<StatusRef | null>(null);
   const [adding, setAdding] = useState<Phase | null>(null);
+  const { data: used } = useRead("issue.groups", {
+    filter: { field: "project", op: "in", values: [project.id] },
+    groupBy: { field: "status" },
+  });
+  const countOf = ({ id }: StatusRef) => used?.groups.find(({ key }) => key === id)?.count;
+  const listOf = ({ id }: StatusRef) => {
+    const filter = { all: [{ field: "status", op: "in", values: [id] }] };
+    return `/project/${project.key}/issues?q=${encodeURIComponent(JSON.stringify({ filter, display: { ended: "all" } }))}`;
+  };
   /** 换到目标现在的位置。 */
   const moveTo = (status: StatusRef, target: StatusRef | undefined) =>
     target &&
@@ -132,6 +142,9 @@ function Statuses({ project }: { project: Project }) {
                     write("status.update", { project: project.id, status: status.id, name })
                   }
                 />
+                <Link className="ratio" href={listOf(status)}>
+                  {countOf(status)}
+                </Link>
                 {own.length > 1 && (
                   <IconButton
                     label={tr(`${status.name}的操作`, `${status.name} actions`)}

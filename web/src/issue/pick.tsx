@@ -1,5 +1,6 @@
 import type { Issue } from "../../../src/contract/index.ts";
 import { read } from "../lib/api.ts";
+import { findIssues } from "../lib/find-issues.ts";
 import { issuePath } from "../lib/paths.ts";
 import { recents } from "../lib/recent.ts";
 import { PhaseIcon } from "../ui/icons.tsx";
@@ -15,15 +16,10 @@ export const issueItem = (issue: Issue, run: (issue: Issue) => void): MenuItem =
 
 export const searchIssues =
   (run: (issue: Issue) => void, except: Issue[] = []) =>
-  async (value: string): Promise<MenuItem[]> => {
-    const { items } = await read("issue.list", {
-      filter: { field: "text", op: "matches", value },
-      limit: 20,
-    });
-    return items
+  async (value: string): Promise<MenuItem[]> =>
+    (await findIssues(value))
       .filter((issue) => !except.some(({ id }) => id === issue.id))
       .map((issue) => issueItem(issue, run));
-  };
 
 /** 选一条任务。没有输入时列出最近打开过的。 */
 export function issueMenu(

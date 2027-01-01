@@ -52,12 +52,24 @@ main:has(> .split) {
 .topic-line:first-of-type {
   margin-top: 4px;
 }
+.topic-affected {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  margin: 0 8px;
+  padding: 0 8px 0 36px;
+  border-radius: var(--radius-control);
+}
+.topic-affected:hover {
+  background: var(--hover);
+}
 .topic-actions {
   position: absolute;
   top: 0;
   right: 10px;
-  bottom: 0;
   display: flex;
+  height: 44px;
   align-items: center;
   opacity: 0;
 }

@@ -2,6 +2,7 @@ import { CircleHelp, FileText, MessageSquare, Newspaper, PackageCheck } from "lu
 import { navigate } from "wouter/use-browser-location";
 import type { SearchHit } from "../../../src/contract/index.ts";
 import { read } from "../lib/api.ts";
+import { issuesNumbered } from "../lib/find-issues.ts";
 import { tr } from "../lib/i18n.ts";
 import { PhaseIcon } from "../ui/icons.tsx";
 import type { MenuItem } from "../ui/overlay.tsx";
@@ -62,10 +63,23 @@ export const HIT_GROUPS = {
 
 /** 命令菜单中的全局搜索，每类最多 5 条。 */
 export async function searchAll(query: string): Promise<MenuItem[]> {
-  const hits = await read("search", { query: query.slice(0, 200), limit: 100 });
-  return Object.values(HIT_GROUPS).flatMap(({ name, kinds }) =>
+  const [hits, numbered] = await Promise.all([
+    read("search", { query: query.slice(0, 200), limit: 100 }),
+    issuesNumbered(query),
+  ]);
+  const known = new Set(numbered.map(({ id }) => id));
+  const first = numbered.slice(0, 5).map((issue) => ({
+    key: `issue ${issue.id}`,
+    label: `${issue.identifier} ${issue.title}`,
+    icon: <PhaseIcon phase={issue.phase} />,
+    section: HIT_GROUPS.issues.name,
+    href: `/issue/${issue.identifier}`,
+    run: () => navigate(`/issue/${issue.identifier}`),
+  }));
+  const others = Object.values(HIT_GROUPS).flatMap(({ name, kinds }) =>
     hits
       .filter((hit) => (kinds as readonly string[]).includes(hit.kind))
+      .filter((hit) => hit.kind !== "issue" || !known.has(hit.id))
       // 按名称找到的项目，命令菜单已在前面列出。
       .filter((hit) => hit.kind !== "project" || excerptOf(hit))
       .slice(0, 5)
@@ -79,4 +93,5 @@ export async function searchAll(query: string): Promise<MenuItem[]> {
         run: () => navigate(pathOf(hit)),
       })),
   );
+  return [...first, ...others];
 }

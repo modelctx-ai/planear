@@ -5,6 +5,18 @@ import { required, unique } from "../lookup.ts";
 import type { Readers } from "./context.ts";
 import { sessionsById } from "./member.ts";
 
+/** 各任务最近一次答复的位置，晚于交付的说明答复有变。 */
+export async function lastAnswers(db: Db, issueIds: string[]): Promise<Map<string, number>> {
+  const rows = await db
+    .selectFrom("event")
+    .select((eb) => ["issue_id", eb.fn.max("seq").as("seq")])
+    .where("issue_id", "in", [...issueIds, ""])
+    .where("type", "=", "question.answered")
+    .groupBy("issue_id")
+    .execute();
+  return new Map(rows.map((row) => [row.issue_id ?? "", Number(row.seq)]));
+}
+
 export async function loadDeliveries(
   db: Db,
   by: { issueId: string } | { deliveryId: string },
@@ -32,17 +44,9 @@ export async function loadDeliveries(
     ...rows.map((d) => d.session_id),
     ...reviews.map((r) => r.session_id),
   ]);
-  const issueIds = unique(rows.map((d) => d.issue_id));
-  const lastAnswer = await db
-    .selectFrom("event")
-    .select((eb) => ["issue_id", eb.fn.max("seq").as("seq")])
-    .where("issue_id", "in", issueIds)
-    .where("type", "=", "question.answered")
-    .groupBy("issue_id")
-    .execute();
+  const answered = await lastAnswers(db, unique(rows.map((d) => d.issue_id)));
   return rows.map((d) => {
     const review = reviews.find((r) => r.delivery_id === d.id);
-    const answeredAt = Number(lastAnswer.find((a) => a.issue_id === d.issue_id)?.seq ?? 0);
     return {
       id: d.id,
       issueId: d.issue_id,
@@ -63,7 +67,7 @@ export async function loadDeliveries(
             at: review.created_at,
           }
         : null,
-      answersChangedSince: answeredAt > d.seq,
+      answersChangedSince: (answered.get(d.issue_id) ?? 0) > d.seq,
       createdAt: d.created_at,
     };
   });

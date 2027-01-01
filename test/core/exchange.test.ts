@@ -292,3 +292,83 @@ test("未读数：确认已读只标随响应给出的消息，Agent 的评论�
   const replay = await codex.write("issue.claim", { issue: "X-1" }, { idempotencyKey: "k" });
   assert.deepEqual([replay.commitId, replay.unread], [claimed.commitId, 1]);
 });
+
+test("答复有变时告诉验收者和已开工的直接下游，同一提问只留最新一条", async () => {
+  const w = await World.sample();
+  const [lead, codex, frontend] = [w.as("lead"), w.as("codex/a"), w.as("frontend/a")];
+  const inbox = async (name: string) =>
+    (await w.as(name).read("inbox.list", {})).topics.flatMap((topic) =>
+      topic.items
+        .filter((item) => item.reason === "answer")
+        .map((item) => [
+          topic.issue?.identifier,
+          item.excerpt,
+          item.affects.map((issue) => issue.identifier),
+        ]),
+    );
+  const upstream = [{ upstream: "API-8" }];
+  const { issue: direct } = await lead.do("issue.create", {
+    project: "WEB",
+    title: "直接下游",
+    dependencies: { conditions: upstream },
+  });
+  const { issue: waiting } = await lead.do("issue.create", {
+    project: "WEB",
+    title: "还没开工的下游",
+    assignee: "design",
+    dependencies: { conditions: upstream },
+  });
+  const claim = await w.claim("codex/a", "API-8");
+  const { question } = await codex.do("question.ask", {
+    issue: "API-8",
+    body: "用什么类型？",
+    options: ["string[]", "Range[]"],
+  });
+  const answer = (option: number, text?: string) =>
+    lead.do("question.answer", { question: question.id, option, ...(text && { text }) });
+
+  // 首次答复和进行中的改答由 notices.unseen 送达，不进收件箱。
+  await answer(1);
+  await answer(0);
+  assert.deepEqual(await inbox("codex/a"), []);
+
+  // 待审核：只告诉指定的验收者。
+  const delivery = await w.deliver("codex/a", claim, { reviewer: "review" });
+  await answer(1);
+  assert.deepEqual(await inbox("review/a"), [["API-8", "用什么类型？ → Range[]", []]]);
+  assert.deepEqual(await inbox("codex/a"), []);
+  await answer(0);
+  await w.as("review/a").do("review.accept", { delivery });
+
+  const upstreamOf = async (ref: string) => (await w.issue(ref)).dependencies.conditions[0];
+  assert.equal((await upstreamOf(direct.identifier))?.answersChangedSince, true);
+
+  // 已完成：只告诉正在做直接下游的人。改两次只有一条，交付不受影响，上游状态不变。
+  const held = await w.claim("frontend/a", direct.identifier);
+  await answer(1);
+  await answer(1, "含起止位置");
+  const latest = ["API-8", "用什么类型？ → Range[]：含起止位置", [direct.identifier]];
+  assert.deepEqual(await inbox("frontend/a"), [latest]);
+  for (const name of ["design/a", "copy/a", "codex/a"]) assert.deepEqual(await inbox(name), []);
+  assert.equal((await w.issue("API-8")).phase, "done");
+  assert.equal((await frontend.read("question.get", { question: question.id })).answers.length, 6);
+
+  // 领取任务不会把它标为已读；读过之后再改，会再来一条。
+  await lead.do("issue.update", { ...(await versionOf(w, direct.identifier)), title: "改名" });
+  assert.equal((await inbox("frontend/a")).length, 1);
+  await frontend.do("inbox.mark_read", {});
+  await answer(0);
+  assert.deepEqual(await inbox("frontend/a"), [
+    ["API-8", "用什么类型？ → string[]", [direct.identifier]],
+  ]);
+  await w.deliver("frontend/a", held);
+
+  // 依赖同一任务、还没开工的下游在领取时看到。
+  const claimed = await w.as("design/a").do("issue.claim", { issue: waiting.identifier });
+  assert.equal(claimed.issue.dependencies.conditions[0]?.answersChangedSince, true);
+});
+
+const versionOf = async (w: World, issue: string) => ({
+  issue,
+  version: (await w.issue(issue)).version,
+});

@@ -386,7 +386,12 @@ function Condition({
   condition: DependencyCondition;
   remove: () => void;
 }) {
-  const text = c.reason && c.reason !== "not_done" ? UNMET[c.reason] : null;
+  const text =
+    c.reason && c.reason !== "not_done"
+      ? UNMET[c.reason]
+      : c.answersChangedSince
+        ? tr("答复在交付后有变", "An answer changed after the delivery")
+        : null;
   return (
     <div className={c.satisfied ? "condition" : "condition unmet"}>
       <RefRow issue={c.upstream} />

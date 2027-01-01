@@ -16,6 +16,7 @@ export const InboxReason = z.enum([
   "update",
   "due",
   "reminder",
+  "answer",
 ]);
 export type InboxReason = z.infer<typeof InboxReason>;
 
@@ -25,6 +26,14 @@ export const InboxItem = z.object({
   by: SessionRef.nullable(),
   source: TextSource,
   excerpt: z.string().describe(tr("原文开头", "Start of the original text")),
+  affects: z
+    .array(IssueRef)
+    .describe(
+      tr(
+        "仅 answer 给出：你在做的、依赖该任务的任务，请核对影响。为空表示请复核该任务的交付",
+        "Only for answer: issues you are working on that depend on this one. Check whether they are affected. Empty means you should check the delivery of this issue again",
+      ),
+    ),
   read: z.boolean(),
   snoozedUntil: Timestamp.nullable(),
   seq: z.number().int(),

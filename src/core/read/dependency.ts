@@ -2,7 +2,8 @@ import type { SelectQueryBuilder } from "kysely";
 import type { Blocker, DependencyCondition, ResultValue } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import type { Database } from "../../db/schema.ts";
-import { required } from "../lookup.ts";
+import { required, unique } from "../lookup.ts";
+import { lastAnswers } from "./delivery.ts";
 import { loadIssueRefs } from "./issue-ref.ts";
 import { membersById, sessionsById } from "./member.ts";
 
@@ -55,9 +56,18 @@ export async function loadConditions(db: Db, issueId: string): Promise<Dependenc
     .where("issue_id", "=", issueId)
     .orderBy("position")
     .execute();
-  const refs = await loadIssueRefs(
-    db,
-    rows.map((d) => d.upstream_id),
+  const upstreamIds = unique(rows.map((d) => d.upstream_id));
+  const refs = await loadIssueRefs(db, upstreamIds);
+  const answered = await lastAnswers(db, upstreamIds);
+  const accepted = new Map(
+    (
+      await db
+        .selectFrom("issue")
+        .innerJoin("delivery", "delivery.id", "issue.accepted_delivery_id")
+        .select(["issue.id", "delivery.seq"])
+        .where("issue.id", "in", [...upstreamIds, ""])
+        .execute()
+    ).map((row) => [row.id, row.seq]),
   );
   const upstreams = new Map(refs.map((r) => [r.id, r]));
   const parse = (value: string | null): ResultValue | null =>
@@ -69,6 +79,8 @@ export async function loadConditions(db: Db, issueId: string): Promise<Dependenc
     actual: parse(d.actual),
     satisfied: d.reason === null,
     reason: d.reason,
+    answersChangedSince:
+      (answered.get(d.upstream_id) ?? 0) > (accepted.get(d.upstream_id) ?? Infinity),
   }));
 }
 
@@ -81,4 +93,28 @@ export async function loadUnmet(db: Db, issueId: string): Promise<DependencyCond
     .executeTakeFirstOrThrow();
   if (fact.dependencies_satisfied === 1) return [];
   return (await loadConditions(db, issueId)).filter((c) => !c.satisfied);
+}
+
+/** 直接依赖这些任务且已经开工的下游，以及各由谁在做：进行中为领取者，待审核为交付者。 */
+export async function startedDownstream(db: Db, upstreamIds: string[]) {
+  const downstream = db
+    .selectFrom("dependency")
+    .innerJoin("issue", "issue.id", "dependency.issue_id")
+    .where("dependency.upstream_id", "in", [...upstreamIds, ""])
+    .where("issue.deleted_at", "is", null)
+    .select(["dependency.upstream_id as upstreamId", "issue.id as issueId"])
+    .distinct();
+  const claimed = await downstream
+    .innerJoin("claim", "claim.issue_id", "issue.id")
+    .innerJoin("session", "session.id", "claim.session_id")
+    .where("claim.ended_at", "is", null)
+    .select("session.member_id as memberId")
+    .execute();
+  const delivered = await downstream
+    .innerJoin("delivery", "delivery.issue_id", "issue.id")
+    .innerJoin("session", "session.id", "delivery.session_id")
+    .where("delivery.state", "=", "pending")
+    .select("session.member_id as memberId")
+    .execute();
+  return [...claimed, ...delivered];
 }

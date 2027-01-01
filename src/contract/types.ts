@@ -328,6 +328,14 @@ export const DependencyCondition = z.object({
   actual: ResultValue.nullable(),
   satisfied: z.boolean(),
   reason: UnmetReason.nullable(),
+  answersChangedSince: z
+    .boolean()
+    .describe(
+      tr(
+        "上游已验收，但它的答复在交付后有变，结果可能过时",
+        "The upstream was accepted, but one of its answers changed after the delivery, so its result may be out of date",
+      ),
+    ),
 });
 export type DependencyCondition = z.infer<typeof DependencyCondition>;
 

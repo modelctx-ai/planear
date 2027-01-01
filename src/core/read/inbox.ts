@@ -3,6 +3,8 @@ import type { Db } from "../../db/open.ts";
 import type { Database } from "../../db/schema.ts";
 import { decodeCursor, encodeCursor } from "../cursor.ts";
 import type { Readers } from "./context.ts";
+import { startedDownstream } from "./dependency.ts";
+import { loadIssueRefs } from "./issue-ref.ts";
 import { sessionsById } from "./member.ts";
 import { inTopic, TOPICS, topicRefs, toTextSource } from "./topic.ts";
 
@@ -64,6 +66,14 @@ export const inboxReaders: Readers<"inbox.list"> = {
         db,
         rows.map((r) => r.session_id),
       );
+      // 只有答复有变的消息要说明影响了我在做的哪些任务。
+      const downstream = rows.some((r) => r.reason === "answer")
+        ? await startedDownstream(db, [topic.issue_id ?? ""])
+        : [];
+      const affects = await loadIssueRefs(
+        db,
+        downstream.filter((d) => d.memberId === me.id).map((d) => d.issueId),
+      );
       topics.push({
         ...refs(topic),
         unread: Number(unread.count),
@@ -73,6 +83,7 @@ export const inboxReaders: Readers<"inbox.list"> = {
           by: sessions.get(r.session_id ?? "") ?? null,
           source: toTextSource(r.source_kind, r.source_id, r),
           excerpt: r.excerpt,
+          affects: r.reason === "answer" ? affects : [],
           read: r.read_at !== null,
           snoozedUntil: r.snoozed_until,
           seq: r.seq,

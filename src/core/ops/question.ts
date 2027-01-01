@@ -4,6 +4,7 @@ import { loadIssue } from "../read/issue.ts";
 import { loadQuestions } from "../read/question.ts";
 import { findActiveMember, findIssue, type IssueRow } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
+import { notifyAnswerChanged } from "./shared/answer.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { requirePhase, target, touch, UNFINISHED } from "./shared/issue.ts";
 import { publish } from "./shared/publish.ts";
@@ -132,11 +133,12 @@ export const questionOps: Handlers<"question.ask" | "question.answer" | "questio
       .set({ state: "answered" })
       .where("id", "=", question.id)
       .execute();
-    await tx.emit("question.answered", target(issue), {
+    const seq = await tx.emit("question.answered", target(issue), {
       questionId: question.id,
       blocking: question.blocking === 1,
       ...answer,
     });
+    await notifyAnswerChanged(tx, issue, question, answer, seq);
     await touch(tx, issue);
     return questionOutcome(tx, issue, question.id);
   },

@@ -16,7 +16,7 @@ description: 在 Signal 领取一条 Issue 并做到交付。用户给出编号�
    - `not_found`：没有项目绑定这个仓库，问用户用哪个项目。
    - `already_claimed`、`assigned_to_other`：告诉用户，换一条或停下。用户明确要求才用 `claim.takeover`。
    - `blocked`：列出缺少的条件，换一条或停下。
-3. 领取响应已含描述、验收标准、依赖、历次交付、人的评论和上次的交接说明，`project` 是项目说明，其中 `repositories` 是代码仓库的地址。逐条读完再动手。`documents` 列出提到这条任务的文档，与当前工作有关的用 `document.get` 读。正文中的 `/files/<ID>` 是图片或附件，用 `file.get` 看。上次交付被退回时，先处理退回原因。
+3. 领取响应已含描述、验收标准、依赖、历次交付、人的评论和上次的交接说明，`project` 是项目说明，其中 `repositories` 是代码仓库的地址。逐条读完再动手。`documents` 列出提到这条任务的文档，与当前工作有关的用 `document.get` 读。正文中的 `/files/<ID>` 是图片或附件，用 `file.get` 看。上次交付被退回时，先处理退回原因。约定没写清、只知道字段名之类的关键词时用 `search`：`answer` 是当前答复，`delivery` 中 `effective` 的是已验收的结果，`answersChangedSince` 表示交付后又改了答复；评论里的说法只是提议。
 4. 进展有实质变化时用 `progress.report` 写一句现状。按评论改完后回复该评论，并用 `comment.resolve` 标为已解决。
 5. 每次写操作后看 `notices.unseen`，那是人的新输入，优先处理；其中 `deleted` 表示对方撤回了那条评论。`unread` 大于 0 时看 `inbox.list`，处理或回复后用 `inbox.mark_read` 标已读。与当前任务无关的不必立刻动手，也不要因此中断当前任务。
 6. 做事时发现范围外的工作，用 `issue.create` 记录并填 `discoveredFrom`，不顺手做掉。

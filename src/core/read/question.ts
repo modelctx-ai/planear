@@ -1,9 +1,15 @@
-import { type Question, SignalError } from "../../contract/index.ts";
+import { type Question, type QuestionAnswer, SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import type { Db } from "../../db/open.ts";
 import { required } from "../lookup.ts";
 import type { Readers } from "./context.ts";
 import { membersById, sessionsById } from "./member.ts";
+
+/** 一次答复的文字：所选选项，加上另写的说明。 */
+export const answerText = (
+  { options }: Pick<Question, "options">,
+  { option, text }: Pick<QuestionAnswer, "option" | "text">,
+) => [option === null ? null : options[option], text].filter(Boolean).join(tr("：", ": "));
 
 export async function loadQuestions(
   db: Db,

@@ -280,3 +280,82 @@ test("搜索：编号最前，其次标题，再按最近活动；跨各类内�
   assert.match(hit?.excerpt ?? "", /^….*高亮颜色要统一$/);
   assert.deepEqual(await search("web", { kinds: ["project"] }), ["project 搜索改版"]);
 });
+
+test("只知道字段名时，一次搜索就能分清最新答复、已验收的交付和评论里的提议", async () => {
+  const w = await World.sample();
+  const [lead, codex, review] = [w.as("lead"), w.as("codex/a"), w.as("review/a")];
+  const field = "highlight_ranges";
+  const search = async (query = field, extra = {}) => lead.read("search", { query, ...extra });
+  const ask = async (issue: string) =>
+    (
+      await codex.do("question.ask", {
+        issue,
+        body: `${field} 用什么类型？`,
+        options: ["string[]", "Range[]"],
+      })
+    ).question.id;
+  const deliver = (claim: string) =>
+    w.deliver("codex/a", claim, { note: "字段已按约定实现", result: { [field]: "string[]" } });
+
+  const claim = await w.claim("codex/a", "API-8");
+  const question = await ask("API-8");
+  const [open] = await search();
+  assert.deepEqual(open?.answer, { state: "open", version: null, text: null });
+  assert.deepEqual(open?.missing, ["answer", "accepted_delivery"]);
+
+  // 第一次交付被退回，重新交付后通过。
+  await lead.do("question.answer", { question, option: 0 });
+  const rejected = await deliver(claim);
+  await review.do("review.reject", { delivery: rejected, reason: "缺少测试" });
+  const again = await search(field, { kinds: ["delivery"] });
+  assert.deepEqual(
+    again.map((h) => [h.delivery?.state, h.delivery?.effective, h.missing]),
+    [["rejected", false, ["accepted_delivery"]]],
+  );
+  const accepted = await deliver(await w.claim("codex/a", "API-8"));
+  await review.do("review.accept", { delivery: accepted });
+  assert.equal((await search())[0]?.delivery?.answersChangedSince, false);
+
+  await lead.do("question.answer", { question, option: 1, text: "含起止位置" });
+  await codex.do("comment.create", { issue: "API-8", body: `${field} 改用 JSON 吧` });
+  const hits = await search();
+  assert.deepEqual(
+    hits.map((h) => [h.kind, h.issue?.identifier, h.delivery?.number, h.delivery?.effective]),
+    [
+      ["question", "API-8", 2, true],
+      ["delivery", "API-8", 2, true],
+      ["delivery", "API-8", 1, false],
+      ["comment", "API-8", undefined, undefined],
+    ],
+  );
+  assert.deepEqual(hits[0]?.answer, {
+    state: "answered",
+    version: 2,
+    text: "Range[]：含起止位置",
+  });
+  assert.deepEqual([hits[0]?.id, hits[1]?.id], [question, accepted]);
+  assert.equal(hits[0]?.delivery?.answersChangedSince, true);
+  assert.equal(hits[1]?.delivery?.answersChangedSince, true);
+  assert.match(hits[1]?.excerpt ?? "", /highlight_ranges: "string\[\]"/);
+  assert.deepEqual(hits[0]?.missing, []);
+
+  // 搜旧答复的写法，给出的仍是当前答复。
+  const [old] = await search(`${field} string[]`, { kinds: ["question"] });
+  assert.equal(old?.answer?.version, 2);
+
+  // 提到字段名的评论再多，也不会把正式结论挤出去。
+  for (let i = 0; i < 100; i++)
+    await codex.do("comment.create", { issue: "API-8", body: `${field} 闲聊 ${i}` });
+  const crowded = await search(field, { limit: 2 });
+  assert.deepEqual(
+    crowded.map((h) => h.id),
+    [question, accepted],
+  );
+
+  // 重新打开后没有生效的结果；撤回的提问搜不到。
+  await lead.do("issue.reopen", { issue: "API-8", reason: "改类型" });
+  const [reopened] = await search();
+  assert.deepEqual([reopened?.delivery, reopened?.missing], [null, ["accepted_delivery"]]);
+  await codex.do("question.withdraw", { question: await ask("API-7") });
+  assert.ok((await search()).every((h) => h.issue?.identifier === "API-8"));
+});

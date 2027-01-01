@@ -11,7 +11,9 @@ description: 在 Signal 领取一条 Issue 并做到交付。用户给出编号�
 `claim.mine` 这样的名称是操作名，用 `signal_read` 或 `signal_write` 执行。工具说明里没给写法的，先用 `signal_find` 查，可一次查多个。
 
 1. 调用 `claim.mine`。`unread` 大于 0 时先用 `inbox.list` 看别人给你的消息。本会话已有领取时继续做它，不再领新的。
-2. 有编号用 `issue.claim`，没有用 `issue.claim_next`。被拒绝时：
+2. 有编号用 `issue.claim`，没有用 `issue.claim_next`。在代码仓库里工作时，`project` 填 `git remote get-url origin` 的结果（去掉账号密码），否则可能领到别的项目；用户指定了项目或视图就用指定的。返回空表示这个项目没有可领取的，告诉用户，不要改领别的项目。被拒绝时：
+   - `ambiguous_project`：把 `candidates` 列给用户选，用选中的短码重试。
+   - `not_found`：没有项目绑定这个仓库，问用户用哪个项目。
    - `already_claimed`、`assigned_to_other`：告诉用户，换一条或停下。用户明确要求才用 `claim.takeover`。
    - `blocked`：列出缺少的条件，换一条或停下。
 3. 领取响应已含描述、验收标准、依赖、历次交付、人的评论和上次的交接说明，`project` 是项目说明，其中 `repositories` 是代码仓库的地址。逐条读完再动手。`documents` 列出提到这条任务的文档，与当前工作有关的用 `document.get` 读。正文中的 `/files/<ID>` 是图片或附件，用 `file.get` 看。上次交付被退回时，先处理退回原因。

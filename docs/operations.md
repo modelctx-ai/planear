@@ -150,6 +150,7 @@ GraphQL 与 MCP 使用同一层业务规则，操作一一对应，返回相同�
 | `invalid_phase` | 当前阶段不支持此操作 | 重新读取任务 |
 | `not_allowed` | 只有原提交者能执行 | 留给对方 |
 | `not_found` | 引用的对象不存在 | 检查编号 |
+| `ambiguous_project` | 仓库地址对应多个项目，附候选 | 请用户选一个，用短码重试 |
 | `invalid_input` | 参数不符合要求，或标签互斥 | 按提示修正 |
 | `dependency_cycle` | 依赖或父子关系形成环路，附路径 | 调整关系 |
 | `idempotency_conflict` | 同一幂等键提交了不同内容 | 换一个键 |

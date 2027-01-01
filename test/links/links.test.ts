@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type LinkTarget, readLink, repositoryUrl } from "../../src/contract/link-target.ts";
+import {
+  type LinkTarget,
+  readLink,
+  repositoryKey,
+  repositoryUrl,
+} from "../../src/contract/link-target.ts";
 import { withLinks } from "../../src/links/index.ts";
 import type { TitleOptions } from "../../src/links/titles.ts";
 import { World } from "../core/world.ts";
@@ -75,6 +80,72 @@ test("各种仓库地址统一成主页地址，并去掉密码", () => {
   assert.equal(repositoryUrl("https://git.corp.cn/a/b/-/tree/main"), "https://git.corp.cn/a/b");
   for (const text of ["acme/shop", "https://github.com", "https://github.com/acme", "file:///etc"])
     assert.equal(repositoryUrl(text), null, text);
+});
+
+test("同一仓库的不同写法比较时相同，主机或组织不同则不同", () => {
+  for (const text of [
+    "https://github.com/acme/shop",
+    "http://www.github.com/Acme/Shop.git",
+    "https://user:secret@github.com/acme/shop.git",
+    "github.com/acme/shop",
+    "git@github.com:acme/shop.git",
+    "git://github.com/acme/shop.git",
+    "ssh://git@ssh.github.com:443/acme/shop.git",
+  ])
+    assert.equal(repositoryKey(text), "github.com/acme/shop", text);
+  assert.equal(
+    repositoryKey("ssh://git@git.corp.cn:2222/a/b.git"),
+    repositoryKey("https://git.corp.cn:8443/a/b"),
+  );
+  assert.equal(repositoryKey("https://gitlab.com/acme/shop"), "gitlab.com/acme/shop");
+  assert.equal(repositoryKey("https://github.com/other/shop"), "github.com/other/shop");
+  for (const text of ["acme/shop", "WEB", "a:b"]) assert.equal(repositoryKey(text), null, text);
+});
+
+test("用仓库地址指定项目：只在该项目内领取，多个匹配时列出候选", async () => {
+  const world = await World.sample();
+  const lead = world.as("lead");
+  const codex = world.as("codex/a");
+  const shop = "git@github.com:acme/shop.git";
+  const change = async (project: string, input: object) => {
+    const { version } = await lead.read("project.get", { project });
+    return lead.do("project.update", { project, version, ...input });
+  };
+  const repositories = ["https://github.com/acme/shop", "https://github.com/acme/site"];
+  await change("API", { repositories });
+
+  for (const project of [shop, "https://github.com/acme/site.git"])
+    assert.equal((await codex.read("project.get", { project })).key, "API");
+  const { items } = await codex.read("issue.list", {
+    filter: { field: "project", op: "in", values: [shop] },
+  });
+  assert.deepEqual([...new Set(items.map((issue) => issue.projectKey))], ["API"]);
+  // WEB-45 是紧急，但不在这个仓库的项目里。
+  const claimed = await codex.do("issue.claim_next", { project: shop });
+  assert.equal(claimed?.project.key, "API");
+  assert.equal(claimed?.issue.identifier, "API-8");
+  assert.equal(await world.as("codex/b").do("issue.claim_next", { project: shop }), null);
+
+  await change("WEB", { repositories: ["https://github.com/acme/shop"] });
+  const facts = await world
+    .as("codex/c")
+    .rejected("issue.claim_next", { project: shop }, "ambiguous_project");
+  assert.deepEqual(facts, {
+    candidates: [
+      { key: "API", name: "接口建设" },
+      { key: "WEB", name: "搜索改版" },
+    ],
+  });
+  await codex.rejected("issue.create", { project: shop, title: "x" }, "ambiguous_project");
+
+  // 已完成的项目不再参与，其余的仍是唯一匹配。
+  await change("WEB", { state: "completed" });
+  assert.equal((await codex.read("project.get", { project: shop })).key, "API");
+
+  const secret = "https://user:secret@github.com/acme/none.git";
+  const missing = await codex.rejected("issue.claim_next", { project: secret }, "not_found");
+  assert.deepEqual(missing, { ref: "github.com/acme/none" });
+  await codex.rejected("issue.claim_next", { project: "acme/shop" }, "invalid_input");
 });
 
 test("项目的仓库随领取给出，不是仓库地址时拒绝", async () => {

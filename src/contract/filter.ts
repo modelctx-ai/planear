@@ -35,7 +35,9 @@ export const FilterCondition = z.union([
   z.strictObject({
     field: z.literal("project"),
     op: z.enum(["in", "not_in"]),
-    values: ids.describe(tr("项目 ID 或短码，如 WEB", "Project ID or key, e.g. WEB")),
+    values: ids.describe(
+      tr("项目 ID、短码（如 WEB）或仓库地址", "Project ID, key (e.g. WEB) or repository URL"),
+    ),
   }),
   z.strictObject({
     field: z.literal("phase"),

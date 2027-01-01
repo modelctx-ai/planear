@@ -27,7 +27,10 @@ export const IssueKey = text.describe(
   tr("Issue 的 ID 或编号，如 WEB-42", "Issue ID or identifier, e.g. WEB-42"),
 );
 export const ProjectKey = text.describe(
-  tr("项目的 ID 或短码，如 WEB", "Project ID or key, e.g. WEB"),
+  tr(
+    "项目的 ID、短码（如 WEB），或它绑定的代码仓库的远端地址",
+    "Project ID, key (e.g. WEB), or the remote URL of a repository linked to it",
+  ),
 );
 export const MemberKey = text.describe(
   tr('成员的 ID、@handle，或 "me"', 'Member ID, @handle, or "me"'),

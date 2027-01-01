@@ -352,7 +352,7 @@ test("清单直接勾选：连点都保存，保留他人同时改的内容，�
   assert.equal((await world.issue("WEB-45")).description, "- [ ] 只剩这条");
 });
 
-test("网络慢时，按下 ⌘K 后马上输入的字不丢", async (t) => {
+test("网络慢时，按下 ⌘K 后马上输入的字和回车不丢", async (t) => {
   const { app, page } = await openApp(t, browser);
   await page.goto(`${app.url}/issue/WEB-45`);
   await page.getByRole("heading", { name: "修复移动端菜单" }).waitFor();
@@ -364,6 +364,12 @@ test("网络慢时，按下 ⌘K 后马上输入的字不丢", async (t) => {
   await page.keyboard.type("优先级");
   await option(page, "优先级").first().waitFor();
   assert.equal(await page.getByRole("combobox").last().inputValue(), "优先级");
+
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("优先级");
+  await page.keyboard.press("Enter");
+  await option(page, "无优先级").waitFor();
 });
 
 test("命令菜单针对当前任务，数字键选优先级，标签连续选；搜索页", async (t) => {
@@ -374,7 +380,7 @@ test("命令菜单针对当前任务，数字键选优先级，标签连续选�
   await page.getByRole("button", { name: "WEB-45 修复移动端菜单" }).waitFor();
   await page.keyboard.type("优先");
   await page.keyboard.press("Enter");
-  await page.getByRole("option", { name: "紧急" }).waitFor();
+  await option(page, "低").waitFor();
   await page.keyboard.press("4");
   await row(page, "WEB-45").getByRole("img", { name: "低" }).waitFor();
   assert.equal((await world.issue("WEB-45")).priority, "low");

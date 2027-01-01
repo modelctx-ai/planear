@@ -265,6 +265,13 @@ function Panel({
     setActive(index);
     scrollTo(index);
   };
+  /** 条目读完之前按下的回车，读完再执行。 */
+  const waiting = useRef(false);
+  useLayoutEffect(() => {
+    if (!ready || !waiting.current) return;
+    waiting.current = false;
+    choose(shown[active]);
+  }, [ready]);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return;
     const item = shown[active];
@@ -276,6 +283,7 @@ function Panel({
     else if (event.key === "ArrowUp") move(-(grid ?? 1));
     else if (grid && event.key === "ArrowRight") move(1);
     else if (grid && event.key === "ArrowLeft") move(-1);
+    else if (event.key === "Enter" && !ready) waiting.current = text.trim() !== "";
     else if (event.key === "Enter") choose(item, active, event.metaKey || event.ctrlKey);
     else if (event.key === "ArrowRight" && empty && item?.menu) choose(item);
     else if (digit) choose(digit);
@@ -314,6 +322,7 @@ function Panel({
               onChange={(event) => {
                 setText(event.target.value);
                 setActive(0);
+                waiting.current = false;
               }}
               onKeyDown={onKeyDown}
             />

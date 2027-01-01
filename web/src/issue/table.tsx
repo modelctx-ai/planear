@@ -6,10 +6,11 @@ import { PROPERTIES } from "../lib/names.ts";
 import { issuePath } from "../lib/paths.ts";
 import { useStored } from "../lib/stored.ts";
 import { SortHeading, sortState } from "../ui/heading.tsx";
+import type { Anchor } from "../ui/overlay.tsx";
 import { Resizer } from "../ui/resize.tsx";
 import { Pick } from "../ui/selection.tsx";
 import { GroupCount, GroupMark, phaseOf } from "./group.tsx";
-import { classOf, type Picking, Property, pointerOf } from "./row.tsx";
+import { classOf, onContextMenu, type Picking, Property, pointerOf } from "./row.tsx";
 import type { Section } from "./sections.ts";
 import { Signals } from "./signals.tsx";
 
@@ -134,6 +135,7 @@ export function TableView({
   activeId,
   onActive,
   pickingOf,
+  openMenu,
 }: {
   sections: Section[];
   parts: (section: Section) => Section[];
@@ -145,12 +147,18 @@ export function TableView({
   activeId: string | undefined;
   onActive: (id: string) => void;
   pickingOf: (issue: Issue) => Picking;
+  /** 分组头的菜单。 */
+  openMenu: (section: Section, anchor: Anchor) => void;
 }) {
   const columns = (Object.keys(PROPERTIES) as DisplayProperty[]).filter(
     (name) => name !== "identifier" && shown.has(name),
   );
   const heading = (section: Section, by: GroupBy, className: string) => (
-    <tr className="group-row" data-phase={phaseOf(section, by)}>
+    <tr
+      className="group-row"
+      data-phase={phaseOf(section, by)}
+      {...(by === groupBy && onContextMenu((anchor) => openMenu(section, anchor)))}
+    >
       <th colSpan={columns.length + 2} scope="rowgroup">
         <span className={className}>
           <GroupMark section={section} groupBy={by} />

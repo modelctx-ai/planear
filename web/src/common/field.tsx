@@ -13,32 +13,50 @@ import {
 } from "react";
 import type { IssueRef } from "../../../src/contract/index.ts";
 import { read, useRead } from "../lib/api.ts";
+import { issuesNumbered } from "../lib/find-issues.ts";
 import { tr } from "../lib/i18n.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { placeBy } from "../ui/overlay.tsx";
+import { FormatBar, formatKey } from "./format-bar.tsx";
+import { insertionsFor } from "./insertions.tsx";
 import { uploads } from "./uploads.tsx";
 
-/** @ 之前的规则与服务端识别提及一致，见 src/contract/scan.ts。之后可以是名称、中文或编号。 */
-const TRIGGER = /(?<![\w@./-])@([^\s@]*)$/;
+/**
+ * @ 之前的规则与服务端识别提及一致，见 src/contract/scan.ts。之后可以是名称、中文或编号。
+ * / 只在行首或空白之后，网址和路径里的不算。
+ */
+const TRIGGER = /(?<![\w@./-])(@)([^\s@]*)$|(?<=^|\s)(\/)([^\s/]*)$/;
 
 interface Trigger {
   field: HTMLTextAreaElement;
-  /** @ 的位置。 */
+  mark: "@" | "/";
+  /** 记号的位置。 */
   start: number;
   query: string;
 }
 function triggerIn(field: HTMLTextAreaElement): Trigger | null {
   const { selectionStart: caret, selectionEnd, value } = field;
   const found = caret === selectionEnd ? TRIGGER.exec(value.slice(0, caret)) : null;
-  return found && { field, start: found.index, query: found[1] ?? "" };
+  if (!found) return null;
+  const at = found[1] !== undefined;
+  const query = (at ? found[2] : found[4]) ?? "";
+  return { field, mark: at ? "@" : "/", start: found.index, query };
 }
 
-/** 写 Markdown 的输入框：可粘贴或拖入文件，输入 @ 选择成员、项目、任务和文档。 */
-export function MarkdownField({ onBlur, ...props }: ComponentProps<"textarea">) {
+/**
+ * 写 Markdown 的输入框，行为见 docs/ui/editor.md：快捷键和选中后的工具条改格式，列表自动续写，
+ * 可粘贴或拖入文件，输入 @ 引用，输入 / 插入。
+ */
+export function MarkdownField({
+  onBlur,
+  onKeyDown,
+  ...props
+}: Omit<ComponentProps<"textarea">, "onSelect" | "onInput">) {
   const [at, setAt] = useState<Trigger | null>(null);
-  /** 按过 Esc 的那个 @ 不再打开。 */
+  const [selecting, setSelecting] = useState<HTMLTextAreaElement | null>(null);
+  /** 按过 Esc 的那个记号不再打开。 */
   const dismissed = useRef<number | null>(null);
   const follow = (field: HTMLTextAreaElement) => {
     const trigger = triggerIn(field);
@@ -50,38 +68,50 @@ export function MarkdownField({ onBlur, ...props }: ComponentProps<"textarea">) 
       <textarea
         {...props}
         {...uploads}
+        onKeyDown={(event) => {
+          // 已处理的键不再传给页面，否则 ⌘K 会同时打开命令菜单。
+          if (formatKey(event.nativeEvent)) {
+            event.preventDefault();
+            event.stopPropagation();
+          } else onKeyDown?.(event);
+        }}
         onInput={(event) => {
           // 输入法选词期间的拼音不用来查找。
           if (!event.nativeEvent.isComposing) follow(event.currentTarget);
         }}
         onCompositionEnd={(event) => follow(event.currentTarget)}
-        onSelect={(event) => {
-          if (at && triggerIn(event.currentTarget)?.start !== at.start) setAt(null);
+        onSelect={({ currentTarget: field }) => {
+          if (at && triggerIn(field)?.start !== at.start) setAt(null);
+          setSelecting(field.selectionStart < field.selectionEnd ? field : null);
         }}
         onBlur={(event) => {
           setAt(null);
+          setSelecting(null);
           onBlur?.(event);
         }}
       />
-      {at && (
-        <Candidates
-          {...at}
-          dismiss={() => {
-            dismissed.current = at.start;
-            setAt(null);
-          }}
-        />
-      )}
+      {at?.mark === "@" && <Mentions {...at} dismiss={dismissAt} />}
+      {at?.mark === "/" && <Insertions {...at} dismiss={dismissAt} />}
+      {selecting && <FormatBar field={selecting} />}
     </>
   );
+
+  function dismissAt() {
+    if (at) dismissed.current = at.start;
+    setAt(null);
+  }
 }
 
 interface Candidate {
   key: string;
   icon: ReactNode;
   label: string;
+  /** 写法，排在右侧。 */
+  hint?: string;
   /** 选中后写进正文的文字。 */
-  text: string;
+  text?: string;
+  /** 不只是写进一段文字的，记号去掉后执行。 */
+  run?: (field: HTMLTextAreaElement) => void;
 }
 
 const link = (name: string, path: string) => `[${name.replaceAll(/[\\[\]]/g, "\\$&")}](${path})`;
@@ -108,14 +138,16 @@ async function searchTexts(query: string): Promise<Candidate[]> {
     ]);
     return [...issues.items.map(issueCandidate), ...documents.items.map(documentCandidate)];
   }
-  const [exact, hits] = await Promise.all([
-    /^[a-z][a-z0-9]*-\d+$/i.test(query)
-      ? read("issue.list", { filter: { field: "text", op: "matches", value: query }, limit: 1 })
-      : null,
+  const [numbered, hits] = await Promise.all([
+    issuesNumbered(query),
     read("search", { query: query.slice(0, 200), kinds: ["issue", "document"], limit: 40 }),
   ]);
   const titled = hits.filter((hit) => hit.title.toLowerCase().includes(query.toLowerCase()));
-  const issues = [...(exact?.items ?? []), ...titled.flatMap((hit) => hit.issue ?? [])];
+  const ids = new Set(numbered.map(({ id }) => id));
+  const issues = [
+    ...numbered,
+    ...titled.flatMap((hit) => (hit.issue && !ids.has(hit.issue.id) ? hit.issue : [])),
+  ];
   return [
     ...issues.slice(0, 5).map(issueCandidate),
     ...titled
@@ -166,14 +198,30 @@ function useCandidates(query: string): Candidate[] {
           text: link(p.name, `/project/${p.key}`),
         })),
       // 新结果到达前，上一次的先按现在的文字筛一遍。
-      ...found.filter((c) => has(c.label)),
+      ...found.filter((c) => has(c.label, c.label.replace("-", ""))),
     ];
   }, [members, projects, found, query]);
 }
 
-/** 贴着 @ 的候选。焦点留在输入框，键盘与无障碍属性由 combobox-nav 处理。 */
-function Candidates({ field, start, query, dismiss }: Trigger & { dismiss: () => void }) {
-  const items = useCandidates(query);
+type Asking = Trigger & { dismiss: () => void };
+
+const Mentions = (at: Asking) => (
+  <Candidates {...at} label={tr("提及或引用", "Mention or link")} items={useCandidates(at.query)} />
+);
+const Insertions = (at: Asking) => {
+  const items = useMemo(() => insertionsFor(at.query), [at.query]);
+  return <Candidates {...at} label={tr("插入", "Insert")} items={items} />;
+};
+
+/** 贴着记号的候选。焦点留在输入框，键盘与无障碍属性由 combobox-nav 处理。 */
+function Candidates({
+  field,
+  start,
+  query,
+  dismiss,
+  label,
+  items,
+}: Asking & { label: string; items: Candidate[] }) {
   const box = useRef<HTMLDivElement>(null);
   const id = useId();
   const latest = useRef(dismiss);
@@ -196,10 +244,12 @@ function Candidates({ field, start, query, dismiss }: Trigger & { dismiss: () =>
       active.current.key = itemOf(event).key;
     };
     const commit = (event: Event) => {
-      const end = start + 1 + query.length;
-      field.setSelectionRange(start, end);
+      const { text, run } = itemOf(event);
+      field.setSelectionRange(start, start + 1 + query.length);
       // 这样写入可以撤销，也会触发 input 事件。
-      document.execCommand("insertText", false, `${itemOf(event).text} `);
+      if (text !== undefined) document.execCommand("insertText", false, `${text} `);
+      else document.execCommand("delete");
+      run?.(field);
     };
     const keydown = (event: KeyboardEvent) => {
       // 输入法用回车和方向键选词。Safari 在选词结束后才发出这次按键，只能从 229 认出。
@@ -246,7 +296,7 @@ function Candidates({ field, start, query, dismiss }: Trigger & { dismiss: () =>
       popover="manual"
       className="candidates"
       role="listbox"
-      aria-label={tr("提及或引用", "Mention or link")}
+      aria-label={label}
       // 点选时输入框不失去焦点。
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
@@ -256,6 +306,7 @@ function Candidates({ field, start, query, dismiss }: Trigger & { dismiss: () =>
         <div key={item.key} id={`${id}-${index}`} role="option" className="option">
           <span className="option-icon">{item.icon}</span>
           <span className="grow truncate">{item.label}</span>
+          {item.hint && <kbd>{item.hint}</kbd>}
         </div>
       ))}
     </div>

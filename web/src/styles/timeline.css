@@ -35,12 +35,21 @@
   flex: 1;
 }
 .timeline .head {
-  min-height: 30px;
+  min-height: 38px;
+}
+.head .timeline-name {
+  justify-content: space-between;
+  padding: 0 6px 0 var(--gutter);
+  font-weight: 400;
+}
+.head .tabs {
+  gap: 2px;
 }
 .head .track > span {
   position: absolute;
-  top: 5px;
+  top: 9px;
   padding-left: 6px;
+  white-space: nowrap;
   color: var(--muted);
 }
 .today {
@@ -55,17 +64,57 @@
   top: 11px;
   height: 18px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--tint) 60%, var(--line));
   border-radius: var(--radius-option);
-  background: color-mix(in srgb, var(--accent) 16%, var(--page));
+  background: color-mix(in srgb, var(--tint) 16%, var(--page));
+  user-select: none;
 }
 .span.open {
-  border-right-style: dashed;
+  border-right: 0;
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
 }
 .span > span {
   display: block;
   height: 100%;
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--tint) 55%, transparent);
+}
+/* 两端各 6px 可拖 */
+.grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+.grip + .grip {
+  right: 0;
+  left: auto;
+}
+.diamond {
+  position: absolute;
+  top: 15.5px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--page);
+  background: var(--strong);
+  transform: translateX(-50%) rotate(45deg);
+}
+.empty-track {
+  cursor: copy;
+}
+.add-date,
+.span-dates {
+  position: absolute;
+  top: 10px;
+  color: var(--muted);
+  font-size: var(--text-small);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.span-dates {
+  padding-left: 8px;
+  color: var(--strong);
 }

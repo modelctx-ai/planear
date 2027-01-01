@@ -130,9 +130,13 @@ type UpdateArgs = Omit<OperationArgs<"issue.update">, "issue" | "version">;
 /** 修改属性并写事件。版本由调用方核对。 */
 async function updateIssue(tx: Tx, issue: IssueRow, args: UpdateArgs) {
   requireActive(issue);
+  // 放入周期说明已经决定要做。
+  const planned = args.cycle != null && issue.phase === "backlog";
   const status = args.status
     ? await findStatus(tx.db, issue.project_id, args.status)
-    : { id: issue.status_id, phase: issue.phase };
+    : planned
+      ? await firstStatus(tx.db, issue.project_id, "todo")
+      : { id: issue.status_id, phase: issue.phase };
   const open = ["backlog", "todo"];
   if (
     status.phase !== issue.phase &&

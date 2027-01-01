@@ -2,9 +2,10 @@ import { useMemo } from "react";
 import type { Filter } from "../../../src/contract/index.ts";
 import { EventFeed } from "../common/activity.tsx";
 import { Browser, type Query } from "../issue/browser.tsx";
+import { DISPLAY } from "../issue/display.tsx";
 import { BY_PHASE, phaseScope, phaseTabs } from "../issue/scopes.ts";
 import { useRead } from "../lib/api.ts";
-import { tr } from "../lib/i18n.ts";
+import { plural, tr } from "../lib/i18n.ts";
 import { PageHeader, Tabs } from "../ui/page.tsx";
 
 export function AllIssues({ tab }: { tab?: string | undefined }) {
@@ -18,6 +19,24 @@ export function AllIssues({ tab }: { tab?: string | undefined }) {
     />
   );
 }
+
+/** 地址里写出的一组任务，次序与地址一致。 */
+export function TheseIssues({ ids }: { ids: string }) {
+  const values = useMemo(
+    () => [...new Set(decodeURIComponent(ids).toUpperCase().split(",").filter(Boolean))],
+    [ids],
+  );
+  const scope = useMemo<Filter>(() => ({ field: "issue", op: "in", values }), [values]);
+  return (
+    <Browser
+      title={<h1>{tr(`${values.length} 条任务`, plural(values.length, "issue"))}</h1>}
+      scope={scope}
+      defaults={AS_GIVEN}
+      order={values}
+    />
+  );
+}
+const AS_GIVEN: Query = { filter: { all: [] }, display: DISPLAY };
 
 const NESTED: Query = {
   ...BY_PHASE,

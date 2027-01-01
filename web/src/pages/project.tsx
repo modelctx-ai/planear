@@ -1,5 +1,5 @@
 import { Calendar, CalendarCheck, Plus, Tag } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { Filter, Project } from "../../../src/contract/index.ts";
 import { EventFeed } from "../common/activity.tsx";
 import { dateMenu } from "../common/dates.tsx";
@@ -17,7 +17,7 @@ import { fieldMenu, PROJECT_FIELDS, projectLabelMenu, updateProject } from "../p
 import { ProjectHeader, ProjectTabs, ProjectTitle } from "../project/header.tsx";
 import { Milestones } from "../project/milestones.tsx";
 import { Repositories } from "../project/repositories.tsx";
-import { ProjectUpdates, writeUpdate } from "../project/updates.tsx";
+import { ProjectUpdates, WriteUpdate } from "../project/updates.tsx";
 import { Avatar, LabelChip } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { HealthIcon, PriorityIcon, StateIcon } from "../ui/icons.tsx";
@@ -59,6 +59,11 @@ export function ProjectOverview({ project: key }: { project: string }) {
   const { data: updates } = useRead("project_update.list", { project: key, limit: 50 });
   /** 还没有内容、刚点开来写的部分。 */
   const [adding, setAdding] = useState<"goal" | "description" | null>(null);
+  // 从项目列表的「无动态」来，直接开始写。
+  const [writing, setWriting] = useState(() => new URLSearchParams(location.search).has("write"));
+  useEffect(() => {
+    if (location.search === "?write") history.replaceState(null, "", location.pathname);
+  }, []);
   if (!project) return <Loading error={error} page />;
   const save =
     (field: "name" | "goal" | "description" | "progress") => (value: string, version: number) =>
@@ -70,7 +75,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
   const named = { goal: tr("目标", "Goal"), description: tr("说明", "Description") };
   const texts = ["goal", "description"] as const;
   const missing = texts.filter((field) => !project[field] && adding !== field);
-  const silent = updates?.items.length === 0;
+  const silent = updates?.items.length === 0 && !writing;
   const { health } = project;
   return (
     <>
@@ -103,14 +108,12 @@ export function ProjectOverview({ project: key }: { project: string }) {
           {!silent && (
             <h2>
               {tr("动态", "Updates")}
-              <IconButton
-                label={tr("发布动态", "Post update")}
-                onClick={() => writeUpdate(project)}
-              >
+              <IconButton label={tr("发布动态", "Post update")} onClick={() => setWriting(true)}>
                 <Plus />
               </IconButton>
             </h2>
           )}
+          {writing && <WriteUpdate project={project} onClose={() => setWriting(false)} />}
           <ProjectUpdates project={project} />
           {texts
             .filter((field) => !missing.includes(field))
@@ -131,7 +134,7 @@ export function ProjectOverview({ project: key }: { project: string }) {
           {(silent || missing.length > 0) && (
             <div className="add-parts">
               {silent && (
-                <button type="button" className="quiet" onClick={() => writeUpdate(project)}>
+                <button type="button" className="quiet" onClick={() => setWriting(true)}>
                   {tr("发布动态", "Post update")}
                 </button>
               )}

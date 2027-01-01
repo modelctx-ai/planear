@@ -3,14 +3,11 @@ import { REGION, tr } from "./i18n.ts";
 
 /** 过了结束日期还没有人结束。 */
 export const isOverdue = (cycle: Cycle) => !cycle.closedAt && cycle.endsOn < today();
-/** 今年的和半年以内的不写年份。 */
+/** 半年以内的写月日，更远的写成 2025/6/10，长度相近，列才对得齐。 */
 export const shortDate = (time: Date) =>
-  time.toLocaleDateString(REGION, {
-    ...(time.getFullYear() !== new Date().getFullYear() &&
-      Math.abs(time.getTime() - Date.now()) > 183 * 86_400_000 && { year: "numeric" }),
-    month: tr("long", "short"),
-    day: "numeric",
-  });
+  Math.abs(time.getTime() - Date.now()) > 183 * 86_400_000
+    ? time.toLocaleDateString(REGION)
+    : time.toLocaleDateString(REGION, { month: tr("long", "short"), day: "numeric" });
 export function ago(time: Date): string {
   const minutes = Math.floor((Date.now() - time.getTime()) / 60_000);
   if (minutes < 1) return tr("刚刚", "now");
@@ -20,6 +17,17 @@ export function ago(time: Date): string {
   if (minutes < 7 * 24 * 60)
     return tr(`${Math.floor(minutes / 60 / 24)} 天`, `${Math.floor(minutes / 60 / 24)}d`);
   return shortDate(time);
+}
+
+/** 两个时刻之间多久，没有结束的算到现在。 */
+export function between(from: string, to?: string): string {
+  const minutes = Math.round(((to ? Date.parse(to) : Date.now()) - Date.parse(from)) / 60_000);
+  const [hours, days] = [Math.floor(minutes / 60), Math.floor(minutes / 60 / 24)];
+  if (minutes < 1) return tr("不到 1 分钟", "<1m");
+  if (!hours) return tr(`${minutes} 分钟`, `${minutes}m`);
+  const rest = days ? hours % 24 : minutes % 60;
+  if (days) return tr(`${days} 天`, `${days}d`) + (rest ? tr(` ${rest} 小时`, ` ${rest}h`) : "");
+  return tr(`${hours} 小时`, `${hours}h`) + (rest ? tr(` ${rest} 分`, ` ${rest}m`) : "");
 }
 
 /** 浏览器所在时区的日期，如 2026-01-05。 */

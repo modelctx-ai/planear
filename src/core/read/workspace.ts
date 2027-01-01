@@ -4,7 +4,25 @@ import type { Readers } from "./context.ts";
 
 export async function readWorkspace(db: Db): Promise<Workspace> {
   const row = await db.selectFrom("workspace").selectAll().executeTakeFirstOrThrow();
-  return { name: row.name, timeZone: row.time_zone, archiveMonths: row.archive_months };
+  return {
+    name: row.name,
+    timeZone: row.time_zone,
+    archiveMonths: row.archive_months,
+    guidance: row.guidance,
+  };
+}
+
+/** 领取时给 Agent 的说明，空的不列。 */
+export async function guidanceFor(db: Db, projectId: string) {
+  const project = await db
+    .selectFrom("project")
+    .select("guidance")
+    .where("id", "=", projectId)
+    .executeTakeFirstOrThrow();
+  return [
+    { scope: "workspace" as const, text: (await readWorkspace(db)).guidance },
+    { scope: "project" as const, text: project.guidance },
+  ].filter(({ text }) => text.trim());
 }
 
 export const workspaceReaders: Readers<"workspace.get"> = {

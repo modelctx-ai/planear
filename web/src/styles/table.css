@@ -140,3 +140,14 @@ table {
   font-size: var(--text-small);
   font-weight: 400;
 }
+.health-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.health-cell.old {
+  opacity: 0.55;
+}
+.silent:hover {
+  color: var(--text);
+}

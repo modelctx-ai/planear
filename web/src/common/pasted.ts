@@ -25,6 +25,34 @@ export function pastedLink(data: DataTransfer): { url: string; title: string } |
   return { url, title: ref && !title.includes(ref) ? `${ref} ${title}` : title };
 }
 
+const BLOCKS = "h1, h2, h3, h4, h5, h6, ul, ol, table, pre, blockquote, a[href]";
+const MARKS = "strong, b, em, i, del, s, code";
+
+/**
+ * 剪贴板里值得保留格式的内容，已改成适合转成 Markdown 的样子。代码编辑器也会给出 HTML，
+ * 但只有颜色，没有标题、列表这些，照文字粘贴。
+ */
+export function richText(data: DataTransfer): HTMLElement | null {
+  const html = data.getData("text/html");
+  if (!html || data.files.length) return null;
+  const { body } = new DOMParser().parseFromString(html, "text/html");
+  // 只有一个网址时照文字粘贴，显示时自会成为链接。
+  if (sameUrl(body.textContent.trim(), body.querySelector("a")?.href ?? "")) return null;
+  for (const extra of body.querySelectorAll("style, script, meta, title, button")) extra.remove();
+  // 有的软件用不加粗的 b 包住全部内容。
+  for (const plain of body.querySelectorAll<HTMLElement>("b, strong"))
+    if (/^(normal|[1-4]00)$/.test(plain.style.fontWeight)) plain.replaceWith(...plain.childNodes);
+  // 从本站复制的编号和 @成员 写回原样，不写成网址。
+  for (const anchor of body.querySelectorAll("a")) {
+    const path = innerPath(anchor.href);
+    const handle = path && /^\/member\/([^/]+)$/.exec(path)?.[1];
+    const text = anchor.textContent.trim();
+    if (handle && text.startsWith("@")) anchor.replaceWith(`@${handle}`);
+    else if (path === `/issue/${text}`) anchor.replaceWith(text);
+  }
+  return body.querySelector(`${BLOCKS}, ${MARKS}`) ? body : null;
+}
+
 /** 用于填网址的输入框：粘贴时把标题一并填进前后的标题框，已经填了的不动。 */
 export const pasteLink = (titleName: string) => (event: ClipboardEvent<HTMLInputElement>) => {
   const link = pastedLink(event.clipboardData);

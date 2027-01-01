@@ -39,11 +39,13 @@ export function MenuDialog({ anchor, id: _, ...root }: MenuState & { id: number 
     const element = box.current;
     if (!element) return;
     const previous = document.activeElement;
+    // 打开之后它就不再有焦点，要先记下。
+    const returns = previous?.matches("dialog *, :focus-visible");
     element.showModal();
     // 浏览器会把焦点给第一个可聚焦的元素，这里要的是输入框或列表。
     element.querySelector<HTMLElement>(".menu-panel :is(input, [role='menu'])")?.focus();
     // 回到对话框或用键盘聚焦的按钮。用鼠标点开的不回去，否则列表的回车会再次打开它。
-    if (!previous?.matches("dialog *, :focus-visible")) return;
+    if (!returns) return;
     return () => {
       // 菜单移除之前，其他元素都不能获得焦点。
       queueMicrotask(() => {

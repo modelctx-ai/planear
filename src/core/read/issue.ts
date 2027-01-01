@@ -2,7 +2,7 @@ import type { Issue } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import { pageIssues } from "../filter/index.ts";
 import { required, unique } from "../lookup.ts";
-import { loadClaim, toClaim } from "./claim.ts";
+import { loadClaim, selectClaims, toClaim } from "./claim.ts";
 import type { Readers } from "./context.ts";
 import { loadBlockers } from "./dependency.ts";
 import { loadLabels } from "./label.ts";
@@ -91,10 +91,8 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
     .where("issue_id", "in", ids)
     .execute();
   const labels = await loadLabels(db, unique(labelRows.map((l) => l.label_id)));
-  const claims = await db
-    .selectFrom("claim")
+  const claims = await selectClaims(db)
     .innerJoin("session", "session.id", "claim.session_id")
-    .selectAll("claim")
     .select("session.last_write_at")
     .where("claim.issue_id", "in", ids)
     .where("claim.ended_at", "is", null)

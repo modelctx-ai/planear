@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Fragment, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "wouter";
 import type {
   Changes,
@@ -141,6 +141,7 @@ function changesText(changes: Changes, memberName: (id: unknown) => string): str
     cycle: tr("周期", "cycle"),
     team: tr("团队", "team"),
     stallMinutes: tr("停滞时限", "stall limit"),
+    guidance: tr("给 Agent 的说明", "guidance for agents"),
   };
   const names = Object.entries(edited).flatMap(([field, name]) => (changes[field] ? [name] : []));
   if (names.length) parts.push(tr(`修改了${list(names)}`, `edited ${list(names)}`));
@@ -179,6 +180,7 @@ const SETTINGS: Record<SettingsObject, string> = {
 const FIELDS: Record<string, string> = {
   timeZone: tr("时区", "time zone"),
   archiveMonths: tr("自动归档", "auto-archive"),
+  guidance: tr("给 Agent 的说明", "guidance for agents"),
   cycleSchedule: tr("周期排期", "cycle schedule"),
   every: tr("间隔", "interval"),
   nextDue: tr("下次截止日", "next due date"),
@@ -247,8 +249,31 @@ function settingsText(
   return because(what, clauses(parts));
 }
 
+/** 合成一次改动：同一属性只留最初和最后的值，改回原值的去掉。 */
+function merged(events: HistoryEntry[]): HistoryEntry[] {
+  const changes: Changes = {};
+  const last = events.at(-1);
+  for (const event of events) {
+    if (event.type !== "issue.updated" && event.type !== "issue.assigned") return events;
+    for (const [field, [before, after]] of Object.entries(event.payload.changes))
+      changes[field] = [changes[field] ? changes[field][0] : before, after];
+  }
+  if (last?.type !== "issue.updated" && last?.type !== "issue.assigned") return events;
+  const kept = Object.entries(changes).filter(
+    ([, [before, after]]) => JSON.stringify(before) !== JSON.stringify(after),
+  );
+  const reason = events.findLast((event) => event.type === "issue.updated")?.payload.reason ?? null;
+  return [
+    {
+      ...last,
+      type: "issue.updated",
+      payload: { ...last.payload, reason, changes: Object.fromEntries(kept) },
+    } as HistoryEntry,
+  ];
+}
+
 /** 事件的一句话说明。返回空表示不必显示。 */
-function describe(event: HistoryEntry, memberName: (id: unknown) => string): ReactNode {
+export function describe(event: HistoryEntry, memberName: (id: unknown) => string): ReactNode {
   switch (event.type) {
     case "project.created":
       return tr("新建了项目", "created the project");
@@ -371,23 +396,24 @@ export function EventLine({
   own?: boolean;
   members: Member[];
 }): ReactNode {
-  const texts = [...earlier, event]
-    .map((each) =>
-      describe(
-        each,
-        (id) => members.find((m) => m.id === id)?.name ?? tr("未知成员", "Unknown member"),
-      ),
-    )
-    .filter(Boolean)
-    // 反复改同一项时，说明相同的只写一次。
-    .filter((each, index, all) => typeof each !== "string" || all.lastIndexOf(each) === index);
+  const [open, setOpen] = useState(false);
+  const many = [...earlier, event];
+  const texts = (earlier.length ? merged(many) : many)
+    .map((each) => describe(each, nameIn(members)))
+    .filter(Boolean);
   if (!texts.length) return null;
-  const text = texts.map((each, index) => (
-    <Fragment key={index}>
-      {index > 0 && tr("，", ", ")}
-      {each}
-    </Fragment>
-  ));
+  const text = earlier.length ? (
+    <button
+      type="button"
+      className="bare merged-changes"
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+    >
+      {texts}
+    </button>
+  ) : (
+    texts
+  );
   let subject: ReactNode = showIssue && event.identifier && (
     <Link href={`/issue/${event.identifier}`}>{event.identifier}</Link>
   );
@@ -417,9 +443,20 @@ export function EventLine({
         {own && event.by?.member.kind === "agent" && <span>{sessionLabel(event.by)}</span>}
         <Time at={event.at} />
       </span>
+      {open && (
+        <ol>
+          {many.map((each) => (
+            <li key={each.id}>
+              {describe(each, nameIn(members))} <Time at={each.at} />
+            </li>
+          ))}
+        </ol>
+      )}
     </li>
   );
 }
+export const nameIn = (members: Member[]) => (id: unknown) =>
+  members.find((m) => m.id === id)?.name ?? tr("未知成员", "Unknown member");
 
 function DiscussionLink({ id }: { id: string }) {
   const { data } = useRead("discussion.get", { discussion: id, limit: 1 });

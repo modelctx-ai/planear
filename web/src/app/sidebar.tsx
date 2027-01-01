@@ -1,5 +1,6 @@
 import {
   Archive,
+  BotMessageSquare,
   Box,
   ChevronDown,
   ChevronLeft,
@@ -30,15 +31,16 @@ import {
   Users,
   UsersRound,
 } from "lucide-react";
-import { type DragEvent, type ReactNode, useState } from "react";
+import { type DragEvent, Fragment, type ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Favorite, Me, Team } from "../../../src/contract/index.ts";
 import { FavoriteIcon, favoritePath, setFavorite } from "../common/favorites.tsx";
 import { createIssue } from "../issue/create.tsx";
 import { openTemplateMenu } from "../issue/template.tsx";
+import { useHeld } from "../issue/working.tsx";
 import { signOut, useRead, write } from "../lib/api.ts";
-import { LANGUAGES, type Language, language, setLanguage, tr } from "../lib/i18n.ts";
+import { LANGUAGES, type Language, language, plural, setLanguage, tr } from "../lib/i18n.ts";
 import { cycleName } from "../lib/names.ts";
 import { cyclePath } from "../lib/paths.ts";
 import { useStored } from "../lib/stored.ts";
@@ -112,13 +114,21 @@ export const account = (): MenuItem[] => [
   { key: "logout", icon: <LogOut />, label: tr("退出登录", "Log out"), run: () => void signOut() },
 ];
 
+/** 等我答复和验收的，与收件箱未读的条数。 */
+export function useWaiting() {
+  const { data: overview } = useRead("overview", {});
+  const { data: inbox } = useRead("inbox.list", { unreadOnly: true, limit: 100 });
+  return {
+    waiting: overview && overview.awaitingAnswer.count + overview.pendingReview.count,
+    unread: inbox?.topics.length,
+  };
+}
+
 /** 最左侧的图标栏，在任何页面都在。 */
 export function Rail() {
   const { data: me } = useRead("member.me", {});
   const { data: workspace } = useRead("workspace.get", {});
-  const { data: overview } = useRead("overview", {});
-  const { data: inbox } = useRead("inbox.list", { limit: 1 });
-  const waiting = overview && overview.awaitingAnswer.count + overview.pendingReview.count;
+  const { waiting, unread } = useWaiting();
   return (
     <nav className="rail" aria-label={tr("主要入口", "Main")}>
       <button
@@ -139,7 +149,7 @@ export function Rail() {
       <RailLink href="/" name={tr("等我处理", "Needs attention")} count={waiting}>
         <CircleCheck />
       </RailLink>
-      <RailLink href="/inbox" name={tr("收件箱", "Inbox")} count={inbox?.unread}>
+      <RailLink href="/inbox" name={tr("收件箱", "Inbox")} count={unread}>
         <Inbox />
       </RailLink>
       <RailLink href="/search" under="/search" name={tr("搜索", "Search")}>
@@ -174,7 +184,7 @@ export function Rail() {
   );
 }
 
-function RailLink({
+export function RailLink({
   href,
   under,
   name,
@@ -230,6 +240,7 @@ export function Sidebar({ folded, fold }: { folded: boolean; fold: () => void })
   const { data: teams } = useRead("team.list", {});
   const { data: mine } = useRead("team.list", { mine: true });
   const { data: drafts } = useRead("draft.list", {});
+  const working = useHeld()?.length;
   const [location] = useLocation();
   const viewing = /^\/team\/([^/]+)/.exec(location)?.[1];
   const other = teams?.find(({ id, key }) => key === viewing && !mine?.some((t) => t.id === id));
@@ -289,7 +300,22 @@ export function Sidebar({ folded, fold }: { folded: boolean; fold: () => void })
         <NavItem href="/documents" icon={<FileText />}>
           {tr("文档", "Documents")}
         </NavItem>
-        <NavItem href="/members" under="/member" icon={<Users />}>
+        <NavItem
+          href="/members"
+          under="/member"
+          also={["/members/agents", "/members/humans"]}
+          icon={<Users />}
+          end={
+            working ? (
+              <span
+                className="working"
+                title={tr(`${working} 个会话正在做`, `${plural(working, "session")} working`)}
+              >
+                {working}
+              </span>
+            ) : null
+          }
+        >
           {tr("成员", "Members")}
         </NavItem>
         <NavItem href="/teams" icon={<UsersRound />}>
@@ -493,6 +519,7 @@ function TeamNav({ team }: { team: Team }) {
 }
 
 export function SettingsNav() {
+  const [location] = useLocation();
   const { data: projects = [] } = useRead("project.list", {});
   return (
     <nav className="sidebar" aria-label={tr("设置", "Settings")}>
@@ -507,6 +534,12 @@ export function SettingsNav() {
       <NavItem href="/settings" icon={<SlidersHorizontal />}>
         {tr("工作空间", "Workspace")}
       </NavItem>
+      <NavItem href="/settings/guidance" icon={<BotMessageSquare />}>
+        {tr("给 Agent 的说明", "Guidance for agents")}
+      </NavItem>
+      <NavItem href="/settings/members" under="/settings/members" icon={<Users />}>
+        {tr("成员", "Members")}
+      </NavItem>
       <NavItem href="/settings/labels" icon={<Tag />}>
         {tr("标签", "Labels")}
       </NavItem>
@@ -519,18 +552,22 @@ export function SettingsNav() {
       <NavItem href="/settings/teams" icon={<UsersRound />}>
         {tr("团队", "Teams")}
       </NavItem>
-      <NavItem href="/settings/members" under="/settings/members" icon={<Users />}>
-        {tr("成员", "Members")}
-      </NavItem>
       <h2>{tr("项目", "Projects")}</h2>
       {projects.map((p) => (
-        <NavItem
-          key={p.id}
-          href={`/settings/project/${p.key}`}
-          icon={<ObjectIcon kind="project" of={p} />}
-        >
-          {p.name}
-        </NavItem>
+        <Fragment key={p.id}>
+          <NavItem href={`/settings/project/${p.key}`} icon={<ObjectIcon kind="project" of={p} />}>
+            {p.name}
+          </NavItem>
+          {`${location}/`.startsWith(`/settings/project/${p.key}/`) && (
+            <NavItem
+              nested
+              href={`/settings/project/${p.key}/guidance`}
+              icon={<BotMessageSquare />}
+            >
+              {tr("给 Agent 的说明", "Guidance for agents")}
+            </NavItem>
+          )}
+        </Fragment>
       ))}
     </nav>
   );

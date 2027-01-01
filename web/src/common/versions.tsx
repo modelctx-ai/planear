@@ -19,21 +19,23 @@ interface Subject {
   /** 现在的内容。没有标题的正文不给标题。 */
   title?: string;
   body: string;
-  creator: MemberRef;
-  createdAt: string;
+  /** 第一版由谁、何时写成。起初为空的正文不给，也就不列第一版。 */
+  creator?: MemberRef;
+  createdAt?: string;
   restore: (version: { title: string | null; body: string }) => Promise<unknown>;
 }
 
 /** 各版由谁、何时写成，最近的在前。旧文只记了被谁替换，写它的人在更早的一条上。 */
 function versionsOf(subject: Subject, revisions: TextRevision[]): Version[] {
   const texts = [{ title: subject.title ?? null, body: subject.body }, ...revisions];
+  if (!subject.creator) texts.pop();
   return texts.map(({ title, body }, index) => {
     const written = revisions[index];
     return {
       title,
       body,
-      by: written ? (written.by?.member ?? null) : subject.creator,
-      at: written?.replacedAt ?? subject.createdAt,
+      by: (written ? written.by?.member : subject.creator) ?? null,
+      at: written?.replacedAt ?? subject.createdAt ?? "",
     };
   });
 }

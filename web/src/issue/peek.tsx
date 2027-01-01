@@ -57,16 +57,6 @@ export function Peek({ id, close }: { id: string; close: () => void }) {
           <h2>
             <Link href={issuePath(issue)}>{issue.title}</Link>
           </h2>
-          <div className="peek-properties">
-            <Property name="status" issue={issue} named />
-            <Property name="priority" issue={issue} named />
-            <Property name="assignee" issue={issue} named />
-            <Property name="labels" issue={issue} />
-            <Property name="milestone" issue={issue} />
-            <Property name="cycle" issue={issue} />
-            <Property name="dueDate" issue={issue} />
-            <Signals issue={issue} />
-          </div>
           {issue.questions
             .filter((question) => question.state === "open")
             .map((question) => (
@@ -77,6 +67,17 @@ export function Peek({ id, close }: { id: string; close: () => void }) {
             .map((delivery) => (
               <DeliveryCard key={delivery.id} issue={issue} delivery={delivery} />
             ))}
+          <div className="peek-properties">
+            <Property name="status" issue={issue} named />
+            <Property name="priority" issue={issue} named />
+            <Property name="assignee" issue={issue} named />
+            <Property name="labels" issue={issue} />
+            <Property name="project" issue={issue} />
+            <Property name="milestone" issue={issue} />
+            <Property name="cycle" issue={issue} />
+            <Property name="dueDate" issue={issue} />
+            <Signals issue={issue} />
+          </div>
           {issue.claim && (
             <p>
               <b>{sessionName(issue.claim.session)}</b>{" "}

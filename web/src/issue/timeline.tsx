@@ -4,6 +4,7 @@ import { EventLine, LATEST, TIMELINE } from "../common/activity.tsx";
 import { Thread, threadsOf } from "../common/comments.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { ClaimCard, stretchesOf } from "./claim-card.tsx";
 import { createIssue } from "./create.tsx";
 
 /** 超过这么多条时折起中间的。 */
@@ -53,7 +54,8 @@ export function Timeline({ issue }: { issue: IssueDetail }) {
   // 评论把前后的改动隔开。
   const marks = (comments ?? []).map((comment) => comment.seq);
   const between = (from: number, to: number) => marks.some((seq) => seq > from && seq < to);
-  const batches = batchesOf(events).flatMap((batch) => {
+  const { stretches, others } = stretchesOf(events);
+  const batches = batchesOf(others).flatMap((batch) => {
     const parts: HistoryEntry[][] = [];
     for (const event of batch) {
       const last = parts.at(-1)?.at(-1);
@@ -63,6 +65,15 @@ export function Timeline({ issue }: { issue: IssueDetail }) {
     return parts;
   });
   const entries: Entry[] = [
+    ...stretches.map((stretch) => ({
+      seq: stretch.start.seq,
+      latest: Math.max(
+        stretch.start.seq,
+        stretch.end?.seq ?? 0,
+        ...stretch.steps.map((s) => s.seq),
+      ),
+      node: <ClaimCard stretch={stretch} issue={issue} members={members} />,
+    })),
     ...batches.map((batch) => {
       const last = batch.at(-1) as HistoryEntry;
       return {
@@ -80,6 +91,12 @@ export function Timeline({ issue }: { issue: IssueDetail }) {
           replies={replies}
           link={`/issue/${issue.identifier}`}
           moreOf={({ body }) => [
+            {
+              key: "issue",
+              label: tr("用它新建任务…", "New issue from comment…"),
+              run: () =>
+                void createIssue({ project: issue.projectId, content: { description: body } }),
+            },
             {
               key: "sub-issue",
               label: tr("用它新建子任务…", "New sub-issue from comment…"),

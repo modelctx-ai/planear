@@ -11,12 +11,12 @@ description: 在 Signal 领取一条 Issue 并做到交付。用户给出编号�
 `claim.mine` 这样的名称是操作名，用 `signal_read` 或 `signal_write` 执行。工具说明里没给写法的，先用 `signal_find` 查，可一次查多个。
 
 1. 调用 `claim.mine`。`unread` 大于 0 时先用 `inbox.list` 看别人给你的消息。本会话已有领取时继续做它，不再领新的。
-2. 有编号用 `issue.claim`，没有用 `issue.claim_next`。在代码仓库里工作时，`project` 填 `git remote get-url origin` 的结果（去掉账号密码），否则可能领到别的项目；用户指定了项目或视图就用指定的。返回空表示这个项目没有可领取的，告诉用户，不要改领别的项目。被拒绝时：
+2. 有编号用 `issue.claim`，没有用 `issue.claim_next`。在代码仓库里工作时，`project` 填 `git remote get-url origin` 的结果（去掉账号密码），否则可能领到别的项目；用户指定了项目、视图或筛选条件就用指定的；要求依次领取的，交付一条后在同一范围再领，直到返回空。返回空表示这个项目没有可领取的，告诉用户，不要改领别的项目。被拒绝时：
    - `ambiguous_project`：把 `candidates` 列给用户选，用选中的短码重试。
    - `not_found`：没有项目绑定这个仓库，问用户用哪个项目。
    - `already_claimed`、`assigned_to_other`：告诉用户，换一条或停下。用户明确要求才用 `claim.takeover`。
    - `blocked`：列出缺少的条件，换一条或停下。
-3. 领取响应已含描述、验收标准、依赖（`answersChangedSince` 为真表示上游验收后改过答复，先用 `issue.get` 读上游）、历次交付、人的评论和上次的交接说明，`project` 是项目说明，其中 `repositories` 是代码仓库的地址。逐条读完再动手。`documents` 列出提到这条任务的文档，与当前工作有关的用 `document.get` 读。正文中的 `/files/<ID>` 是图片或附件，用 `file.get` 看。上次交付被退回时，先处理退回原因。约定没写清、只知道字段名之类的关键词时用 `search`：`answer` 是当前答复，`delivery` 中 `effective` 的是已验收的结果，`answersChangedSince` 表示交付后又改了答复；评论里的说法只是提议。
+3. 领取响应已含描述、验收标准、依赖（`answersChangedSince` 为真表示上游验收后改过答复，先用 `issue.get` 读上游）、历次交付、人的评论和上次的交接说明，`project` 是项目说明，其中 `repositories` 是代码仓库的地址。`guidance` 是人给 Agent 的说明，须照做，工作空间的与项目的冲突时以项目为准；做不到就提问，不要略过。逐条读完再动手。`documents` 列出提到这条任务的文档，与当前工作有关的用 `document.get` 读。正文中的 `/files/<ID>` 是图片或附件，用 `file.get` 看。上次交付被退回时，先处理退回原因。约定没写清、只知道字段名之类的关键词时用 `search`：`answer` 是当前答复，`delivery` 中 `effective` 的是已验收的结果，`answersChangedSince` 表示交付后又改了答复；评论里的说法只是提议。
 4. 进展有实质变化时用 `progress.report` 写一句现状。按评论改完后回复该评论，并用 `comment.resolve` 标为已解决。
 5. 每次写操作后看 `notices.unseen`，那是人的新输入，优先处理；其中 `deleted` 表示对方撤回了那条评论。`unread` 大于 0 时看 `inbox.list`，处理或回复后用 `inbox.mark_read` 标已读。原因为 `answer` 的消息表示别的任务改了答复，核对 `affects` 里你的任务是否受影响，要返工或拿不准就提问。与当前任务无关的不必立刻动手，也不要因此中断当前任务。
 6. 做事时发现范围外的工作，用 `issue.create` 记录并填 `discoveredFrom`，不顺手做掉。

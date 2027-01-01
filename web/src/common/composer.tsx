@@ -16,12 +16,15 @@ export function Composer({
   label,
   send,
   draftOf,
-  autoFocus = false,
+  placeholder = tr(`${label}…`, `${label}…`),
+  compact = false,
 }: {
   label: string;
+  placeholder?: string;
+  /** 没写内容时只有一行字，不画框。 */
+  compact?: boolean;
   send: (body: string, draft?: string) => Promise<unknown>;
   draftOf?: Target;
-  autoFocus?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -86,14 +89,13 @@ export function Composer({
     setBusy(false);
   };
   return (
-    <form className="composer" onSubmit={submit}>
+    <form className={compact ? "composer compact" : "composer"} onSubmit={submit}>
       <MarkdownField
         ref={field}
         name="body"
         rows={1}
-        autoFocus={autoFocus}
         aria-label={label}
-        placeholder={label}
+        placeholder={placeholder}
         onChange={(event) => {
           if (!draftOf) return;
           const { value } = event.target;
@@ -101,7 +103,13 @@ export function Composer({
           timer.current = setTimeout(() => store(value), SAVE_DELAY);
         }}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit(event);
+          // 离开但留住写的内容。对话框里的 Esc 由对话框处理。
+          if (event.key === "Escape" && !event.currentTarget.closest("dialog")) {
+            store(event.currentTarget.value);
+            event.currentTarget.blur();
+          }
         }}
       />
       <AttachButton field={() => field.current} />

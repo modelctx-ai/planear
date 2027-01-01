@@ -1,7 +1,16 @@
-import { Copy } from "lucide-react";
-import type { Root } from "mdast";
+import { Copy, Link2 } from "lucide-react";
+import type { Blockquote, Parents, Root, RootContent, Text } from "mdast";
 import { findAndReplace } from "mdast-util-find-and-replace";
-import { createContext, lazy, type ReactNode, Suspense, useContext, useMemo, useRef } from "react";
+import {
+  createContext,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
 import type { Components, ExtraProps, Options } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
@@ -60,6 +69,50 @@ const linkReferences =
       { ignore: ["link", "linkReference"] },
     );
 
+const OPENING = /^<details( open)?>\s*(?:<summary>([^<]*)<\/summary>)?\s*/;
+const CLOSING = /\s*<\/details>\s*$/;
+
+/** `<details>` 显示成可展开的一段，其余 HTML 仍只当文字。 */
+const foldDetails = () => (tree: Root) => {
+  const visit = (parent: Parents) => {
+    const open: { parent: Parents; children: RootContent[] }[] = [];
+    let children: RootContent[] = [];
+    for (const node of parent.children as RootContent[]) {
+      if ("children" in node) visit(node);
+      const html = node.type === "html" ? node.value : "";
+      const start = OPENING.exec(html);
+      const ends = CLOSING.test(html) && (start || open.length);
+      if (start) {
+        const summary = start[2]?.trim() || tr("详情", "Details");
+        const details: Blockquote = {
+          type: "blockquote",
+          data: { hName: "details", hProperties: start[1] ? { open: true } : {} },
+          children: [{ type: "paragraph", data: { hName: "summary" }, children: [text(summary)] }],
+        };
+        open.push({ parent: details, children });
+        children = details.children;
+        const rest = html.slice(start[0].length).replace(CLOSING, "");
+        if (rest) children.push({ type: "paragraph", children: [text(rest)] });
+      }
+      if (ends) {
+        const closed = open.pop();
+        if (!closed) continue;
+        closed.children.push(closed.parent as RootContent);
+        children = closed.children;
+      } else if (!start) children.push(node);
+    }
+    // 没有写结尾的，到正文末尾为止。
+    while (open.length) {
+      const closed = open.pop() as (typeof open)[number];
+      closed.children.push(closed.parent as RootContent);
+      children = closed.children;
+    }
+    parent.children = children as typeof parent.children;
+  };
+  visit(tree);
+};
+const text = (value: string): Text => ({ type: "text", value });
+
 /** 网址在中文标点前结束，见 parseLinks。 */
 function endLinks(this: { parse: (text: string) => unknown }) {
   return (tree: Root, file: unknown) => {
@@ -103,7 +156,39 @@ function BodyLinkEditor({ node, children }: ExtraProps & { children: ReactNode }
 /** 不安全的地址已被清空；相对路径多半是代码仓库里的文件，在这里打不开。 */
 const opens = (href: string) => href.startsWith("/") || URL.canParse(href);
 
+/** 文档的标题可以单独给出链接，打开时停在那一节。 */
+const Sections = createContext(false);
+const headingOf = (Tag: "h1" | "h2" | "h3") =>
+  function Heading({ node, children }: ExtraProps & { children?: ReactNode }) {
+    const box = useRef<HTMLHeadingElement>(null);
+    const linked = useContext(Sections);
+    const id = textOf(node).trim().replace(/\s+/g, "-");
+    useEffect(() => {
+      if (linked && id && decodeURIComponent(location.hash.slice(1)) === id)
+        box.current?.scrollIntoView({ block: "start" });
+    }, [linked, id]);
+    return (
+      <Tag ref={box}>
+        {children}
+        {linked && (
+          <IconButton
+            label={tr("复制到这一节的链接", "Copy link to this section")}
+            onClick={(event) => {
+              event.stopPropagation();
+              void copy(`${location.origin}${location.pathname}#${encodeURIComponent(id)}`);
+            }}
+          >
+            <Link2 />
+          </IconButton>
+        )}
+      </Tag>
+    );
+  };
+
 const components: Components = {
+  h1: headingOf("h1"),
+  h2: headingOf("h2"),
+  h3: headingOf("h3"),
   a: ({ node, href = "", children, className }) => {
     // 脚注在本页内跳转。
     if (href.startsWith("#")) return <a href={href}>{children}</a>;
@@ -193,23 +278,28 @@ const REHYPE: Options["rehypePlugins"] = [[rehypeHighlight, { plainText: ["merma
 /** place 指出正文属于哪里，给出时清单可勾选，链接可修改。 */
 export function Markdown({ text, place }: { text: string; place?: TextPlace | undefined }) {
   const references = useReferences();
-  const plugins = useMemo(() => [remarkGfm, remarkBreaks, endLinks, references], [references]);
+  const plugins = useMemo(
+    () => [remarkGfm, remarkBreaks, endLinks, foldDetails, references],
+    [references],
+  );
   const { shown, list } = useChecklist(text, place);
   const links = useMemo(() => place && { place, links: linksIn(text) }, [text, place]);
   return (
     <div className="markdown">
-      <BodyLinks value={links ?? null}>
-        <Checklist value={list}>
-          <ReactMarkdown
-            remarkPlugins={plugins}
-            rehypePlugins={REHYPE}
-            remarkRehypeOptions={{ footnoteLabel: tr("脚注", "Footnotes") }}
-            components={components}
-          >
-            {shown}
-          </ReactMarkdown>
-        </Checklist>
-      </BodyLinks>
+      <Sections value={place?.target.startsWith("doc_") ?? false}>
+        <BodyLinks value={links ?? null}>
+          <Checklist value={list}>
+            <ReactMarkdown
+              remarkPlugins={plugins}
+              rehypePlugins={REHYPE}
+              remarkRehypeOptions={{ footnoteLabel: tr("脚注", "Footnotes") }}
+              components={components}
+            >
+              {shown}
+            </ReactMarkdown>
+          </Checklist>
+        </BodyLinks>
+      </Sections>
     </div>
   );
 }

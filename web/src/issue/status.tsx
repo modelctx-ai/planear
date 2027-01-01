@@ -1,21 +1,14 @@
+import { CircleSlash } from "lucide-react";
 import type { Issue, StatusRef } from "../../../src/contract/index.ts";
 import { ApiError, read, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { PHASES } from "../lib/names.ts";
+import { isEnded, isOpen } from "../lib/phase.ts";
 import { askText } from "../ui/dialog.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
 import { attempt, type Menu, type MenuItem, toast } from "../ui/overlay.tsx";
 import { together } from "../ui/undo.ts";
-import {
-  commit,
-  common,
-  isEnded,
-  isOpen,
-  listOf,
-  type Target,
-  type Targets,
-  updateIssue,
-} from "./change.ts";
+import { commit, common, listOf, type Target, type Targets, updateIssue } from "./change.ts";
 import { deliver, review, withdrawDelivery } from "./delivery.tsx";
 import { duplicateMenu } from "./relations.tsx";
 
@@ -57,7 +50,7 @@ export async function statusMenu(issues: Targets): Promise<Menu> {
             {
               key: "duplicate",
               label: tr("重复…", "Duplicate…"),
-              icon: <PhaseIcon phase="canceled" />,
+              icon: <CircleSlash className="muted" />,
               menu: () => duplicateMenu(issue),
             },
           ]),

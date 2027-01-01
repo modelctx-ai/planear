@@ -67,9 +67,6 @@ export function ProjectBoard({
                   >
                     {project.name}
                   </Link>
-                  <span className="regroup">
-                    <FieldButton project={project} field={groupBy} />
-                  </span>
                 </div>
                 {shown.has("progress") && project.progress && (
                   <p className="muted">{project.progress}</p>

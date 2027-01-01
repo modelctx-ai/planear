@@ -279,3 +279,22 @@
 .markdown .footnotes h2 {
   display: none;
 }
+.markdown details {
+  margin: 8px 0;
+}
+.markdown summary {
+  font-weight: 500;
+  cursor: pointer;
+}
+.markdown details > :not(summary) {
+  margin-left: 16px;
+}
+.markdown :is(h1, h2, h3) > .icon {
+  min-height: 0;
+  margin-left: 4px;
+  opacity: 0;
+  vertical-align: middle;
+}
+.markdown :is(h1, h2, h3):is(:hover, :focus-within) > .icon {
+  opacity: 1;
+}

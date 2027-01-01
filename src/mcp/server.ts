@@ -42,7 +42,7 @@ export interface McpOptions {
  */
 export const INSTRUCTIONS = tr(
   `Signal 管理项目与 Issue：领取任务、汇报、提问、交付、验收，以及建项目和拆任务。操作名如 issue.claim，用 signal_read、signal_write 执行，写法用 signal_find 查。做一条 Issue 的顺序：
-1. claim.mine 查看本会话已领取的任务；没有则用 issue.claim 领取指定编号，或 issue.claim_next 领取下一条，在代码仓库里时 project 填它的 git 远端地址。领取成功后再动手，响应已含任务和项目说明。
+1. claim.mine 查看本会话已领取的任务；没有则用 issue.claim 领取指定编号，或 issue.claim_next 领取下一条，在代码仓库里时 project 填它的 git 远端地址。领取成功后再动手，响应已含任务、项目说明，以及人给的 guidance，须照做。
 2. 用 progress.report 汇报现状。需要人拍板时用 question.ask，不要代答；没有别的可做时用 question.get 并设 wait 等答复。
 3. 完成后用 delivery.submit 提交说明和证据，dependents.awaits 列出的字段填进 result。不能继续时用 claim.release 写明交接说明。
 省上下文：要做几件事就放进一次调用，用 select 只取要用的字段，统计用 issue.groups。
@@ -52,7 +52,7 @@ notices.unseen 是人的新输入，先处理，再把响应的 position 作为�
 新建前先用 search 搜索，避免重复。做事时发现的新工作用 issue.create 记录，并填 discoveredFrom。
 完整做法见 Skills：work 领取到交付、plan 拆分任务、review 验收，也可读取资源 skill://work/SKILL.md 等。issue://WEB-42、project://WEB、view://<ID>、document://<ID> 可直接读取。`,
   `Signal manages projects and issues: claiming, reporting, asking, delivering, reviewing and planning work. Operations such as issue.claim run through signal_read and signal_write. Look up their input with signal_find. To work on an issue:
-1. claim.mine shows what this session holds. If nothing, use issue.claim, or issue.claim_next for the next one, with the git remote URL as project when inside a repository. Start only after the claim succeeds. The response includes the issue and its project.
+1. claim.mine shows what this session holds. If nothing, use issue.claim, or issue.claim_next for the next one, with the git remote URL as project when inside a repository. Start only after the claim succeeds. The response has the issue, its project, and guidance from humans to follow.
 2. Report with progress.report. When a human has to decide, use question.ask and do not answer for them. With nothing else to do, call question.get with wait.
 3. Finish with delivery.submit: a note, evidence, and in result the fields listed in dependents.awaits. If you cannot continue, use claim.release with a handoff note.
 Save context: put several steps in one call, use select to get only the fields you need, and count with issue.groups.

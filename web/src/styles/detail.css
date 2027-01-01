@@ -303,13 +303,30 @@ details.question > :not(summary) {
 .sub-list .row::before {
   inset: 0;
 }
-.sub-list .inline {
-  flex: 1;
-  margin: 0;
-  padding: 0;
+.sub-form {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+}
+.sub-form :is(input, textarea) {
+  padding: 4px 0;
   border: 0;
   background: none;
   outline: none;
+  box-shadow: none;
+  resize: none;
+}
+.sub-form .title {
+  font-size: 14px;
+  font-weight: 500;
+}
+.sub-form .properties-row {
+  margin-top: 6px;
 }
 .content > h2 > .count {
   margin-left: 8px;
@@ -483,6 +500,77 @@ section .delivery {
 .event span {
   overflow-wrap: anywhere;
 }
+.merged-changes {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  white-space: normal;
+}
+.merged-changes:hover {
+  background: none;
+  color: var(--text);
+}
+.event > ol {
+  grid-column: 2 / -1;
+}
+.event > ol > li {
+  display: flex;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 3px 0;
+}
+.claim-card header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+}
+.claim-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.claim-state.warned {
+  color: var(--warn);
+}
+.claim-card .when {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.claim-card > .markdown {
+  margin: 3px 0 2px 25px;
+}
+.claim-card .steps {
+  margin-left: 19px;
+  color: var(--muted);
+}
+.claim-card ol {
+  margin: 2px 0 2px 25px;
+}
+.claim-card ol > li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--muted);
+}
+.claim-card ol > li > svg {
+  width: 13px;
+  height: 13px;
+  margin-top: 3px;
+  color: var(--icon);
+}
+.claim-card ol > li > svg.filled {
+  padding: 3px;
+  fill: currentColor;
+}
+.claim-card ol > li[data-type="progress.reported"] > span {
+  color: var(--text);
+}
 .event b,
 .event a {
   color: var(--text);
@@ -524,7 +612,29 @@ section .delivery {
   margin-left: 19px;
 }
 .comment > .composer {
-  margin-left: 25px;
+  margin: 4px 0 0 25px;
+}
+/* 没写内容时只是一行字，写了或点进去才是输入框 */
+.composer.compact:has(textarea:placeholder-shown):not(:focus-within) {
+  textarea {
+    height: 30px;
+    min-height: 30px;
+    padding: 5px 0;
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
+  > :not(textarea) {
+    display: none;
+  }
+}
+.conclusion {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--good);
+  font-size: 12px;
+  font-weight: 500;
 }
 .comment.resolved {
   padding-block: 2px;
@@ -610,6 +720,10 @@ section .delivery {
   right: 6px;
   bottom: 6px;
 }
+.composer:has(textarea:not(:placeholder-shown)) button[type="submit"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
 .more {
   display: flex;
   margin: 0 auto 32px;
@@ -657,4 +771,20 @@ section .delivery {
   .outline {
     display: none;
   }
+}
+/* 就地写动态 */
+.write-update {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 20px;
+  padding: 12px;
+  border: 1px solid var(--control);
+  border-radius: var(--radius-card);
+  background: var(--raised);
+}
+.write-update > footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }

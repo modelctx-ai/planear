@@ -2,22 +2,23 @@ import { ChevronRight, SquareCheck } from "lucide-react";
 import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { Filter, GroupBy, Issue, ViewDisplay } from "../../../src/contract/index.ts";
-import { tr } from "../lib/i18n.ts";
+import { plural, tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
 import { keepActive, lastActive } from "../lib/returning.ts";
 import { isTouch } from "../ui/hold.ts";
 import { useKeys } from "../ui/keys.ts";
-import { attempt, type MenuItem } from "../ui/overlay.tsx";
+import { type Anchor, type MenuItem, openMenu as showMenu, toast } from "../ui/overlay.tsx";
 import { usePicked } from "../ui/selection.tsx";
 import { Board } from "./board.tsx";
 import { propertiesOf } from "./display.tsx";
-import { type Manual, reorder, useDrag } from "./drag.ts";
+import { type Manual, useDrag } from "./drag.ts";
 import { useEstimated } from "./estimate.tsx";
 import { useFit } from "./fit.ts";
-import { AddToGroup, GroupCount, GroupMark, phaseOf, presetOf } from "./group.tsx";
+import { AddToGroup, GroupCount, GroupMark, openGroupMenu, phaseOf, presetOf } from "./group.tsx";
+import { useManualOrder } from "./manual.ts";
 import { openIssueMenu, useIssueKeys } from "./menu.tsx";
 import { Peek, usePeeking } from "./peek.tsx";
-import { IssueRow, type Picking } from "./row.tsx";
+import { IssueRow, onContextMenu, type Picking } from "./row.tsx";
 import { nest, type Section, useAncestors, useKeysOf, useSections } from "./sections.ts";
 import { IssueSelection } from "./selection.tsx";
 import { useSequence } from "./sequence.ts";
@@ -39,11 +40,15 @@ export function Results({
   const board = display.layout === "board";
   const groupBy: GroupBy | null = display.groupBy ?? (board ? PHASE : null);
   const subGroupBy = groupBy ? display.subGroupBy : null;
-  const sections = useSections(items, filter, groupBy, {
+  const all = useSections(items, filter, groupBy, {
     board,
     empty: display.emptyGroups && groupBy !== null,
     project,
   });
+  // 看板自己把隐藏的列收在右边。
+  const isHidden = ({ key }: Section) => !board && display.hiddenGroups.includes(key ?? "");
+  const sections = all.filter((section) => !isHidden(section));
+  const concealed = all.filter(isHidden);
   const subSections = useSections(items, filter, subGroupBy);
   const keysOf = useKeysOf();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
@@ -51,6 +56,10 @@ export function Results({
     const next = new Set(collapsed);
     if (!next.delete(key)) next.add(key);
     setCollapsed(next);
+  };
+  const foldAll = () => {
+    const keys = sections.map((section) => foldKey(section));
+    setCollapsed(new Set(keys.every((key) => collapsed.has(key)) ? [] : keys));
   };
   const { any: estimated, has: estimates } = useEstimated();
   const shown = useMemo(() => {
@@ -138,12 +147,11 @@ export function Results({
     of: (issue) => (picked.has(issue.id) ? chosen : [issue]),
     isIn: (issue, field, key) => keysOf(issue, field).includes(key),
   });
-  /** 手动排序时在本组内上移或下移一位。 */
-  const shift = (by: 1 | -1) => () => {
-    if (!active || !manual) return;
-    const own = sections.find((section) => section.items.some((i) => i.id === active.id))?.items;
-    const other = own?.[own.findIndex((i) => i.id === active.id) + by];
-    if (other) void attempt(() => reorder(active, other.id, by === 1, manual));
+  useManualOrder(manual && !nested ? sections.map((section) => section.items) : null, manual);
+  /** 能移时交给任务操作，不能移时说明怎样才能。 */
+  const shift = () => {
+    if (manual && !nested) return false;
+    if (active) toast(tr("先把排序改为手动", "Sort manually to move issues"));
   };
 
   const columnAt = () => sections.findIndex((section) => active && section.items.includes(active));
@@ -178,8 +186,10 @@ export function Results({
     "shift+ArrowDown": () => extend(1),
     "shift+k": () => extend(-1),
     "shift+ArrowUp": () => extend(-1),
-    "alt+ArrowUp": shift(-1),
-    "alt+ArrowDown": shift(1),
+    "alt+ArrowUp": shift,
+    "alt+ArrowDown": shift,
+    "alt+shift+ArrowUp": shift,
+    "alt+shift+ArrowDown": shift,
     x: () => active && pick(active, false),
     "mod+a": pickAll,
     Space: (event) => active && peek(event),
@@ -189,10 +199,7 @@ export function Results({
       const at = sections.find(({ items }) => items.some((issue) => issue.id === activeId));
       if (at && !board) fold(foldKey(at));
     },
-    "alt+t": () => {
-      const keys = sections.map((section) => foldKey(section));
-      setCollapsed(new Set(keys.every((key) => collapsed.has(key)) ? [] : keys));
-    },
+    "alt+t": foldAll,
     ...(board && {
       ArrowLeft: () => aside(-1),
       ArrowRight: () => aside(1),
@@ -205,6 +212,51 @@ export function Results({
     const at = active ?? chosen[0];
     return at && rowOf(at);
   });
+
+  const openMenu = (section: Section, anchor: Anchor) => {
+    if (!groupBy) return;
+    const key = foldKey(section);
+    const foldable = display.layout === "list";
+    openGroupMenu(
+      section,
+      {
+        groupBy,
+        project,
+        board,
+        pickAll: (issues) => add(...issues),
+        ...(foldable && { collapsed: collapsed.has(key), fold: () => fold(key), foldAll }),
+        hide: () => update({ hiddenGroups: [...display.hiddenGroups, section.key ?? ""] }),
+      },
+      anchor,
+    );
+  };
+  /** 隐藏的组收在末尾一行，点开选要恢复的。 */
+  const restored = concealed.length > 0 && groupBy && (
+    <p className="hidden-count">
+      <button
+        type="button"
+        className="quiet"
+        onClick={(event) =>
+          showMenu({
+            anchor: event.currentTarget,
+            placeholder: tr("显示隐藏的组", "Show hidden groups"),
+            items: concealed.map((section) => ({
+              key: section.key ?? "",
+              label: section.name,
+              icon: <GroupMark section={section} groupBy={groupBy} />,
+              end: <GroupCount section={section} />,
+              run: () =>
+                update({
+                  hiddenGroups: display.hiddenGroups.filter((key) => key !== (section.key ?? "")),
+                }),
+            })),
+          })
+        }
+      >
+        {tr(`已隐藏 ${concealed.length} 组`, `${plural(concealed.length, "group")} hidden`)}
+      </button>
+    </p>
+  );
 
   const floating = (
     <>
@@ -230,6 +282,7 @@ export function Results({
           parentOf={(issue) => (issue.parentId ? byId.get(issue.parentId) : undefined)}
           collapsed={collapsed}
           fold={fold}
+          openMenu={openMenu}
           project={project}
           shown={shown}
           activeId={active?.id}
@@ -255,7 +308,9 @@ export function Results({
           activeId={active?.id}
           onActive={setActive}
           pickingOf={pickingOf}
+          openMenu={openMenu}
         />
+        {restored}
         {floating}
       </>
     );
@@ -269,7 +324,11 @@ export function Results({
         return (
           <section key={key} {...(!subGroupBy && drag.group(section.key))}>
             {groupBy && (
-              <h2 className="group" data-phase={phaseOf(section, groupBy)}>
+              <h2
+                className="group"
+                data-phase={phaseOf(section, groupBy)}
+                {...onContextMenu((anchor) => openMenu(section, anchor))}
+              >
                 <Fold open={!collapsed.has(key)} toggle={() => fold(key)}>
                   <GroupMark section={section} groupBy={groupBy} />
                   {section.name}
@@ -319,6 +378,7 @@ export function Results({
           </section>
         );
       })}
+      {restored}
     </div>
   );
 }

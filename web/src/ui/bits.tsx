@@ -12,8 +12,8 @@ export const CycleDates = ({ cycle }: { cycle: Cycle }) => (
 /** 没有设置的属性，比已设置的淡。 */
 export const None = () => <span className="muted">{tr("无", "None")}</span>;
 
-/** 人为圆形，Agent 为方形。 */
-export function Avatar({ member }: { member: MemberRef | null }) {
+/** 人为圆形，Agent 为方形。working 写明正在做的会话，右下角多一个圆点。 */
+export function Avatar({ member, working }: { member: MemberRef | null; working?: string }) {
   if (!member)
     return (
       <span className="avatar nobody" role="img" aria-label={tr("无经办人", "No assignee")}>
@@ -24,11 +24,11 @@ export function Avatar({ member }: { member: MemberRef | null }) {
   for (const char of member.handle) hue = (hue * 31 + char.charCodeAt(0)) % 360;
   return (
     <span
-      className={`avatar ${member.kind}`}
+      className={`avatar ${member.kind}${working ? " working" : ""}`}
       style={{ "--hue": hue } as React.CSSProperties}
       role="img"
       aria-label={member.name}
-      title={`${member.name} @${member.handle}`}
+      title={working ?? `${member.name} @${member.handle}`}
     >
       {[...member.name][0]?.toUpperCase()}
     </span>

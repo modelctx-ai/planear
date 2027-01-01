@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Definition, define, text } from "./define.ts";
+import { type Definition, define, LabelKey, text } from "./define.ts";
 import { tr } from "./locale.ts";
 import { Label } from "./types.ts";
 
@@ -52,6 +52,24 @@ export const labelOperations = {
       disabled: z.boolean().optional(),
     }),
     LabelResult,
+  ),
+
+  "label.merge": define(
+    tr(
+      "把几个标签合并到另一个，用到它们的任务、项目、视图和模板都改用它。只有人能合并，不能撤销",
+      "Merge labels into another one. Issues, projects, views and templates that use them switch to it. Humans only, and cannot be undone",
+    ),
+    z.object({
+      labels: z
+        .array(LabelKey)
+        .min(1)
+        .describe(tr("合并后删除的标签", "Labels to merge and delete")),
+      into: LabelKey.describe(tr("保留的标签", "Label to keep")),
+    }),
+    z.object({
+      label: Label,
+      issues: z.number().int().describe(tr("改动的任务数", "Number of issues changed")),
+    }),
   ),
 } as const satisfies Record<string, Definition>;
 

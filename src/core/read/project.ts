@@ -77,6 +77,7 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
       reviewMode: p.review_mode,
       stallMinutes: p.stall_minutes,
       progress: p.progress,
+      guidance: p.guidance,
       statuses: (statuses.get(p.id) ?? []).map((s) => ({
         id: s.id,
         name: s.name,

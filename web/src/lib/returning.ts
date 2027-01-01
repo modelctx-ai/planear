@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect } from "react";
+import { navigate } from "wouter/use-browser-location";
 
 /** 后退或前进到看过的页面时，回到离开时的位置和当前行。只在本次打开期间有效。 */
 interface Left {
@@ -9,12 +10,17 @@ const places = new Map<string, Left>();
 const here = () => location.pathname + location.search;
 
 let returning = false;
+/** 在这里打开过别的页面，后退仍在本站。 */
+let moved = false;
 addEventListener("popstate", () => {
   returning = true;
 });
 addEventListener("pushState", () => {
   returning = false;
+  moved = true;
 });
+/** 直接打开的链接没有可退的，改去上一级。 */
+export const goBack = (parent: string) => (moved ? history.back() : navigate(parent));
 
 const leave = (left: Left) => places.set(here(), { ...places.get(here()), ...left });
 

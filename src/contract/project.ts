@@ -13,7 +13,15 @@ import {
 } from "./define.ts";
 import { tr } from "./locale.ts";
 import { ProjectFilter } from "./project-view.ts";
-import { LinkInput, Priority, Project, ProjectHealth, ProjectState, ReviewMode } from "./types.ts";
+import {
+  Guidance,
+  LinkInput,
+  Priority,
+  Project,
+  ProjectHealth,
+  ProjectState,
+  ReviewMode,
+} from "./types.ts";
 
 const labelChange = {
   addLabels: z
@@ -59,8 +67,8 @@ export const projectOperations = {
 
   "project.update": define(
     tr(
-      "修改项目属性、团队、标签、健康度或一句话现状。换团队会让任务移出原团队未结束的周期。只有人能修改默认验收方式",
-      "Update a project's properties, team, labels, health or one-line progress. Changing the team moves issues out of the old team's open cycles. Only a human can change the default review mode",
+      "修改项目属性、团队、标签、健康度或一句话现状。换团队会让任务移出原团队未结束的周期。只有人能修改默认验收方式和给 Agent 的说明",
+      "Update a project's properties, team, labels, health or one-line progress. Changing the team moves issues out of the old team's open cycles. Only a human can change the default review mode and the guidance for agents",
     ),
     z.object({
       project: ProjectKey,
@@ -82,6 +90,7 @@ export const projectOperations = {
       reviewMode: ReviewMode.optional(),
       stallMinutes: z.number().int().positive().optional(),
       progress: text.nullable().optional(),
+      guidance: Guidance.optional(),
     }),
     z.object({ project: Project }),
   ),

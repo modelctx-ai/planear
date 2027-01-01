@@ -1,6 +1,6 @@
 import type { Issue } from "../../../src/contract/index.ts";
 import { plural, tr } from "../lib/i18n.ts";
-import { SelectionBar } from "../ui/selection.tsx";
+import { MOST, SelectionBar } from "../ui/selection.tsx";
 import { actionOf } from "./actions.tsx";
 import { openIssueMenu, perform } from "./menu.tsx";
 
@@ -9,7 +9,11 @@ export function IssueSelection({ issues, clear }: { issues: Issue[]; clear: () =
   if (!issues.length) return null;
   return (
     <SelectionBar
-      count={tr(`已选 ${issues.length} 条`, `${plural(issues.length, "issue")} selected`)}
+      count={
+        issues.length === MOST
+          ? tr(`已选前 ${MOST} 条`, `First ${MOST} issues selected`)
+          : tr(`已选 ${issues.length} 条`, `${plural(issues.length, "issue")} selected`)
+      }
       actions={(["status", "priority", "assignee", "labels"] as const).map((id) => {
         const { name, icon } = actionOf(id);
         return {

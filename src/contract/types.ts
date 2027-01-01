@@ -174,6 +174,17 @@ export const Milestone = z.object({
 });
 export type Milestone = z.infer<typeof Milestone>;
 
+/** 每次领取都会带上，因此限制长度。 */
+export const Guidance = z
+  .string()
+  .max(8000)
+  .describe(
+    tr(
+      "给 Agent 的说明，Markdown，领取任务时随响应给出。只有人能修改",
+      "Guidance for agents in Markdown, returned with every claim. Only a human can change it",
+    ),
+  );
+
 export const Project = z.object({
   id: z.string(),
   key: z.string(),
@@ -192,6 +203,7 @@ export const Project = z.object({
   reviewMode: ReviewMode,
   stallMinutes: z.number().int(),
   progress: z.string().nullable().describe(tr("一句话现状", "One-line progress")),
+  guidance: Guidance,
   statuses: z.array(StatusRef),
   team: TeamRef.nullable(),
   labels: z.array(LabelRef),
@@ -238,6 +250,10 @@ export const Claim = z.object({
     .string()
     .nullable()
     .describe(tr("带阻塞开工的理由", "Reason for starting while blocked")),
+  progress: z
+    .object({ text: z.string(), at: Timestamp })
+    .nullable()
+    .describe(tr("这次领取中最近一句进展", "Latest one-line progress of this claim")),
   endedAt: Timestamp.nullable(),
   endReason: ClaimEndReason.nullable(),
   endNote: z

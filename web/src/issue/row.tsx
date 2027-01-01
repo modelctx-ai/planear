@@ -2,18 +2,18 @@ import { Milestone, RefreshCw, Triangle } from "lucide-react";
 import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
-import type { DisplayProperty, Issue } from "../../../src/contract/index.ts";
+import type { Claim, DisplayProperty, Issue } from "../../../src/contract/index.ts";
 import { useRead } from "../lib/api.ts";
-import { daysUntil } from "../lib/date.ts";
+import { between, daysUntil } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES } from "../lib/names.ts";
 import { issuePath } from "../lib/paths.ts";
+import { isEnded } from "../lib/phase.ts";
 import { Avatar, Dot, LabelChip, labelColor, Ring, sessionName, Time } from "../ui/bits.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { pointOf, showMenu } from "../ui/overlay.tsx";
 import { Pick } from "../ui/selection.tsx";
-import { isEnded } from "./change.ts";
 import { DISPLAY, propertiesOf } from "./display.tsx";
 import { estimateMenu, useEstimated } from "./estimate.tsx";
 import { openIssueMenu } from "./menu.tsx";
@@ -99,7 +99,8 @@ export function Property({
           className="bare"
           onClick={(event) => void showMenu(assigneeMenu(issue), event.currentTarget)}
         >
-          <Avatar member={issue.assignee} /> {named && issue.assignee?.name}
+          <Avatar member={issue.assignee} {...(issue.claim && { working: holding(issue.claim) })} />{" "}
+          {named && issue.assignee?.name}
         </button>
       );
     case "project":
@@ -206,6 +207,9 @@ const TRAILING = [
   "dueDate",
   "claimant",
 ] as const;
+const holding = ({ session, startedAt, progress }: Claim) =>
+  [`${sessionName(session)} · ${between(startedAt)}`, progress?.text].filter(Boolean).join("\n");
+
 const LAST = ["creator", "assignee", "created", "updated"] as const;
 const DEFAULT = propertiesOf(DISPLAY);
 
@@ -217,14 +221,17 @@ export interface Picking {
   onPick: (range: boolean) => void;
   onMenu: (anchor: ReturnType<typeof pointOf>) => void;
 }
-/** 行与卡片共用：右键打开菜单，⇧ 点击选到这一条，点空白处打开详情。 */
-export const pointerOf = (issue: Issue, picking: Picking) => ({
+/** 右键打开菜单，链接和文字上也一样。按住 ⇧ 仍可用浏览器自己的。 */
+export const onContextMenu = (open: (anchor: ReturnType<typeof pointOf>) => void) => ({
   onContextMenu: (event: MouseEvent) => {
-    // 链接和文字上的右键同样给出任务菜单，按住 ⇧ 仍可用浏览器自己的。
     if (event.shiftKey) return;
     event.preventDefault();
-    picking.onMenu(pointOf(event));
+    open(pointOf(event));
   },
+});
+/** 行与卡片共用：右键打开菜单，⇧ 点击选到这一条，点空白处打开详情。 */
+export const pointerOf = (issue: Issue, picking: Picking) => ({
+  ...onContextMenu(picking.onMenu),
   onClickCapture: (event: MouseEvent) => {
     if (!event.shiftKey && !picking.tapping) return;
     event.preventDefault();
@@ -268,12 +275,7 @@ export function IssueRow({
       .map((name) => <Property key={name} name={name} issue={issue} />);
   const pointer = picking
     ? pointerOf(issue, picking)
-    : {
-        onContextMenu: (event: MouseEvent) => {
-          event.preventDefault();
-          openIssueMenu(issue, pointOf(event));
-        },
-      };
+    : onContextMenu((anchor) => openIssueMenu(issue, anchor));
   const names = ["row"];
   if (active) names.push("active");
   if (context) names.push("context");

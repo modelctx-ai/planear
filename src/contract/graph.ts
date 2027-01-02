@@ -507,6 +507,36 @@ export const graphQueries = {
     GraphNodeDetail,
   ),
 
+  "graph.view": define(
+    tr(
+      "取一片图谱：关系最多的节点，或指定的节点及其直接相连的。不用写语句，图谱很大时也快",
+      "Get part of a graph: the most linked nodes, or given nodes and their direct neighbours. Needs no statement and stays fast on large graphs",
+    ),
+    z.object({
+      graph: GraphKey,
+      nodes: nodeKeys
+        .optional()
+        .describe(
+          tr(
+            "省略时取关系最多的。找不到或已删除的略过",
+            "The most linked ones when omitted. Missing or deleted ones are skipped",
+          ),
+        ),
+      around: z
+        .boolean()
+        .default(false)
+        .describe(tr("连同与它们直接相连的", "Include nodes directly linked to them")),
+      limit: z.number().int().min(1).max(500).default(150),
+    }),
+    z.object({
+      nodes: z.array(GraphNode),
+      links: z
+        .array(GraphLink)
+        .describe(tr("这些节点之间的全部关系", "All links between these nodes")),
+      truncated: z.boolean().describe(tr("没有给全", "Not everything is included")),
+    }),
+  ),
+
   "graph.query": define(
     tr(
       "用只读的 Cypher 查询图谱，如展开周围、找路径、统计。类型是标签，关系是关系类型。属性直接写，如 n.城市、r.单价，没有 fields 这一层；另有 n.key、n.name、n.body、n.source、n.confirmedAt",

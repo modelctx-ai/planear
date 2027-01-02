@@ -61,6 +61,7 @@ To refer to a view, write `[name](/graph/<graph ID>?q=<Cypher>)` with the query 
 
 `graph.query` runs one read-only Cypher statement. Types are labels and relations are relationship types. Write fields directly, such as `n.city` or `r.price`. Put names with spaces or symbols in backticks.
 
+- The most linked nodes, or what surrounds one node: use `graph.view`. It needs no statement and stays fast on large graphs
 - Surroundings: `MATCH p = (n {key: $key})-[*1..2]-() RETURN p` with `parameters` `{"key": "S1"}`
 - Affected products: `MATCH (s:Supplier {key: 'S1'})-[*1..4]->(p:Product) RETURN DISTINCT p`
 - Parts with a single supplier: `MATCH (s:Supplier)-[:supplies]->(p) WITH p, collect(s.name) AS s WHERE size(s) = 1 RETURN p.key, p.name, s`

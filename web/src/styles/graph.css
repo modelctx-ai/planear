@@ -65,6 +65,9 @@ main:has(> .explorer) {
   top: 0;
   background: var(--page);
 }
+.explorer-body > .loading {
+  flex: 1;
+}
 .graph-stage {
   position: relative;
   flex: 1;

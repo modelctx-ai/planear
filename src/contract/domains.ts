@@ -102,6 +102,7 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "graph.import": "graph",
   "graph.nodes": "graph",
   "graph.node": "graph",
+  "graph.view": "graph",
   "graph.query": "graph",
   "graph.problems": "graph",
   "graph.history": "graph",

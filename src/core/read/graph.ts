@@ -240,13 +240,13 @@ export function named<T extends { name: string }>(
 }
 
 /** 两端都没有删除的关系。 */
-export const liveLinks = (db: Db) =>
-  db
+export function liveLinks(db: Db) {
+  const deleted = db.selectFrom("graph_node").select("id").where("deleted_at", "is not", null);
+  return db
     .selectFrom("graph_link as l")
-    .innerJoin("graph_node as a", "a.id", "l.from_id")
-    .innerJoin("graph_node as b", "b.id", "l.to_id")
-    .where("a.deleted_at", "is", null)
-    .where("b.deleted_at", "is", null);
+    .where("l.from_id", "not in", deleted)
+    .where("l.to_id", "not in", deleted);
+}
 
 export const typesOf = (db: Db, graphId: string) =>
   db

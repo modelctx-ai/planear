@@ -61,6 +61,7 @@ description: 把业务数据整理成 Signal 图谱，或维护已有的图谱�
 
 `graph.query` 执行一条只读的 Cypher。类型是标签，关系是关系类型，属性直接写，如 `n.城市`、`r.单价`。名称含空格或符号时用反引号括起来。
 
+- 关系最多的，或某个节点周围：用 `graph.view`，不用写语句，图谱很大时也快
 - 展开周围：`MATCH p = (n {key: $key})-[*1..2]-() RETURN p`，`parameters` 为 `{"key": "S1"}`
 - 受影响的产品：`MATCH (s:供应商 {key: 'S1'})-[*1..4]->(p:产品) RETURN DISTINCT p`
 - 只有一家能供的零件：`MATCH (s:供应商)-[:供应]->(p) WITH p, collect(s.name) AS s WHERE size(s) = 1 RETURN p.key, p.name, s`

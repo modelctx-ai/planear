@@ -11,7 +11,7 @@ import { fileReaders } from "./file.ts";
 import { followReaders } from "./follow.ts";
 import { graphReaders } from "./graph.ts";
 import { graphProblemReaders } from "./graph-problems.ts";
-import { graphQueryReaders } from "./graph-query.ts";
+import { graphViewReaders } from "./graph-view.ts";
 import { historyReaders } from "./history.ts";
 import { inboxReaders } from "./inbox.ts";
 import { inviteReaders } from "./invite.ts";
@@ -36,8 +36,8 @@ import { traceReaders } from "./trace.ts";
 import { viewReaders } from "./view.ts";
 import { workspaceReaders } from "./workspace.ts";
 
-/** 由 src/events 的 withEvents 和 src/links 的 withLinks 处理。 */
-type OuterQuery = "event.list" | "view.snapshot" | "view.changes" | "link.preview";
+/** 由 src/events 的 withEvents 和 src/links 的 withLinks 处理；graph.query 不占着连接，见 service.ts。 */
+type OuterQuery = "graph.query" | "event.list" | "view.snapshot" | "view.changes" | "link.preview";
 
 export const readers: Readers<Exclude<QueryName, OuterQuery>> = {
   ...commentReaders,
@@ -51,7 +51,7 @@ export const readers: Readers<Exclude<QueryName, OuterQuery>> = {
   ...followReaders,
   ...graphReaders,
   ...graphProblemReaders,
-  ...graphQueryReaders,
+  ...graphViewReaders,
   ...historyReaders,
   ...inboxReaders,
   ...inviteReaders,

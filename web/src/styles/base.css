@@ -367,6 +367,7 @@ time {
     visibility: hidden;
   }
 }
-.empty.error {
+p.empty.error,
+.empty.error > p {
   color: var(--danger);
 }

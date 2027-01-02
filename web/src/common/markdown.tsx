@@ -3,7 +3,6 @@ import type { Blockquote, Parents, Root, RootContent, Text } from "mdast";
 import { findAndReplace } from "mdast-util-find-and-replace";
 import {
   createContext,
-  lazy,
   type ReactNode,
   Suspense,
   useContext,
@@ -28,13 +27,14 @@ import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { sameUrl } from "../lib/links.ts";
 import { IconButton } from "../ui/controls.tsx";
+import { later } from "../ui/later.tsx";
 import { copy } from "../ui/overlay.tsx";
 import { Checkbox, Checklist, ListItem, type TextPlace, useChecklist } from "./checklist.tsx";
 import { LinkEditor } from "./link-editor.tsx";
 import { LinkContent, TextLink } from "./links.tsx";
 
 /** 图表库较大，正文里有图时才加载。 */
-const Diagram = lazy(() => import("./diagram.tsx"));
+const Diagram = later(() => import("./diagram.tsx"));
 
 /** 任务编号和 @成员 变成链接。只认已有的项目短码和成员，UTF-8 这类文字不受影响。 */
 const linkReferences =

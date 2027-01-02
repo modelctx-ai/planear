@@ -107,6 +107,11 @@ const ROWS: Partial<Record<OperationName | QueryName, string[]>> = {
     ...["degree", "version", "deletedAt", "mentions"],
     ...under("links", ["direction", "relation", "node.key", "node.name", "node.type", "fields"]),
   ],
+  "graph.view": [
+    ...under("nodes", ["key", "name", "type", "fields"]),
+    ...under("links", ["from", "relation", "to", "fields"]),
+    "truncated",
+  ],
   "graph.query": [
     ...under("nodes", ["key", "name", "type", "fields"]),
     ...under("links", ["from", "relation", "to", "fields"]),

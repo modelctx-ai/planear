@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { sql } from "kysely";
 import { createAutomation } from "../../src/core/index.ts";
 import { projectViews } from "../../src/events/index.ts";
 import { World } from "./world.ts";
@@ -222,4 +223,186 @@ test("项目归档：须已结束且没有未结束的任务，归档后不能�
   await lead.rejected("issue.create", { project: "API", title: "再来一条" }, "not_allowed");
   await lead.do("project.restore", { project: "API" });
   assert.deepEqual(await keys(true), []);
+});
+
+/** 开启自动清理，并把 API 项目结束归档。从 2026-01-11 起。 */
+async function archived() {
+  const started = await start();
+  const { lead, goTo } = started;
+  await goTo("2026-01-11");
+  await lead.do("workspace.update", { cleanup: true });
+  for (const issue of ["API-7", "API-8"]) await lead.do("issue.cancel", { issue, reason: "不做" });
+  const { version } = await lead.read("project.get", { project: "API" });
+  await lead.do("project.update", { project: "API", version, state: "completed" });
+  const archive = async () => {
+    for (const issue of ["API-7", "API-8"]) await lead.do("issue.archive", { issue });
+    await lead.do("project.archive", { project: "API" });
+  };
+  const keys = async (where: { archived?: boolean; deleted?: boolean }) =>
+    (await lead.read("project.list", where)).map((project) => project.key);
+  return { ...started, archive, keys };
+}
+/** 让 WEB-42 不再依赖 API-7。 */
+async function detach(world: World) {
+  const { version } = await world.issue("WEB-42");
+  await world.as("lead").do("issue.update", {
+    issue: "WEB-42",
+    version,
+    description: "不再引用",
+    dependencies: { mode: "all", conditions: [] },
+  });
+}
+
+test("自动清理：默认关闭，只有人能开；仍被未完成任务依赖的不清", async () => {
+  const { world, lead, goTo, archive, keys } = await archived();
+  await world.as("codex").rejected("workspace.update", { cleanup: false }, "human_required");
+  await lead.do("workspace.update", { cleanup: false });
+  await archive();
+  await goTo("2026-06-01");
+  assert.deepEqual(await keys({ deleted: true }), []);
+  await lead.do("workspace.update", { cleanup: true });
+  // WEB-42 依赖 API-7。
+  await goTo("2026-06-02");
+  assert.deepEqual(await keys({ deleted: true }), []);
+  await detach(world);
+  await goTo("2026-06-03");
+  assert.deepEqual(await keys({ deleted: true }), ["API"]);
+  assert.deepEqual(await keys({ archived: true }), []);
+});
+
+test("自动清理：归档满 3 个月删除，可整体恢复，30 天后彻底清除", async () => {
+  const { world, lead, goTo, archive, keys } = await archived();
+  await detach(world);
+  const { file } = await lead.do("file.create", {
+    name: "a.txt",
+    type: "text/plain",
+    data: Buffer.from("仅此处引用").toString("base64"),
+  });
+  const { file: shared } = await lead.do("file.create", {
+    name: "b.txt",
+    type: "text/plain",
+    data: Buffer.from("别处也引用").toString("base64"),
+  });
+  const { comment } = await lead.do("comment.create", {
+    issue: "API-7",
+    body: `见 [a](${file.url}) 和 [b](${shared.url})`,
+  });
+  await lead.do("comment.create", { issue: "API-7", parent: comment.id, body: "@frontend 看看" });
+  await lead.do("comment.create", { issue: "WEB-45", body: `[b](${shared.url})` });
+  const { discussion } = await lead.do("discussion.create", {
+    project: "API",
+    title: "接口取舍",
+    body: "@frontend 见 API-7",
+  });
+  await lead.do("discussion.reply", { discussion: discussion.id, body: "同意" });
+  const { document } = await lead.do("document.create", {
+    project: "API",
+    title: "接口说明",
+    body: "API-8",
+  });
+  const scoped = { visibility: "shared" as const, filter: { all: [] } };
+  const { view: only } = await lead.do("view.create", {
+    ...scoped,
+    name: "只看 API",
+    projects: ["API"],
+  });
+  const { view: both } = await lead.do("view.create", {
+    ...scoped,
+    name: "两个项目",
+    projects: ["API", "WEB"],
+  });
+  await lead.do("favorite.set", { kind: "project", id: "API", favorite: true });
+  // 移走的任务留在别的项目。
+  const { issue: moved } = await lead.do("issue.create", { project: "API", title: "移走" });
+  await lead.do("issue.move", { issue: moved.id, project: "WEB" });
+  await archive();
+
+  await goTo("2026-04-10");
+  assert.deepEqual(await keys({ archived: true }), ["API"]);
+  await goTo("2026-04-12");
+  // 还有未归档的文档。
+  assert.deepEqual(await keys({ deleted: true }), []);
+  await lead.do("document.archive", { document: document.id });
+  // 归档文档也是动静，重新计时。
+  await goTo("2026-04-13");
+  assert.deepEqual(await keys({ deleted: true }), []);
+  await goTo("2026-07-13");
+  assert.deepEqual(await keys({ deleted: true }), ["API"]);
+  assert.notEqual((await world.issue("API-7")).deletedAt, null);
+  assert.deepEqual(await lead.read("search", { query: "接口取舍" }), []);
+  await lead.rejected("issue.restore", { issue: "API-7" }, "not_allowed");
+  await lead.rejected("document.restore", { document: document.id }, "not_allowed");
+
+  // 恢复后回到项目目录，不会马上又被清理。
+  await lead.do("project.restore", { project: "API" });
+  assert.deepEqual(await keys({}), ["API", "WEB"]);
+  const back = await world.issue("API-7");
+  assert.deepEqual([back.deletedAt, back.archivedAt !== null], [null, true]);
+  await goTo("2026-07-14");
+  assert.deepEqual(await keys({}), ["API", "WEB"]);
+  await lead.do("project.archive", { project: "API" });
+
+  await goTo("2026-10-15");
+  assert.deepEqual(await keys({ deleted: true }), ["API"]);
+  await goTo("2026-11-13");
+  assert.equal((await lead.read("project.get", { project: "API" })).key, "API");
+  await goTo("2026-11-15");
+  await assert.rejects(lead.read("project.get", { project: "API" }), { code: "not_found" });
+  await assert.rejects(world.issue("API-7"), { code: "not_found" });
+  await assert.rejects(lead.read("file.get", { file: file.id }), { code: "not_found" });
+  assert.equal((await lead.read("file.get", { file: shared.id })).file.id, shared.id);
+  assert.equal((await world.issue(moved.id)).projectKey, "WEB");
+  await assert.rejects(lead.read("view.get", { view: only.id }), { code: "not_found" });
+  assert.equal((await lead.read("view.get", { view: both.id })).projects.length, 1);
+  const purged = await world.db
+    .selectFrom("event")
+    .select(["type", "payload"])
+    .where("type", "like", "%.purged")
+    .execute();
+  assert.deepEqual(
+    purged.map((event) => [event.type, JSON.parse(event.payload)]),
+    [["project.purged", { key: "API", name: "接口建设" }]],
+  );
+  // 各处都还能读，没有留下指向它的引用。
+  for (const member of ["lead", "frontend"]) await world.as(member).read("inbox.list", {});
+  await lead.read("issue.history", { issue: moved.id });
+  await lead.read("issue.list", {});
+  await lead.read("favorite.list", {});
+  await world.checkInvariants();
+  const { rows } = await sql`pragma foreign_key_check`.execute(world.db);
+  assert.deepEqual(rows, []);
+});
+
+test("自动清理：手动删除的任务从开启时起算 30 天，下级和别处的关联一并解除", async () => {
+  const { world, lead, run, goTo } = await start();
+  const { issue: gone } = await lead.do("issue.create", { project: "WEB", title: "多余的" });
+  const { issue: child } = await lead.do("issue.create", {
+    project: "WEB",
+    title: "它的下级",
+    parent: gone.id,
+  });
+  const { issue: found } = await lead.do("issue.create", {
+    project: "WEB",
+    title: "由它发现",
+    discoveredFrom: gone.id,
+  });
+  await lead.do("issue.delete", { issues: [gone.id] });
+  await goTo("2026-03-01");
+  await lead.do("workspace.update", { cleanup: true });
+  await goTo("2026-03-30");
+  await world.issue(gone.id);
+  // 开启已满 30 天，但「由它发现」还没有结束。
+  await goTo("2026-04-02");
+  await world.issue(gone.id);
+  await world.issue(child.id);
+  await lead.do("issue.cancel", { issue: found.id, reason: "不做" });
+  const before = await world.seq();
+  await run();
+  await assert.rejects(world.issue(gone.id), { code: "not_found" });
+  await assert.rejects(world.issue(child.id), { code: "not_found" });
+  assert.equal((await world.issue(found.id)).id, found.id);
+  // 位置只增不减，按位置增量读取的不会漏。
+  assert.equal(await world.seq(), before + 2);
+  const { rows } = await sql`pragma foreign_key_check`.execute(world.db);
+  assert.deepEqual(rows, []);
 });

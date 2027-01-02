@@ -24,15 +24,29 @@ export const workspaceOps: Handlers<"workspace.update"> = {
     requireTimeZone(timeZone);
     const guidance = args.guidance ?? current.guidance;
     if (guidance !== current.guidance) requireGuide(tx);
+    const cleaning = current.cleanupSince !== null;
+    const cleanup = args.cleanup ?? cleaning;
+    if (cleanup !== cleaning)
+      tx.requireHuman(
+        tr("只有人能开关自动清理", "Only a human can turn automatic cleanup on or off"),
+      );
     const after = {
       name: args.name ?? current.name,
       timeZone,
       archiveMonths: args.archiveMonths === undefined ? current.archiveMonths : args.archiveMonths,
+      // 已经开启的不重新起算。
+      cleanupSince: cleanup ? (current.cleanupSince ?? tx.at) : null,
       guidance,
     };
     await tx.db
       .updateTable("workspace")
-      .set({ name: after.name, time_zone: timeZone, archive_months: after.archiveMonths, guidance })
+      .set({
+        name: after.name,
+        time_zone: timeZone,
+        archive_months: after.archiveMonths,
+        cleanup_since: after.cleanupSince,
+        guidance,
+      })
       .execute();
     if (timeZone !== current.timeZone) {
       // 自然日的边界变了，按日期筛选的视图等于换了条件。

@@ -8,6 +8,7 @@ export async function readWorkspace(db: Db): Promise<Workspace> {
     name: row.name,
     timeZone: row.time_zone,
     archiveMonths: row.archive_months,
+    cleanupSince: row.cleanup_since,
     guidance: row.guidance,
   };
 }

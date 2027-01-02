@@ -93,7 +93,7 @@ const SOURCES: Record<SearchKind, Source> = {
     projectId: "d.project_id",
   },
   discussion: {
-    from: sql`discussion s`,
+    from: sql`discussion s join project p on p.id = s.project_id and p.deleted_at is null`,
     id: "s.id",
     title: "s.title",
     body: "s.body",
@@ -112,7 +112,8 @@ const SOURCES: Record<SearchKind, Source> = {
     titleIsContext: true,
   },
   discussion_comment: {
-    from: sql`discussion_comment r join discussion s on s.id = r.discussion_id`,
+    from: sql`discussion_comment r join discussion s on s.id = r.discussion_id
+      join project p on p.id = s.project_id and p.deleted_at is null`,
     id: "r.id",
     title: "s.title",
     body: "r.body",
@@ -122,7 +123,7 @@ const SOURCES: Record<SearchKind, Source> = {
     titleIsContext: true,
   },
   project_update: {
-    from: sql`project_update u join project p on p.id = u.project_id`,
+    from: sql`project_update u join project p on p.id = u.project_id and p.deleted_at is null`,
     id: "u.id",
     title: "p.name",
     body: "u.body",

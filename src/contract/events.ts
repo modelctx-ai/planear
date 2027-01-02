@@ -58,9 +58,12 @@ const viewChange = z.object({
 const payloads = {
   "project.created": z.object({ key: z.string() }),
   "project.updated": z.object({ changes: Changes }),
+  /** 彻底清除后对象已不存在，因此只在载荷里说明是哪个。 */
+  "project.purged": z.object({ key: z.string(), name: z.string() }),
   "issue.created": z.object({ identifier: z.string(), phase: Phase, title: z.string() }),
   "issue.updated": z.object({ ...changed, reason: z.string().optional() }),
   "issue.assigned": z.object(changed),
+  "issue.purged": z.object({ identifier: z.string() }),
   "issue.reordered": z.object({ anchorId: z.string(), side: z.enum(["before", "after"]) }),
   "issue.due": z.object({ dueDate: z.string() }),
   "issue.reminded": z.object({ memberId: z.string() }),

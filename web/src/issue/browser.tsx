@@ -99,6 +99,7 @@ export function Browser({
   project,
   actions,
   panel,
+  before,
   more = () => [],
   order,
 }: {
@@ -112,6 +113,8 @@ export function Browser({
   actions?: ReactNode;
   /** 放在统计栏上方的内容。有时统计栏默认打开。 */
   panel?: ReactNode;
+  /** 列在任务前面的内容。有时没有任务也不显示空状态。 */
+  before?: ReactNode;
   /** 没有选排序时按这些编号的次序。 */
   order?: string[];
   /** 「⋯」中排在最前的操作。 */
@@ -272,8 +275,9 @@ export function Browser({
       <FilterBar filter={filter} edit={edit} within={within} />
       <div className={facets ? "browse with-facets" : "browse"}>
         <div className="browse-main">
+          {before}
           <Loading error={error} done={total !== undefined || items.length > 0} />
-          {blank && (
+          {blank && !before && (
             <Empty
               icon={<CircleDashed />}
               action={

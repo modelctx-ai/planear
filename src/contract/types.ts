@@ -219,6 +219,12 @@ export const Project = z.object({
     tr("进入已完成或已取消的时间", "Time it was done or canceled"),
   ),
   archivedAt: Timestamp.nullable(),
+  deletedAt: Timestamp.nullable().describe(
+    tr(
+      "被自动清理删除的时间，删除的同时视为归档",
+      "When automatic cleanup deleted it. A deleted project also counts as archived",
+    ),
+  ),
 });
 export type Project = z.infer<typeof Project>;
 

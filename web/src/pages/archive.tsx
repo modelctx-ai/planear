@@ -1,7 +1,7 @@
 import { ArchiveRestore, FileText } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Link } from "wouter";
-import type { Filter } from "../../../src/contract/index.ts";
+import type { Filter, Project } from "../../../src/contract/index.ts";
 import { Browser, type Query } from "../issue/browser.tsx";
 import { DISPLAY } from "../issue/display.tsx";
 import { useRead, write } from "../lib/api.ts";
@@ -16,6 +16,7 @@ const RECENT: Query = {
   filter: { all: [] },
   display: { ...DISPLAY, sort: [{ field: "updated", direction: "desc" }] },
 };
+const ARCHIVED: Filter = { field: "archived", op: "is", value: "only" };
 const NAME = tr("归档", "Archive");
 const header = {
   title: <h1>{NAME}</h1>,
@@ -32,19 +33,36 @@ const header = {
   ),
 };
 
-/** 归档的任务、项目、文档，以及删除的任务。都可恢复。 */
+/** 归档的任务、项目、文档，以及删除的项目和任务。都可恢复。 */
 export function ArchivePage({ tab }: { tab?: string | undefined }) {
   if (tab === "projects") return <Projects />;
   if (tab === "documents") return <Documents />;
-  return <Issues deleted={tab === "deleted"} />;
+  return tab === "deleted" ? <Deleted /> : <Issues />;
 }
 
-function Issues({ deleted }: { deleted: boolean }) {
-  const scope = useMemo<Filter>(
-    () => ({ field: "archived", op: "is", value: deleted ? "deleted" : "only" }),
-    [deleted],
-  );
-  return <Browser {...header} scope={scope} defaults={RECENT} />;
+function Issues() {
+  return <Browser {...header} scope={ARCHIVED} defaults={RECENT} />;
+}
+
+/** 随项目删除的任务不单列，恢复项目时一起回来。 */
+function Deleted() {
+  const { data: projects, error } = useRead("project.list", { deleted: true });
+  const scope = useMemo<Filter>(() => {
+    const deleted: Filter = { field: "archived", op: "is", value: "deleted" };
+    if (!projects?.length) return deleted;
+    const values = projects.map((project) => project.id);
+    return { all: [deleted, { field: "project", op: "not_in", values }] };
+  }, [projects]);
+  if (!projects) {
+    return (
+      <>
+        <PageHeader {...header} />
+        <Loading error={error} />
+      </>
+    );
+  }
+  const rows = projects.length > 0 && <ProjectRows projects={projects} />;
+  return <Browser {...header} scope={scope} defaults={RECENT} before={rows} />;
 }
 
 function Projects() {
@@ -54,20 +72,23 @@ function Projects() {
       <PageHeader {...header} />
       <Loading error={error} done={data !== undefined} />
       {data?.length === 0 && <Empty>{tr("没有归档的项目", "No archived projects")}</Empty>}
-      {data?.map((project) => (
-        <Row
-          key={project.id}
-          href={`/project/${project.key}`}
-          icon={<ObjectIcon kind="project" of={project} />}
-          name={project.name}
-          detail={project.key}
-          at={project.archivedAt}
-          restore={() => write("project.restore", { project: project.id })}
-        />
-      ))}
+      {data && <ProjectRows projects={data} />}
     </>
   );
 }
+
+const ProjectRows = ({ projects }: { projects: Project[] }) =>
+  projects.map((project) => (
+    <Row
+      key={project.id}
+      href={`/project/${project.key}`}
+      icon={<ObjectIcon kind="project" of={project} />}
+      name={project.name}
+      detail={project.key}
+      at={project.deletedAt ?? project.archivedAt}
+      restore={() => write("project.restore", { project: project.id })}
+    />
+  ));
 
 function Documents() {
   const { data, error } = useRead("document.list", { archived: true, limit: 200 });

@@ -121,14 +121,14 @@ GraphQL 与 MCP 使用同一层业务规则，操作一一对应，返回相同�
 | `issue.move` | 所有人 | 未归档 | 连同子任务移到另一个项目，得到新编号，旧编号继续有效 |
 | `issue.reorder` | 所有人 | — | 调整手动排序，不改版本和最近活动时间 |
 | `issue.archive` | 所有人 | 没有有效领取和待验收的交付 | 移出常规视图，状态不变，可恢复 |
-| `issue.restore` | 所有人 | 已归档 | 移回常规视图，状态不变 |
+| `issue.restore` | 所有人 | 已归档或已删除 | 移回常规视图，状态不变 |
 | `issue.reopen` | 所有人 | 已结束 | 写原因，回到待办，重算下游依赖。曾通过验收的，经办人恢复为交付者 |
 
 `question.get`、`delivery.get` 按 ID 读取一条提问或交付，Agent 可借此[等待人处理](mcp-tools.md#等待人处理)。
 
 `claim.takeover` 必须带当前领取 ID。两个会话同时接管时，只有一个成功。
 
-工作空间、标签、状态和视图的维护见[标签、状态与视图契约](design/classification-and-views.md)，讨论、编辑、关注和收件箱见[讨论与收件箱契约](design/exchange.md)，评论的解决与删除、表情、稍后提醒、项目动态和搜索见[评论、收件箱、项目动态与搜索契约](design/conversation.md)，图片与附件见[图片与附件契约](design/files.md)，代码仓库和外部链接的标题见[仓库与链接契约](design/links.md)，文档、草稿和项目属性见[文档、草稿与项目属性契约](design/documents-and-drafts.md)，任务的批量修改、重复、移动、模板、链接和排序见[任务操作契约](design/issue-actions.md)，团队、周期、里程碑、项目视图和成员见[团队与周期契约](design/teams-and-cycles.md)，定时任务、周期自动排期、到期提醒和自动归档见[定时执行契约](design/automation.md)，项目和周期的进度图见[进度图契约](design/progress.md)，图标、预估和收藏见[图标、预估与收藏契约](design/planning.md)，注册、邀请和登录见[账号契约](design/accounts.md)，Agent 调用的记录与汇总见[操作轨迹契约](design/traces.md)。
+工作空间、标签、状态和视图的维护见[标签、状态与视图契约](design/classification-and-views.md)，讨论、编辑、关注和收件箱见[讨论与收件箱契约](design/exchange.md)，评论的解决与删除、表情、稍后提醒、项目动态和搜索见[评论、收件箱、项目动态与搜索契约](design/conversation.md)，图片与附件见[图片与附件契约](design/files.md)，代码仓库和外部链接的标题见[仓库与链接契约](design/links.md)，文档、草稿和项目属性见[文档、草稿与项目属性契约](design/documents-and-drafts.md)，任务的批量修改、重复、移动、模板、链接和排序见[任务操作契约](design/issue-actions.md)，团队、周期、里程碑、项目视图和成员见[团队与周期契约](design/teams-and-cycles.md)，定时任务、周期自动排期、到期提醒和自动归档见[定时执行契约](design/automation.md)，归档内容的自动清理见[自动清理契约](design/cleanup.md)，项目和周期的进度图见[进度图契约](design/progress.md)，图标、预估和收藏见[图标、预估与收藏契约](design/planning.md)，注册、邀请和登录见[账号契约](design/accounts.md)，Agent 调用的记录与汇总见[操作轨迹契约](design/traces.md)。
 
 ### 错误码
 

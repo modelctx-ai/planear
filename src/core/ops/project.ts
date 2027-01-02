@@ -12,6 +12,7 @@ import { findActiveMember, findProject, findTeam } from "../refs.ts";
 import { isLooser } from "../review-mode.ts";
 import { newId, type Tx } from "../tx.ts";
 import { requireOpenProject, setProjectArchived, unfinishedIn } from "./shared/archive.ts";
+import { restoreProject } from "./shared/cleanup.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { patchEach } from "./shared/issue.ts";
 import { nextLabels } from "./shared/label.ts";
@@ -303,7 +304,8 @@ export const projectOps: Handlers<
 
   async "project.restore"(tx, args) {
     const project = await findProject(tx.db, args.project);
-    if (project.archived_at) await setProjectArchived(tx, project, false);
+    if (project.deleted_at) await restoreProject(tx, project);
+    else if (project.archived_at) await setProjectArchived(tx, project, false);
     return projectOutcome(tx, project.id);
   },
 };

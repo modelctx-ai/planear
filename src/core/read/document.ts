@@ -53,6 +53,17 @@ export const documentReaders: Readers<"document.list" | "document.get"> = {
       .select(["id", "project_id", "title", "session_id", "edited_by", "version"])
       .select(["created_at", "updated_at", "archived_at"])
       .where("archived_at", args.archived ? "is not" : "is", null)
+      // 随项目删除的不列，恢复项目后照旧。
+      .where((eb) =>
+        eb.or([
+          eb("project_id", "is", null),
+          eb(
+            "project_id",
+            "not in",
+            eb.selectFrom("project").select("id").where("deleted_at", "is not", null),
+          ),
+        ]),
+      )
       .orderBy("updated_at", "desc")
       .orderBy("id", "desc")
       .limit(args.limit + 1);

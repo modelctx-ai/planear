@@ -1,4 +1,4 @@
-import { Plus, SlidersHorizontal } from "lucide-react";
+import { Plus, Search, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Sort } from "../../../src/contract/index.ts";
 import { shortDate } from "../lib/date.ts";
@@ -303,6 +303,30 @@ export function Inline({
     />
   );
 }
+
+/** 页头和工具条里的查找框。 */
+export const SearchField = ({
+  label,
+  placeholder = tr("查找", "Find"),
+  value,
+  onChange,
+}: {
+  label: string;
+  placeholder?: string;
+  value: string;
+  onChange: (value: string) => void;
+}) => (
+  <label className="search">
+    <Search />
+    <input
+      type="search"
+      aria-label={label}
+      placeholder={placeholder}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  </label>
+);
 
 /** 输入名称后回车新增，可连续添加。 */
 export function AddLine({

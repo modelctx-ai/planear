@@ -1,5 +1,5 @@
 import { keepPreviousData } from "@tanstack/react-query";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import { Link } from "wouter";
 import type { GraphDetail } from "../../../src/contract/index.ts";
@@ -19,7 +19,8 @@ export function GraphQueries({ graph }: { graph: GraphDetail }) {
     placeholderData: keepPreviousData,
   });
   if (!data) return <Loading error={error} />;
-  if (!data.length) return <Empty>{tr("还没有查询", "No queries yet")}</Empty>;
+  if (!data.length)
+    return <Empty icon={<SquareTerminal />}>{tr("还没有查询", "No queries yet")}</Empty>;
   const sortable = (by: typeof order, name: string) => (
     <th className="number" aria-sort={order === by ? "descending" : "none"}>
       <button type="button" className="bare" onClick={() => setOrder(by)}>

@@ -1,3 +1,4 @@
+import { SearchX } from "lucide-react";
 import { useEffect } from "react";
 import { Route, Switch } from "wouter";
 import { navigate } from "wouter/use-browser-location";
@@ -155,7 +156,7 @@ export const Routes = () => (
       {({ key, id }) => <Discussions key={key} project={key} selected={id} />}
     </Route>
     <Route>
-      <Empty>{tr("没有这个页面", "Page not found")}</Empty>
+      <Empty icon={<SearchX />}>{tr("没有这个页面", "Page not found")}</Empty>
     </Route>
   </Switch>
 );

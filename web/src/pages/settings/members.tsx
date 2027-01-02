@@ -8,11 +8,12 @@ import { list, plural, tr } from "../../lib/i18n.ts";
 import { memberPath } from "../../lib/paths.ts";
 import { connectAgent } from "../../team/connect.tsx";
 import { editPassword, invitePeople, offerReset, showSecret } from "../../team/invite.tsx";
-import { Avatar, KindTag, Time } from "../../ui/bits.tsx";
+import { Avatar, Handle, KindTag, Time } from "../../ui/bits.tsx";
 import { AddLine, Inline, Switch } from "../../ui/controls.tsx";
 import { Dialog, textOf } from "../../ui/dialog.tsx";
 import { attempt, openDialog } from "../../ui/overlay.tsx";
 import { Failed, Page } from "../../ui/page.tsx";
+import { Preferences } from "./preferences.tsx";
 
 const showToken = ({ kind }: Member, token: string | null) =>
   kind === "agent"
@@ -159,7 +160,7 @@ export function MemberSettings() {
               <Avatar member={member} />
               <span className="truncate">{member.name}</span>
               <KindTag member={member} />
-              <span className="muted">@{member.handle}</span>
+              <Handle member={member} />
               <span className="muted grow truncate">{member.scope}</span>
               {member.admin && <span className="muted">{tr("管理员", "Admin")}</span>}
               {usedAt && !member.disabled && (
@@ -297,6 +298,7 @@ export function MemberPage({ handle, own = false }: { handle: string; own?: bool
           />
         )}
       </div>
+      {mine && own && <Preferences />}
       {editable && <Credentials member={member} />}
     </Page>
   );

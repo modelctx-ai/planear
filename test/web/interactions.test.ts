@@ -207,7 +207,7 @@ test("项目动态、模板、全局搜索、链接与快捷键帮助", async (t
   assert.deepEqual([project.health, project.progress], ["at_risk", "等接口"]);
 
   await page.goto(`${app.url}/settings/templates`);
-  await page.getByRole("button", { name: "新建模板" }).click();
+  await page.locator("header").getByRole("button", { name: "新建模板" }).click();
   await dialog.getByLabel("模板名称").fill("缺陷");
   await dialog.getByLabel("描述").fill("重现步骤");
   await dialog.getByLabel("优先级").selectOption({ label: "高" });

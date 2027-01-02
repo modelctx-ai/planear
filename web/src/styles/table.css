@@ -145,7 +145,11 @@ table {
   align-items: center;
   gap: 6px;
 }
+/* 动态太久没更新，文字退一级，图标变淡 */
 .health-cell.old {
+  color: var(--faint);
+}
+.health-cell.old .health {
   opacity: 0.55;
 }
 .silent:hover {

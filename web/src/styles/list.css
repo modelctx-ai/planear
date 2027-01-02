@@ -16,6 +16,10 @@
 main > section:has(> .group):first-of-type {
   padding-top: 8px;
 }
+.group .count,
+.picked time {
+  color: var(--muted);
+}
 /* 组头和行的底色左右各让 8px，圆角，内容仍与页头对齐 */
 .group::before,
 .row::before,
@@ -84,7 +88,7 @@ main:has(> .page-header > .bar + .bar) {
   isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-height: 44px;
   padding: 0 var(--gutter);
   content-visibility: auto;
@@ -209,7 +213,7 @@ main:has(> .page-header > .bar + .bar) {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 5px 6px 5px 14px;
+  padding: 4px 6px 4px 12px;
   border: 1px solid var(--rim);
   border-radius: var(--radius-pill);
   background: var(--over);
@@ -261,7 +265,7 @@ main:has(> .page-header > .bar + .bar) {
   margin-right: -8px;
 }
 .peek h2 {
-  font-size: 17px;
+  font-size: 18px;
   line-height: 1.4;
 }
 .peek h2 a:hover {
@@ -276,7 +280,7 @@ main:has(> .page-header > .bar + .bar) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 8px 12px;
 }
 .peek .ref {
   margin: -6px 0;
@@ -328,13 +332,10 @@ main:has(> .page-header > .bar + .bar) {
   min-width: 54px;
   white-space: nowrap;
 }
-.row .project-key {
-  min-width: 28px;
-}
 .row-title {
   color: var(--strong);
   min-width: 60px;
-  padding: 9px 0;
+  padding: 8px 0;
   font-weight: 500;
 }
 .open-count,
@@ -408,7 +409,7 @@ main:has(> .page-header > .bar + .bar) {
   color: var(--text);
 }
 .project-row {
-  gap: 14px;
+  gap: 12px;
 }
 .ratio {
   min-width: 36px;
@@ -436,7 +437,7 @@ main:has(> .page-header > .bar + .bar) {
   border-radius: var(--radius-control);
 }
 .filters .nested {
-  padding: 3px;
+  padding: 2px;
   background: var(--hover);
 }
 .filters .nested > ul .condition {
@@ -456,7 +457,7 @@ main:has(> .page-header > .bar + .bar) {
 }
 .filters .part {
   min-height: 24px;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border: 0;
   border-right: 1px solid var(--line);
   border-radius: 0;
@@ -492,7 +493,7 @@ main:has(> .page-header > .bar + .bar) {
 .search input {
   width: 180px;
   height: 28px;
-  padding: 0 8px 0 27px;
+  padding: 0 8px 0 28px;
   color: var(--text);
 }
 .search.wide {
@@ -507,13 +508,13 @@ main:has(> .page-header > .bar + .bar) {
   outline: none;
 }
 .tabs .count {
-  margin-left: 5px;
+  margin-left: 4px;
   color: var(--muted);
 }
 .hit {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-height: 44px;
   padding: 6px var(--gutter);
   border-bottom: 1px solid var(--line-soft, var(--line));
@@ -565,7 +566,7 @@ mark {
 
 /* 成员之下，会话正在做的任务 */
 .held-row {
-  padding-left: calc(var(--gutter) + 27px);
+  padding-left: calc(var(--gutter) + 26px);
 }
 .held-row > .identifier:first-child {
   width: 88px;

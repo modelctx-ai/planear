@@ -1,5 +1,5 @@
 import { keepPreviousData } from "@tanstack/react-query";
-import { Archive, Ellipsis, FileText, Plus, Search } from "lucide-react";
+import { Archive, Ellipsis, FileText, Plus } from "lucide-react";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
@@ -15,9 +15,10 @@ import { IssueRow } from "../issue/row.tsx";
 import { read, useQuery, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { useVisited } from "../lib/recent.ts";
+import { ProjectChip } from "../project/chip.tsx";
 import { ProjectHeader } from "../project/header.tsx";
 import { Avatar, Time } from "../ui/bits.tsx";
-import { IconButton } from "../ui/controls.tsx";
+import { IconButton, SearchField } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
 import { attempt, copy, openDialog, openMenu } from "../ui/overlay.tsx";
 import { Crumbs, Empty, Loading, PageHeader } from "../ui/page.tsx";
@@ -75,7 +76,6 @@ export function Documents({ project }: { project?: string }) {
     ...(project && { project }),
     ...(search && { search }),
   });
-  const { data: projects = [] } = useRead("project.list", {});
   const actions = (
     <button type="button" className="quiet" onClick={() => void createDocument(project)}>
       <Plus /> {tr("新建文档", "New document")}
@@ -83,16 +83,12 @@ export function Documents({ project }: { project?: string }) {
   );
   const tools = (
     <>
-      <label className="search">
-        <Search />
-        <input
-          type="search"
-          aria-label={tr("查找文档", "Find documents")}
-          placeholder={tr("查找", "Find")}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-      </label>
+      <SearchField
+        label={tr("查找文档", "Find documents")}
+        placeholder={tr("查找", "Find")}
+        value={text}
+        onChange={setText}
+      />
       <IconButton
         label={tr("已归档", "Archived")}
         pressed={archived}
@@ -130,11 +126,7 @@ export function Documents({ project }: { project?: string }) {
           <FileText className="muted" />
           <span className="row-title truncate">{document.title}</span>
           <span className="grow" />
-          {!project && (
-            <span className="project-key">
-              {projects.find((p) => p.id === document.projectId)?.key}
-            </span>
-          )}
+          {!project && document.projectId && <ProjectChip id={document.projectId} />}
           <Avatar member={document.editedBy.member} />
           <span className="updated">
             <Time at={document.updatedAt} />

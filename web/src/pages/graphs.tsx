@@ -66,10 +66,19 @@ export function Graphs() {
   );
 }
 
-function Header({ graph, node }: { graph: GraphDetail; node?: string }) {
+function Header({
+  graph,
+  node,
+  address = graph.id,
+}: {
+  graph: GraphDetail;
+  node?: string;
+  address?: string;
+}) {
   const { data } = useRead("graph.problems", { graph: graph.id, limit: 1 });
   const problems = data?.counts.reduce((sum, { count }) => sum + count, 0);
-  const base = `/graph/${graph.id}`;
+  // 按名称打开时，页签沿用地址里的写法。
+  const base = `/graph/${encodeURIComponent(address)}`;
   return (
     <PageHeader
       title={
@@ -129,7 +138,7 @@ export function GraphPage({ id, tab }: { id: string; tab?: string | undefined })
   if (!graph) return <Loading error={error} page />;
   return (
     <>
-      <Header graph={graph} />
+      <Header graph={graph} address={id} />
       {tab === "nodes" ? (
         <NodeTable graph={graph} />
       ) : tab === "maintenance" ? (

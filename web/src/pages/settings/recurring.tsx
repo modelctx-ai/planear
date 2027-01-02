@@ -3,6 +3,7 @@ import { editRecurrence, stopRecurrence } from "../../issue/recurrence.tsx";
 import { useRead } from "../../lib/api.ts";
 import { tr } from "../../lib/i18n.ts";
 import { everyName } from "../../lib/names.ts";
+import { ProjectChip } from "../../project/chip.tsx";
 import { Avatar, Time } from "../../ui/bits.tsx";
 import { IconButton } from "../../ui/controls.tsx";
 import { Empty, Failed, Page } from "../../ui/page.tsx";
@@ -14,7 +15,9 @@ export function RecurringSettings() {
     <Page title={tr("定时任务", "Recurring issues")}>
       <Failed error={error} />
       {rows?.length === 0 && (
-        <Empty>{tr("在任务的菜单中选「定时重复」", "Choose “Repeat” from an issue's menu")}</Empty>
+        <Empty icon={<Repeat />}>
+          {tr("在任务的菜单中选「定时重复」", "Choose “Repeat” from an issue's menu")}
+        </Empty>
       )}
       {rows && rows.length > 0 && (
         <div className="card">
@@ -28,7 +31,7 @@ export function RecurringSettings() {
               >
                 <span className="truncate">{row.title}</span>
               </button>
-              <span className="project-key">{row.project.key}</span>
+              <ProjectChip id={row.project.id} name={row.project.name} />
               <span className="muted">{everyName(row.every)}</span>
               <Time at={row.nextDue} date />
               <Avatar member={row.assignee} />

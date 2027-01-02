@@ -733,7 +733,7 @@ test("邀请：管理员生成链接，对方注册后进入团队，退出后�
   await guest.goto(`${app.url}/settings/members`);
   await guest.getByRole("button", { name: "新建 Agent" }).waitFor();
   assert.equal(await guest.getByRole("button", { name: "邀请成员" }).count(), 0);
-  await guest.getByRole("link", { name: /@lead/ }).click();
+  await guest.getByRole("link", { name: /^lead/ }).click();
   await guest.getByText("登录名").waitFor();
   assert.equal(await guest.getByRole("textbox").count(), 0);
 
@@ -1033,13 +1033,14 @@ test("界面语言：默认随浏览器，切换后保留，服务端报错同�
   await page.keyboard.press("Enter");
   await page.getByText("Invalid time zone: Mars/Base").waitFor();
 
-  await page.getByRole("button", { name: "中文" }).click();
-  await page.getByRole("heading", { name: "语言" }).waitFor();
+  await page.goto(`${app.url}/settings/account`);
+  await page.getByLabel("Language").selectOption("中文");
+  await page.getByLabel("语言").waitFor();
   await page.goto(`${app.url}/views`);
   await page.getByRole("link", { name: "可领取" }).waitFor();
-  await page.goto(`${app.url}/settings`);
-  await page.getByRole("button", { name: "English" }).click();
-  await page.getByRole("heading", { name: "Language" }).waitFor();
+  await page.goto(`${app.url}/settings/account`);
+  await page.getByLabel("语言").selectOption("English");
+  await page.getByLabel("Language").waitFor();
   await page.goto(`${app.url}/views`);
   await page.getByRole("link", { name: "Claimable", exact: true }).waitFor();
 });
@@ -1105,8 +1106,8 @@ test("正文按 Markdown 显示，站内链接原地跳转，可在设置中改�
   await page.waitForURL(`${app.url}/document/${document.id}`);
   assert.equal(await page.evaluate("window.kept"), 1);
 
-  await page.goto(`${app.url}/settings`);
-  await page.getByRole("button", { name: "新标签页" }).click();
+  await page.goto(`${app.url}/settings/account`);
+  await page.getByLabel("正文中的站内链接").selectOption("新标签页");
   await page.goto(issue);
   await link("WEB-42").click();
   await page.waitForURL(`${app.url}/issues/WEB-42`);
@@ -1448,6 +1449,11 @@ test("项目归档后离开侧栏，在归档页恢复；周期自动排期", as
   await page.getByRole("link", { name: "接口建设" }).waitFor();
   await page.getByRole("button", { name: "恢复" }).click();
   await page.getByText("没有归档的项目").waitFor();
+  // 归档里不能新建，空着时不给新建按钮。
+  const pane = page.locator("main");
+  await page.goto(`${app.url}/archive`);
+  await pane.getByText("没有归档的任务").waitFor();
+  assert.equal(await pane.getByRole("button", { name: /新建/ }).count(), 0);
 
   await lead.do("team.create", { key: "FE", name: "前端", members: ["me"] });
   await page.goto(`${app.url}/settings/teams`);

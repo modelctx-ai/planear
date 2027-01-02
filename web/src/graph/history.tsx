@@ -1,3 +1,4 @@
+import { History } from "lucide-react";
 import { Link } from "wouter";
 import type { GraphChange, GraphDetail, GraphNodeRef } from "../../../src/contract/index.ts";
 import { read, useInfiniteQuery } from "../lib/api.ts";
@@ -41,7 +42,9 @@ export function GraphHistory({ graph }: { graph: GraphDetail }) {
   return (
     <>
       <Failed error={error} />
-      {changes?.length === 0 && <Empty>{tr("还没有改动", "No changes yet")}</Empty>}
+      {changes?.length === 0 && (
+        <Empty icon={<History />}>{tr("还没有改动", "No changes yet")}</Empty>
+      )}
       <ol className="activity page">
         {changes?.map(({ seq, by, at, action, node, relation, other, changes }) => (
           <li key={seq} className="event">

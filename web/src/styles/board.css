@@ -116,11 +116,11 @@ main:has(.board) .facets {
   flex: 1;
   flex-direction: column;
   gap: 8px;
-  padding: 2px 5px 10px;
+  padding: 2px 4px 10px;
   overflow-y: auto;
 }
 .card {
-  padding: 11px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--raised);
@@ -169,7 +169,7 @@ main:has(.board) .facets {
 .card-title {
   color: var(--strong);
   display: -webkit-box;
-  margin: 6px 0 9px;
+  margin: 6px 0 8px;
   overflow: hidden;
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -177,7 +177,7 @@ main:has(.board) .facets {
   -webkit-line-clamp: 2;
 }
 .card-title > [role="img"] {
-  margin-right: 5px;
+  margin-right: 6px;
   vertical-align: -2px;
 }
 .card-title > [role="img"] svg {

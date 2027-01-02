@@ -33,11 +33,11 @@ main {
     width: 28px;
     margin: 16px 0 0 calc(var(--gutter) - 4px);
   }
-  .detail > .content > .look + h1 {
-    margin-top: 0;
-  }
   .detail > .content > :is(h1, textarea.title) {
     margin-top: 20px;
+  }
+  .detail > .content > .look + :is(h1, textarea.title) {
+    margin-top: 4px;
   }
   .detail > .content > :is(.question.open, .delivery.pending),
   .detail > .properties > :is(.values, .holder) {
@@ -59,12 +59,19 @@ main {
   .detail > .content > h1 ~ .editable {
     margin-top: 12px;
   }
+  /* 弹性布局里上下边距不合并，间距只由上方的给出 */
+  .detail > .content > h2 + .editable {
+    margin-top: 0;
+  }
+  .detail > .content > :is(.question.open, .delivery.pending) {
+    margin-block: 0 12px;
+  }
   .detail > .content > h2:has(+ .activity),
   .detail > .content > :is(.activity, .composer) {
     order: 4;
   }
   .detail > .properties > .holder {
-    margin-block: 0 16px;
+    margin-block: 0 6px;
   }
   /* 与正文的分节标题同级 */
   .detail > .properties > section:not(.holder, .values) h3 {
@@ -420,7 +427,7 @@ main {
     position: absolute;
     bottom: 8px;
     left: calc(var(--gutter) + 46px + var(--depth, 0) * 26px);
-    font-size: 11px;
+    font-size: 12px;
   }
   .row[data-issue]:not(.held-row) > .row-title {
     padding-bottom: 16px;
@@ -434,8 +441,12 @@ main {
     flex-basis: calc(100vw - 2 * var(--gutter));
     scroll-snap-align: start;
   }
+  /* 位置让给周期的名称，换周期回到列表 */
+  div.cycle:not(.row) > .icon {
+    display: none;
+  }
   .held-row {
-    padding-left: calc(var(--gutter) + 27px);
+    padding-left: calc(var(--gutter) + 26px);
   }
   .held-row > :is(.identifier:first-child, .said, .icon) {
     display: none;
@@ -498,6 +509,9 @@ main {
   .settings .setting .inline {
     width: 150px;
   }
+  .line > .chip.project {
+    display: none;
+  }
 }
 
 /* 图谱：详情从下方升起，画面仍看得见 */
@@ -543,6 +557,16 @@ main {
   .table.queries .wide,
   .table.nodes [data-column] {
     display: none;
+  }
+  /* 类型占一行，查找与已删除占一行 */
+  .node-filter > .grow {
+    flex-basis: 100%;
+  }
+  .node-filter > .search {
+    flex: 1;
+  }
+  .node-filter > .search input {
+    width: 100%;
   }
   .field-lines > div {
     grid-template-columns: 104px minmax(0, 1fr) auto auto;

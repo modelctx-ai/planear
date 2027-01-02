@@ -1,18 +1,13 @@
-import { type ReactNode, useState } from "react";
 import { ARCHIVED_MONTHS, RESTORABLE_DAYS } from "../../../../src/contract/cleanup.ts";
 import { useRead, write } from "../../lib/api.ts";
-import { LANGUAGES, type Language, language, plural, setLanguage, tr } from "../../lib/i18n.ts";
-import { LINK_TARGETS, type LinkTarget, linkTarget, setLinkTarget } from "../../lib/links.ts";
-import { applyTheme, currentTheme, THEMES, type Theme } from "../../lib/theme.ts";
-import { Choice, Inline, Segments, Switch } from "../../ui/controls.tsx";
+import { plural, tr } from "../../lib/i18n.ts";
+import { Choice, Inline, Switch } from "../../ui/controls.tsx";
 import { attempt } from "../../ui/overlay.tsx";
 import { Failed, Page } from "../../ui/page.tsx";
 
 export function WorkspaceSettings() {
   const { data: workspace, error } = useRead("workspace.get", {});
   const { data: projects = [] } = useRead("project.list", {});
-  const [theme, setTheme] = useState(currentTheme);
-  const [target, setTarget] = useState(linkTarget);
   if (!workspace) return <Failed error={error} />;
   const feedback = workspace.feedbackProject ?? "";
   // 还没有去处，或它已归档而不在列表里。
@@ -81,42 +76,6 @@ export function WorkspaceSettings() {
           onChange={(cleanup) => void attempt(() => write("workspace.update", { cleanup }))}
         />
       </div>
-      <h2>{tr("主题", "Theme")}</h2>
-      <Segments
-        options={
-          Object.fromEntries(
-            Object.entries(THEMES).map(([key, name]) => [key, [name, null] as const]),
-          ) as Record<Theme, readonly [string, ReactNode]>
-        }
-        value={theme}
-        onChange={(next) => {
-          applyTheme(next);
-          setTheme(next);
-        }}
-      />
-      <h2>{tr("语言", "Language")}</h2>
-      <Segments
-        options={
-          Object.fromEntries(
-            Object.entries(LANGUAGES).map(([key, name]) => [key, [name, null] as const]),
-          ) as Record<Language, readonly [string, ReactNode]>
-        }
-        value={language}
-        onChange={setLanguage}
-      />
-      <h2>{tr("正文中的站内链接", "Links to Signal in text")}</h2>
-      <Segments
-        options={
-          Object.fromEntries(
-            Object.entries(LINK_TARGETS).map(([key, name]) => [key, [name, null] as const]),
-          ) as Record<LinkTarget, readonly [string, ReactNode]>
-        }
-        value={target}
-        onChange={(next) => {
-          setLinkTarget(next);
-          setTarget(next);
-        }}
-      />
     </Page>
   );
 }

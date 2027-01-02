@@ -169,6 +169,31 @@ button.chip[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--active);
 }
+.kind {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--active);
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.kind.agent {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: light-dark(
+    color-mix(in srgb, var(--accent) 80%, #000),
+    color-mix(in srgb, var(--accent) 75%, #fff)
+  );
+}
+.kind svg {
+  width: 12px;
+  height: 12px;
+}
 .progress {
   display: block;
   flex: none;

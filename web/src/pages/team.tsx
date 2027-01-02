@@ -26,7 +26,7 @@ import { DEFAULT_DISPLAY, NO_FILTER, type ProjectQuery } from "../project/query.
 import { createTeam } from "../team/create.tsx";
 import { canClose, closeCycle, createCycle, cycleActions } from "../team/cycles.tsx";
 import { TeamTabs, TeamTitle } from "../team/header.tsx";
-import { Avatar, CycleDates, Progress } from "../ui/bits.tsx";
+import { Avatar, CycleDates, KindTag, Progress } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
@@ -114,6 +114,7 @@ function TeamMembers({ team, title, tabs }: Section) {
           <Link href={`/member/${member.handle}`} className="row-title truncate">
             {member.name}
           </Link>
+          <KindTag member={member} />
           <span className="muted truncate">@{member.handle}</span>
           <span className="grow" />
           <IconButton

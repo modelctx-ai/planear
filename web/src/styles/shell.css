@@ -387,8 +387,13 @@ main {
   align-items: center;
   gap: 6px;
 }
-.crumbs > .icon::before {
+.crumbs > :is(.icon, .kind)::before {
   content: none;
+}
+/* 名称先于后面的工作范围显示完整。 */
+.crumbs:has(> .kind) > h1 {
+  flex: none;
+  max-width: 50%;
 }
 .favorite.above {
   box-shadow: 0 -1px var(--accent);

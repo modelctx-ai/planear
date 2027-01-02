@@ -1,4 +1,4 @@
-import { User } from "lucide-react";
+import { Bot, User } from "lucide-react";
 import type { Cycle, LabelRef, MemberRef, SessionRef } from "../../../src/contract/index.ts";
 import { ago, isOverdue, shortDate } from "../lib/date.ts";
 import { REGION, tr } from "../lib/i18n.ts";
@@ -34,6 +34,14 @@ export function Avatar({ member, working }: { member: MemberRef | null; working?
     </span>
   );
 }
+
+/** 成员是人还是 Agent，只用在介绍成员的页面。别处靠头像形状区分。 */
+export const KindTag = ({ member: { kind } }: { member: MemberRef }) => (
+  <span className={`kind ${kind}`}>
+    {kind === "agent" ? <Bot /> : <User />}
+    {kind === "agent" ? "Agent" : tr("人", "Person")}
+  </span>
+);
 
 export const sessionLabel = ({ name, key }: SessionRef) => name ?? key.slice(0, 8);
 /** 会话名已经以成员开头的，不再重复成员。 */

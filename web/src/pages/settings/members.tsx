@@ -2,9 +2,9 @@ import { Plug, Plus, UserPlus } from "lucide-react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Credential, Member, OperationInput } from "../../../../src/contract/index.ts";
-import { useRead, write } from "../../lib/api.ts";
+import { read, useRead, write } from "../../lib/api.ts";
 import { shortDate } from "../../lib/date.ts";
-import { list, tr } from "../../lib/i18n.ts";
+import { list, plural, tr } from "../../lib/i18n.ts";
 import { memberPath } from "../../lib/paths.ts";
 import { connectAgent } from "../../team/connect.tsx";
 import { editPassword, invitePeople, offerReset, showSecret } from "../../team/invite.tsx";
@@ -60,9 +60,72 @@ const createAgent = () =>
     </Dialog>,
   );
 
+const isActive = ({ revokedAt, expiresAt }: Credential) =>
+  !revokedAt && !(expiresAt && expiresAt < new Date().toISOString());
+
+/** 停用不能原样恢复：令牌要重新签发，任务要重新领取，因此先写明后果。 */
+async function disableMember(member: Member) {
+  await attempt(async () => {
+    const [credentials, { items: held }] = await Promise.all([
+      read("credential.list", {}),
+      read("issue.list", {
+        filter: {
+          all: [
+            { field: "phase", op: "in", values: ["in_progress"] },
+            { field: "assignee", op: "in", values: [member.id] },
+          ],
+        },
+        limit: 200,
+      }),
+    ]);
+    const active = credentials.filter((c) => isActive(c) && !c.login);
+    const own = active.filter((c) => c.memberId === member.id).length;
+    const issued = active.filter((c) => c.createdBy === member.id && c.memberId !== member.id);
+    const effects = [
+      own && tr(`${own} 份令牌立即失效`, `${plural(own, "token")} will stop working`),
+      held.length &&
+        tr(
+          `${held.length} 条正在做的任务退回待办`,
+          `${plural(held.length, "issue")} in progress will return to todo`,
+        ),
+    ].filter((effect) => typeof effect === "string");
+    openDialog(
+      <Dialog
+        title={tr(`停用 ${member.name}`, `Disable ${member.name}`)}
+        submit={tr("停用", "Disable")}
+        onSubmit={(form) =>
+          write("member.update", {
+            member: member.id,
+            disabled: true,
+            revokeIssued: form.has("revokeIssued"),
+          })
+        }
+      >
+        {effects.length > 0 && <p>{effects.join(tr("，", "; "))}</p>}
+        {issued.length > 0 && (
+          <label className="check">
+            <input type="checkbox" name="revokeIssued" defaultChecked />
+            {tr(
+              `同时撤销由其签发的 ${issued.length} 份 Agent 令牌`,
+              `Also revoke the ${plural(issued.length, "agent token")} they issued`,
+            )}
+          </label>
+        )}
+      </Dialog>,
+    );
+  });
+}
+
 export function MemberSettings() {
   const { data: members, error } = useRead("member.list", {});
   const { data: me } = useRead("member.me", {});
+  const { data: credentials = [] } = useRead("credential.list", {});
+  const lastUsed = (id: string) =>
+    credentials
+      .filter((c) => c.memberId === id)
+      .flatMap((c) => c.lastUsedAt ?? [])
+      .sort()
+      .at(-1);
   return (
     <Page
       title={tr("成员", "Members")}
@@ -86,7 +149,8 @@ export function MemberSettings() {
       <div className="card">
         {members
           ?.toSorted((a, b) => Number(a.disabled) - Number(b.disabled))
-          .map((member) => (
+          .map((member) => ({ member, usedAt: lastUsed(member.id) }))
+          .map(({ member, usedAt }) => (
             <Link
               key={member.id}
               href={memberPath(member.handle)}
@@ -97,6 +161,11 @@ export function MemberSettings() {
               <span className="muted">@{member.handle}</span>
               <span className="muted grow truncate">{member.scope}</span>
               {member.admin && <span className="muted">{tr("管理员", "Admin")}</span>}
+              {usedAt && !member.disabled && (
+                <span className="muted">
+                  <Time at={usedAt} />
+                </span>
+              )}
             </Link>
           ))}
       </div>
@@ -191,7 +260,11 @@ export function MemberPage({ handle, own = false }: { handle: string; own?: bool
             <button
               type="button"
               className="quiet"
-              onClick={() => void attempt(() => update({ disabled: !member.disabled }))}
+              onClick={() =>
+                void (member.disabled
+                  ? attempt(() => update({ disabled: false }))
+                  : disableMember(member))
+              }
             >
               {member.disabled ? tr("启用", "Enable") : tr("停用", "Disable")}
             </button>
@@ -229,14 +302,23 @@ export function MemberPage({ handle, own = false }: { handle: string; own?: bool
 
 function Credentials({ member }: { member: Member }) {
   const { data: credentials = [] } = useRead("credential.list", { member: member.id });
-  const now = new Date().toISOString();
-  const active = credentials.filter((c) => !c.revokedAt && !(c.expiresAt && c.expiresAt < now));
+  const { data: members = [] } = useRead("member.list", {});
+  const active = credentials.filter(isActive);
   const logins = active.filter((c) => c.login);
+  const issuer = ({ createdBy }: Credential) => {
+    const by = members.find((one) => one.id === createdBy);
+    return by && <Avatar member={by} />;
+  };
   const line = (credential: Credential, revoke: string) => (
     <div key={credential.id} className="line">
+      {issuer(credential)}
       <span className="grow truncate">{credential.name || tr("未命名", "Untitled")}</span>
       <span className="muted">
-        <Time at={credential.createdAt} />
+        {credential.lastUsedAt ? (
+          <Time at={credential.lastUsedAt} />
+        ) : (
+          tr("暂无使用记录", "No use recorded")
+        )}
       </span>
       <button
         type="button"

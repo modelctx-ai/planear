@@ -68,7 +68,9 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
       route.accepts,
       route === files && req.method === "GET",
     );
-    if (!caller) {
+    // 答复、验收和管理成员只认人，模型因此不能拿着人的令牌接入。
+    const impersonating = path === "/mcp" && caller?.kind === "human";
+    if (!caller || impersonating) {
       const origin = originOf(req.headers);
       const signIn = origin !== null && path === "/mcp";
       res.setHeader("www-authenticate", signIn ? challenge(origin) : "Bearer");
@@ -77,10 +79,15 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
         res,
         401,
         "unauthenticated",
-        tr(
-          `令牌缺失、错误或已撤销。接入方法见 ${guide}`,
-          `The token is missing, wrong or revoked. To connect, see ${guide}`,
-        ),
+        impersonating
+          ? tr(
+              `这是人的令牌，MCP 只接受 Agent 的令牌。接入方法见 ${guide}`,
+              `This token belongs to a human. MCP only accepts an agent's token. To connect, see ${guide}`,
+            )
+          : tr(
+              `令牌缺失、错误或已撤销。接入方法见 ${guide}`,
+              `The token is missing, wrong or revoked. To connect, see ${guide}`,
+            ),
       );
     }
     await route.handle(req, res, { ...caller, origin: originOf(req.headers) ?? undefined });

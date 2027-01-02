@@ -234,11 +234,17 @@ async function serveMcp(db: Db) {
         "The SIGNAL_TOKEN environment variable is missing, wrong or revoked",
       ),
     );
+  if (member.kind === "human")
+    throw new Error(
+      tr(
+        "SIGNAL_TOKEN 是人的令牌，MCP 只接受 Agent 的令牌",
+        "SIGNAL_TOKEN belongs to a human. MCP only accepts an agent's token",
+      ),
+    );
   // Claude Code 会把会话标识放进子进程的环境变量。
   const key = setting("SESSION") || process.env.CLAUDE_CODE_SESSION_ID;
   const name = setting("SESSION_NAME");
-  const session =
-    member.kind === "human" ? { key: "web" } : key ? { key, ...(name && { name }) } : null;
+  const session = key ? { key, ...(name && { name }) } : null;
   const closed = new Promise((resolve) => process.stdin.once("close", resolve));
   const { service, traces } = await createSignalService(db);
   const { memberId, credentialId, kind } = member;

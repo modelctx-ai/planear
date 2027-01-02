@@ -275,6 +275,14 @@ test("/mcp 需要认证，未声明会话时交给 MCP 层处理", async () => {
   assert.equal(mcpCaller?.session, null);
 });
 
+test("/mcp 不收人的令牌，并说明如何接入", async () => {
+  const { token } = await createCredential(db, "lead", "误用");
+  const refused = await fetch(`${base}/mcp`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(refused.status, 401);
+  assert.match(refused.headers.get("www-authenticate") ?? "", /resource_metadata/);
+  assert.match(await refused.text(), /这是人的令牌/);
+});
+
 test("成员 handle 唯一且受限", async () => {
   await assert.rejects(createMember(db, { handle: "lead", kind: "human" }), /已存在/);
   for (const handle of ["me", "@x", "Lead", ""]) {

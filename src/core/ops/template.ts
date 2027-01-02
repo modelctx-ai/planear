@@ -2,7 +2,7 @@ import { type OperationArgs, type Priority, SignalError } from "../../contract/i
 import { tr } from "../../contract/locale.ts";
 import { loadLabels } from "../read/label.ts";
 import { findTemplate, readTemplate, type TemplateRow } from "../read/template.ts";
-import { findActiveMember, findProject } from "../refs.ts";
+import { activeMemberId, findActiveMember, findProject } from "../refs.ts";
 import { newId, type Tx } from "../tx.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { replacedLabels } from "./shared/label.ts";
@@ -36,17 +36,9 @@ interface AppliedTemplate {
 /** 保存后才停用的标签和成员略过，不挡住新建。savedLabels 为标签 ID 的 JSON 数组。 */
 export async function usableDefaults(tx: Tx, savedLabels: string, assigneeId: string | null) {
   const labels = await loadLabels(tx.db, JSON.parse(savedLabels));
-  const assignee = assigneeId
-    ? await tx.db
-        .selectFrom("member")
-        .select("id")
-        .where("id", "=", assigneeId)
-        .where("disabled_at", "is", null)
-        .executeTakeFirst()
-    : null;
   return {
     labels: labels.filter((label) => !label.disabled).map((label) => label.id),
-    assigneeId: assignee?.id ?? null,
+    assigneeId: await activeMemberId(tx.db, assigneeId),
   };
 }
 

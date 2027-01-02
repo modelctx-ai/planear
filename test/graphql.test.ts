@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { type GraphQLOutputType, type GraphQLSchema, getNamedType, isObjectType } from "graphql";
 import { type Actor, SignalError, type SignalService } from "../src/contract/index.ts";
-import { createCredential } from "../src/core/index.ts";
+import { issueCredential } from "../src/core/credentials.ts";
 import type { Db } from "../src/db/open.ts";
 import { createGraphqlSchema } from "../src/graphql/schema.ts";
 import { createHttpServer } from "../src/server/http.ts";
@@ -24,7 +24,9 @@ function overGraphql(service: SignalService, db: Db): SignalService {
   ) {
     await listening;
     server.unref();
-    const credential = tokens.get(memberId) ?? createCredential(db, memberId, "测试");
+    // 推演逐步核对事件，因此不经会留下记录的操作签发。
+    const credential =
+      tokens.get(memberId) ?? issueCredential(db, memberId, "测试", new Date().toISOString());
     tokens.set(memberId, credential);
     const { token } = await credential;
     const headers: Record<string, string> = {

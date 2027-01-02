@@ -173,12 +173,17 @@ test("Agent 能读轨迹和汇总，重复查询从第二次起计数", async (t
 });
 
 test("没有说明会话的调用也留下记录，人的调用不记", async (t) => {
-  const { connect, read, service } = await start(t);
+  const { connect, read, service, url, world } = await start(t);
   const agent = await connect("codex");
   await agent.call("signal_read", { calls: [{ operation: "project.list" }] });
   await agent.call("signal_read", { calls: [{ operation: "project.list" }], session: "own" });
-  const human = await connect("lead");
-  await human.call("signal_read", { calls: [{ operation: "project.list" }] });
+  const human = await createCredential(world.db, "lead", "test");
+  const answered = await fetch(`${url}/graphql`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${human.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ query: "{ projectList { data { key } } }" }),
+  });
+  assert.equal(answered.status, 200);
   const calls = await read();
   assert.deepEqual(
     calls.map((c) => c.steps[0]?.error?.code ?? null),

@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { OperationOutput } from "../../contract/index.ts";
-import { SignalError } from "../../contract/index.ts";
+import { invalidInput, SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import { hashToken, issueCredential, newToken } from "../credentials.ts";
 import { adminRequired, manages, toCredential, toMemberProfile } from "../read/member.ts";
-import { findActiveMember, findMember } from "../refs.ts";
+import { findActiveMember, findIssue, findMember } from "../refs.ts";
 import type { Row, Tx } from "../tx.ts";
+import { revokeClaim } from "./shared/claim.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { withdrawLinks, withoutPath } from "./shared/invite.ts";
 import { diff, emitSettings } from "./shared/settings.ts";
@@ -42,6 +43,42 @@ async function requireOtherAdmin(tx: Tx) {
     );
 }
 
+/** 停用后不会再来的成员手里的事交还出去：收回领取，等其答复的提问改为未指定对象。 */
+async function handOver(tx: Tx, member: Row<"member">) {
+  const claims = await tx.db
+    .selectFrom("claim")
+    .innerJoin("session", "session.id", "claim.session_id")
+    .selectAll("claim")
+    .where("session.member_id", "=", member.id)
+    .where("claim.ended_at", "is", null)
+    .execute();
+  const reason = tr(`@${member.handle} 已停用`, `@${member.handle} was disabled`);
+  for (const claim of claims)
+    await revokeClaim(tx, await findIssue(tx.db, claim.issue_id), claim, reason);
+  await tx.db
+    .updateTable("question")
+    .set({ addressee_id: null })
+    .where("addressee_id", "=", member.id)
+    .where("state", "=", "open")
+    .execute();
+}
+
+/** 撤销由某人签发的 Agent 令牌，否则停用后他接入的客户端仍能读写。 */
+async function revokeIssued(tx: Tx, memberId: string) {
+  const issued = await tx.db
+    .selectFrom("credential")
+    .innerJoin("member", "member.id", "credential.member_id")
+    .select(["credential.id", "member.handle"])
+    .where("credential.created_by", "=", memberId)
+    .where("credential.revoked_at", "is", null)
+    .where("member.kind", "=", "agent")
+    .execute();
+  for (const { id, handle } of issued) {
+    await tx.db.updateTable("credential").set({ revoked_at: tx.at }).where("id", "=", id).execute();
+    await emitSettings(tx, "credential", { id, name: handle }, "revoked");
+  }
+}
+
 export const memberOps: Handlers<
   | "member.create"
   | "member.update"
@@ -76,7 +113,9 @@ export const memberOps: Handlers<
         created_at: tx.at,
       })
       .execute();
-    const { credential, token } = await issueCredential(tx.db, id, args.credentialName, tx.at);
+    const { credential, token } = await issueCredential(tx.db, id, args.credentialName, tx.at, {
+      createdBy: tx.member.id,
+    });
     await emitSettings(tx, "member", { id, name: args.name ?? args.handle }, "created");
     return {
       data: async (): Promise<OperationOutput<"member.create">> => ({
@@ -103,6 +142,13 @@ export const memberOps: Handlers<
     if (args.disabled && member.id === tx.member.id) {
       throw new SignalError("not_allowed", tr("不能停用自己", "You cannot disable yourself"));
     }
+    if (args.revokeIssued && !args.disabled)
+      throw invalidInput([
+        {
+          path: "revokeIssued",
+          message: tr("只在停用时可用", "Only available when disabling"),
+        },
+      ]);
     const disabled = args.disabled ?? member.disabled_at !== null;
     const before = {
       name: member.name,
@@ -135,6 +181,8 @@ export const memberOps: Handlers<
     if (disabled || !admin) await withdrawLinks(tx, member.id);
     const changes = diff(before, { ...next, disabled, admin });
     await emitSettings(tx, "member", { id: member.id, name: next.name }, "edited", changes);
+    if (disabled && !before.disabled) await handOver(tx, member);
+    if (args.revokeIssued) await revokeIssued(tx, member.id);
     return { data: async () => ({ member: await memberOf(tx, member.id) }) };
   },
 
@@ -169,7 +217,9 @@ export const memberOps: Handlers<
   async "credential.create"(tx, args) {
     const member = await findActiveMember(tx.db, args.member, tx.member);
     requireManager(tx, member);
-    const { credential, token } = await issueCredential(tx.db, member.id, args.name, tx.at);
+    const { credential, token } = await issueCredential(tx.db, member.id, args.name, tx.at, {
+      createdBy: tx.member.id,
+    });
     const named = { id: credential.id, name: member.handle };
     await emitSettings(tx, "credential", named, "created");
     return {

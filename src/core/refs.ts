@@ -144,6 +144,19 @@ export async function findActiveMember(db: Db, ref: string, me: Row<"member">) {
   return member;
 }
 
+/** 系统代为填入的成员：已停用的按没有处理，不让任务停在他名下。 */
+export async function activeMemberId(db: Db, id: string | null | undefined) {
+  const member = id
+    ? await db
+        .selectFrom("member")
+        .select("id")
+        .where("id", "=", id)
+        .where("disabled_at", "is", null)
+        .executeTakeFirst()
+    : null;
+  return member?.id ?? null;
+}
+
 export async function findTeam(db: Db, ref: string): Promise<Row<"team">> {
   const row = await db
     .selectFrom("team")

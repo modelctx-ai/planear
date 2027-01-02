@@ -1,11 +1,13 @@
 import type { InboxReason } from "../../../contract/index.ts";
 import { inTopic, topicOf } from "../../read/topic.ts";
-import type { IssueRow } from "../../refs.ts";
+import { activeMemberId, type IssueRow } from "../../refs.ts";
 import { newId, type Row, type Tx } from "../../tx.ts";
 
 type Item = Omit<Row<"inbox_item">, "id" | "event_id" | "read_at" | "snoozed_until" | "removed_at">;
 
+/** 停用的成员不再收到消息。 */
 export async function insertInboxItem(tx: Tx, item: Item) {
+  if (!(await activeMemberId(tx.db, item.member_id))) return;
   const event = await tx.db
     .selectFrom("event")
     .select("id")

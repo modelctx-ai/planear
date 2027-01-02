@@ -609,6 +609,10 @@ test("成员：新建并拿到一次性令牌，停用后令牌失效且不能�
     ).status;
   assert.equal(await status(), 200);
   await page.getByRole("button", { name: "停用" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("1 份令牌立即失效").waitFor();
+  assert.equal(await status(), 200);
+  await dialog.getByRole("button", { name: "停用" }).click();
   await page.getByRole("button", { name: "启用" }).waitFor();
   assert.equal(await status(), 401);
   await page.goto(`${app.url}/issues/WEB-45`);

@@ -44,7 +44,9 @@ async function openLogin(db: Db, memberId: string, device: string, now: Date): P
     .where((eb) => eb.or([eb("expires_at", "<=", at), eb("revoked_at", "is not", null)]))
     .execute();
   const expiresAt = new Date(now.getTime() + LOGIN_MS);
-  const { token } = await issueCredential(db, memberId, device, at, expiresAt.toISOString());
+  const { token } = await issueCredential(db, memberId, device, at, {
+    expiresAt: expiresAt.toISOString(),
+  });
   return { token, expiresAt };
 }
 

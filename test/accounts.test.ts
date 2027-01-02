@@ -8,7 +8,14 @@ import { type TestContext, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import SqliteDatabase from "better-sqlite3";
 import type { Actor, OperationInput, OperationName } from "../src/contract/index.ts";
-import { createCredential, createMember, createService, verifyToken } from "../src/core/index.ts";
+import {
+  createCredential,
+  createMember,
+  createService,
+  revokeCredential,
+  updateMember,
+  verifyToken,
+} from "../src/core/index.ts";
 import { type Db, openDatabase } from "../src/db/open.ts";
 import { withCredentials } from "../src/server/auth.ts";
 import { createHttpServer } from "../src/server/http.ts";
@@ -229,6 +236,70 @@ test("普通成员只能管理自己和 Agent，不能取得他人身份", async
   await assert.rejects(lead.do("invite.create", {}), { code: "not_allowed" });
 });
 
+test("停用人时可一并撤销由其签发的 Agent 令牌，别人签发的不受影响", async (t) => {
+  const app = await start(t);
+  await join_(app, (await invite(app)).token, "bob");
+  const [lead, bob] = [await app.as("lead"), await app.as("bob")];
+  const his = await bob.do("credential.create", { member: "@codex", name: "笔记本" });
+  const made = await bob.do("member.create", { handle: "helper", kind: "agent" });
+  const other = await lead.do("credential.create", { member: "@codex", name: "服务器" });
+  assert.equal(his.credential.createdBy, await app.idOf("bob"));
+  assert.equal(made.credential.createdBy, await app.idOf("bob"));
+
+  await assert.rejects(lead.do("member.update", { member: "@bob", revokeIssued: true }), {
+    code: "invalid_input",
+  });
+  const valid = async () =>
+    Promise.all(
+      [his, made, other].map(async ({ token }) => Boolean(await verifyToken(app.db, token ?? ""))),
+    );
+  await lead.do("member.update", { member: "@bob", disabled: true });
+  assert.deepEqual(await valid(), [true, true, true]);
+  await lead.do("member.update", { member: "@bob", disabled: true, revokeIssued: true });
+  assert.deepEqual(await valid(), [false, false, true]);
+  const revoked = (await lead.events()).filter((event) => event.action === "revoked");
+  assert.deepEqual(revoked.map((event) => event.name).sort(), ["codex", "helper"]);
+});
+
+test("令牌记下最近使用的时间，几分钟内只写一次", async (t) => {
+  const app = await start(t);
+  const lead = await app.as("lead");
+  const { credential, token } = await lead.do("credential.create", { member: "@codex" });
+  const usedAt = async () =>
+    (await lead.credentials("@codex")).find(({ id }) => id === credential.id)?.lastUsedAt ?? null;
+  assert.equal(await usedAt(), null);
+  await verifyToken(app.db, token ?? "");
+  const first = await usedAt();
+  assert.ok(first);
+  await verifyToken(app.db, token ?? "");
+  assert.equal(await usedAt(), first);
+  const old = "2026-01-01T00:00:00.000Z";
+  await app.db.updateTable("credential").set({ last_used_at: old }).execute();
+  await verifyToken(app.db, token ?? "");
+  assert.notEqual(await usedAt(), old);
+});
+
+test("命令行改成员和令牌也留下记录，没有操作者", async (t) => {
+  const app = await start(t);
+  const before = (await (await app.as("lead")).events()).length;
+  const { id } = await createCredential(app.db, "codex", "备用");
+  await updateMember(app.db, "codex", { scope: "后端" });
+  await updateMember(app.db, "codex", { scope: "后端" });
+  await revokeCredential(app.db, id);
+  await assert.rejects(revokeCredential(app.db, id), /没有可撤销的凭据/);
+  const rows = await app.db.selectFrom("event").selectAll().orderBy("seq").execute();
+  const added = rows.slice(before);
+  assert.ok(added.every((row) => row.session_id === null));
+  assert.deepEqual(
+    added.map((row) => JSON.parse(row.payload)).map((e) => [e.object, e.action, e.changes]),
+    [
+      ["credential", "created", {}],
+      ["member", "edited", { scope: ["", "后端"] }],
+      ["credential", "revoked", {}],
+    ],
+  );
+});
+
 test("已有账号的人打开邀请，直接加入团队；删除团队后邀请仍可注册", async (t) => {
   const app = await start(t);
   const lead = await app.as("lead");
@@ -348,6 +419,16 @@ test("升级已有数据库：人都成为管理员，原有令牌照常可用",
       .prepare(`insert into credential (id, member_id, name, token_hash, created_at)
         values (?, ?, 'default', ?, 'x')`)
       .run(id, id, createHash("sha256").update(`sgn_${id}`).digest("hex"));
+  // 以往的签发记录：m2 的首份随成员一起建立，另一份单独签发。
+  sqlite.exec(`insert into credential (id, member_id, name, token_hash, created_at)
+      values ('c3', 'm2', '', 'h3', 'y'), ('c4', 'm2', '', 'h4', 'z');
+    insert into session (id, member_id, key, created_at, last_write_at)
+      values ('s1', 'm1', 'web', 'x', 'x');
+    insert into event (seq, id, commit_id, type, session_id, payload, created_at) values
+      (1, 'e1', 'k1', 'settings.updated', 's1',
+        '{"object":"member","id":"m2","name":"codex","action":"created","changes":{}}', 'x'),
+      (2, 'e2', 'k2', 'settings.updated', 's1',
+        '{"object":"credential","id":"c3","name":"codex","action":"created","changes":{}}', 'y')`);
   sqlite.close();
 
   const db: Db = await openDatabase(file);
@@ -357,6 +438,13 @@ test("升级已有数据库：人都成为管理员，原有令牌照常可用",
     { handle: "tico", admin: 1 },
     { handle: "codex", admin: 0 },
   ]);
+  const issuers = await db.selectFrom("credential").select(["id", "created_by"]).execute();
+  assert.deepEqual(Object.fromEntries(issuers.map((c) => [c.id, c.created_by])), {
+    m1: null,
+    m2: "m1",
+    c3: "m1",
+    c4: null,
+  });
   assert.equal((await verifyToken(db, "sgn_m1"))?.memberId, "m1");
   assert.equal((await verifyToken(db, "sgn_m2"))?.kind, "agent");
   assert.ok(await createCredential(db, "tico", "再发一份"));

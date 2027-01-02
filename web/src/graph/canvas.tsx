@@ -1,4 +1,5 @@
 import cytoscape, {
+  type CollectionReturnValue,
   type Core,
   type ElementDefinition,
   type NodeCollection,
@@ -27,6 +28,8 @@ export interface CanvasHandle {
 }
 
 const SIZE = 62;
+/** 露出来时离边多远。 */
+const EDGE = 16;
 /** 圆内放三行，每行约十格，中日韩文字占两格。 */
 const LINES = 3;
 const ROOM = 10;
@@ -119,6 +122,16 @@ function styles(): StylesheetJson {
   ] as StylesheetJson;
 }
 
+/** 不全在画面内的，挪动画面让它刚好露出来。 */
+function bringIn(cy: Core, element: Pick<CollectionReturnValue, "empty" | "renderedBoundingBox">) {
+  if (element.empty()) return;
+  const { x1, x2, y1, y2 } = element.renderedBoundingBox();
+  const shift = (from: number, to: number, size: number) =>
+    from < EDGE ? EDGE - from : Math.min(0, size - EDGE - to);
+  const by = { x: shift(x1, x2, cy.width()), y: shift(y1, y2, cy.height()) };
+  if (by.x || by.y) cy.animate({ panBy: by }, { duration: still.matches ? 0 : 200 });
+}
+
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Neo4j 那样的节点与关系图：点选、双击展开、拖动、缩放。已在画面上的节点不因新加入的移动。 */
@@ -174,6 +187,8 @@ export default function Canvas({
     cy.on("mouseover mouseout", "node, edge", ({ type }) => {
       if (box.current) box.current.style.cursor = type === "mouseover" ? "pointer" : "";
     });
+    // 打开详情后画面变窄，选中的可能被挡住。
+    cy.on("resize", () => bringIn(cy, cy.nodes(".chosen")));
     return () => {
       cy.nodes().forEach((node) => void positions.set(node.id(), { ...node.position() }));
       cy.destroy();
@@ -288,11 +303,7 @@ export default function Canvas({
   useImperativeHandle(ref, () => ({
     reveal: (id) => {
       const cy = core.current;
-      const node = cy?.$id(id);
-      if (!cy || !node?.length) return;
-      const { x1, x2, y1, y2 } = node.renderedBoundingBox();
-      if (x1 < 0 || y1 < 0 || x2 > cy.width() || y2 > cy.height())
-        cy.animate({ center: { eles: node } }, { duration: still.matches ? 0 : 200 });
+      if (cy) bringIn(cy, cy.$id(id));
     },
   }));
   const zoom = (by: number) => {

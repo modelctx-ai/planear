@@ -9,10 +9,19 @@ before(async () => {
 });
 after(() => browser.close());
 
-/** 画面上节点的位置，cytoscape 把实例记在容器上。 */
+/** 节点的位置，cytoscape 把实例记在容器上。等它整个露在画面里。 */
 const CY = `document.querySelector(".graph-canvas")?._cyreg?.cy`;
 async function point(page: Page, node: string) {
-  await until(page, `${CY}?.$id(${JSON.stringify(node)}).length > 0`);
+  await until(
+    page,
+    `(() => {
+      const box = document.querySelector(".graph-canvas");
+      const node = ${CY}?.$id(${JSON.stringify(node)});
+      if (!node?.length || ${CY}.width() !== box.clientWidth) return false;
+      const { x1, y1, x2, y2 } = node.renderedBoundingBox();
+      return x1 >= 0 && y1 >= 0 && x2 <= box.clientWidth && y2 <= box.clientHeight;
+    })()`,
+  );
   const at = (await page.evaluate(`(() => {
     const box = document.querySelector(".graph-canvas").getBoundingClientRect();
     const { x, y } = ${CY}.$id(${JSON.stringify(node)}).renderedPosition();
@@ -119,6 +128,12 @@ test("图谱：带语句的地址直接打开画面，可点选、展开、移�
     page.goto(`${app.url}/graph/${encodeURIComponent(graph)}?q=${encodeURIComponent(query)}`);
   await open("MATCH (s:供应商)-[r]->(p) RETURN s, r, p");
   await shown(page, 2, 1);
+  // 靠右的节点点开后，不会被右侧的详情挡住。
+  await point(page, await id("P1"));
+  await page.evaluate(`(() => {
+    const at = ${CY}.$id(${JSON.stringify(await id("P1"))}).renderedPosition();
+    ${CY}.panBy({ x: ${CY}.width() - 60 - at.x, y: 0 });
+  })()`);
   await page.mouse.click(...(await point(page, await id("P1"))));
   const panel = page.getByRole("complementary", { name: "详情" });
   await panel.getByRole("heading", { name: "屏幕" }).waitFor();

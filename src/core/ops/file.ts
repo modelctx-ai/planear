@@ -2,6 +2,7 @@ import { MAX_FILE_BYTES, SignalError } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
 import { findFile, loadFile } from "../read/file.ts";
 import { newId, type Tx } from "../tx.ts";
+import { dropFile } from "./shared/file.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { requireAuthor } from "./shared/text.ts";
 
@@ -34,16 +35,7 @@ export const fileOps: Handlers<"file.create" | "file.delete"> = {
   async "file.delete"(tx, args) {
     const file = await findFile(tx.db, args.file);
     await requireAuthor(tx, file.session_id);
-    if (file.store) {
-      // 存储中的内容在提交后由 src/files 清除，届时删除整行。
-      await tx.db
-        .updateTable("file")
-        .set({ deleted_at: tx.at })
-        .where("id", "=", file.id)
-        .execute();
-    } else {
-      await tx.db.deleteFrom("file").where("id", "=", file.id).execute();
-    }
+    await dropFile(tx, file);
     return { data: async () => ({ id: file.id }) };
   },
 };

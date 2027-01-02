@@ -1,9 +1,10 @@
 import { type ReactNode, useState } from "react";
+import { ARCHIVED_MONTHS, RESTORABLE_DAYS } from "../../../../src/contract/cleanup.ts";
 import { useRead, write } from "../../lib/api.ts";
 import { LANGUAGES, type Language, language, plural, setLanguage, tr } from "../../lib/i18n.ts";
 import { LINK_TARGETS, type LinkTarget, linkTarget, setLinkTarget } from "../../lib/links.ts";
 import { applyTheme, currentTheme, THEMES, type Theme } from "../../lib/theme.ts";
-import { Choice, Inline, Segments } from "../../ui/controls.tsx";
+import { Choice, Inline, Segments, Switch } from "../../ui/controls.tsx";
 import { attempt } from "../../ui/overlay.tsx";
 import { Failed, Page } from "../../ui/page.tsx";
 
@@ -54,6 +55,14 @@ export function WorkspaceSettings() {
               write("workspace.update", { archiveMonths: months ? Number(months) : null }),
             )
           }
+        />
+        <Switch
+          label={tr(
+            `自动删除归档满 ${ARCHIVED_MONTHS} 个月的项目，已删除的 ${RESTORABLE_DAYS} 天后彻底清除`,
+            `Delete projects archived for ${ARCHIVED_MONTHS} months, and remove deleted items for good after ${RESTORABLE_DAYS} days`,
+          )}
+          checked={workspace.cleanupSince !== null}
+          onChange={(cleanup) => void attempt(() => write("workspace.update", { cleanup }))}
         />
       </div>
       <h2>{tr("主题", "Theme")}</h2>

@@ -1331,3 +1331,39 @@ test("项目归档后离开侧栏，在归档页恢复；周期自动排期", as
   const cycles = await lead.read("cycle.list", { team: "FE" });
   assert.equal(cycles.length, 2);
 });
+
+test("自动清理：在设置里开启，已删除的项目写明清除日期，可整体恢复", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead/b");
+  await page.goto(`${app.url}/settings`);
+  await page.getByRole("switch", { name: "自动删除归档满 3 个月的项目" }).click();
+  await until(page, `document.querySelector('[role="switch"]')?.checked === true`);
+  assert.notEqual((await lead.read("workspace.get", {})).cleanupSince, null);
+
+  // 服务端按时间删除的结果。
+  for (const issue of ["API-7", "API-8"]) await lead.do("issue.cancel", { issue, reason: "不做" });
+  const { id, version } = await lead.read("project.get", { project: "API" });
+  await lead.do("project.update", { project: "API", version, state: "completed" });
+  for (const issue of ["API-7", "API-8"]) await lead.do("issue.archive", { issue });
+  await lead.do("project.archive", { project: "API" });
+  const deleted_at = new Date().toISOString();
+  for (const [table, column] of [
+    ["issue", "project_id"],
+    ["project", "id"],
+  ] as const)
+    await world.db
+      .updateTable(table)
+      .set({ deleted_at })
+      .where(column as "id", "=", id)
+      .execute();
+  await lead.do("issue.delete", { issues: ["WEB-45"] });
+
+  await page.goto(`${app.url}/project/API`);
+  await page.getByText(/已删除，.+后彻底清除/).waitFor();
+  await page.goto(`${app.url}/archive/deleted`);
+  await card(page, "WEB-45").waitFor();
+  assert.equal(await card(page, "API-7").count(), 0);
+  await page.getByRole("button", { name: "恢复", exact: true }).click();
+  await until(page, `!document.querySelector('.browse-main a[href="/project/API"]')`);
+  assert.equal((await world.issue("API-7")).deletedAt, null);
+});

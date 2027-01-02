@@ -41,8 +41,8 @@ Agent 与人使用同一套项目、Issue、标签、视图和评论。MCP 是�
 
 | 类别 | 事件 |
 | --- | --- |
-| 项目 | `project.created`、`project.updated`、`project_update.updated` |
-| Issue | `issue.created`、`issue.updated`、`issue.assigned`、`issue.reordered`、`issue.dependencies_changed` |
+| 项目 | `project.created`、`project.updated`、`project.purged`、`project_update.updated` |
+| Issue | `issue.created`、`issue.updated`、`issue.assigned`、`issue.reordered`、`issue.dependencies_changed`、`issue.purged` |
 | 领取与进展 | `claim.created`、`claim.ended`、`progress.reported` |
 | 提问 | `question.opened`、`question.answered`、`question.withdrawn` |
 | 交付 | `delivery.submitted`、`delivery.withdrawn`、`delivery.accepted`、`delivery.rejected` |

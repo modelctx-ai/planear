@@ -29,6 +29,8 @@ export interface Database {
     time_zone: string;
     /** 结束多久后自动归档，为空时不自动。 */
     archive_months: Defaulted<number | null>;
+    /** 自动清理开启的时间，为空时关闭。 */
+    cleanup_since: Defaulted<string | null>;
     guidance: Defaulted<string>;
   };
   member: {
@@ -106,6 +108,8 @@ export interface Database {
     created_at: string;
     updated_at: string;
     archived_at: Defaulted<string | null>;
+    /** 由自动清理删除。已删除的项目 archived_at 也不为空。 */
+    deleted_at: Defaulted<string | null>;
   };
   team: {
     id: string;

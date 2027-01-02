@@ -131,7 +131,7 @@ export const projectOperations = {
   ),
 
   "project.restore": define(
-    tr("恢复已归档的项目", "Restore an archived project"),
+    tr("恢复已归档或已删除的项目", "Restore an archived or deleted project"),
     z.object({ project: ProjectKey }),
     z.object({ project: Project }),
   ),
@@ -144,6 +144,7 @@ export const projectQueries = {
       view: text.optional().describe(tr("项目视图 ID", "Project view ID")),
       filter: ProjectFilter.optional().describe(tr("进一步收窄范围", "Narrows the scope further")),
       archived: z.boolean().default(false).describe(tr("只看已归档的", "Only archived ones")),
+      deleted: z.boolean().default(false).describe(tr("只看已删除的", "Only deleted ones")),
     }),
     z.array(Project),
   ),

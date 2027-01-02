@@ -20,7 +20,12 @@ import {
 } from "../refs.ts";
 import { effectiveReviewMode, isLooser } from "../review-mode.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
-import { requireOpenProject, setArchived } from "./shared/archive.ts";
+import {
+  requireOpenProject,
+  requirePresentProject,
+  setArchived,
+  setDeleted,
+} from "./shared/archive.ts";
 import { endClaim } from "./shared/claim.ts";
 import { withDownstream } from "./shared/downstream.ts";
 import type { Handlers } from "./shared/handlers.ts";
@@ -286,19 +291,10 @@ async function restoreDeleted(tx: Tx, root: IssueRow, deletedAt: string) {
     const issue = id === root.id ? root : await findIssue(tx.db, id);
     if (issue.deleted_at !== deletedAt) continue;
     const parent = issue.parent_id ? await findIssue(tx.db, issue.parent_id) : null;
-    await withDownstream(tx, issue, async () => {
-      const changes = await patchIssue(
-        tx,
-        issue,
-        {
-          deleted_at: null,
-          ...(issue.archived_at === deletedAt && { archived_at: null }),
-          // 上级没有恢复时离开它，否则在列表里找不到归属。
-          ...(parent?.deleted_at && { parent_id: null }),
-        },
-        { deleted: [true, false] },
-      );
-      await tx.emit("issue.updated", target(issue), { changes });
+    await setDeleted(tx, issue, false, {
+      ...(issue.archived_at === deletedAt && { archived_at: null }),
+      // 上级没有恢复时离开它，否则在列表里找不到归属。
+      ...(parent?.deleted_at && { parent_id: null }),
     });
   }
 }
@@ -463,8 +459,10 @@ export const issueOps: Handlers<
 
   async "issue.restore"(tx, args) {
     const issue = await findIssue(tx.db, args.issue);
-    if (issue.deleted_at) await restoreDeleted(tx, issue, issue.deleted_at);
-    else if (issue.archived_at) await setArchived(tx, issue, false);
+    if (issue.deleted_at) {
+      requirePresentProject(await findProject(tx.db, issue.project_id));
+      await restoreDeleted(tx, issue, issue.deleted_at);
+    } else if (issue.archived_at) await setArchived(tx, issue, false);
     return issueOutcome(tx, issue);
   },
 
@@ -493,15 +491,7 @@ export const issueOps: Handlers<
       );
     for (const issue of doomed) {
       if (issue.deleted_at) continue;
-      await withDownstream(tx, issue, async () => {
-        const changes = await patchIssue(
-          tx,
-          issue,
-          { deleted_at: tx.at, archived_at: issue.archived_at ?? tx.at },
-          { deleted: [false, true] },
-        );
-        await tx.emit("issue.updated", target(issue), { changes });
-      });
+      await setDeleted(tx, issue, true, { archived_at: issue.archived_at ?? tx.at });
     }
     const ids = doomed.map((issue) => issue.id);
     return { data: async () => ({ issues: await loadIssues(tx.db, ids, tx.now) }) };

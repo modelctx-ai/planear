@@ -51,6 +51,8 @@ export const TIMELINE: ListedEventType[] = [
 const ACTIONS: ListedEventType[] = [
   ...TIMELINE,
   "issue.reordered",
+  "issue.purged",
+  "project.purged",
   "comment.created",
   "cycle.updated",
 ];
@@ -181,6 +183,7 @@ const SETTINGS: Record<SettingsObject, string> = {
 const FIELDS: Record<string, string> = {
   timeZone: tr("时区", "time zone"),
   archiveMonths: tr("自动归档", "auto-archive"),
+  cleanupSince: tr("自动清理", "automatic cleanup"),
   guidance: tr("给 Agent 的说明", "guidance for agents"),
   cycleSchedule: tr("周期排期", "cycle schedule"),
   every: tr("间隔", "interval"),
@@ -305,6 +308,16 @@ export function describe(event: HistoryEntry, memberName: (id: unknown) => strin
       );
     case "issue.assigned":
       return clauses(changesText(event.payload.changes, memberName)) || null;
+    case "issue.purged":
+      return tr(
+        `彻底清除了 ${event.payload.identifier}`,
+        `permanently removed ${event.payload.identifier}`,
+      );
+    case "project.purged":
+      return tr(
+        `彻底清除了项目“${event.payload.name}”`,
+        `permanently removed project “${event.payload.name}”`,
+      );
     case "issue.reordered":
       return tr("调整了排序", "changed its order");
     case "issue.dependencies_changed":

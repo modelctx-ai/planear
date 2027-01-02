@@ -2,7 +2,7 @@
 
 [返回首页](../../README.md) · [概念与业务规则](../concepts.md) · [团队与周期](teams-and-cycles.md) · [任务操作](issue-actions.md)
 
-定时重复任务、周期自动排期、到期与自定提醒、自动归档。代码在 `src/core/automation.ts`。
+定时重复任务、周期自动排期、到期与自定提醒、自动归档。代码在 `src/core/automation.ts`。归档之后的删除与清除见[自动清理契约](cleanup.md)。
 
 ## 决定
 

@@ -101,3 +101,25 @@ test("正文编辑：快捷键与工具条、续写列表、插入菜单、粘�
   for (let i = 0; i < 40 && !(await written(page)); i++) await page.waitForTimeout(50);
   assert.equal(await written(page), "## 标题\n\n- 一\n- **二**\n\nWEB-42\n\n| 列 |\n| - |\n| 值 |");
 });
+
+test("连按 Esc 只保存一次，不会与自己刚存的冲突", async (t) => {
+  const { page, app, world } = await openApp(t, browser);
+  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.getByRole("button", { name: /^(添加|编辑)描述$/ }).click();
+  await write(page, "新的描述");
+  // 一直按到输入框消失。用消息而不是定时器，才能落在存好与重绘之间。
+  await page.evaluate(`new Promise((resolve) => {
+    const field = document.querySelector(${JSON.stringify(FIELD)});
+    const { port1, port2 } = new MessageChannel();
+    const until = Date.now() + 1500;
+    port1.onmessage = () => {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      if (field.isConnected && Date.now() < until) port2.postMessage(0);
+      else resolve();
+    };
+    port2.postMessage(0);
+  })`);
+  await page.locator(FIELD).waitFor({ state: "detached" });
+  assert.equal(await page.getByText("再次保存将覆盖").count(), 0);
+  assert.equal((await world.issue("WEB-45")).description, "新的描述");
+});

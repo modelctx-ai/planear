@@ -31,6 +31,7 @@ import { Markdown } from "../common/markdown.tsx";
 import { createIssue } from "../issue/create.tsx";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { innerPath, useAddresses } from "../lib/links.ts";
 import { issuePath } from "../lib/paths.ts";
 import { Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
@@ -47,11 +48,12 @@ export const nodeText = ({ id, name }: Pick<GraphNodeRef, "id" | "name">) =>
 const URL_VALUE = /^https?:\/\/\S+$/;
 /** 值是网址或站内地址时可以点开。 */
 function FieldText({ text }: { text: string }) {
-  const inner = readInner(text)?.path;
+  useAddresses();
+  const inner = readInner(text)?.path ?? (URL_VALUE.test(text) ? innerPath(text) : null);
   if (inner)
     return (
       <TextLink href={inner} bare>
-        {inner}
+        {text}
       </TextLink>
     );
   if (!URL_VALUE.test(text)) return text;

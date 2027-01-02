@@ -12,7 +12,7 @@ import { Link } from "wouter";
 import type { LinkItem } from "../../../src/contract/index.ts";
 import { type LinkTarget, readLink } from "../../../src/contract/link-target.ts";
 import { useLinkTitle, useRead } from "../lib/api.ts";
-import { fileAt, innerPath, linkTarget, sameUrl } from "../lib/links.ts";
+import { fileAt, innerPath, linkTarget, localUrl, sameUrl, useAddresses } from "../lib/links.ts";
 import { issueAt } from "../lib/paths.ts";
 import { openTab } from "../lib/tabs.ts";
 import { kindName, PlatformIcon } from "../ui/platforms.tsx";
@@ -36,6 +36,7 @@ export function TextLink({
   ...content
 }: Props & { className?: string | undefined; title?: string }) {
   const { href } = content;
+  useAddresses();
   const path = innerPath(href);
   const children = <LinkContent {...content} />;
   // 文字换成了标题，网址留在提示里。
@@ -57,7 +58,7 @@ export function TextLink({
       </Link>
     );
   return (
-    <a className={className} title={hint} href={href} target="_blank" rel="noreferrer">
+    <a className={className} title={hint} href={localUrl(href)} target="_blank" rel="noreferrer">
       {children}
     </a>
   );
@@ -65,6 +66,7 @@ export function TextLink({
 
 /** 图标与文字。只写了网址的显示所指内容的名称，另写了文字的原样显示，只加图标。 */
 export function LinkContent({ href, children, bare = false, icon }: Props) {
+  useAddresses();
   const path = innerPath(href);
   if (path !== null) return bare ? <Target path={path} /> : children;
   const target = readLink(href);

@@ -39,6 +39,14 @@ export const Workspace = z.object({
         "Key of the project that feedback.submit writes to. When null, the first submission creates one",
       ),
     ),
+  addresses: z
+    .array(z.string())
+    .describe(
+      tr(
+        "访问本服务用过的网址，如公网域名和内网地址，指向的是同一个 Signal",
+        "URLs this service has been reached at, such as a public domain and a LAN address. They all lead to the same Signal",
+      ),
+    ),
 });
 export type Workspace = z.infer<typeof Workspace>;
 

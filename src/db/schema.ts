@@ -35,6 +35,8 @@ export interface Database {
     /** 反馈的去处，为空表示还没有。 */
     feedback_project_id: Defaulted<string | null>;
   };
+  /** 访问本服务用过的网址，如公网域名和内网地址。 */
+  address: { origin: string; created_at: string };
   /** 一次反馈提交，calls 为当时经过的副本。 */
   feedback: {
     id: string;

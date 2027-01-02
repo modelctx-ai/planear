@@ -26,7 +26,7 @@ import { INNER, readInner } from "../../../src/contract/inner-links.ts";
 import { IDENTIFIER, MENTION } from "../../../src/contract/scan.ts";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
-import { sameUrl } from "../lib/links.ts";
+import { localUrl, sameUrl, useAddresses } from "../lib/links.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { later } from "../ui/later.tsx";
 import { copy } from "../ui/overlay.tsx";
@@ -249,6 +249,18 @@ const headingOf = (Tag: "h1" | "h2" | "h3") =>
     );
   };
 
+/** 点开看原图。上传完成前没有地址，只显示文字。 */
+function BodyImage({ src, alt = "" }: { src?: unknown; alt?: string | undefined }) {
+  useAddresses();
+  if (!src) return <span className="muted">{alt}</span>;
+  const url = localUrl(String(src));
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="image">
+      <img src={url} alt={alt} loading="lazy" />
+    </a>
+  );
+}
+
 const components: Components = {
   h1: headingOf("h1"),
   h2: headingOf("h2"),
@@ -265,15 +277,7 @@ const components: Components = {
       </BodyLinkEditor>
     );
   },
-  /** 点开看原图。上传完成前没有地址，只显示文字。 */
-  img: ({ src, alt }) =>
-    src ? (
-      <a href={String(src)} target="_blank" rel="noreferrer" className="image">
-        <img src={String(src)} alt={alt ?? ""} loading="lazy" />
-      </a>
-    ) : (
-      <span className="muted">{alt}</span>
-    ),
+  img: BodyImage,
   li: ListItem,
   input: Checkbox,
   table: ({ children }) => (

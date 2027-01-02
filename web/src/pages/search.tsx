@@ -99,7 +99,9 @@ export function SearchPage({ tab }: { tab?: string | undefined }) {
     <>
       <PageHeader {...header} />
       <Failed error={error} />
-      {query && hits?.length === 0 && <Empty>{tr("没有结果", "No results")}</Empty>}
+      {query && hits?.length === 0 && (
+        <Empty icon={<Search />}>{tr("没有结果", "No results")}</Empty>
+      )}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: 方向键在结果的链接间移动 */}
       <div
         ref={results}

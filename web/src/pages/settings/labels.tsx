@@ -5,7 +5,7 @@ import type { Filter, Label, LabelGroup } from "../../../../src/contract/index.t
 import { read, useRead, write } from "../../lib/api.ts";
 import { plural, tr } from "../../lib/i18n.ts";
 import { Dot, labelColor } from "../../ui/bits.tsx";
-import { AddLine, IconButton, Inline, Switch } from "../../ui/controls.tsx";
+import { AddLine, IconButton, Inline, SearchField, Switch } from "../../ui/controls.tsx";
 import {
   type Anchor,
   attempt,
@@ -115,14 +115,7 @@ export function LabelSettings() {
     <Page
       title={tr("标签", "Labels")}
       actions={
-        <input
-          type="search"
-          className="header-search"
-          aria-label={tr("按名称过滤", "Filter by name")}
-          placeholder={tr("按名称过滤", "Filter by name")}
-          value={words}
-          onChange={(event) => setWords(event.target.value)}
-        />
+        <SearchField label={tr("按名称过滤", "Filter by name")} value={words} onChange={setWords} />
       }
     >
       <Failed error={error} />

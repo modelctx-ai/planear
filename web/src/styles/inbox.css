@@ -39,7 +39,7 @@ main:has(> .split) {
   gap: 10px;
   width: 100%;
   min-height: 44px;
-  padding: 7px var(--gutter);
+  padding: 8px var(--gutter);
   border: 0;
   border-radius: 0;
   background: none;
@@ -55,7 +55,7 @@ main:has(> .split) {
 .topic-affected {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 28px;
   margin: 0 8px;
   padding: 0 8px 0 36px;

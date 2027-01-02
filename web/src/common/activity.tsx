@@ -1,3 +1,4 @@
+import { History } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "wouter";
 import type {
@@ -520,7 +521,9 @@ export function EventFeed(scope: { project?: string; member?: string }) {
   return (
     <>
       <Failed error={error} />
-      {events?.length === 0 && <Empty>{tr("还没有操作", "No activity yet")}</Empty>}
+      {events?.length === 0 && (
+        <Empty icon={<History />}>{tr("还没有操作", "No activity yet")}</Empty>
+      )}
       <ol className="activity page">
         {events?.map((event) => (
           <EventLine

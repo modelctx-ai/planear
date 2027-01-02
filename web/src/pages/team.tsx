@@ -5,6 +5,7 @@ import {
   Ellipsis,
   Plus,
   RefreshCw,
+  SearchX,
   UsersRound,
   X,
 } from "lucide-react";
@@ -26,7 +27,7 @@ import { DEFAULT_DISPLAY, NO_FILTER, type ProjectQuery } from "../project/query.
 import { createTeam } from "../team/create.tsx";
 import { canClose, closeCycle, createCycle, cycleActions } from "../team/cycles.tsx";
 import { TeamTabs, TeamTitle } from "../team/header.tsx";
-import { Avatar, CycleDates, KindTag, Progress } from "../ui/bits.tsx";
+import { Avatar, CycleDates, Handle, KindTag, Progress } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon } from "../ui/icons.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
@@ -51,7 +52,7 @@ export function TeamPage({ team: key, tab }: { team: string; tab?: string | unde
   }, [key, tab]);
   if (!team)
     return teams ? (
-      <Empty>{tr("没有这个团队", "Team not found")}</Empty>
+      <Empty icon={<SearchX />}>{tr("没有这个团队", "Team not found")}</Empty>
     ) : (
       <Loading error={error} page />
     );
@@ -115,7 +116,7 @@ function TeamMembers({ team, title, tabs }: Section) {
             {member.name}
           </Link>
           <KindTag member={member} />
-          <span className="muted truncate">@{member.handle}</span>
+          <Handle member={member} />
           <span className="grow" />
           <IconButton
             label={tr(`移出${member.name}`, `Remove ${member.name}`)}
@@ -306,7 +307,6 @@ export function Teams() {
             <Link href={`/team/${team.key}`} className="row-title truncate">
               {team.name}
             </Link>
-            <span className="project-key">{team.key}</span>
             <span className="grow" />
             <ActiveProjects projects={projects.filter((project) => project.team?.id === team.id)} />
             <span className="avatars">

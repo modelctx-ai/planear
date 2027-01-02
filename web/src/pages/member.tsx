@@ -1,4 +1,4 @@
-import { Coffee, Settings, SquareUserRound } from "lucide-react";
+import { Coffee, SearchX, Settings, SquareUserRound } from "lucide-react";
 import { Fragment, useMemo } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
@@ -11,7 +11,7 @@ import { useRead, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { UNFINISHED } from "../lib/names.ts";
 import { memberPath } from "../lib/paths.ts";
-import { Avatar, KindTag } from "../ui/bits.tsx";
+import { Avatar, Handle, KindTag } from "../ui/bits.tsx";
 import { IconButton, Inline } from "../ui/controls.tsx";
 import { Crumbs, Empty, Loading, PageHeader, Tabs } from "../ui/page.tsx";
 
@@ -32,7 +32,7 @@ export function MemberProfile({ handle, tab }: { handle: string; tab?: string | 
   );
   if (!member)
     return members ? (
-      <Empty>{tr("没有这个成员", "Member not found")}</Empty>
+      <Empty icon={<SearchX />}>{tr("没有这个成员", "Member not found")}</Empty>
     ) : (
       <Loading error={error} page />
     );
@@ -152,7 +152,7 @@ export function Members({ kind }: { kind?: string | undefined }) {
                 {member.name}
               </Link>
               <KindTag member={member} />
-              <span className="muted truncate">@{member.handle}</span>
+              <Handle member={member} />
               <span className="grow" />
               <span className="row-labels">
                 {teams

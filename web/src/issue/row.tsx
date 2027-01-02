@@ -3,15 +3,14 @@ import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from "react
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Claim, DisplayProperty, Issue } from "../../../src/contract/index.ts";
-import { useRead } from "../lib/api.ts";
 import { between, daysUntil } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PRIORITIES } from "../lib/names.ts";
 import { issuePath } from "../lib/paths.ts";
 import { isEnded } from "../lib/phase.ts";
+import { ProjectName } from "../project/chip.tsx";
 import { Avatar, Dot, LabelChip, labelColor, Ring, sessionName, Time } from "../ui/bits.tsx";
 import { PhaseIcon, PriorityIcon } from "../ui/icons.tsx";
-import { ObjectIcon } from "../ui/object-icon.tsx";
 import { pointOf, showMenu } from "../ui/overlay.tsx";
 import { Pick } from "../ui/selection.tsx";
 import { DISPLAY, propertiesOf } from "./display.tsx";
@@ -106,7 +105,7 @@ export function Property({
     case "project":
       return (
         <Link href={`/project/${issue.projectKey}`} className="chip project">
-          <ProjectName issue={issue} />
+          <ProjectName id={issue.projectId} fallback={issue.projectKey} />
         </Link>
       );
     case "estimate":
@@ -313,16 +312,6 @@ export function IssueRow({
       {trailing}
       {properties(LAST)}
     </div>
-  );
-}
-
-function ProjectName({ issue }: { issue: Issue }) {
-  const { data: projects } = useRead("project.list", {});
-  const project = projects?.find((p) => p.id === issue.projectId);
-  return (
-    <>
-      <ObjectIcon kind="project" of={project} /> {project?.name ?? issue.projectKey}
-    </>
   );
 }
 

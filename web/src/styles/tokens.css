@@ -31,7 +31,7 @@
   --text: light-dark(#2f2f31, #e3e4e6);
   --muted: light-dark(#5c5c5e, #959597);
   /* 日期、计数、按键、占位文字 */
-  --faint: light-dark(#717175, #818185);
+  --faint: light-dark(#69696d, #8a8a8e);
   /* 线条图标，不与旁边的文字争 */
   --icon: light-dark(#6c6c70, #8a8a8e);
   /* 折叠箭头这类只作提示的图形 */
@@ -42,7 +42,7 @@
   --primary-hover: light-dark(#5560c2, #6975e2);
   --on-primary: #fffeff;
   --working: light-dark(#cf8b0f, #e3ab42);
-  --danger: light-dark(#b93a32, #ec7168);
+  --danger: light-dark(#b3352d, #ec7168);
   --urgent: light-dark(#e0602a, #f2784b);
   --warn: light-dark(#a96a06, #dfa23c);
   --good: light-dark(#2f7f52, #52ad79);
@@ -74,10 +74,11 @@
   --code: light-dark(#f1f1f2, #1c1c1e);
   --code-keyword: light-dark(#8d4bb5, #c394e0);
   --code-string: light-dark(#2f7f52, #7cc49a);
-  --code-value: light-dark(#a96a06, #dfa95a);
+  --code-value: light-dark(#965c00, #dfa95a);
   --code-name: light-dark(#3a63b8, #86a9ec);
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --text-small: 12px;
+  /* 间距用 2、4、6、8、10、12、16、20、24、32。组内小于组间，不另取中间值 */
   --radius-dialog: 12px;
   --radius-panel: 10px;
   --radius-card: 8px;

@@ -154,7 +154,7 @@
 }
 .code-block pre {
   margin: 0;
-  padding: 12px 14px;
+  padding: 12px 12px;
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
@@ -163,7 +163,7 @@
 .code-block pre code {
   padding: 0;
   background: none;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 1.65;
   overflow-wrap: normal;
 }
@@ -226,7 +226,7 @@
 }
 .markdown :is(th, td) {
   min-width: 5em;
-  padding: 7px 12px;
+  padding: 8px 12px;
   text-align: left;
   vertical-align: top;
 }

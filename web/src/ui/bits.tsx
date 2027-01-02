@@ -43,6 +43,10 @@ export const KindTag = ({ member: { kind } }: { member: MemberRef }) => (
   </span>
 );
 
+/** @ 用的名字，与名称相同时不再写一遍。 */
+export const Handle = ({ member: { handle, name } }: { member: MemberRef }) =>
+  handle === name ? null : <span className="muted truncate">@{handle}</span>;
+
 export const sessionLabel = ({ name, key }: SessionRef) => name ?? key.slice(0, 8);
 /** 会话名已经以成员开头的，不再重复成员。 */
 export function sessionName(by: SessionRef): string {

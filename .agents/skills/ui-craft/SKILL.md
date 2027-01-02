@@ -100,8 +100,8 @@ description: 做或改网页界面时使用：新建页面或组件，调整布�
 ## 在 Signal 中
 
 - 文件分工见 [docs/web.md](../../../docs/web.md)。颜色、圆角、次要字号等变量在 `web/src/styles/tokens.css`，颜色用 `light-dark()` 同时给出深浅两套，改颜色要两套都看。
-- 先找现成组件：`web/src/ui/` 中 `page.tsx` 有页头、标签页、位置导航和空状态，`controls.tsx` 有图标按钮、开关、分段选择、日期、原处编辑和显示面板，`overlay.tsx` 有菜单与提示，`dialog.tsx` 有对话框，`icons.tsx` 有状态图标，`bits.tsx` 有头像、标签、时间、进度和表示未设置的 `None`。用户写的正文用 `common/markdown.tsx`，用户写的链接用 `common/links.tsx`。任务行在 `issue/row.tsx`，筛选在 `issue/filter/`。图标用 `lucide-react`，名称用 `lib/names.ts`。
-- 正文 13px，次要文字 12px。间距以 6、8、10 为主，页头、列表和手机正文的左右边距都用 `--gutter`（16px）。
+- 先找现成组件：`web/src/ui/` 中 `page.tsx` 有页头、标签页、位置导航和空状态，`controls.tsx` 有图标按钮、搜索框、开关、分段选择、日期、原处编辑和显示面板，`overlay.tsx` 有菜单与提示，`dialog.tsx` 有对话框，`icons.tsx` 有状态图标，`bits.tsx` 有头像、标签、时间、进度和表示未设置的 `None`。项目在行里用 `project/chip.tsx` 显示图标和名称，不写短码。用户写的正文用 `common/markdown.tsx`，用户写的链接用 `common/links.tsx`。任务行在 `issue/row.tsx`，筛选在 `issue/filter/`。图标用 `lucide-react`，名称用 `lib/names.ts`。
+- 正文 13px，次要文字 12px。间距只用 2、4、6、8、10、12、16、20、24、32，页头、列表和手机正文的左右边距都用 `--gutter`（16px）。
 - 圆角用 `--radius-*`：主画布、菜单、对话框 12px，卡片、输入框和菜单选项 8px，按钮和标签全圆角。
 - 文字分标题、一般、次要、淡四级，对应 `--strong`、`--text`、`--muted`、`--faint`；线条图标用 `--icon`。分隔线用 `--line`，控件的边用 `--control`，浮层的边用 `--rim`。阴影只用 `--shadow-low`、`--shadow`、`--shadow-dialog`。
 - 行和分组头的底色由 `--fill` 设定，画在左右各缩进 8px 的圆角块上，不直接写 `background`。

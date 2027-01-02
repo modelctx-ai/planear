@@ -68,10 +68,15 @@ export function Tabs({
     const tab = box.current?.querySelector<HTMLElement>("[aria-current]");
     if (box.current && tab) box.current.scrollLeft = tab.offsetLeft - box.current.offsetLeft - 48;
   }, [location]);
-  const isCurrent = ({ href, exact, also }: (typeof items)[number]) =>
-    location === href ||
-    also?.includes(location) === true ||
-    (!exact && location.startsWith(`${href}/`));
+  // 路由给出的地址已解码。
+  const isCurrent = ({ href, exact, also }: (typeof items)[number]) => {
+    const path = decodeURI(href);
+    return (
+      location === path ||
+      also?.includes(location) === true ||
+      (!exact && location.startsWith(`${path}/`))
+    );
+  };
   if (phone && items.length > 1)
     return (
       <nav className="tabs" aria-label={label}>

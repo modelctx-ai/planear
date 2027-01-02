@@ -1,4 +1,4 @@
-import { Ellipsis, Lock, Plus } from "lucide-react";
+import { Ellipsis, Layers, Lock, Plus, SearchX } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
@@ -11,6 +11,7 @@ import { read, useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { useVisited } from "../lib/recent.ts";
 import { ProjectBrowser } from "../project/browser.tsx";
+import { ProjectChip } from "../project/chip.tsx";
 import { ProjectTabs, ProjectTitle } from "../project/header.tsx";
 import { queryOf } from "../project/query.ts";
 import { TeamTabs, TeamTitle } from "../team/header.tsx";
@@ -22,18 +23,14 @@ import { Empty, Loading, PageHeader, Tabs } from "../ui/page.tsx";
 
 export function ViewsPage({ tab }: { tab?: string | undefined }) {
   const { data: views = [], error, isPending } = useRead("view.list", {});
-  const { data: projectViews = [] } = useRead("project_view.list", {});
-  const { data: projects = [] } = useRead("project.list", {});
+  const { data: projectViews } = useRead("project_view.list", {});
+  const create = () => navigate(tab === "projects" ? "/projects?save" : "/issues?save");
   return (
     <>
       <PageHeader
         title={<h1>{tr("视图", "Views")}</h1>}
         actions={
-          <button
-            type="button"
-            className="quiet"
-            onClick={() => navigate(tab === "projects" ? "/projects?save" : "/issues?save")}
-          >
+          <button type="button" className="quiet" onClick={create}>
             <Plus /> {tr("新建视图", "New view")}
           </button>
         }
@@ -49,7 +46,7 @@ export function ViewsPage({ tab }: { tab?: string | undefined }) {
       />
       <Loading error={error} done={!isPending} />
       {tab === "projects"
-        ? projectViews.map((view) => (
+        ? projectViews?.map((view) => (
             <ViewRow key={view.id} href={`/projects/${view.id}`} view={view}>
               <FavoriteButton row kind="project_view" id={view.id} />
             </ViewRow>
@@ -57,14 +54,16 @@ export function ViewsPage({ tab }: { tab?: string | undefined }) {
         : views.map((view) => (
             <ViewRow key={view.id} href={`/view/${view.id}`} view={view}>
               {view.projects.map((id) => (
-                <span key={id} className="project-key">
-                  {projects.find((p) => p.id === id)?.key}
-                </span>
+                <ProjectChip key={id} id={id} />
               ))}
               <FavoriteButton row kind="view" id={view.id} />
             </ViewRow>
           ))}
-      {tab === "projects" && !projectViews.length && <Empty>{tr("没有视图", "No views")}</Empty>}
+      {tab === "projects" && projectViews?.length === 0 && (
+        <Empty icon={<Layers />} action={{ name: tr("新建视图", "New view"), run: create }}>
+          {tr("没有视图", "No views")}
+        </Empty>
+      )}
     </>
   );
 }
@@ -210,7 +209,7 @@ export function ProjectViewPage({ id }: { id: string }) {
   const view = views?.find((v) => v.id === id);
   if (!view)
     return views ? (
-      <Empty>{tr("没有这个视图", "View not found")}</Empty>
+      <Empty icon={<SearchX />}>{tr("没有这个视图", "View not found")}</Empty>
     ) : (
       <Loading error={error} page />
     );

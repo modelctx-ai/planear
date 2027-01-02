@@ -1,4 +1,4 @@
-import { Ellipsis, Plus, RefreshCw, UserPlus, X } from "lucide-react";
+import { Ellipsis, Plus, RefreshCw, UserPlus, UsersRound, X } from "lucide-react";
 import { nextCycle } from "../../../../src/contract/day.ts";
 import type { CycleSchedule, OperationInput, Team } from "../../../../src/contract/index.ts";
 import { memberItems } from "../../common/choices.tsx";
@@ -11,20 +11,26 @@ import { Avatar, KindTag, Time } from "../../ui/bits.tsx";
 import { Choice, IconButton, Inline, Switch } from "../../ui/controls.tsx";
 import { LookButton } from "../../ui/object-icon.tsx";
 import { attempt, openMenu } from "../../ui/overlay.tsx";
-import { Failed, Page } from "../../ui/page.tsx";
+import { Empty, Failed, Page } from "../../ui/page.tsx";
 
 export function TeamSettings() {
   const { data: teams, error } = useRead("team.list", {});
+  const create = () => createTeam(() => {});
   return (
     <Page
       title={tr("团队", "Teams")}
       actions={
-        <button type="button" className="quiet" onClick={() => createTeam(() => {})}>
+        <button type="button" className="quiet" onClick={create}>
           <Plus /> {tr("新建团队", "New team")}
         </button>
       }
     >
       <Failed error={error} />
+      {teams?.length === 0 && (
+        <Empty icon={<UsersRound />} action={{ name: tr("新建团队", "New team"), run: create }}>
+          {tr("没有团队", "No teams")}
+        </Empty>
+      )}
       {teams?.map((team) => (
         <TeamCard key={team.id} team={team} />
       ))}

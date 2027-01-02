@@ -65,7 +65,11 @@ export function MyIssues({ tab = "assigned" }: { tab?: string | undefined }) {
     tabs: (
       <Tabs
         label={tr("我的任务", "My issues")}
-        items={MY_TABS.map(({ path, name }) => ({ href: `/my/${path}`, name }))}
+        items={MY_TABS.map(({ path, name }, index) => ({
+          href: `/my/${path}`,
+          name,
+          also: index ? [] : ["/my"],
+        }))}
       />
     ),
   };

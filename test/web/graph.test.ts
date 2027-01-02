@@ -219,6 +219,7 @@ test("图谱：点左侧的类型、关系和属性各看一小片，换成表�
     links: [{ from: "S1", relation: "供应", to: "P1" }],
   });
   await page.goto(`${app.url}/graph/${encodeURIComponent(graph)}`);
+  await page.locator('[aria-current="page"]', { hasText: "浏览" }).waitFor();
   await shown(page, 3, 1);
   const schema = page.getByRole("complementary", { name: "图谱内容" });
   const pick = (name: string) => schema.getByRole("button", { name, exact: true }).click();

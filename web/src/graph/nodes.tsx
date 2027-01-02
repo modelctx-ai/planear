@@ -1,11 +1,11 @@
-import { Search, Trash2, Waypoints } from "lucide-react";
+import { Trash2, Waypoints } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { GraphDetail } from "../../../src/contract/index.ts";
 import { read, useInfiniteQuery, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Time } from "../ui/bits.tsx";
-import { IconButton } from "../ui/controls.tsx";
+import { IconButton, SearchField } from "../ui/controls.tsx";
 import { attempt } from "../ui/overlay.tsx";
 import { Empty, Failed } from "../ui/page.tsx";
 import { TypeDot } from "./define.tsx";
@@ -53,16 +53,12 @@ export function NodeTable({ graph }: { graph: GraphDetail }) {
           </button>
         ))}
         <span className="grow" />
-        <label className="search">
-          <Search />
-          <input
-            type="search"
-            aria-label={tr("查找节点", "Find nodes")}
-            placeholder={tr("查找", "Find")}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
-        </label>
+        <SearchField
+          label={tr("查找节点", "Find nodes")}
+          placeholder={tr("查找", "Find")}
+          value={text}
+          onChange={setText}
+        />
         <IconButton
           label={tr("已删除", "Deleted")}
           pressed={deleted}

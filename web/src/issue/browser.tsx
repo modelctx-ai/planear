@@ -101,6 +101,7 @@ export function Browser({
   actions,
   panel,
   before,
+  empty,
   more = () => [],
   order,
 }: {
@@ -116,6 +117,8 @@ export function Browser({
   panel?: ReactNode;
   /** 列在任务前面的内容。有时没有任务也不显示空状态。 */
   before?: ReactNode;
+  /** 范围内本来就没有任务时显示的内容。不给时可以新建。 */
+  empty?: ReactNode;
   /** 没有选排序时按这些编号的次序。 */
   order?: string[];
   /** 「⋯」中排在最前的操作。 */
@@ -129,6 +132,7 @@ export function Browser({
   const edit = (next: Filter) => update({ filter: next });
   const full: Filter = scope ? { all: [scope, filter] } : filter;
   useCreateDefaults(full);
+  const untouched = same(filter, defaults.filter);
   const hiding = hidingFilter(display);
   const visible: Filter = hiding.length ? { all: [full, ...hiding] } : full;
   /** 选值的菜单里，数量在这个范围内统计。 */
@@ -281,11 +285,12 @@ export function Browser({
         <div className="browse-main">
           {before}
           <Loading error={error} done={total !== undefined || items.length > 0} />
-          {blank && !before && (
+          {blank && !before && untouched && empty}
+          {blank && !before && !(untouched && empty) && (
             <Empty
               icon={<CircleDashed />}
               action={
-                same(filter, defaults.filter)
+                untouched
                   ? {
                       name: tr("新建任务", "New issue"),
                       hint: "C",

@@ -20,15 +20,15 @@
   line-height: 1.35;
 }
 .content > h1 {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .content > h2 {
   display: flex;
   align-items: center;
   justify-content: space-between;
   min-height: 26px;
-  margin: 28px 0 10px;
-  font-size: 14px;
+  margin: 24px 0 8px;
+  font-size: 15px;
 }
 .editable {
   display: block;
@@ -58,13 +58,13 @@ textarea.editing {
 }
 textarea.title {
   min-height: 0;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   font-size: 24px;
   font-weight: 600;
   line-height: 1.35;
 }
 .properties {
-  padding: 14px 16px 32px 0;
+  padding: 12px 16px 32px 0;
 }
 .properties > * + .values {
   margin-top: 8px;
@@ -115,7 +115,7 @@ textarea.title {
   min-height: 84px;
 }
 .properties > section:not(.values) {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 .properties h3 {
   display: flex;
@@ -138,7 +138,7 @@ textarea.title {
 .comment-body header {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 .holder .markdown {
   margin-top: 6px;
@@ -147,7 +147,7 @@ textarea.title {
 .ref {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 30px;
   min-width: 0;
 }
@@ -161,7 +161,7 @@ textarea.title {
 .ref > .lead > :is(svg, img) {
   width: 15px;
   height: 15px;
-  margin-right: 7px;
+  margin-right: 8px;
   color: var(--icon);
   vertical-align: -3px;
 }
@@ -181,7 +181,7 @@ textarea.title {
 }
 .condition p {
   grid-column: 1 / -1;
-  padding-left: 21px;
+  padding-left: 22px;
   font-size: var(--text-small);
 }
 .condition.unmet p {
@@ -190,7 +190,7 @@ textarea.title {
 .question,
 .delivery {
   margin: 10px 0;
-  padding: 12px 14px;
+  padding: 12px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--raised);
@@ -210,14 +210,14 @@ details.question[open] {
   padding-bottom: 12px;
 }
 details.question > :not(summary) {
-  margin-inline: 14px;
+  margin-inline: 12px;
 }
 .question > summary {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 38px;
-  padding: 0 14px;
+  padding: 0 12px;
   cursor: pointer;
   list-style: none;
 }
@@ -233,7 +233,7 @@ details.question > :not(summary) {
   align-items: center;
   gap: 8px;
   min-height: 38px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--raised);
@@ -286,7 +286,7 @@ details.question > :not(summary) {
 .add-parts {
   display: flex;
   gap: 4px;
-  margin: 18px 0 0 -6px;
+  margin: 16px 0 0 -6px;
 }
 .sub-list {
   margin: 0 -8px;
@@ -322,7 +322,7 @@ details.question > :not(summary) {
   resize: none;
 }
 .sub-form .title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
 }
 .sub-form .properties-row {
@@ -494,7 +494,7 @@ section .delivery {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr) auto;
   align-items: start;
-  gap: 9px;
+  gap: 8px;
   color: var(--muted);
 }
 .event.own {
@@ -502,7 +502,7 @@ section .delivery {
 }
 .event .when {
   display: flex;
-  gap: 9px;
+  gap: 8px;
 }
 .event .when time {
   line-height: inherit;
@@ -528,19 +528,19 @@ section .delivery {
 .event > ol > li {
   display: flex;
   justify-content: space-between;
-  gap: 9px;
-  padding: 3px 0;
+  gap: 8px;
+  padding: 4px 0;
 }
 .claim-card header {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-height: 26px;
 }
 .claim-state {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -552,14 +552,14 @@ section .delivery {
   white-space: nowrap;
 }
 .claim-card > .markdown {
-  margin: 3px 0 2px 25px;
+  margin: 4px 0 2px 26px;
 }
 .claim-card .steps {
-  margin-left: 19px;
+  margin-left: 20px;
   color: var(--muted);
 }
 .claim-card ol {
-  margin: 2px 0 2px 25px;
+  margin: 2px 0 2px 26px;
 }
 .claim-card ol > li {
   display: grid;
@@ -587,7 +587,7 @@ section .delivery {
   font-weight: 500;
 }
 .comment {
-  padding: 10px 14px;
+  padding: 12px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-panel);
   background: var(--raised);
@@ -601,7 +601,7 @@ section .delivery {
   border-bottom: 1px solid var(--line);
 }
 .comment-body + .activity {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 .comment-body.aimed {
   border-radius: var(--radius-control);
@@ -619,17 +619,17 @@ section .delivery {
 }
 /* 与上方的评论正文对齐 */
 .comment > .quiet {
-  margin-left: 19px;
+  margin-left: 20px;
 }
 .comment > .composer {
-  margin: 4px 0 0 25px;
+  margin: 4px 0 0 26px;
 }
 /* 没写内容时只是一行字，写了或点进去才是输入框 */
 .composer.compact:has(textarea:placeholder-shown):not(:focus-within) {
   textarea {
     height: 30px;
     min-height: 30px;
-    padding: 5px 0;
+    padding: 4px 0;
     border-color: transparent;
     background: none;
     box-shadow: none;
@@ -669,8 +669,8 @@ section .delivery {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  margin: 8px 0 0 -5px;
+  gap: 6px;
+  margin: 8px 0 0 -6px;
 }
 .reactions .chip {
   min-height: 24px;
@@ -678,7 +678,7 @@ section .delivery {
   font-variant-numeric: tabular-nums;
 }
 .comment-body .reactions {
-  margin-left: 25px;
+  margin-left: 26px;
 }
 .updates .comment-body + .comment-body {
   margin-top: 12px;
@@ -686,7 +686,7 @@ section .delivery {
   border-top: 1px solid var(--line);
 }
 .comment-body .markdown {
-  margin: 5px 0 2px 25px;
+  margin: 4px 0 2px 26px;
 }
 .composer {
   position: relative;
@@ -694,7 +694,7 @@ section .delivery {
 }
 .composer textarea {
   min-height: 38px;
-  padding: 9px 66px 9px 11px;
+  padding: 8px 66px 8px 12px;
   border-radius: var(--radius-panel);
   resize: none;
 }

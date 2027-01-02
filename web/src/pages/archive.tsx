@@ -1,4 +1,4 @@
-import { ArchiveRestore, FileText } from "lucide-react";
+import { Archive, ArchiveRestore, FileText } from "lucide-react";
 import { type ReactNode, useMemo } from "react";
 import { Link } from "wouter";
 import type { Filter, Project } from "../../../src/contract/index.ts";
@@ -6,6 +6,7 @@ import { Browser, type Query } from "../issue/browser.tsx";
 import { DISPLAY } from "../issue/display.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { ProjectChip } from "../project/chip.tsx";
 import { Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { ObjectIcon } from "../ui/object-icon.tsx";
@@ -16,6 +17,7 @@ const RECENT: Query = {
   filter: { all: [] },
   display: { ...DISPLAY, sort: [{ field: "updated", direction: "desc" }] },
 };
+const nothing = (text: string) => <Empty icon={<Archive />}>{text}</Empty>;
 const ARCHIVED: Filter = { field: "archived", op: "is", value: "only" };
 const NAME = tr("归档", "Archive");
 const header = {
@@ -41,7 +43,14 @@ export function ArchivePage({ tab }: { tab?: string | undefined }) {
 }
 
 function Issues() {
-  return <Browser {...header} scope={ARCHIVED} defaults={RECENT} />;
+  return (
+    <Browser
+      {...header}
+      scope={ARCHIVED}
+      defaults={RECENT}
+      empty={nothing(tr("没有归档的任务", "No archived issues"))}
+    />
+  );
 }
 
 /** 随项目删除的任务不单列，恢复项目时一起回来。 */
@@ -62,7 +71,15 @@ function Deleted() {
     );
   }
   const rows = projects.length > 0 && <ProjectRows projects={projects} />;
-  return <Browser {...header} scope={scope} defaults={RECENT} before={rows} />;
+  return (
+    <Browser
+      {...header}
+      scope={scope}
+      defaults={RECENT}
+      before={rows}
+      empty={nothing(tr("没有已删除的内容", "Nothing deleted"))}
+    />
+  );
 }
 
 function Projects() {
@@ -71,7 +88,7 @@ function Projects() {
     <>
       <PageHeader {...header} />
       <Loading error={error} done={data !== undefined} />
-      {data?.length === 0 && <Empty>{tr("没有归档的项目", "No archived projects")}</Empty>}
+      {data?.length === 0 && nothing(tr("没有归档的项目", "No archived projects"))}
       {data && <ProjectRows projects={data} />}
     </>
   );
@@ -84,7 +101,6 @@ const ProjectRows = ({ projects }: { projects: Project[] }) =>
       href={`/project/${project.key}`}
       icon={<ObjectIcon kind="project" of={project} />}
       name={project.name}
-      detail={project.key}
       at={project.deletedAt ?? project.archivedAt}
       restore={() => write("project.restore", { project: project.id })}
     />
@@ -92,19 +108,18 @@ const ProjectRows = ({ projects }: { projects: Project[] }) =>
 
 function Documents() {
   const { data, error } = useRead("document.list", { archived: true, limit: 200 });
-  const { data: projects = [] } = useRead("project.list", {});
   return (
     <>
       <PageHeader {...header} />
       <Loading error={error} done={data !== undefined} />
-      {data?.items.length === 0 && <Empty>{tr("没有归档的文档", "No archived documents")}</Empty>}
+      {data?.items.length === 0 && nothing(tr("没有归档的文档", "No archived documents"))}
       {data?.items.map((document) => (
         <Row
           key={document.id}
           href={`/document/${document.id}`}
           icon={<FileText className="muted" />}
           name={document.title}
-          detail={projects.find((p) => p.id === document.projectId)?.key}
+          project={document.projectId}
           at={document.archivedAt}
           restore={() => write("document.restore", { document: document.id })}
         />
@@ -117,14 +132,14 @@ function Row({
   href,
   icon,
   name,
-  detail,
+  project,
   at,
   restore,
 }: {
   href: string;
   icon: ReactNode;
   name: string;
-  detail: string | undefined;
+  project?: string | null;
   at: string | null;
   restore: () => Promise<unknown>;
 }) {
@@ -135,7 +150,7 @@ function Row({
         {name}
       </Link>
       <span className="grow" />
-      <span className="project-key">{detail}</span>
+      {project && <ProjectChip id={project} />}
       <span className="updated">{at && <Time at={at} />}</span>
       <IconButton label={tr("恢复", "Restore")} onClick={() => void attempt(restore)}>
         <ArchiveRestore />

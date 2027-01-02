@@ -1,4 +1,5 @@
 import {
+  Box,
   CircleHelp,
   FileText,
   MessageSquare,
@@ -44,17 +45,29 @@ export const iconOf = (hit: SearchHit) => {
   if (hit.kind === "delivery") return <PackageCheck className="muted" />;
   if (hit.kind === "document") return <FileText className="muted" />;
   if (hit.kind === "graph_node") return <Waypoints className="muted" />;
-  if (hit.kind === "project") return <span className="project-key">{hit.projectKey}</span>;
+  if (hit.kind === "project") return <Box className="muted" />;
   if (hit.kind === "project_update") return <Newspaper className="muted" />;
   return <MessageSquare className="muted" />;
 };
+
+/** 摘录是压成一行的 Markdown 原文，去掉其中的记号，只留文字。 */
+const plain = (text: string) =>
+  text
+    .replace(/```\w*/g, " ")
+    .replace(/(^|\s)\|?(\s*:?-{3,}:?\s*\|)+/g, " ")
+    .replace(/(^|\s)(#{1,6}|>|\||[-*+] \[[ x]\])(?=\s|$)/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)\s]*\)/g, "$1")
+    .replace(/\*\*|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
 /** 标题里已有的不再重复显示命中的句子。 */
 export const nameOf = (hit: SearchHit) =>
   hit.issue ? `${hit.issue.identifier} ${hit.issue.title}` : hit.title;
 export const excerptOf = (hit: SearchHit) => {
-  if (hit.answer?.text) return `${hit.excerpt} → ${hit.answer.text}`;
-  return hit.excerpt && !nameOf(hit).includes(hit.excerpt) ? hit.excerpt : "";
+  const excerpt = plain(hit.excerpt);
+  if (hit.answer?.text) return `${excerpt} → ${hit.answer.text}`;
+  return excerpt && !nameOf(hit).includes(excerpt) ? excerpt : "";
 };
 
 export const HIT_GROUPS = {

@@ -1,4 +1,11 @@
-import { FolderKanban, MessageSquare, MessagesSquare, SquarePen, Trash2 } from "lucide-react";
+import {
+  FolderKanban,
+  MessageSquare,
+  MessagesSquare,
+  PencilLine,
+  SquarePen,
+  Trash2,
+} from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import type { Draft, DraftKind, Project } from "../../../src/contract/index.ts";
 import { MarkdownLine } from "../common/markdown.tsx";
@@ -59,7 +66,7 @@ export function Drafts() {
     <>
       <PageHeader title={<h1>{tr("草稿", "Drafts")}</h1>} />
       <Loading error={error} done={drafts !== undefined} />
-      {drafts?.length === 0 && <Empty>{tr("没有草稿", "No drafts")}</Empty>}
+      {drafts?.length === 0 && <Empty icon={<PencilLine />}>{tr("没有草稿", "No drafts")}</Empty>}
       {drafts?.map((draft) => {
         const [name, Icon] = KINDS[draft.kind];
         const target = draft.issue

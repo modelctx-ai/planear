@@ -21,7 +21,7 @@ main:has(> :is(.graph-browse, .explorer)) {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   width: 248px;
   padding: 10px var(--gutter) 24px;
   overflow-y: auto;
@@ -63,7 +63,7 @@ main:has(> :is(.graph-browse, .explorer)) {
 .result-totals {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 14px;
+  gap: 2px 12px;
   padding: 6px var(--gutter);
   border-top: 1px solid var(--line);
   color: var(--muted);
@@ -82,7 +82,7 @@ main:has(> :is(.graph-browse, .explorer)) {
   display: flex;
   align-items: flex-start;
   gap: 4px;
-  padding: 7px calc(var(--gutter) - 5px) 7px var(--gutter);
+  padding: 8px calc(var(--gutter) - 5px) 8px var(--gutter);
   border-bottom: 1px solid var(--line);
 }
 .query-bar textarea {
@@ -93,7 +93,7 @@ main:has(> :is(.graph-browse, .explorer)) {
   border: 0;
   background: none;
   outline: none;
-  font: 12.5px / 20px var(--mono);
+  font: 12px / 20px var(--mono);
   field-sizing: content;
   resize: none;
 }
@@ -102,7 +102,7 @@ main:has(> :is(.graph-browse, .explorer)) {
 }
 .query-warning {
   margin: 0;
-  padding: 7px var(--gutter);
+  padding: 8px var(--gutter);
   border-bottom: 1px solid var(--line);
   color: var(--warn);
 }
@@ -194,7 +194,7 @@ main:has(> :is(.graph-browse, .explorer)) {
   inset: 0 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   width: 340px;
   padding: 0 var(--gutter) 24px;
   overflow-y: auto;
@@ -211,12 +211,12 @@ main:has(> :is(.graph-browse, .explorer)) {
   display: flex;
   align-items: center;
   margin: 0 -5px -6px -6px;
-  padding: 7px 0;
+  padding: 8px 0;
   background: var(--page);
 }
 .inspector h2 {
   color: var(--strong);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -248,7 +248,7 @@ main:has(> :is(.graph-browse, .explorer)) {
 .node-type {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   margin-top: -10px !important;
 }
 .node-fields {
@@ -283,7 +283,7 @@ main:has(> :is(.graph-browse, .explorer)) {
 .node-name {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
   max-width: 100%;
 }
@@ -330,7 +330,7 @@ a.node-name:hover {
   max-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font: 12.5px / 20px var(--mono);
+  font: 12px / 20px var(--mono);
 }
 .table.queries th button {
   color: inherit;
@@ -358,7 +358,7 @@ a.node-name:hover {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
   min-height: 38px;
 }

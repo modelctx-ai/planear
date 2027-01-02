@@ -238,8 +238,8 @@ export function refusal(error: SignalError, localFiles: boolean, steps: number):
   return {
     content: [
       { type: "text", text: JSON.stringify(error) },
-      ...(notice ? [{ type: "text" as const, text: notice }] : []),
       ...(entry ? [{ type: "text" as const, text: usage([entry], localFiles) }] : []),
+      ...(notice ? [{ type: "text" as const, text: notice }] : []),
     ],
     isError: true,
   };

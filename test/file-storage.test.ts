@@ -111,7 +111,8 @@ test("上传后内容在目录中，数据库不留副本；删除后两边都�
 
 test("旧附件：中断不丢内容，重跑后全部搬完并让数据库变小", async () => {
   const { db, path, core, upload, load, local } = await open("legacy");
-  const contents = Array.from({ length: 3 }, () => randomBytes(300_000));
+  // 搬走后空闲须超过一半才整理，附件要比空库大得多。
+  const contents = Array.from({ length: 3 }, () => randomBytes(600_000));
   const ids: string[] = [];
   for (const content of contents) ids.push(await upload(core, content));
   await db.executeQuery({ sql: "pragma wal_checkpoint(truncate)", parameters: [] } as never);
@@ -124,7 +125,7 @@ test("旧附件：中断不丢内容，重跑后全部搬完并让数据库变�
   const first = await createFiles(db, broken).sweep();
   assert.deepEqual([first.done, first.failed], [2, 1]);
   assert.match(first.error ?? "", /读回不一致/);
-  assert.equal((await row(db, ids[1] as string))?.data.length, 300_000);
+  assert.equal((await row(db, ids[1] as string))?.data.length, 600_000);
 
   const files = createFiles(db, local);
   assert.deepEqual(await files.sweep(), { done: 1, failed: 0 });

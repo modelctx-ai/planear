@@ -1,4 +1,4 @@
-import { Box, FileText, Keyboard, Layers, List, Search } from "lucide-react";
+import { Box, FileText, Keyboard, Layers, List, Search, Waypoints } from "lucide-react";
 import type { ReactNode } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { Me } from "../../../src/contract/index.ts";
@@ -20,6 +20,8 @@ const RECENT_ICONS: Record<Recent["kind"], ReactNode> = {
   project: <Box />,
   document: <FileText />,
   view: <Layers />,
+  graph: <Waypoints />,
+  graph_node: <Waypoints />,
 };
 export const recentItems = (section?: string): MenuItem[] =>
   recents()

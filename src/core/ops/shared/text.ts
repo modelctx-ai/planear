@@ -41,6 +41,7 @@ export async function eraseText(tx: Tx, id: string) {
   await tx.db.deleteFrom("text_revision").where("target_id", "=", id).execute();
   await tx.db.deleteFrom("reaction").where("target_id", "=", id).execute();
   await tx.db.deleteFrom("issue_reference").where("source_id", "=", id).execute();
+  await tx.db.deleteFrom("node_reference").where("source_id", "=", id).execute();
   await tx.db.deleteFrom("inbox_item").where("source_id", "=", id).execute();
 }
 

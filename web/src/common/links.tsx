@@ -1,4 +1,12 @@
-import { Box, FileText, Layers, MessageSquare, Paperclip, UsersRound } from "lucide-react";
+import {
+  Box,
+  FileText,
+  Layers,
+  MessageSquare,
+  Paperclip,
+  UsersRound,
+  Waypoints,
+} from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { Link } from "wouter";
 import type { LinkItem } from "../../../src/contract/index.ts";
@@ -125,6 +133,8 @@ function Target({ path }: { path: string }) {
   if (kind === "issue" && key) return key;
   if (kind === "document" && key) return <DocumentName id={key} path={path} />;
   if (kind === "view" && key) return <ViewName id={key} path={path} />;
+  if (kind === "graph" && key) return <GraphName id={key} path={path} />;
+  if (kind === "node" && key) return <NodeName id={key} path={path} />;
   if (kind === "project" && sub === "discussions" && id)
     return <DiscussionName id={id} path={path} />;
   if (kind === "project" && key) return <ProjectName id={key} path={path} />;
@@ -147,6 +157,18 @@ const ViewName = ({ id, path }: Named) => (
   <>
     <Layers />
     {useRead("view.get", { view: id }).data?.name ?? path}
+  </>
+);
+const GraphName = ({ id, path }: Named) => (
+  <>
+    <Waypoints />
+    {useRead("graph.get", { graph: id }).data?.name ?? path}
+  </>
+);
+const NodeName = ({ id, path }: Named) => (
+  <>
+    <Waypoints />
+    {useRead("graph.node", { node: id }).data?.name ?? path}
   </>
 );
 const DiscussionName = ({ id, path }: Named) => (

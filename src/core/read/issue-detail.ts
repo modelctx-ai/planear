@@ -9,6 +9,7 @@ import type { Readers } from "./context.ts";
 import { loadDeliveries } from "./delivery.ts";
 import { loadConditions } from "./dependency.ts";
 import { loadFollowers } from "./follow.ts";
+import { loadIssueNodes } from "./graph.ts";
 import { loadIssue } from "./issue.ts";
 import { loadAncestors, loadIssueRefs } from "./issue-ref.ts";
 import { sessionsById } from "./member.ts";
@@ -164,6 +165,7 @@ export async function loadIssueDetail(db: Db, id: string, now: Date): Promise<Is
       .where("document.archived_at", "is", null)
       .orderBy("document.updated_at", "desc")
       .execute(),
+    nodes: await loadIssueNodes(db, id),
     followers: await loadFollowers(db, id),
     pastClaims: claims.map((c) => toClaim(c, sessions)),
   };

@@ -50,7 +50,7 @@ notices.unseen 是人的新输入，先处理，再把响应的 position 作为�
 出错时返回 code、message、facts。claim_lost 表示领取已结束，停止工作。already_claimed、assigned_to_other、blocked 表示换一条，不要自动接管。human_required 表示停下等人，不要绕过。
 正文里引用外部的 Issue、PR、文档时写成 [标题](网址)，标题用你在那个平台读到的，Issue 和 PR 前面带上编号；读不到就只写网址。
 新建前先用 search 搜索，避免重复。做事时发现的新工作用 issue.create 记录，并填 discoveredFrom。
-完整做法见 Skills：work 领取到交付、plan 拆分任务、review 验收，也可读取资源 skill://work/SKILL.md 等。issue://WEB-42、project://WEB、view://<ID>、document://<ID> 可直接读取。`,
+完整做法见 Skills：work 领取到交付、plan 拆分任务、review 验收、graph 整理业务数据图谱，也可读取资源 skill://work/SKILL.md 等。issue://WEB-42、project://WEB、view://<ID>、document://<ID> 可直接读取。`,
   `Signal manages projects and issues: claiming, reporting, asking, delivering, reviewing and planning work. Operations such as issue.claim run through signal_read and signal_write. Look up their input with signal_find. To work on an issue:
 1. claim.mine shows what this session holds. If nothing, use issue.claim, or issue.claim_next for the next one, with the git remote URL as project when inside a repository. Start only after the claim succeeds. The response has the issue, its project, and guidance from humans to follow.
 2. Report with progress.report. When a human has to decide, use question.ask and do not answer for them. With nothing else to do, call question.get with wait.
@@ -60,7 +60,7 @@ notices.unseen is new input from humans. Handle it first, then pass the response
 Errors return code, message and facts. claim_lost: stop working. already_claimed, assigned_to_other, blocked: pick another issue, do not take over on your own. human_required: stop and wait for a human.
 Refer to external issues, pull requests and documents as [title](URL), with the title you read there, starting with the number for issues and pull requests. If you cannot read it, write the bare URL.
 Use search before creating anything. Record new work you discover with issue.create and fill in discoveredFrom.
-Skills give the full procedures: work, plan, review. They are also resources such as skill://work/SKILL.md. issue://WEB-42, project://WEB, view://<ID> and document://<ID> can be read directly.`,
+Skills give the full procedures: work, plan, review, graph (business data). They are also resources such as skill://work/SKILL.md. issue://WEB-42, project://WEB, view://<ID> and document://<ID> can be read directly.`,
 );
 
 /** 较早的协议经 HTTP 时不带客户端名称，改看请求头，如 codex_cli_rs/0.180.0 (…)。 */

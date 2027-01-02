@@ -30,6 +30,7 @@ import {
   UserPlus,
   Users,
   UsersRound,
+  Waypoints,
 } from "lucide-react";
 import { type DragEvent, Fragment, type ReactNode, useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -299,6 +300,9 @@ export function Sidebar({ folded, fold }: { folded: boolean; fold: () => void })
         </NavItem>
         <NavItem href="/documents" icon={<FileText />}>
           {tr("文档", "Documents")}
+        </NavItem>
+        <NavItem href="/graphs" icon={<Waypoints />}>
+          {tr("图谱", "Graphs")}
         </NavItem>
         <NavItem
           href="/members"

@@ -197,17 +197,19 @@ export function Switch({
 }
 
 export function Chips<K extends string>({
+  label = tr("显示属性", "Display properties"),
   names,
   chosen,
   onChange,
 }: {
+  label?: string;
   names: Record<K, string>;
   chosen: ReadonlySet<string>;
   onChange: (chosen: K[]) => void;
 }) {
   const keys = Object.keys(names) as K[];
   return (
-    <fieldset className="chips" aria-label={tr("显示属性", "Display properties")}>
+    <fieldset className="chips" aria-label={label}>
       {keys.map((key) => (
         <button
           key={key}

@@ -13,9 +13,11 @@ import {
   SquarePen,
   Users,
   UsersRound,
+  Waypoints,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { navigate } from "wouter/use-browser-location";
+import { createGraph } from "../graph/define.tsx";
 import { createIssue } from "../issue/create.tsx";
 import { openTemplateMenu } from "../issue/template.tsx";
 import { tr } from "../lib/i18n.ts";
@@ -62,6 +64,12 @@ export const CREATE: Command[] = [
     keys: ["n d"],
     run: (project) => createDocument(project),
   },
+  {
+    name: tr("新建图谱", "New graph"),
+    icon: <Waypoints />,
+    keys: ["n g"],
+    run: () => createGraph(),
+  },
 ];
 /** 在团队页内，任务的三个页签指该团队。 */
 const goIssues = (tab: string) => () => {
@@ -93,6 +101,7 @@ export const PLACES: Command[] = [
   { name: tr("项目", "Projects"), icon: <Box />, keys: ["g p"], run: go("/projects") },
   { name: tr("视图", "Views"), icon: <Layers />, keys: ["g v"], run: go("/views") },
   { name: tr("文档", "Documents"), icon: <FileText />, keys: ["g d"], run: go("/documents") },
+  { name: tr("图谱", "Graphs"), icon: <Waypoints />, keys: ["g g"], run: go("/graphs") },
   { name: tr("归档", "Archive"), icon: <Archive />, keys: ["g x"], run: go("/archive") },
   { name: tr("草稿", "Drafts"), icon: <PencilLine />, run: go("/drafts") },
   { name: tr("成员", "Members"), icon: <Users />, run: go("/members") },

@@ -11,6 +11,7 @@ import {
   Repeat,
   Tag,
   Triangle,
+  Waypoints,
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -267,6 +268,14 @@ export function Properties({ issue }: { issue: IssueDetail }) {
           <Link key={d.id} href={`/document/${d.id}`} className="ref">
             <FileText className="muted" />
             <span className="truncate">{d.title}</span>
+          </Link>
+        ))}
+      </Relation>
+      <Relation name={tr("图谱", "Graphs")}>
+        {issue.nodes.map((node) => (
+          <Link key={node.id} href={`/node/${node.id}`} className="ref">
+            <Waypoints className="muted" />
+            <span className="truncate">{node.name}</span>
           </Link>
         ))}
       </Relation>

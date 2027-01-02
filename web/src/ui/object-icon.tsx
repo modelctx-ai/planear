@@ -165,6 +165,33 @@ export function ObjectIcon({
   );
 }
 
+export const Colors = ({
+  value,
+  onChange,
+}: {
+  value: ColorName;
+  onChange: (color: ColorName) => void;
+}) => (
+  <fieldset
+    className="colors"
+    aria-label={tr("颜色", "Color")}
+    // 焦点留在输入框，在菜单里可接着用方向键选图标。
+    onMouseDown={(event) => event.preventDefault()}
+  >
+    {(Object.keys(COLORS) as ColorName[]).map((name) => (
+      <button
+        key={name}
+        type="button"
+        aria-label={COLORS[name]}
+        title={COLORS[name]}
+        aria-pressed={name === value}
+        style={tint(name)}
+        onClick={() => onChange(name)}
+      />
+    ))}
+  </fieldset>
+);
+
 /** 上方选颜色，下方选图标。选颜色后不关闭，可接着选图标。 */
 function lookMenu(kind: Kind, look: Look, save: (change: Look) => unknown): Menu {
   let { color } = look;
@@ -177,28 +204,14 @@ function lookMenu(kind: Kind, look: Look, save: (change: Look) => unknown): Menu
     placeholder: tr("查找图标", "Find an icon"),
     grid: 8,
     head: (refresh) => (
-      <fieldset
-        className="colors"
-        aria-label={tr("颜色", "Color")}
-        // 焦点留在输入框，可接着用方向键选图标。
-        onMouseDown={(event) => event.preventDefault()}
-      >
-        {(Object.keys(COLORS) as ColorName[]).map((name) => (
-          <button
-            key={name}
-            type="button"
-            aria-label={COLORS[name]}
-            title={COLORS[name]}
-            aria-pressed={name === (color ?? "gray")}
-            style={tint(name)}
-            onClick={() => {
-              color = name;
-              submit({ color });
-              refresh();
-            }}
-          />
-        ))}
-      </fieldset>
+      <Colors
+        value={color ?? "gray"}
+        onChange={(name) => {
+          color = name;
+          submit({ color });
+          refresh();
+        }}
+      />
     ),
     items: () =>
       (Object.keys(ICONS) as IconName[]).map((name) => ({

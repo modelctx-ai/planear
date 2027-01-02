@@ -1,6 +1,6 @@
 import Combobox from "@github/combobox-nav";
 import { InputRange } from "dom-input-range";
-import { FileText } from "lucide-react";
+import { FileText, Waypoints } from "lucide-react";
 import {
   type ComponentProps,
   type ReactNode,
@@ -129,7 +129,14 @@ const documentCandidate = ({ id, title }: { id: string; title: string }): Candid
   text: link(title, `/document/${id}`),
 });
 
-/** 标题含有该文字的任务与文档；还没输入时给最近更新的。 */
+const nodeCandidate = ({ id, title }: { id: string; title: string }): Candidate => ({
+  key: id,
+  icon: <Waypoints />,
+  label: title,
+  text: link(title, `/node/${id}`),
+});
+
+/** 标题含有该文字的任务、文档与图谱节点；还没输入时给最近更新的任务与文档。 */
 async function searchTexts(query: string): Promise<Candidate[]> {
   if (!query) {
     const [issues, documents] = await Promise.all([
@@ -140,7 +147,11 @@ async function searchTexts(query: string): Promise<Candidate[]> {
   }
   const [numbered, hits] = await Promise.all([
     issuesNumbered(query),
-    read("search", { query: query.slice(0, 200), kinds: ["issue", "document"], limit: 40 }),
+    read("search", {
+      query: query.slice(0, 200),
+      kinds: ["issue", "document", "graph_node"],
+      limit: 40,
+    }),
   ]);
   const titled = hits.filter((hit) => hit.title.toLowerCase().includes(query.toLowerCase()));
   const ids = new Set(numbered.map(({ id }) => id));
@@ -154,12 +165,17 @@ async function searchTexts(query: string): Promise<Candidate[]> {
       .filter((hit) => hit.kind === "document")
       .slice(0, 4)
       .map(documentCandidate),
+    ...titled
+      .filter((hit) => hit.kind === "graph_node")
+      .slice(0, 4)
+      .map(nodeCandidate),
   ];
 }
 
 function useCandidates(query: string): Candidate[] {
   const { data: members } = useRead("member.list", {});
   const { data: projects } = useRead("project.list", {});
+  const { data: graphs } = useRead("graph.list", {});
   const [found, setFound] = useState<Candidate[]>([]);
   useEffect(() => {
     let current = true;
@@ -197,10 +213,19 @@ function useCandidates(query: string): Candidate[] {
           label: p.name,
           text: link(p.name, `/project/${p.key}`),
         })),
+      ...(graphs ?? [])
+        .filter((g) => has(g.name))
+        .slice(0, 4)
+        .map((g) => ({
+          key: g.id,
+          icon: <Waypoints />,
+          label: g.name,
+          text: link(g.name, `/graph/${g.id}`),
+        })),
       // 新结果到达前，上一次的先按现在的文字筛一遍。
       ...found.filter((c) => has(c.label, c.label.replace("-", ""))),
     ];
-  }, [members, projects, found, query]);
+  }, [members, projects, graphs, found, query]);
 }
 
 type Asking = Trigger & { dismiss: () => void };

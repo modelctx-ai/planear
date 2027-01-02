@@ -3,7 +3,7 @@ import type { Phase } from "../../../src/contract/index.ts";
 
 /** 最近打开过的，只存本浏览器。 */
 export interface Recent {
-  kind: "issue" | "project" | "document" | "view";
+  kind: "issue" | "project" | "document" | "view" | "graph" | "graph_node";
   id: string;
   name: string;
   href: string;

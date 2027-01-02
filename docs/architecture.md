@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [协作对象与操作](operations.md)
 
-TypeScript 运行在 Node.js 22.18 以上，直接执行源码，无需构建。数据库为 SQLite，经 Kysely 访问。
+TypeScript 运行在 Node.js 22.18 以上，直接执行源码，无需构建。数据库为 SQLite，经 Kysely 访问。图谱的 Cypher 查询由嵌入式引擎 Relate 在内存中执行，见[图谱契约](design/graph.md)。
 
 ```text
 src/contract/   操作与查询的入参、返回、错误码、事件、筛选条件、能力分域

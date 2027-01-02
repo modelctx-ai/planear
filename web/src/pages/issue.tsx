@@ -25,6 +25,7 @@ import { sessionName } from "../ui/bits.tsx";
 import { useKeys } from "../ui/keys.ts";
 import { attempt, toast } from "../ui/overlay.tsx";
 import { Crumbs, Loading, PageHeader } from "../ui/page.tsx";
+import { findShown } from "../ui/screen.ts";
 
 export function IssuePage({ id }: { id: string }) {
   const { data: issue, error } = useRead("issue.get", { issue: id });
@@ -70,7 +71,7 @@ function Opening({ issue }: { issue: Issue }) {
 }
 
 function Detail({ issue }: { issue: IssueDetail }) {
-  useIssueKeys([issue], (id) => document.querySelector(`.properties [data-value="${id}"]`));
+  useIssueKeys([issue], (id) => findShown(`.properties [data-value="${id}"]`));
   useCreateDefaults({ field: "project", op: "in", values: [issue.projectId] });
   const [folded, setFolded] = useStored<true>("issue aside");
   useKeys({ "]": () => setFolded(folded ? null : true) });

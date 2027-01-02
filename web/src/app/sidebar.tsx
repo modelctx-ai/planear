@@ -55,7 +55,8 @@ import { IconButton } from "../ui/controls.tsx";
 import { CycleIcon, HealthIcon } from "../ui/icons.tsx";
 import { keyText } from "../ui/keys.ts";
 import { ObjectIcon } from "../ui/object-icon.tsx";
-import { attempt, type MenuItem, openMenu, pointOf } from "../ui/overlay.tsx";
+import { attempt, type MenuItem, openMenu } from "../ui/overlay.tsx";
+import { linkMenu } from "../ui/tab-menu.tsx";
 import { toggleShortcuts } from "./shortcuts.tsx";
 
 function openThemeMenu() {
@@ -202,7 +203,13 @@ export function RailLink({
   const current = location === href || (under !== undefined && isUnder(location, under));
   const label = count ? `${name} ${count}` : name;
   return (
-    <Link href={href} aria-label={label} title={label} aria-current={current ? "page" : undefined}>
+    <Link
+      href={href}
+      aria-label={label}
+      title={label}
+      aria-current={current ? "page" : undefined}
+      {...linkMenu(name, href)}
+    >
       {children}
       {count > 0 && <span className="badge">{count > 99 ? "99+" : count}</span>}
     </Link>
@@ -424,22 +431,14 @@ function Favorites({ items }: { items: Favorite[] }) {
         setSpot(spotAt(event, index));
       }}
       onDrop={drop}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        openMenu({
-          anchor: pointOf(event),
-          placeholder: favorite.name,
-          plain: true,
-          items: [
-            {
-              key: "remove",
-              label: tr("取消收藏", "Remove from favorites"),
-              icon: <StarOff />,
-              run: () => void attempt(() => setFavorite(favorite, false)),
-            },
-          ],
-        });
-      }}
+      {...linkMenu(favorite.name, favoritePath(favorite), [
+        {
+          key: "remove",
+          label: tr("取消收藏", "Remove from favorites"),
+          icon: <StarOff />,
+          run: () => void attempt(() => setFavorite(favorite, false)),
+        },
+      ])}
     >
       <NavItem href={favoritePath(favorite)} icon={<FavoriteIcon of={favorite} />}>
         {favorite.name}
@@ -606,6 +605,11 @@ function NavItem({
       href={href}
       className={nested ? "nav-item nested" : "nav-item"}
       aria-current={current ? "page" : undefined}
+      onContextMenu={(event) => {
+        // 收藏有自己的菜单，由外层打开。
+        if (!event.currentTarget.closest(".favorite"))
+          linkMenu(event.currentTarget.textContent, href).onContextMenu(event);
+      }}
     >
       {icon}
       <span className="grow truncate">{children}</span>

@@ -34,6 +34,7 @@ import type {
 import { locale, tr } from "./i18n.ts";
 import { kept } from "./kept.ts";
 import { Preparing } from "./prepare.ts";
+import { closeOtherTabs } from "./tabs.ts";
 
 /** 服务端给出的拒绝，按 code 区分 facts。 */
 export class ApiError extends Error {
@@ -358,5 +359,6 @@ export const decideAccess = async (decision: AccessDecision): Promise<string | n
 
 export async function signOut() {
   await fetch("/session", { method: "DELETE" });
+  closeOtherTabs();
   queryClient.setQueryData(SIGNED_IN, false);
 }

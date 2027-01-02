@@ -14,6 +14,7 @@ import { type LinkTarget, readLink } from "../../../src/contract/link-target.ts"
 import { useLinkTitle, useRead } from "../lib/api.ts";
 import { fileAt, innerPath, linkTarget, sameUrl } from "../lib/links.ts";
 import { issueAt } from "../lib/paths.ts";
+import { openTab } from "../lib/tabs.ts";
 import { kindName, PlatformIcon } from "../ui/platforms.tsx";
 
 interface Props {
@@ -28,7 +29,7 @@ interface Props {
 /** 工具条里已有网址，不再用系统的提示显示一遍。 */
 export const ShowsUrl = createContext(false);
 
-/** 用户写的链接。站内的不整页刷新，外部的总在新标签页打开。 */
+/** 用户写的链接。站内的不整页刷新，外部的总在浏览器的新标签页打开。 */
 export function TextLink({
   className,
   title,
@@ -37,23 +38,26 @@ export function TextLink({
   const { href } = content;
   const path = innerPath(href);
   const children = <LinkContent {...content} />;
-  if (path !== null && linkTarget() === "here")
+  // 文字换成了标题，网址留在提示里。
+  const known = title ?? (readLink(href) ? href : undefined);
+  const hint = useContext(ShowsUrl) ? undefined : known;
+  if (path !== null)
     return (
-      <Link className={className} title={title} href={path}>
+      <Link
+        className={className}
+        title={title}
+        href={path}
+        onClick={(event) => {
+          if (linkTarget() === "here") return;
+          event.preventDefault();
+          openTab(path);
+        }}
+      >
         {children}
       </Link>
     );
-  // 文字换成了标题，网址留在提示里。
-  const known = title ?? (path === null && readLink(href) ? href : undefined);
-  const hint = useContext(ShowsUrl) ? undefined : known;
   return (
-    <a
-      className={className}
-      title={hint}
-      href={path ?? href}
-      target="_blank"
-      rel={path === null ? "noreferrer" : "noopener"}
-    >
+    <a className={className} title={hint} href={href} target="_blank" rel="noreferrer">
       {children}
     </a>
   );

@@ -6,6 +6,7 @@ import { dateMenu } from "../common/dates.tsx";
 import { setFavorite } from "../common/favorites.tsx";
 import { read } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
+import { openTab } from "../lib/tabs.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { isTouch } from "../ui/hold.ts";
 import { PriorityIcon, StateIcon } from "../ui/icons.tsx";
@@ -20,7 +21,9 @@ import {
   pointOf,
   showMenu,
 } from "../ui/overlay.tsx";
+import { findShown } from "../ui/screen.ts";
 import { Pick, SelectionBar, usePicked } from "../ui/selection.tsx";
+import { openInTab } from "../ui/tab-menu.tsx";
 import {
   changeProjects,
   common,
@@ -88,6 +91,7 @@ export const openProjectMenu = (projects: Project[], anchor: Anchor, first: Menu
     const kept = favorites.some(({ id }) => id === only.id);
     const items: MenuItem[] = [
       ...first,
+      ...(others.length ? [] : openInTab(pathOf(only), 0)),
       ...MENUS.map((property) => ({
         key: property.key,
         icon: iconOf(property, projects),
@@ -131,7 +135,7 @@ export const openProjectMenu = (projects: Project[], anchor: Anchor, first: Menu
     });
   });
 
-const rowOf = (project: Project) => document.querySelector(`[data-project="${project.key}"]`);
+const rowOf = (project: Project) => findShown(`[data-project="${project.key}"]`);
 
 /** 项目列表的当前行、多选与快捷键，与任务列表相同。 */
 export function useProjectKeys(order: Project[]) {
@@ -166,6 +170,7 @@ export function useProjectKeys(order: Project[]) {
     ...(active && {
       x: () => pick(active, false),
       Enter: () => navigate(pathOf(active)),
+      "mod+Enter": () => openTab(pathOf(active), true),
     }),
     ...(at &&
       Object.fromEntries(

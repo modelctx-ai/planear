@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import { tr } from "../lib/i18n.ts";
+import { openTab } from "../lib/tabs.ts";
 import { keyName } from "./keys.ts";
 import {
   attempt,
@@ -251,8 +252,8 @@ function Panel({
     if (!item) return;
     if (item.menu) return void openChild(item, index, true);
     if (newTab && item.href) {
-      window.open(item.href, "_blank", "noopener");
-      return closeMenu();
+      closeMenu();
+      return void openTab(item.href);
     }
     if (!item.stay) closeMenu();
     item.run?.();

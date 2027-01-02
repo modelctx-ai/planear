@@ -5,6 +5,7 @@ import { plural, tr } from "../lib/i18n.ts";
 import { isOpen } from "../lib/phase.ts";
 import { isTouch } from "../ui/hold.ts";
 import { attempt } from "../ui/overlay.tsx";
+import { findShown } from "../ui/screen.ts";
 import { remember, together } from "../ui/undo.ts";
 import { change, updateIssue } from "./change.ts";
 import { moveTo } from "./status.tsx";
@@ -59,7 +60,7 @@ export async function reorder(issue: Issue, other: string, below: boolean, manua
 }
 /** 列表中紧挨着它的一条，撤销时据此放回原处。 */
 function neighborOf(issue: Issue) {
-  const own = document.querySelector(`main [data-issue="${issue.identifier}"]`);
+  const own = findShown(`main [data-issue="${issue.identifier}"]`);
   const after = own?.nextElementSibling?.getAttribute("data-issue");
   if (after) return { issue: after, below: false };
   const before = own?.previousElementSibling?.getAttribute("data-issue");

@@ -11,7 +11,9 @@ import { useSequence } from "../issue/sequence.ts";
 import { useIssues, useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
+import { openTab } from "../lib/tabs.ts";
 import { pointAt, useKeys } from "../ui/keys.ts";
+import { findShown } from "../ui/screen.ts";
 
 const SHOWN = 5;
 /** 处理完的在原位多留这么久，看得到结果。 */
@@ -70,7 +72,7 @@ export function Attention({ groups }: { groups: [GroupProps, GroupProps, ...Grou
   const activate = (row: Row) => {
     if (row.key !== at?.key) setAt({ key: row.key, index: order.indexOf(row) });
   };
-  const elementOf = (row: Row) => document.querySelector(`[data-row="${row.key}"]`);
+  const elementOf = (row: Row) => findShown(`[data-row="${row.key}"]`);
   const step = (by: number) => {
     const index = active ? order.indexOf(active) + by : 0;
     const next = order[Math.max(0, Math.min(order.length - 1, index))];
@@ -85,6 +87,7 @@ export function Attention({ groups }: { groups: [GroupProps, GroupProps, ...Grou
     k: () => step(-1),
     ArrowUp: () => step(-1),
     Enter: () => active && navigate(issuePath(active.issue)),
+    "mod+Enter": () => active && openTab(issuePath(active.issue), true),
     Space: (event) => active && peek(event),
     Escape: unpeek,
   });

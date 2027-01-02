@@ -5,6 +5,7 @@ import {
   type OperationName,
   type OperationOutput,
   operations,
+  type QueryArgs,
   type QueryOutput,
   queries,
   type ReadResult,
@@ -21,6 +22,7 @@ import type { Outcome } from "./ops/shared/handlers.ts";
 import { readIssueInbox } from "./ops/shared/inbox.ts";
 import { activeClaim } from "./read/claim.ts";
 import type { QueryContext } from "./read/context.ts";
+import { queryGraph } from "./read/graph-query.ts";
 import { countUnread } from "./read/inbox.ts";
 import { readers } from "./read/index.ts";
 import { loadNotices, readerState } from "./read/notice.ts";
@@ -169,9 +171,12 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
     },
 
     async query(actor, name, input) {
-      if (!Object.hasOwn(readers, name))
+      const isApart = name === "graph.query";
+      if (!isApart && !Object.hasOwn(readers, name))
         throw new Error(`${name} 须经 withEvents 或 withLinks 调用`);
       const args = parse(queries[name].input, input);
+      // 图谱查询要算几秒，期间不占着唯一的连接。
+      const apart = isApart && (await queryGraph(db, args as QueryArgs<"graph.query">));
       return readOnly(db, async (connection) => {
         const me = await requireMember(connection, actor.memberId);
         const reader = readers[name as keyof typeof readers] as (
@@ -179,7 +184,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
           a: unknown,
         ) => Promise<unknown>;
         const context = { db: connection, me, sessionKey: sessionKey(me, actor), now: now() };
-        const data = await reader(context, args);
+        const data = apart || (await reader(context, args));
         const { id } = (data ?? {}) as { id?: string };
         const result = {
           data,

@@ -210,6 +210,50 @@ test("Cypher 查询：放不下时注明，耗时太久会停下", async () => {
   await assert.rejects(agent.read("graph.query", { graph, query }), { code: "invalid_input" });
 });
 
+test("同一份图谱只载入一次，写入后才重新载入；载入时不挡住其他读取", async (t) => {
+  const { agent } = await supply();
+  const { Database } = await import("@relate/relate");
+  const open = t.mock.method(Database, "open");
+  const count = async () =>
+    (await agent.read("graph.query", { graph, query: "MATCH (n) RETURN count(n) AS n" })).rows;
+  const done: string[] = [];
+  const queries = [count(), count()].map((query) => query.then(() => done.push("查询")));
+  await agent.read("graph.get", { graph }).then(() => done.push("别的读取"));
+  await Promise.all(queries);
+  assert.deepEqual(done, ["别的读取", "查询", "查询"]);
+  await count();
+  assert.equal(open.mock.callCount(), 1);
+  await agent.do("graph.apply", { graph, nodes: [{ key: "S9", type: "供应商" }] });
+  assert.deepEqual(await count(), [[7]]);
+  assert.equal(open.mock.callCount(), 2);
+});
+
+test("结果很多时只取到上限；自己写了 LIMIT 或有注释的照常执行", async () => {
+  const { agent } = await supply();
+  const rows = async (query: string) => {
+    const result = await agent.read("graph.query", { graph, query });
+    return [result.rows.length, result.truncated];
+  };
+  assert.deepEqual(await rows("UNWIND range(1, 5000) AS n RETURN n"), [1000, true]);
+  assert.deepEqual(await rows("UNWIND range(1, 5000) AS n RETURN n LIMIT 3"), [3, false]);
+  assert.deepEqual(await rows("UNWIND range(1, 5) AS n RETURN n // 说明"), [5, false]);
+});
+
+test("取一片图谱：关系最多的在前，指定节点及其周围，略过已删除的", async () => {
+  const { agent } = await supply();
+  const view = async (input: object) => {
+    const { nodes, links, truncated } = await agent.read("graph.view", { graph, ...input });
+    return [nodes.map((n) => n.key).join(" "), links.length, truncated];
+  };
+  assert.deepEqual(await view({}), ["P1 M1 P2 S1 S2 P3", 4, false]);
+  assert.deepEqual(await view({ limit: 3 }), ["P1 M1 P2", 2, true]);
+  assert.deepEqual(await view({ nodes: ["S1", "没有"] }), ["S1", 0, false]);
+  assert.deepEqual(await view({ nodes: ["P1"], around: true }), ["P1 M1 S1", 2, false]);
+  assert.deepEqual(await view({ nodes: ["P1"], around: true, limit: 2 }), ["P1 M1", 1, true]);
+  await agent.do("graph_node.delete", { graph, nodes: ["M1"] });
+  assert.deepEqual(await view({ nodes: ["P1", "M1"], around: true }), ["P1 S1", 1, false]);
+});
+
 test("查找：名称命中的在前，按属性、来源和确认时间筛选，逐页读取", async () => {
   const { w, agent } = await supply();
   const keys = async (input: object) =>

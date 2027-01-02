@@ -1,12 +1,13 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { Expand, EyeOff, Link2, Play, Plus, Search, Waypoints, X } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { GraphDetail, GraphNode } from "../../../src/contract/index.ts";
 import { read, useQuery } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { useKeys } from "../ui/keys.ts";
+import { later } from "../ui/later.tsx";
 import { attempt, copy, openMenu, pointOf, showMenu, toast } from "../ui/overlay.tsx";
 import { Empty, Failed, Loading } from "../ui/page.tsx";
 import type { CanvasHandle, Position, Selected } from "./canvas.tsx";
@@ -15,14 +16,15 @@ import { editNode, nodeMenu } from "./edit.tsx";
 import { LinkPanel, NodePanel } from "./inspector.tsx";
 import { linkId, queryFor, queryPath } from "./links.ts";
 
-const Canvas = lazy(() => import("./canvas.tsx"));
+const loadCanvas = () => import("./canvas.tsx");
+const Canvas = later(loadCanvas);
 
-const FIRST = 150;
+const AROUND = 300;
 const MOST = 500;
 const MORE = 100;
-/** 没写语句时先看关系最多的。 */
-const overview = (limit: number) =>
-  `MATCH (n) RETURN n ORDER BY COUNT { (n)--() } DESC, n.name LIMIT ${limit}`;
+
+/** 画面上的节点都移走了。 */
+const NOTHING = { nodes: [], links: [] };
 
 /** 离开又回来时，画面保持原样。只在本次打开期间记着。 */
 interface Scene {
@@ -61,27 +63,40 @@ export function Explorer({
   const canvas = useRef<CanvasHandle>(null);
   const editable = !graph.archivedAt;
 
-  const [statement, parameters] = focus
-    ? ["MATCH (n {_id: $id}) OPTIONAL MATCH (n)--(m) RETURN n, m LIMIT 300", { id: focus }]
-    : [query || overview(FIRST), {}];
-  const input = { graph: graph.id, query: statement, parameters };
-  const { data: result, error } = useQuery({
-    queryKey: ["graph.query", input],
-    queryFn: () => read("graph.query", input),
-    enabled: graph.nodes > 0,
+  // 画图的代码与数据同时下载，不等数据到了才开始。
+  useState(() => void loadCanvas().catch(() => {}));
+  const asked = { graph: graph.id, query };
+  const answer = useQuery({
+    queryKey: ["graph.query", asked],
+    queryFn: () => read("graph.query", asked),
+    enabled: graph.nodes > 0 && query !== "",
     placeholderData: keepPreviousData,
   });
+  // 没写语句时看关系最多的，或这个节点周围。
+  const area = {
+    graph: graph.id,
+    ...(focus && { nodes: [focus], around: true, limit: AROUND }),
+  };
+  const overview = useQuery({
+    queryKey: ["graph.view", area],
+    queryFn: () => read("graph.view", area),
+    enabled: graph.nodes > 0 && query === "",
+    placeholderData: keepPreviousData,
+  });
+  const { data: result, error: failure } = query ? answer : overview;
+  // 已有画面时，刷新失败不把它换掉。
+  const error = result ? null : failure;
   const first = result?.nodes.map(({ id }) => id);
   const shownIds = ids ?? first;
   // 结果里的节点一直跟着语句走，展开或隐藏过才按当时的那些取。
-  const own = { graph: graph.id, query: "MATCH (n) WHERE n._id IN $ids RETURN n" };
+  const own = { graph: graph.id, nodes: ids ?? [], limit: MOST };
   const { data: kept } = useQuery({
-    queryKey: ["graph.query", own, ids],
-    queryFn: () => read("graph.query", { ...own, parameters: { ids } }),
-    enabled: ids !== null,
+    queryKey: ["graph.view", own],
+    queryFn: () => read("graph.view", own),
+    enabled: ids !== null && ids.length > 0,
     placeholderData: keepPreviousData,
   });
-  const scope = ids === null ? result : kept;
+  const scope = ids === null ? result : ids.length ? kept : NOTHING;
   const visible = useMemo(() => {
     const nodes = (scope?.nodes ?? []).filter(({ type }) => !hidden.has(type));
     const keys = new Set(nodes.map(({ key }) => key));
@@ -113,15 +128,17 @@ export function Explorer({
     attempt(async () => focusOn(await read("graph.node", { node: id })));
   const expand = (id: string) =>
     attempt(async () => {
-      const { nodes, truncated } = await read("graph.query", {
+      const { nodes } = await read("graph.view", {
         graph: graph.id,
-        query: `MATCH (n {_id: $id})--(m) WHERE NOT m._id IN $shown
-                RETURN DISTINCT m LIMIT ${MORE + 1}`,
-        parameters: { id, shown: shownIds ?? [] },
+        nodes: [id],
+        around: true,
+        limit: MOST,
       });
-      if (truncated || nodes.length > MORE)
+      const present = new Set(shownIds);
+      const fresh = nodes.filter((node) => !present.has(node.id));
+      if (fresh.length > MORE)
         toast(tr(`先加入了 ${MORE} 个，再展开一次看更多`, `Added ${MORE}. Expand again for more`));
-      add(nodes.slice(0, MORE));
+      add(fresh.slice(0, MORE));
     });
   const hide = (id: string) => {
     change((shownIds ?? []).filter((other) => other !== id));
@@ -182,12 +199,12 @@ export function Explorer({
       : undefined;
   const counts = new Map<string, number>();
   for (const { type } of scope?.nodes ?? []) counts.set(type, (counts.get(type) ?? 0) + 1);
-  const table = result && ids === null && result.rows.length > 0 ? result : null;
+  const table = query && ids === null && answer.data?.rows.length ? answer.data : null;
   return (
     <div className="explorer">
       {!focus && <QueryBar key={query} graph={graph} query={query} />}
       {error && <Failed error={error} />}
-      {result?.warnings.map((text) => (
+      {(query ? answer.data?.warnings : [])?.map((text) => (
         <p key={text} className="query-warning">
           {text}
         </p>
@@ -197,6 +214,7 @@ export function Explorer({
           {table && (
             <Rows columns={table.columns} rows={table.rows} open={focusOnId} graph={graph} />
           )}
+          {!scope && <Loading error={null} />}
           {scope?.nodes.length === 0 && !table && (
             <Empty icon={<Waypoints />}>{tr("没有结果", "No results")}</Empty>
           )}

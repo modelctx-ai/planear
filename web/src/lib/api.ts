@@ -45,27 +45,51 @@ export class ApiError extends Error {
   }
 }
 export class Unauthenticated extends Error {}
+/** 连不上，或迟迟没有回应。再试一次可能就好。 */
+export class Unreachable extends Error {}
 
-async function send<T>(name: OperationName | QueryName, variables: object): Promise<T> {
+/** 读取等这么久没有回应就放弃重来。网络不稳时，一条断掉的连接不会自己报错。 */
+const PATIENCE = 12_000;
+/** 大图谱第一次查询要先载入。 */
+const LONG: Partial<Record<OperationName | QueryName, number>> = { "graph.query": 60_000 };
+
+const unreachable = (error: Error): never => {
+  throw new Unreachable(
+    error.name === "TimeoutError"
+      ? tr("等了很久没有回应，可能是网络慢", "No response. The network may be slow")
+      : tr("无法连接服务", "Cannot reach the server"),
+  );
+};
+/** 连不上的都重新读取。 */
+export const readAgain = () =>
+  void queryClient.refetchQueries({
+    predicate: ({ state }) => state.error instanceof Unreachable,
+    type: "active",
+  });
+
+async function send<T>(
+  name: OperationName | QueryName,
+  variables: object,
+  signal: AbortSignal | null = null,
+): Promise<T> {
   const response = await fetch("/graphql", {
     method: "POST",
     headers: { "content-type": "application/json", "accept-language": locale },
     body: JSON.stringify({ query: documents[name], variables }),
-  }).catch(() => {
-    throw new Error(tr("无法连接服务", "Cannot reach the server"));
-  });
+    signal,
+  }).catch(unreachable);
   if (response.status === 401) {
     queryClient.setQueryData(SIGNED_IN, false);
     throw new Unauthenticated(tr("请重新登录", "Please log in again"));
   }
-  const body = await response.json();
+  const body = await response.json().catch(unreachable);
   const [error] = body.errors ?? [];
   if (error) throw new ApiError({ ...error.extensions, message: error.message });
   return body.data.result;
 }
 
 export const readWithPosition = <N extends QueryName>(name: N, input: QueryInput<N>) =>
-  send<ReadResult<QueryOutput<N>>>(name, { input });
+  send<ReadResult<QueryOutput<N>>>(name, { input }, AbortSignal.timeout(LONG[name] ?? PATIENCE));
 
 export const read = async <N extends QueryName>(name: N, input: QueryInput<N>) =>
   (await readWithPosition(name, input)).data;

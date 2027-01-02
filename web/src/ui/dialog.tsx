@@ -39,6 +39,8 @@ export function Dialog({
   children: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
+  /** 失败提示出来时就能再提交，不等重新渲染。 */
+  const sending = useRef(false);
   const alt = useRef(false);
   const box = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -54,14 +56,19 @@ export function Dialog({
   };
   const send = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || !onSubmit) return;
+    if (sending.current || !onSubmit) return;
+    sending.current = true;
     const form = new FormData(event.currentTarget);
     const held = alt.current;
     alt.current = false;
     setBusy(true);
     let stay = false;
     const sent = await attempt(async () => {
-      stay = (await onSubmit(form, held)) === false;
+      try {
+        stay = (await onSubmit(form, held)) === false;
+      } finally {
+        sending.current = false;
+      }
     });
     if (sent && !stay) closeDialog();
     else setBusy(false);

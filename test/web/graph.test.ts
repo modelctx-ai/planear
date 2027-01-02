@@ -156,3 +156,27 @@ test("图谱：带语句的地址直接打开画面，可点选、展开、移�
     /\[供应链\]\(\/graph\/gph_\w+\/maintenance\)\n\n- \[外壳\]\(\/node\/nod_/,
   );
 });
+
+test("网络不通时说明原因，重试后画出；画图的文件没下载下来时可以刷新", async (t) => {
+  const { page, app, world } = await openApp(t, browser);
+  const agent = world.as("codex/a");
+  const { graph } = await agent.do("graph.create", { name: "供应链", types: [{ name: "零件" }] });
+  await agent.do("graph.apply", { graph: graph.id, nodes: [{ key: "P1", type: "零件" }] });
+  let down = true;
+  await page.route("**/graphql", (route) =>
+    down && route.request().postData()?.includes("graphView") ? route.abort() : route.continue(),
+  );
+  await page.goto(`${app.url}/graph/${graph.id}`);
+  await page.locator(".explorer .loading").waitFor();
+  await page.getByText("无法连接服务").waitFor();
+  down = false;
+  await page.getByRole("button", { name: "重试" }).click();
+  await shown(page, 1, 0);
+
+  await page.route(/assets\/canvas-/, (route) => route.abort());
+  await page.reload();
+  await page.getByText("这部分没有下载下来").waitFor();
+  await page.unroute(/assets\/canvas-/);
+  await page.getByRole("button", { name: "刷新页面" }).click();
+  await shown(page, 1, 0);
+});

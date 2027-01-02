@@ -2,6 +2,7 @@ import { ChevronDown, ChevronLeft } from "lucide-react";
 import { type MouseEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 import { Link, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
+import { readAgain, Unreachable } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { goBack } from "../lib/returning.ts";
 import { type Anchor, openMenu, pointOf } from "./overlay.tsx";
@@ -144,7 +145,16 @@ export const Empty = ({
   </div>
 );
 export const Failed = ({ error }: { error: Error | null }) =>
-  error ? <p className="empty error">{error.message}</p> : null;
+  error && (
+    <div className="empty error">
+      <p>{error.message}</p>
+      {error instanceof Unreachable && (
+        <button type="button" onClick={readAgain}>
+          {tr("重试", "Try again")}
+        </button>
+      )}
+    </div>
+  );
 
 /** 读取失败时显示原因，还没读到时按行高显示灰条。很快读到的不显示，见 .loading。 */
 export function Loading({

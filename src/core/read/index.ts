@@ -10,6 +10,7 @@ import { favoriteReaders } from "./favorite.ts";
 import { fileReaders } from "./file.ts";
 import { followReaders } from "./follow.ts";
 import { graphReaders } from "./graph.ts";
+import { graphLogReaders } from "./graph-log.ts";
 import { graphProblemReaders } from "./graph-problems.ts";
 import { graphViewReaders } from "./graph-view.ts";
 import { historyReaders } from "./history.ts";
@@ -51,6 +52,7 @@ export const readers: Readers<Exclude<QueryName, OuterQuery>> = {
   ...followReaders,
   ...graphReaders,
   ...graphProblemReaders,
+  ...graphLogReaders,
   ...graphViewReaders,
   ...historyReaders,
   ...inboxReaders,

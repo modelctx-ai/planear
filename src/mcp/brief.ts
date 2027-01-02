@@ -117,6 +117,7 @@ const ROWS: Partial<Record<OperationName | QueryName, string[]>> = {
     ...under("links", ["from", "relation", "to", "fields"]),
     ...["columns", "rows", "truncated", "warnings"],
   ],
+  "graph.queries": ["query", "records", "ms", "loadMs", "error", "at"],
   "graph.problems": [
     "counts",
     ...under("items", ["kind", "nodes.key", "nodes.name", "fields", "relation", "confirmedAt"]),

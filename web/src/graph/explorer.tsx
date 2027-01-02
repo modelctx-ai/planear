@@ -1,11 +1,24 @@
 import { keepPreviousData } from "@tanstack/react-query";
-import { Expand, EyeOff, Link2, Play, Plus, Search, Waypoints, X } from "lucide-react";
+import {
+  Braces,
+  Copy,
+  Expand,
+  EyeOff,
+  Link2,
+  PanelLeft,
+  Play,
+  Plus,
+  Search,
+  Table2,
+  Waypoints,
+  X,
+} from "lucide-react";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { GraphDetail, GraphNode } from "../../../src/contract/index.ts";
 import { read, useQuery } from "../lib/api.ts";
-import { plural, tr } from "../lib/i18n.ts";
-import { IconButton } from "../ui/controls.tsx";
+import { duration, number, plural, tr } from "../lib/i18n.ts";
+import { IconButton, Segments } from "../ui/controls.tsx";
 import { useKeys } from "../ui/keys.ts";
 import { later } from "../ui/later.tsx";
 import { attempt, copy, openMenu, pointOf, showMenu, toast } from "../ui/overlay.tsx";
@@ -15,13 +28,20 @@ import { editType, TypeDot } from "./define.tsx";
 import { editNode, nodeMenu } from "./edit.tsx";
 import { LinkPanel, NodePanel } from "./inspector.tsx";
 import { linkId, queryFor, queryPath } from "./links.ts";
+import { ResultTable } from "./results.tsx";
 
 const loadCanvas = () => import("./canvas.tsx");
 const Canvas = later(loadCanvas);
 
+/** 打开时先看这么多，名称还看得清。 */
+const FIRST = 80;
 const AROUND = 300;
 const MOST = 500;
 const MORE = 100;
+
+type Mode = "graph" | "table" | "raw";
+/** 选定后，换一条语句仍用它。 */
+let preferred: Mode = "graph";
 
 /** 画面上的节点都移走了。 */
 const NOTHING = { nodes: [], links: [] };
@@ -48,10 +68,12 @@ export function Explorer({
   graph,
   query = "",
   focus,
+  toggleSchema,
 }: {
   graph: GraphDetail;
   query?: string;
   focus?: string;
+  toggleSchema?: () => void;
 }) {
   const scene = useMemo(
     () => sceneOf([graph.id, focus, query].join(" ")),
@@ -60,6 +82,7 @@ export function Explorer({
   const [ids, setIds] = useState(scene.ids);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<Selected>(focus ? { node: focus } : null);
+  const [mode, setMode] = useState(preferred);
   const canvas = useRef<CanvasHandle>(null);
   const editable = !graph.archivedAt;
 
@@ -75,7 +98,7 @@ export function Explorer({
   // 没写语句时看关系最多的，或这个节点周围。
   const area = {
     graph: graph.id,
-    ...(focus && { nodes: [focus], around: true, limit: AROUND }),
+    ...(focus ? { nodes: [focus], around: true, limit: AROUND } : { limit: FIRST }),
   };
   const overview = useQuery({
     queryKey: ["graph.view", area],
@@ -199,10 +222,36 @@ export function Explorer({
       : undefined;
   const counts = new Map<string, number>();
   for (const { type } of scope?.nodes ?? []) counts.set(type, (counts.get(type) ?? 0) + 1);
-  const table = query && ids === null && answer.data?.rows.length ? answer.data : null;
+  const rows = (query && answer.data?.rows) || [];
+  const columns = answer.data?.columns ?? [];
+  const drawn = (scope?.nodes.length ?? 0) > 0;
+  // 只有数值时没有画面可看。
+  const shown = mode === "graph" && !drawn && rows.length ? "table" : mode;
+  const raw = () =>
+    JSON.stringify({ ...(rows.length && { columns, rows }), ...visible }, undefined, 2);
+  /** 语句的结果说明有几条和用时；展开或移走过的只说现在有多少。 */
+  const totals = () => {
+    const { nodes, links } = visible;
+    const some = number(nodes.length);
+    const counted = [
+      query || focus || ids
+        ? tr(`${some} 个节点`, plural(nodes.length, "node"))
+        : tr(`${some} / ${number(graph.nodes)} 个节点`, `${some} of ${number(graph.nodes)} nodes`),
+      tr(`${number(links.length)} 条关系`, plural(links.length, "link")),
+    ];
+    const asked = query && ids === null ? answer.data : undefined;
+    return [
+      ...(asked ? [tr(`${number(asked.records)} 条记录`, plural(asked.records, "record"))] : []),
+      ...(drawn ? counted : []),
+      ...(asked ? [duration(asked.ms)] : []),
+      ...((query || focus) && ids === null && result?.truncated
+        ? [tr("没有显示全部", "Not all shown")]
+        : []),
+    ];
+  };
   return (
     <div className="explorer">
-      {!focus && <QueryBar key={query} graph={graph} query={query} />}
+      {!focus && <QueryBar key={query} graph={graph} query={query} toggleSchema={toggleSchema} />}
       {error && <Failed error={error} />}
       {(query ? answer.data?.warnings : [])?.map((text) => (
         <p key={text} className="query-warning">
@@ -211,14 +260,61 @@ export function Explorer({
       ))}
       {!error && (
         <div className={selected ? "explorer-body inspecting" : "explorer-body"}>
-          {table && (
-            <Rows columns={table.columns} rows={table.rows} open={focusOnId} graph={graph} />
-          )}
-          {!scope && <Loading error={null} />}
-          {scope?.nodes.length === 0 && !table && (
+          <div className="result-bar">
+            <Segments
+              options={{
+                ...((drawn || !rows.length) && {
+                  graph: [tr("图", "Graph"), <Waypoints key="icon" />] as const,
+                }),
+                table: [tr("表", "Table"), <Table2 key="icon" />],
+                raw: [tr("原始", "Raw"), <Braces key="icon" />],
+              }}
+              value={shown}
+              onChange={(next) => {
+                preferred = next;
+                setMode(next);
+              }}
+            />
+            <span className="grow" />
+            <IconButton
+              label={tr("查找节点 F", "Find a node F")}
+              onClick={(event) => find(event.currentTarget)}
+            >
+              <Search />
+            </IconButton>
+            {shown === "raw" ? (
+              <IconButton
+                label={tr("复制内容", "Copy the content")}
+                onClick={() => void copy(raw(), tr("已复制", "Copied"))}
+              >
+                <Copy />
+              </IconButton>
+            ) : (
+              <IconButton
+                label={tr("复制当前画面的链接", "Copy link to this view")}
+                onClick={copyView}
+              >
+                <Link2 />
+              </IconButton>
+            )}
+            {editable && graph.types.length > 0 && (
+              <IconButton label={tr("新建节点", "New node")} onClick={create}>
+                <Plus />
+              </IconButton>
+            )}
+          </div>
+          {!scope ? (
+            <Loading error={null} />
+          ) : !drawn && !rows.length ? (
             <Empty icon={<Waypoints />}>{tr("没有结果", "No results")}</Empty>
-          )}
-          {(scope?.nodes.length ?? 0) > 0 && (
+          ) : shown === "raw" ? (
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: 内容可滚动，须能用键盘滚
+            <pre className="query-raw" tabIndex={0}>
+              {raw()}
+            </pre>
+          ) : shown === "table" ? (
+            <ResultTable {...{ graph, columns, rows, ...visible }} open={focusOnId} />
+          ) : (
             <div className="graph-stage">
               <Suspense fallback={<Loading error={null} />}>
                 <Canvas
@@ -232,25 +328,6 @@ export function Explorer({
                   menu={openNodeMenu}
                 />
               </Suspense>
-              <div className="graph-tools">
-                <IconButton
-                  label={tr("查找节点 F", "Find a node F")}
-                  onClick={(event) => find(event.currentTarget)}
-                >
-                  <Search />
-                </IconButton>
-                <IconButton
-                  label={tr("复制当前画面的链接", "Copy link to this view")}
-                  onClick={copyView}
-                >
-                  <Link2 />
-                </IconButton>
-                {editable && graph.types.length > 0 && (
-                  <IconButton label={tr("新建节点", "New node")} onClick={create}>
-                    <Plus />
-                  </IconButton>
-                )}
-              </div>
               <div className="legend">
                 {graph.types
                   .filter(({ name }) => counts.has(name))
@@ -271,19 +348,15 @@ export function Explorer({
                       <span className="count">{counts.get(type.name)}</span>
                     </button>
                   ))}
-                {scope && scope.nodes.length < graph.nodes && !query && !focus && (
-                  <span className="legend-total">
-                    {tr(
-                      `${scope.nodes.length} / ${graph.nodes} 个节点`,
-                      `${scope.nodes.length} of ${plural(graph.nodes, "node")}`,
-                    )}
-                  </span>
-                )}
-                {(query || focus) && result?.truncated && ids === null && (
-                  <span className="legend-total">{tr("没有显示全部", "Not all shown")}</span>
-                )}
               </div>
             </div>
+          )}
+          {scope && (
+            <footer className="result-totals">
+              {totals().map((text) => (
+                <span key={text}>{text}</span>
+              ))}
+            </footer>
           )}
           {selected && "node" in selected && (
             <NodePanel
@@ -313,7 +386,15 @@ export function Explorer({
 }
 
 /** 语句写进地址，因此可以后退、收藏和分享。 */
-function QueryBar({ graph, query }: { graph: GraphDetail; query: string }) {
+function QueryBar({
+  graph,
+  query,
+  toggleSchema,
+}: {
+  graph: GraphDetail;
+  query: string;
+  toggleSchema: (() => void) | undefined;
+}) {
   const [text, setText] = useState(query);
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => setText(query), [query]);
@@ -326,6 +407,11 @@ function QueryBar({ graph, query }: { graph: GraphDetail; query: string }) {
         run();
       }}
     >
+      {toggleSchema && (
+        <IconButton label={tr("图谱内容", "Graph contents")} onClick={toggleSchema}>
+          <PanelLeft />
+        </IconButton>
+      )}
       <textarea
         ref={field}
         rows={1}
@@ -358,71 +444,5 @@ function QueryBar({ graph, query }: { graph: GraphDetail; query: string }) {
         <Play />
       </button>
     </form>
-  );
-}
-
-const isNodeCell = (value: unknown): value is { key: string; name: string; type: string } =>
-  typeof value === "object" &&
-  value !== null &&
-  "key" in value &&
-  "name" in value &&
-  "type" in value;
-
-/** 语句返回的值。节点显示名称，点开看它。 */
-function Rows({
-  columns,
-  rows,
-  graph,
-  open,
-}: {
-  columns: string[];
-  rows: unknown[][];
-  graph: GraphDetail;
-  open: (id: string) => unknown;
-}) {
-  const show = (value: unknown) => {
-    if (isNodeCell(value))
-      return (
-        <button
-          type="button"
-          className="bare node-name"
-          onClick={() =>
-            void attempt(async () =>
-              open((await read("graph.node", { graph: graph.id, node: value.key })).id),
-            )
-          }
-        >
-          <TypeDot type={graph.types.find(({ name }) => name === value.type)} />
-          {value.name}
-        </button>
-      );
-    if (value === null) return null;
-    return typeof value === "object" ? JSON.stringify(value) : String(value);
-  };
-  let line = 0;
-  return (
-    <div className="table query-rows">
-      <table>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column}>{column}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            line += 1;
-            return (
-              <tr key={line}>
-                {columns.map((column, index) => (
-                  <td key={column}>{show(row[index])}</td>
-                ))}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
   );
 }

@@ -227,7 +227,8 @@ export default function Canvas({
       return;
     }
     const fixed = cy.nodes().difference(loose) as NodeCollection;
-    // 新加入的从它连着的节点旁边长出来。
+    // 新加入的从它连着的节点旁边长出来，没有相连的排在已有的下方，不压在别的上面。
+    const box = fixed.boundingBox();
     loose.forEach((node, index) => {
       const near = node.neighborhood("node").intersection(fixed) as NodeCollection;
       const at = near.nonempty() ? near.first().position() : undefined;
@@ -235,6 +236,11 @@ export default function Canvas({
         node.position({
           x: at.x + 90 * Math.cos(index * 2.4),
           y: at.y + 90 * Math.sin(index * 2.4),
+        });
+      else if (fixed.nonempty())
+        node.position({
+          x: box.x1 + SIZE / 2 + (index % 6) * 2 * SIZE,
+          y: box.y2 + SIZE * (1 + 2 * Math.floor(index / 6)),
         });
     });
     cy.layout({

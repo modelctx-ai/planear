@@ -12,5 +12,15 @@ export const queryPath = (graph: string, query = "") =>
 export const queryFor = (nodes: GraphNode[]) =>
   `MATCH (n) WHERE n.key IN [${nodes.map(({ key }) => JSON.stringify(key)).join(", ")}] RETURN n`;
 
+/** 点一下左侧的类型、关系或属性时执行的语句，先看一小片。这几种写法服务端直接从数据库取，见 graph-slice.ts。 */
+const quoted = (name: string) => `\`${name.replaceAll("`", "``")}\``;
+const FEW = "LIMIT 25";
+export const nodesOf = (type?: string) =>
+  `MATCH (n${type ? `:${quoted(type)}` : ""}) RETURN n ${FEW}`;
+export const linksOf = (relation?: string) =>
+  `MATCH p=()-${relation ? `[:${quoted(relation)}]-` : "-"}>() RETURN p ${FEW}`;
+export const nodesWith = (field: string) =>
+  `MATCH (n) WHERE n.${quoted(field)} IS NOT NULL RETURN n, n.${quoted(field)} ${FEW}`;
+
 export const linkId = ({ from, relation, to }: Pick<GraphLink, "from" | "relation" | "to">) =>
   JSON.stringify([from, relation, to]);

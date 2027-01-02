@@ -210,8 +210,8 @@ test("Cypher 查询：放不下时注明，耗时太久会停下", async () => {
   await assert.rejects(agent.read("graph.query", { graph, query }), { code: "invalid_input" });
 });
 
-test("同一份图谱只载入一次，写入后才重新载入；载入时不挡住其他读取", async (t) => {
-  const { agent } = await supply();
+test("同一份图谱只载入一次，写入后只更新改动的；载入时不挡住其他读取", async (t) => {
+  const { w, agent } = await supply();
   const { Database } = await import("@relate/relate");
   const open = t.mock.method(Database, "open");
   const count = async () =>
@@ -223,9 +223,45 @@ test("同一份图谱只载入一次，写入后才重新载入；载入时不�
   assert.deepEqual(done, ["别的读取", "查询", "查询"]);
   await count();
   assert.equal(open.mock.callCount(), 1);
-  await agent.do("graph.apply", { graph, nodes: [{ key: "S9", type: "供应商" }] });
-  assert.deepEqual(await count(), [[7]]);
+
+  /** 引擎里的全部内容。更新过的须与重新载入的一样。 */
+  const everything = async () => {
+    const read = async (query: string) => (await agent.read("graph.query", { graph, query })).rows;
+    return [
+      await read("MATCH (n) RETURN labels(n) AS t, properties(n) AS p ORDER BY n.key"),
+      await read(
+        "MATCH (a)-[r]->(b) RETURN a.key AS f, type(r) AS t, b.key AS k, properties(r) AS p ORDER BY f, t, k",
+      ),
+    ];
+  };
+  const steps: (() => Promise<unknown>)[] = [
+    () => agent.do("graph.apply", { graph, nodes: [{ key: "S9", type: "供应商" }] }),
+    () =>
+      agent.do("graph.apply", {
+        graph,
+        nodes: [{ key: "P1", type: "产品", fields: { 尺寸: 11 } }],
+        links: [{ from: "S9", relation: "供应", to: "P2", fields: { 单价: 3 } }],
+      }),
+    // 内容没变，只有确认时间变了。
+    () => agent.do("graph.apply", { graph, nodes: [{ key: "P3" }] }),
+    () =>
+      agent.do("graph_link.delete", { graph, links: [{ from: "S2", relation: "供应", to: "P2" }] }),
+    () => agent.do("graph_node.merge", { graph, from: ["S9"], into: "S2" }),
+    () => agent.do("graph_node.delete", { graph, nodes: ["M1"] }),
+    () => agent.do("graph_node.restore", { graph, nodes: ["M1"] }),
+  ];
+  const patched = [];
+  for (const step of steps) {
+    w.clock += 1000;
+    await step();
+    patched.push(await everything());
+  }
+  assert.equal(open.mock.callCount(), 1);
+  // 改名后重新载入整份，内容应与一路更新过来的相同。
+  await agent.do("graph.define", { graph, types: [{ name: "供应商", rename: "厂商" }] });
+  const renamed = JSON.stringify(await everything());
   assert.equal(open.mock.callCount(), 2);
+  assert.equal(renamed.replaceAll("厂商", "供应商"), JSON.stringify(patched.at(-1)));
 });
 
 test("结果很多时只取到上限；自己写了 LIMIT 或有注释的照常执行", async () => {
@@ -239,14 +275,83 @@ test("结果很多时只取到上限；自己写了 LIMIT 或有注释的照常�
   assert.deepEqual(await rows("UNWIND range(1, 5) AS n RETURN n // 说明"), [5, false]);
 });
 
-test("取一片图谱：关系最多的在前，指定节点及其周围，略过已删除的", async () => {
+test("图谱页生成的语句直接从数据库取，结果与引擎执行的相同", async (t) => {
+  const { agent } = await supply();
+  await agent.do("graph.apply", {
+    graph,
+    nodes: [
+      { key: "P4", type: "零件", fields: { "单位`重": 2, 在售: true } },
+      { key: "P5", type: "零件" },
+    ],
+    links: [{ from: "S2", relation: "供应", to: "P5" }],
+  });
+  await agent.do("graph_node.delete", { graph, nodes: ["P5"] });
+  const { Database } = await import("@relate/relate");
+  const open = t.mock.method(Database, "open");
+  const query = async (text: string) => {
+    const { ms: _, ...result } = await agent.read("graph.query", { graph, query: text });
+    const sorted = (all: unknown[]) => all.map((one) => JSON.stringify(one)).sort();
+    return {
+      ...result,
+      nodes: sorted(result.nodes),
+      links: sorted(result.links),
+      rows: sorted(result.rows),
+    };
+  };
+  const statements = [
+    "MATCH (n) RETURN n LIMIT 25",
+    "MATCH (n:`零件`) RETURN n LIMIT 25",
+    "MATCH (n:供应商) RETURN n LIMIT 25",
+    "MATCH p=()-->() RETURN p LIMIT 25",
+    "MATCH p=()-[:`供应`]->() RETURN p LIMIT 25",
+    "MATCH (n) WHERE n.`评级` IS NOT NULL RETURN n, n.`评级` LIMIT 25",
+    "MATCH (n) WHERE n.`单位``重` IS NOT NULL RETURN n, n.`单位``重` LIMIT 25",
+    "MATCH (n) WHERE n.在售 IS NOT NULL RETURN n, n.在售 LIMIT 25",
+    'MATCH (n) WHERE n.key IN ["S1", "P5", "没有"] RETURN n',
+  ];
+  const direct = [];
+  for (const statement of statements) direct.push(await query(statement));
+  assert.equal(open.mock.callCount(), 0);
+  // 带注释的认不出，由引擎执行。
+  for (const [at, statement] of statements.entries())
+    assert.deepEqual(direct[at], await query(`${statement} // 引擎`), statement);
+  assert.equal(open.mock.callCount(), 1);
+  assert.equal((await query("MATCH (n:零件) RETURN n LIMIT 2")).records, 2);
+  // 没有定义的名称也交给引擎，由它提示。
+  assert.match((await query("MATCH (n:`没有`) RETURN n LIMIT 25")).warnings.join(), /没有/);
+});
+
+test("每次查询记下耗时和结果行数，出错的也在内", async () => {
+  const { agent } = await supply();
+  const query = (text: string) => agent.read("graph.query", { graph, query: text });
+  await query("MATCH (n) RETURN count(n) AS n");
+  await query("MATCH (n:零件) RETURN n LIMIT 25");
+  await rejects(query("MATCH (n RETURN n"), "invalid_input");
+  const log = await agent.read("graph.queries", { graph });
+  assert.deepEqual(
+    log.map(({ query, records, error }) => [query, records, error === null]),
+    [
+      ["MATCH (n RETURN n", 0, false],
+      ["MATCH (n:零件) RETURN n LIMIT 25", 3, true],
+      ["MATCH (n) RETURN count(n) AS n", 1, true],
+    ],
+  );
+  assert.ok(log[2] && log[2].loadMs > 0 && log[2].loadMs <= log[2].ms);
+  assert.equal(log[1]?.loadMs, 0);
+  const slowest = await agent.read("graph.queries", { graph, order: "slowest", limit: 2 });
+  assert.ok(slowest.length === 2 && Number(slowest[0]?.ms) >= Number(slowest[1]?.ms));
+});
+
+test("取一片图谱：各类型轮流取关系最多的，指定节点及其周围，略过已删除的", async () => {
   const { agent } = await supply();
   const view = async (input: object) => {
     const { nodes, links, truncated } = await agent.read("graph.view", { graph, ...input });
     return [nodes.map((n) => n.key).join(" "), links.length, truncated];
   };
-  assert.deepEqual(await view({}), ["P1 M1 P2 S1 S2 P3", 4, false]);
-  assert.deepEqual(await view({ limit: 3 }), ["P1 M1 P2", 2, true]);
+  assert.deepEqual(await view({}), ["P1 M1 S1 P2 S2 P3", 4, false]);
+  const few = await view({ limit: 2 });
+  assert.match(String(few[0]), /^P1 (M1|S1)$/);
+  assert.deepEqual(few.slice(1), [1, true]);
   assert.deepEqual(await view({ nodes: ["S1", "没有"] }), ["S1", 0, false]);
   assert.deepEqual(await view({ nodes: ["P1"], around: true }), ["P1 M1 S1", 2, false]);
   assert.deepEqual(await view({ nodes: ["P1"], around: true, limit: 2 }), ["P1 M1", 1, true]);

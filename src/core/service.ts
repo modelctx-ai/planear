@@ -176,7 +176,7 @@ export function createService({ db, now = () => new Date(), onCommit }: CoreOpti
         throw new Error(`${name} 须经 withEvents 或 withLinks 调用`);
       const args = parse(queries[name].input, input);
       // 图谱查询要算几秒，期间不占着唯一的连接。
-      const apart = isApart && (await queryGraph(db, args as QueryArgs<"graph.query">));
+      const apart = isApart && (await queryGraph(db, args as QueryArgs<"graph.query">, now()));
       return readOnly(db, async (connection) => {
         const me = await requireMember(connection, actor.memberId);
         const reader = readers[name as keyof typeof readers] as (

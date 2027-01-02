@@ -1,6 +1,6 @@
 /* 详情 */
 .detail {
-  min-height: calc(100dvh - 62px);
+  min-height: calc(100dvh - var(--strip) - 62px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
 }
@@ -755,7 +755,7 @@ section .delivery {
   display: flex;
   flex-direction: column;
   width: 156px;
-  max-height: calc(100dvh - 120px);
+  max-height: calc(100dvh - var(--strip) - 120px);
   margin: 20px 10px 0 -166px;
   overflow-y: auto;
   border-left: 1px solid var(--line);

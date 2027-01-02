@@ -19,6 +19,7 @@ import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { issueAt, issuePath } from "../lib/paths.ts";
 import { prepare } from "../lib/prepare.ts";
+import { goBack } from "../lib/returning.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { useKeys } from "../ui/keys.ts";
 import { showMenu } from "../ui/overlay.tsx";
@@ -26,7 +27,7 @@ import { Crumbs, PageHeader } from "../ui/page.tsx";
 import { type ActionId, isGone } from "./actions.tsx";
 import { copies } from "./copies.ts";
 import { groupMenu, openIssueMenu, perform } from "./menu.tsx";
-import { placeOf } from "./sequence.ts";
+import { usePlace } from "./sequence.ts";
 import { copyPrompt, startMenu } from "./start.tsx";
 
 /** 位置、上下条、复制，以及随状态变化的一个主按钮。 */
@@ -63,7 +64,7 @@ export function IssueHeader({ issue }: { issue: IssueDetail }) {
       }
       actions={
         <>
-          <Position id={issue.id} />
+          <Position issue={issue} />
           <span className="split-button">
             <button
               type="button"
@@ -98,10 +99,11 @@ export function IssueHeader({ issue }: { issue: IssueDetail }) {
 const COPIES: ActionId[] = ["copy-id", "copy-branch", "copy-title", "copy-markdown"];
 
 /** 从列表进入时，显示在其中的第几条。 */
-function Position({ id }: { id: string }) {
+function Position({ issue: { id, projectKey } }: { issue: IssueDetail }) {
   const [path] = useLocation();
+  const found = usePlace(id);
   // 收件箱里也显示详情，那里的上下条是消息。
-  const place = issueAt(path) ? placeOf(id) : null;
+  const place = issueAt(path) ? found : null;
   const go = (issue: { identifier: string } | undefined) => () => {
     // 替换而不是新增，返回时直接回到列表。
     if (issue) navigate(issuePath(issue), { replace: true });
@@ -111,7 +113,13 @@ function Position({ id }: { id: string }) {
     if (next) prepare(next);
   }, [next]);
   useKeys(
-    place ? { j: go(place.next), k: go(place.previous), Escape: () => window.history.back() } : {},
+    place
+      ? {
+          j: go(place.next),
+          k: go(place.previous),
+          Escape: () => goBack(`/project/${projectKey}/issues`),
+        }
+      : {},
   );
   if (!place || place.total < 2) return null;
   return (

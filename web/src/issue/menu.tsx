@@ -3,6 +3,7 @@ import { type ReactNode, useEffect } from "react";
 import type { Issue } from "../../../src/contract/index.ts";
 import { readCached } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
+import { issuePath } from "../lib/paths.ts";
 import { keyText, useKeys } from "../ui/keys.ts";
 import {
   type Anchor,
@@ -13,6 +14,7 @@ import {
   showMenu,
   toast,
 } from "../ui/overlay.tsx";
+import { openInTab } from "../ui/tab-menu.tsx";
 import {
   ACTIONS,
   type Action,
@@ -106,6 +108,7 @@ async function contextOf(issues: Issue[]): Promise<Context> {
 export const openIssueMenu = (targets: Targets, anchor?: Anchor, first: MenuItem[] = []) =>
   attempt(async () => {
     const issues = listOf(targets);
+    const only = issues.length === 1 && issues[0];
     const context = await contextOf(issues);
     const usable = (id: ActionId) => isAvailable(actionOf(id), issues, context);
     const items = LAYOUT.flatMap((entries, section) =>
@@ -124,7 +127,11 @@ export const openIssueMenu = (targets: Targets, anchor?: Anchor, first: MenuItem
           ? tr(`对 ${issues.length} 条任务操作`, `Actions for ${plural(issues.length, "issue")}`)
           : tr("更多操作", "More actions"),
       plain: true,
-      items: [...first, ...items],
+      items: [
+        ...first,
+        ...(only && location.pathname !== issuePath(only) ? openInTab(issuePath(only), -1) : []),
+        ...items,
+      ],
     });
   });
 

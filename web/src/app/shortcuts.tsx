@@ -27,6 +27,7 @@ const GROUPS: { name: string; at?: RegExp; lines: Line[] }[] = [
     lines: [
       [["j", "k"], tr("下移、上移", "Move down, up")],
       [["Enter"], tr("打开", "Open")],
+      [["mod+Enter"], tr("在新标签页打开", "Open in new tab")],
       [["Space"], tr("预览", "Preview")],
       [["x"], tr("选择", "Select")],
       [["shift+ArrowDown", "shift+ArrowUp"], tr("连续选择", "Extend selection")],
@@ -81,6 +82,14 @@ const GROUPS: { name: string; at?: RegExp; lines: Line[] }[] = [
       [["]"], tr("右侧栏", "Right sidebar")],
       [["mod+Enter"], tr("提交", "Submit")],
       [["mod+z"], tr("撤销", "Undo")],
+    ],
+  },
+  {
+    name: tr("标签页", "Tabs"),
+    lines: [
+      [["alt+n"], tr("新建标签页", "New tab")],
+      [["alt+w"], tr("关闭标签页", "Close tab")],
+      [["alt+[", "alt+]"], tr("上一个、下一个", "Previous, next")],
     ],
   },
   {

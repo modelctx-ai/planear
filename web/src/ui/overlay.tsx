@@ -28,7 +28,7 @@ export interface MenuItem {
   /** 展开下一层，不执行 run。 */
   menu?: (() => Menu | Promise<Menu>) | undefined;
   run?: () => void;
-  /** 在新标签页打开的地址。 */
+  /** 按住 ⌘ 选择时，在新的站内标签页打开的地址。 */
   href?: string;
 }
 /** 菜单贴着的位置：触发它的元素，或右键的点。 */

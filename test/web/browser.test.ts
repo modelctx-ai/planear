@@ -1095,14 +1095,12 @@ test("正文按 Markdown 显示，站内链接原地跳转，可在设置中改�
   assert.equal(await page.evaluate("navigator.clipboard.readText()"), "const a = 1;");
   await body.waitFor();
 
-  // 站内链接不整页刷新；⌘ 点击开新标签。
+  // 站内链接不整页刷新；⌘ 点击在后台开站内标签页。
   await page.evaluate("window.kept = 1");
-  const [modified] = await Promise.all([
-    context.waitForEvent("page"),
-    link("WEB-42").click({ modifiers: ["ControlOrMeta"] }),
-  ]);
-  await modified.waitForURL(`${app.url}/issues/WEB-42`);
-  await modified.close();
+  const tab = page.locator(".tab-name", { hasText: "WEB-42" });
+  await link("WEB-42").click({ modifiers: ["ControlOrMeta"] });
+  await tab.waitFor();
+  assert.equal(page.url(), issue);
   await link("高亮规范").click();
   await page.waitForURL(`${app.url}/document/${document.id}`);
   assert.equal(await page.evaluate("window.kept"), 1);
@@ -1110,9 +1108,10 @@ test("正文按 Markdown 显示，站内链接原地跳转，可在设置中改�
   await page.goto(`${app.url}/settings`);
   await page.getByRole("button", { name: "新标签页" }).click();
   await page.goto(issue);
-  const [opened] = await Promise.all([context.waitForEvent("page"), link("WEB-42").click()]);
-  await opened.waitForURL(`${app.url}/issues/WEB-42`);
-  assert.equal(page.url(), issue);
+  await link("WEB-42").click();
+  await page.waitForURL(`${app.url}/issues/WEB-42`);
+  assert.equal(await tab.count(), 2);
+  assert.equal(context.pages().length, 1);
 });
 
 test("Agent 写的站内地址显示名称，点开到对应的页面或文件", async (t) => {

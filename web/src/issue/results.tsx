@@ -6,9 +6,11 @@ import { plural, tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
 import { prepareSoon } from "../lib/prepare.ts";
 import { keepActive, lastActive } from "../lib/returning.ts";
+import { openTab } from "../lib/tabs.ts";
 import { isTouch } from "../ui/hold.ts";
 import { pointAt, useKeys } from "../ui/keys.ts";
 import { type Anchor, type MenuItem, openMenu as showMenu, toast } from "../ui/overlay.tsx";
+import { findShown } from "../ui/screen.ts";
 import { usePicked } from "../ui/selection.tsx";
 import { Board } from "./board.tsx";
 import { propertiesOf } from "./display.tsx";
@@ -205,6 +207,7 @@ export function Results({
     Space: (event) => active && peek(event),
     Escape: () => (peeking ? unpeek() : clear()),
     Enter: open,
+    "mod+Enter": () => active && openTab(issuePath(active), true),
     t: () => {
       const at = sections.find(({ items }) => items.some((issue) => issue.id === activeId));
       if (at && !board) fold(foldKey(at));
@@ -413,4 +416,4 @@ const Fold = ({
 );
 
 type RowProps = HTMLAttributes<HTMLDivElement>;
-const rowOf = (issue: Issue) => document.querySelector(`[data-issue="${issue.identifier}"]`);
+const rowOf = (issue: Issue) => findShown(`[data-issue="${issue.identifier}"]`);

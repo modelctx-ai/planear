@@ -17,7 +17,12 @@ const isMac = /Mac|iP(hone|ad)/.test(navigator.platform);
 export const MOD = isMac ? "⌘" : "Ctrl ";
 export const ALT = isMac ? "⌥" : "Alt ";
 
-const CODES: Record<string, string> = { Comma: ",", Period: "." };
+const CODES: Record<string, string> = {
+  Comma: ",",
+  Period: ".",
+  BracketLeft: "[",
+  BracketRight: "]",
+};
 /** 按键的名称，如 x、?、shift+d、alt+ArrowUp、mod+shift+m。mod 为 ⌘ 或 Ctrl。 */
 export function keyName(event: KeyboardEvent): string {
   const mod = event.metaKey || event.ctrlKey;

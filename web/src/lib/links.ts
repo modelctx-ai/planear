@@ -2,9 +2,9 @@ import type { Workspace } from "../../../src/contract/index.ts";
 import { queryClient, useRead } from "./api.ts";
 import { tr } from "./i18n.ts";
 
-/** 点正文里的站内链接时在哪里打开。外部链接总是新标签，⌘ 点击也总是新标签。 */
+/** 点正文里的站内链接时在哪个站内标签页打开。外部链接总在浏览器的新标签页打开。 */
 export const LINK_TARGETS = {
-  here: tr("当前页", "Same tab"),
+  here: tr("当前标签页", "Same tab"),
   tab: tr("新标签页", "New tab"),
 } as const;
 export type LinkTarget = keyof typeof LINK_TARGETS;

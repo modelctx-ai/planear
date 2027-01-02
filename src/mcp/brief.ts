@@ -99,6 +99,25 @@ const ROWS: Partial<Record<OperationName | QueryName, string[]>> = {
   "project_view.list": ["id", "name", "visibility", "owner"],
   "event.list": under("events", ["identifier", "type", "by", "at", "payload"]),
   "issue.history": ["type", "by", "at", "payload"],
+  // 节点之间用 key 相互指称，所在的图谱是查询时给出的，不逐条重复。
+  "graph.nodes": under("items", ["id", "key", "name", "type", "fields"]),
+  "graph.node": [
+    ...["id", "key", "name", "type", "graph.name", "fields", "body", "source", "confirmedAt"],
+    ...["degree", "version", "deletedAt", "mentions"],
+    ...under("links", ["direction", "relation", "node.key", "node.name", "node.type", "fields"]),
+  ],
+  "graph.query": [
+    ...under("nodes", ["key", "name", "type", "fields"]),
+    ...under("links", ["from", "relation", "to", "fields"]),
+    ...["columns", "rows", "truncated", "warnings"],
+  ],
+  "graph.problems": [
+    "counts",
+    ...under("items", ["kind", "nodes.key", "nodes.name", "fields", "relation", "confirmedAt"]),
+  ],
+  "graph.history": under("items", [
+    ...["action", "node.key", "node.name", "relation", "other.key", "changes", "by", "at"],
+  ]),
   "trace.calls": under("items", [
     ...["seq", "trace", "at", "ms", "chars"],
     ...under("steps", ["operation", "input", "select", "error", "skipped"]),

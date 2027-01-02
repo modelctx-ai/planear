@@ -1,5 +1,6 @@
 import type { InboxReason } from "../../../contract/index.ts";
 import { scan } from "../../../contract/scan.ts";
+import { followMerges, nodeIdsIn } from "../../read/graph.ts";
 import { topicOf, toTextSource } from "../../read/topic.ts";
 import type { IssueRow } from "../../refs.ts";
 import type { Row, Tx } from "../../tx.ts";
@@ -91,6 +92,7 @@ export async function publish(tx: Tx, publication: Publication) {
   };
 
   await replaceReferences(tx, source, current.identifiers);
+  await replaceNodeReferences(tx, source, after);
 
   if (assignment) await deliver(assignment.memberId, "assignment", seq, assignment.title);
 
@@ -196,6 +198,26 @@ async function replaceReferences(
     .insertInto("issue_reference")
     .values(
       [...issues].map((id) => ({ source_kind: source.kind, source_id: source.id, issue_id: id })),
+    )
+    .execute();
+}
+
+/** 整体重算该处正文引用的图谱节点。已合并的记到保留的节点上。 */
+async function replaceNodeReferences(tx: Tx, source: Source, texts: string[]) {
+  await tx.db
+    .deleteFrom("node_reference")
+    .where("source_kind", "=", source.kind)
+    .where("source_id", "=", source.id)
+    .execute();
+  const ids = nodeIdsIn(texts);
+  if (!ids.length) return;
+  const rows = await tx.db.selectFrom("graph_node").selectAll().where("id", "in", ids).execute();
+  const nodes = new Set((await followMerges(tx.db, rows)).map((node) => node.id));
+  if (!nodes.size) return;
+  await tx.db
+    .insertInto("node_reference")
+    .values(
+      [...nodes].map((id) => ({ source_kind: source.kind, source_id: source.id, node_id: id })),
     )
     .execute();
 }

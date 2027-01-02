@@ -1,4 +1,11 @@
-import { CircleHelp, FileText, MessageSquare, Newspaper, PackageCheck } from "lucide-react";
+import {
+  CircleHelp,
+  FileText,
+  MessageSquare,
+  Newspaper,
+  PackageCheck,
+  Waypoints,
+} from "lucide-react";
 import { navigate } from "wouter/use-browser-location";
 import type { SearchHit } from "../../../src/contract/index.ts";
 import { read } from "../lib/api.ts";
@@ -19,6 +26,8 @@ export const pathOf = (hit: SearchHit) => {
       return `/issue/${hit.issue?.identifier}#${hit.id}`;
     case "document":
       return `/document/${hit.id}`;
+    case "graph_node":
+      return `/node/${hit.id}`;
     case "discussion":
       return `${project}/discussions/${hit.id}`;
     case "discussion_comment":
@@ -34,6 +43,7 @@ export const iconOf = (hit: SearchHit) => {
   if (hit.kind === "question") return <CircleHelp className="muted" />;
   if (hit.kind === "delivery") return <PackageCheck className="muted" />;
   if (hit.kind === "document") return <FileText className="muted" />;
+  if (hit.kind === "graph_node") return <Waypoints className="muted" />;
   if (hit.kind === "project") return <span className="project-key">{hit.projectKey}</span>;
   if (hit.kind === "project_update") return <Newspaper className="muted" />;
   return <MessageSquare className="muted" />;
@@ -55,6 +65,7 @@ export const HIT_GROUPS = {
   },
   projects: { name: tr("项目", "Projects"), kinds: ["project", "project_update"] },
   documents: { name: tr("文档", "Documents"), kinds: ["document"] },
+  graphs: { name: tr("图谱", "Graphs"), kinds: ["graph_node"] },
   comments: {
     name: tr("讨论与评论", "Discussions and comments"),
     kinds: ["discussion", "discussion_comment", "comment"],

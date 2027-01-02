@@ -12,6 +12,7 @@ import { Authorize, Device } from "../pages/authorize.tsx";
 import { Discussions } from "../pages/discussions.tsx";
 import { DocumentPage, Documents } from "../pages/documents.tsx";
 import { Drafts } from "../pages/drafts.tsx";
+import { GraphPage, Graphs, NodePage } from "../pages/graphs.tsx";
 import { Home } from "../pages/home.tsx";
 import { InboxPage } from "../pages/inbox.tsx";
 import { IssuePage } from "../pages/issue.tsx";
@@ -216,6 +217,13 @@ function Workspace() {
             <Documents />
           </Route>
           <Route path="/document/:id">{({ id }) => <DocumentPage key={id} id={id} />}</Route>
+          <Route path="/graphs">
+            <Graphs />
+          </Route>
+          <Route path="/graph/:id/:tab?">
+            {({ id, tab }) => <GraphPage key={id} id={id} tab={tab} />}
+          </Route>
+          <Route path="/node/:id">{({ id }) => <NodePage key={id} id={id} />}</Route>
           <Route path="/settings">
             <WorkspaceSettings />
           </Route>

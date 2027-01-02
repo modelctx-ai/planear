@@ -13,6 +13,7 @@ export const SearchKind = z.enum([
   "discussion",
   "discussion_comment",
   "project_update",
+  "graph_node",
 ]);
 export type SearchKind = z.infer<typeof SearchKind>;
 
@@ -59,8 +60,8 @@ export const SearchHit = z.object({
     .string()
     .describe(
       tr(
-        "用对应的查询读原文，如 question.get、delivery.get",
-        "Read the original with the matching query, such as question.get or delivery.get",
+        "用对应的查询读原文，如 question.get、delivery.get、graph.node",
+        "Read the original with the matching query, such as question.get, delivery.get or graph.node",
       ),
     ),
   title: z
@@ -99,8 +100,8 @@ export type SearchHit = z.infer<typeof SearchHit>;
 export const searchQueries = {
   search: define(
     tr(
-      "在任务、提问与答复、交付、评论、文档、讨论、项目和项目动态中搜索，各词都须出现。提问和交付排在评论前，只有它们是正式结论。只查任务并要更多条件时用 issue.list",
-      "Search issues, questions and answers, deliveries, comments, documents, discussions, projects and project updates. Every word must match. Questions and deliveries come before comments, and only they are formal conclusions. Use issue.list for issues only with more conditions",
+      "在任务、提问与答复、交付、评论、文档、讨论、项目、项目动态和图谱节点中搜索，各词都须出现。提问和交付排在评论前，只有它们是正式结论。只查任务并要更多条件时用 issue.list",
+      "Search issues, questions and answers, deliveries, comments, documents, discussions, projects, project updates and graph nodes. Every word must match. Questions and deliveries come before comments, and only they are formal conclusions. Use issue.list for issues only with more conditions",
     ),
     z.object({
       query: text.max(200),

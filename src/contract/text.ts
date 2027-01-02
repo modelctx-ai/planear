@@ -25,6 +25,15 @@ export const TextSource = z.object({
 });
 export type TextSource = z.infer<typeof TextSource>;
 
+/** 一处正文连同所在的对象，除 source 外只有一项不为空。 */
+export const textReference = {
+  source: TextSource,
+  issue: IssueRef.nullable(),
+  discussion: DiscussionRef.nullable(),
+  document: DocumentRef.nullable(),
+  projectUpdate: ProjectUpdateRef.nullable(),
+};
+
 export const TextRevision = z.object({
   title: z.string().nullable(),
   body: z.string(),
@@ -151,14 +160,6 @@ export const textQueries = {
   "issue.references": define(
     tr("哪些正文引用了该 Issue", "List the texts that mention an issue"),
     z.object({ issue: IssueKey }),
-    z.array(
-      z.object({
-        source: TextSource,
-        issue: IssueRef.nullable(),
-        discussion: DiscussionRef.nullable(),
-        document: DocumentRef.nullable(),
-        projectUpdate: ProjectUpdateRef.nullable(),
-      }),
-    ),
+    z.array(z.object(textReference)),
   ),
 } as const satisfies Record<string, Definition>;

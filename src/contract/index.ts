@@ -20,6 +20,7 @@ export * from "./feed.ts";
 export * from "./file.ts";
 export * from "./filter.ts";
 export * from "./follow.ts";
+export * from "./graph.ts";
 export * from "./inbox.ts";
 export * from "./invite.ts";
 export * from "./issue.ts";

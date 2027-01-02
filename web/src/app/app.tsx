@@ -1,5 +1,5 @@
 import { useIsRestoring } from "@tanstack/react-query";
-import { Menu as MenuIcon } from "lucide-react";
+import { PanelLeft } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
@@ -24,7 +24,7 @@ import { hasOverlay } from "../ui/overlay.tsx";
 import { Overlays } from "../ui/overlays.tsx";
 import { Empty } from "../ui/page.tsx";
 import { useResize } from "../ui/resize.tsx";
-import { usePhone } from "../ui/screen.ts";
+import { isNarrow, usePhone } from "../ui/screen.ts";
 import { undoLast } from "../ui/undo.ts";
 import { BottomNav } from "./bottom-nav.tsx";
 import { commandKeys } from "./commands.tsx";
@@ -106,9 +106,19 @@ function Workspace() {
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [location]);
   const [hidden, setHidden] = useStored<true>("sidebar");
-  // 收件箱的列表占侧栏的位置。窄屏的导航盖在页面上，不收起。
-  const folded = (hidden === true || location === "/inbox") && !open;
+  // 收件箱的列表占侧栏的位置，默认收起，展开与否单独记。
+  const inInbox = location === "/inbox";
+  const [shownInInbox, setShownInInbox] = useStored<true>("inbox sidebar");
+  // 窄屏的导航盖在页面上，不收起。
+  const folded = (inInbox ? !shownInInbox : hidden === true) && !open;
   const [peeking, setPeeking] = useState(false);
+  const toggleSidebar = () => {
+    if (isNarrow()) return setOpen(!open);
+    setOpen(false);
+    setPeeking(false);
+    if (inInbox) setShownInInbox(folded ? true : null);
+    else setHidden(folded ? null : true);
+  };
   const { width, resizer } = useResize("sidebar width", { from: 200, to: 320, usual: 244 });
 
   const project = /^\/project\/([^/]+)/.exec(location)?.[1];
@@ -129,7 +139,7 @@ function Workspace() {
     "?": toggleShortcuts,
     "mod+/": toggleShortcuts,
     "/": () => navigate("/search"),
-    "[": () => setHidden(hidden ? null : true),
+    "[": toggleSidebar,
     "g s": () => navigate("/settings"),
     ...OPEN_KEYS,
   });
@@ -149,7 +159,7 @@ function Workspace() {
           (location.startsWith("/settings") ? (
             <SettingsNav />
           ) : (
-            <Sidebar folded={folded} fold={() => setHidden(folded ? null : true)} />
+            <Sidebar folded={folded} fold={toggleSidebar} />
           ))}
         {!folded && resizer}
       </div>
@@ -163,8 +173,8 @@ function Workspace() {
       <main ref={pane}>
         <Offline />
         <div className="nav-toggle">
-          <IconButton label={tr("导航", "Navigation")} onClick={() => setOpen(true)}>
-            <MenuIcon />
+          <IconButton label={tr("展开侧栏 [", "Expand sidebar [")} onClick={toggleSidebar}>
+            <PanelLeft />
           </IconButton>
         </div>
         <Routes />

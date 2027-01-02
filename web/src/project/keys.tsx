@@ -9,7 +9,7 @@ import { plural, tr } from "../lib/i18n.ts";
 import { Avatar } from "../ui/bits.tsx";
 import { isTouch } from "../ui/hold.ts";
 import { PriorityIcon, StateIcon } from "../ui/icons.tsx";
-import { keyText, useKeys } from "../ui/keys.ts";
+import { keyText, pointAt, useKeys } from "../ui/keys.ts";
 import {
   type Anchor,
   attempt,
@@ -184,7 +184,7 @@ export function useProjectKeys(order: Project[]) {
     ]
       .filter(Boolean)
       .join(" "),
-    onPointerMove: () => setId(project.id),
+    onPointerMove: () => pointAt(project.id !== active?.id, () => setId(project.id)),
     onContextMenu: (event: MouseEvent) => {
       if (event.shiftKey) return;
       event.preventDefault();

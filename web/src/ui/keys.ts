@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { hasOverlay } from "./overlay.tsx";
 
 const isTyping = (target: EventTarget | null) =>
@@ -55,6 +56,11 @@ export const keyText = (name: string) =>
         .replace(/(^|[^a-z])([a-z])$/i, (_, before, letter) => before + letter.toUpperCase()),
     )
     .join(" ");
+
+/**
+ * 指针指到的一行马上成为当前行。指针移动引起的更新 React 会推迟，紧接着按的快捷键就会作用于之前那行。
+ */
+export const pointAt = (moved: boolean, select: () => void) => moved && flushSync(select);
 
 /** 快捷键，名称见 keyName，或“g h”这样的两键组合。输入文字或有浮层时不响应。 */
 export function useKeys(keys: Record<string, (event: KeyboardEvent) => unknown>) {

@@ -1,12 +1,14 @@
 import { type CSSProperties, type PointerEvent, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import type { Project } from "../../../src/contract/index.ts";
+import type { OperationInput, Project } from "../../../src/contract/index.ts";
+import { write } from "../lib/api.ts";
 import { dateOf, shortDate } from "../lib/date.ts";
 import { REGION, tr } from "../lib/i18n.ts";
 import { StateIcon } from "../ui/icons.tsx";
 import { tint } from "../ui/object-icon.tsx";
+import { attempt } from "../ui/overlay.tsx";
 import { GroupTitle } from "./cells.tsx";
-import { type ProjectField, updateProject } from "./fields.tsx";
+import type { ProjectField } from "./fields.tsx";
 import { type Group, ratio } from "./query.ts";
 
 const DAY = 86_400_000;
@@ -170,7 +172,10 @@ interface Drag {
   to: number;
 }
 
-function Track({ project, axis }: { project: Project; axis: Axis }) {
+function Track({ project: listed, axis }: { project: Project; axis: Axis }) {
+  /** 刚保存的结果。列表刷新前用它，条才不会先跳回原处。 */
+  const [saved, setSaved] = useState<Project | null>(null);
+  const project = saved && saved.version > listed.version ? saved : listed;
   const box = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   /** 拖动中的两端。 */
@@ -206,25 +211,31 @@ function Track({ project, axis }: { project: Project; axis: Axis }) {
     else if (held.part === "to") setDraft({ ...held, to: Math.max(held.to + by, held.from) });
     else setDraft({ from: Math.min(held.origin, index), to: Math.max(held.origin, index) });
   };
+  const save = (change: Omit<OperationInput<"project.update">, "project" | "version">) =>
+    attempt(async () => {
+      const { id, version } = project;
+      setSaved((await write("project.update", { project: id, version, ...change })).project);
+    });
   const drop = async () => {
     const held = drag.current;
     drag.current = null;
     if (!held) return;
     if (held.part === "add") {
       const { from, to } = draft ?? held;
-      await updateProject(project, {
+      await save({
         startDate: axis.day(from),
         ...(draft && { targetDate: axis.day(to) }),
       });
     } else if (draft) {
-      await updateProject(project, {
+      await save({
         ...(held.part !== "to" && { startDate: axis.day(draft.from) }),
         ...((held.part === "to" || (held.part === "move" && project.targetDate)) && {
           targetDate: axis.day(draft.to),
         }),
       });
     }
-    setDraft(null);
+    // 已经开始拖下一次的不打断。
+    if (!drag.current) setDraft(null);
   };
   const cancel = () => {
     drag.current = null;

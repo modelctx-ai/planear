@@ -11,7 +11,7 @@ import { useSequence } from "../issue/sequence.ts";
 import { useIssues, useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
-import { useKeys } from "../ui/keys.ts";
+import { pointAt, useKeys } from "../ui/keys.ts";
 
 const SHOWN = 5;
 /** 处理完的在原位多留这么久，看得到结果。 */
@@ -124,7 +124,7 @@ function GroupSection({
             key={row.key}
             data-row={row.key}
             className={row.gone ? "gone" : undefined}
-            onPointerMove={row.gone ? undefined : () => onActive(row)}
+            onPointerMove={row.gone ? undefined : () => pointAt(!active, () => onActive(row))}
           >
             <IssueRow issue={row.issue} active={active} trailing={trailing?.(row.issue)} />
             {detail?.(row.issue, active)}

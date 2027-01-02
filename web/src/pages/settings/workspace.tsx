@@ -10,9 +10,14 @@ import { Failed, Page } from "../../ui/page.tsx";
 
 export function WorkspaceSettings() {
   const { data: workspace, error } = useRead("workspace.get", {});
+  const { data: projects = [] } = useRead("project.list", {});
   const [theme, setTheme] = useState(currentTheme);
   const [target, setTarget] = useState(linkTarget);
   if (!workspace) return <Failed error={error} />;
+  const feedback = workspace.feedbackProject ?? "";
+  // 还没有去处，或它已归档而不在列表里。
+  const collecting = projects.some((p) => p.key === feedback);
+  const firstUse = tr("首次反馈时新建", "New project on first use");
   return (
     <Page title={tr("工作空间", "Workspace")}>
       <div className="card">
@@ -54,6 +59,17 @@ export function WorkspaceSettings() {
             void attempt(() =>
               write("workspace.update", { archiveMonths: months ? Number(months) : null }),
             )
+          }
+        />
+        <Choice
+          label={tr("Agent 对 Signal 的反馈存到", "Store agents' feedback on Signal in")}
+          value={feedback}
+          options={[
+            ...(collecting ? [] : [[feedback, feedback || firstUse] as [string, string]]),
+            ...projects.map((p): [string, string] => [p.key, p.name]),
+          ]}
+          onChange={(feedbackProject) =>
+            void attempt(() => write("workspace.update", { feedbackProject }))
           }
         />
         <Switch

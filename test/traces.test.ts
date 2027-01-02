@@ -277,3 +277,39 @@ test("过期的记录清理掉，会话随之删除", async (t) => {
   assert.deepEqual(left, [{ session_key: "both" }]);
   assert.equal((await world.db.selectFrom("trace_step").selectAll().execute()).length, 1);
 });
+
+test("反馈带上本会话刚做的事和出错，不含别的会话", async (t) => {
+  const { connect, service } = await start(t);
+  const { call } = await connect("codex", "s1");
+  const other = await connect("codex", "s2");
+  await other.call("signal_read", { calls: [{ operation: "team.list" }] });
+  await call("signal_read", {
+    calls: [{ operation: "issue.get", input: { issue: "WEB-999" } }],
+  });
+  for (let i = 0; i < 6; i++) await call("signal_read", { calls: [{ operation: "label.list" }] });
+  await call("signal_read", { calls: [{ operation: "issue.get", input: { issue: "WEB-43" } }] });
+  const result = await call("signal_write", {
+    calls: [
+      { operation: "feedback.submit", input: { problem: "找不到任务", suggestion: "给出相近的" } },
+    ],
+  });
+  const body = result.structuredContent as { results: [{ issue: object; similar: [] }] };
+  assert.partialDeepStrictEqual(body.results[0], {
+    issue: { identifier: "FB-1", title: "找不到任务", reports: 1 },
+    similar: [],
+  });
+  const { data } = await service.query(lead, "issue.get", { issue: "FB-1" });
+  const [one] = data.feedback;
+  assert.equal(one?.client, "codex 1.2");
+  assert.deepEqual(
+    one?.calls.map((step) => [step.operation, step.issue, step.error?.split(":")[0] ?? null]),
+    [
+      ["issue.get", null, "not_found"],
+      ...Array(4).fill(["label.list", null, null]),
+      ["issue.get", "WEB-43", null],
+    ],
+  );
+  assert.equal(one?.calls.at(-1)?.input, '{"issue":"WEB-43"}');
+  const calls = await service.query(lead, "trace.calls", { trace: one?.trace ?? "" });
+  assert.ok(calls.data.items.length >= 8);
+});

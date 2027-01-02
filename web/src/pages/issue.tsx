@@ -8,6 +8,7 @@ import { AttachButton, uploadAll } from "../common/uploads.tsx";
 import { commit } from "../issue/change.ts";
 import { useCreateDefaults } from "../issue/create.tsx";
 import { DeliveryCard } from "../issue/delivery.tsx";
+import { FeedbackList } from "../issue/feedback.tsx";
 import { IssueHeader } from "../issue/header.tsx";
 import { useIssueKeys } from "../issue/menu.tsx";
 import { Properties } from "../issue/properties.tsx";
@@ -160,6 +161,7 @@ function Detail({ issue }: { issue: IssueDetail }) {
               )}
             </div>
           )}
+          <FeedbackList issue={issue} />
           {settledQuestions.length > 0 && <h2>{tr("提问", "Questions")}</h2>}
           {settledQuestions.map((q) => (
             <QuestionCard key={q.id} question={q} />

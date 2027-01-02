@@ -12,9 +12,16 @@ import type { Db } from "../../db/open.ts";
 import type { Database } from "../../db/schema.ts";
 import { compileFilter, type Viewer } from "./compile.ts";
 
-const DEFAULT_SORT: Sort[] = [
-  { field: "priority", direction: "desc" },
-  { field: "updated", direction: "desc" },
+/** 反馈次数，含被标为与它重复的。一条任务与它的重复不会有第二层。 */
+export const reportsOf = sql<number>`((select count(*) from feedback where feedback.issue_id = issue.id)
+  + (select count(*) from feedback join issue copy on copy.id = feedback.issue_id
+    where copy.duplicate_of_id = issue.id))`;
+
+/** 反馈次数多的排在同级前面，普通任务都为 0。 */
+const defaultKeys = (): Key[] => [
+  ...fieldKeys({ field: "priority", direction: "desc" }),
+  { expression: reportsOf, direction: "desc" },
+  ...fieldKeys({ field: "updated", direction: "desc" }),
 ];
 
 interface Key {
@@ -24,7 +31,7 @@ interface Key {
 
 /** 排序键都不为空，末尾以内部 ID 固定次序。 */
 function sortKeys(sort: Sort[] | undefined): Key[] {
-  const keys = (sort?.length ? sort : DEFAULT_SORT).flatMap(fieldKeys);
+  const keys = sort?.length ? sort.flatMap(fieldKeys) : defaultKeys();
   return [...keys, { expression: sql`issue.id`, direction: "asc" }];
 }
 
@@ -65,7 +72,7 @@ function fieldKeys({ field, direction }: Sort): Key[] {
   }
 }
 
-/** 加上稳定排序。默认优先级高的在前，同级按最近活动倒序。 */
+/** 加上稳定排序。默认优先级高的在前，同级按反馈次数，再按最近活动倒序。 */
 export function orderIssues<O>(
   query: SelectQueryBuilder<Database, "issue", O>,
   sort?: Sort[],

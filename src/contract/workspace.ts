@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Definition, define, text } from "./define.ts";
+import { type Definition, define, ProjectKey, text } from "./define.ts";
 import { tr } from "./locale.ts";
 import { Guidance, Timestamp } from "./types.ts";
 
@@ -30,14 +30,23 @@ export const Workspace = z.object({
     ),
   ),
   guidance: Guidance,
+  feedbackProject: z
+    .string()
+    .nullable()
+    .describe(
+      tr(
+        "feedback.submit 存到哪个项目，短码。为空时第一次提交会新建一个",
+        "Key of the project that feedback.submit writes to. When null, the first submission creates one",
+      ),
+    ),
 });
 export type Workspace = z.infer<typeof Workspace>;
 
 export const workspaceOperations = {
   "workspace.update": define(
     tr(
-      "修改工作空间名称、时区、自动归档的时间、自动清理，或给 Agent 的说明。自动清理和说明只有人能修改",
-      "Change the workspace name, time zone, how soon closed work is archived, automatic cleanup, or the guidance for agents. Only a human can change cleanup and the guidance",
+      "修改工作空间名称、时区、自动归档的时间、自动清理、给 Agent 的说明，或反馈存到哪个项目。后三项只有人能修改",
+      "Change the workspace name, time zone, how soon closed work is archived, automatic cleanup, the guidance for agents, or the project for feedback. Only a human can change the last three",
     ),
     z.object({
       name: text.optional(),
@@ -53,6 +62,12 @@ export const workspaceOperations = {
           ),
         ),
       guidance: Guidance.optional(),
+      feedbackProject: ProjectKey.optional().describe(
+        tr(
+          "Agent 对 Signal 的反馈存到哪个项目。只有人能修改",
+          "Project that collects agents' feedback on Signal. Only a human can change it",
+        ),
+      ),
     }),
     z.object({ workspace: Workspace }),
   ),

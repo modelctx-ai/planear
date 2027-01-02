@@ -9,6 +9,7 @@ import { documentOperations, documentQueries } from "./document.ts";
 import { draftOperations, draftQueries } from "./draft.ts";
 import { favoriteOperations, favoriteQueries } from "./favorite.ts";
 import { feedQueries } from "./feed.ts";
+import { feedbackOperations } from "./feedback.ts";
 import { fileOperations, fileQueries } from "./file.ts";
 import { followOperations, followQueries } from "./follow.ts";
 import { graphOperations, graphQueries } from "./graph.ts";
@@ -52,6 +53,7 @@ export const operations = {
   ...questionOperations,
   ...deliveryOperations,
   ...commentOperations,
+  ...feedbackOperations,
   ...reactionOperations,
   ...textOperations,
   ...templateOperations,

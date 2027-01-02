@@ -1367,3 +1367,31 @@ test("自动清理：在设置里开启，已删除的项目写明清除日期�
   await until(page, `!document.querySelector('.browse-main a[href="/project/API"]')`);
   assert.equal((await world.issue("API-7")).deletedAt, null);
 });
+
+test("产品反馈：列表显示次数，详情列出各次报告，设置里改去处", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const say = (session: string, suggestion: string) =>
+    world.as(session).do("feedback.submit", { problem: "筛选写法难猜", suggestion });
+  await say("codex/a", "给例子");
+  await page.goto(`${app.url}/issues/FB-1`);
+  await page.getByText("给例子").waitFor();
+  assert.equal(await page.locator("[data-feedback]").count(), 0);
+  await say("codex/b", "允许简写");
+  await page.goto(`${app.url}/project/FB/issues`);
+  await page.getByRole("img", { name: "2 个会话反馈过" }).waitFor();
+  await page.goto(`${app.url}/issues/FB-1`);
+  await page.locator("[data-feedback]").getByText("允许简写").waitFor();
+  assert.equal(await page.locator("[data-feedback]").count(), 2);
+
+  await page.goto(`${app.url}/settings`);
+  const target = page.getByLabel("Agent 对 Signal 的反馈存到");
+  const shows = (key: string) =>
+    until(page, `[...document.querySelectorAll("select")].some((s) => s.value === "${key}")`);
+  // 先显示上次读到的，再换成最新的。
+  await shows("FB");
+  await target.selectOption("WEB");
+  await shows("WEB");
+  await page.reload();
+  await shows("WEB");
+  assert.equal((await world.as("lead").read("workspace.get", {})).feedbackProject, "WEB");
+});

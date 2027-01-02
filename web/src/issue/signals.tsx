@@ -1,4 +1,4 @@
-import { Ban, CircleHelp, Hourglass } from "lucide-react";
+import { Ban, CircleHelp, Hourglass, MessageSquareWarning } from "lucide-react";
 import { Link } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import type { Blocker, Issue } from "../../../src/contract/index.ts";
@@ -28,6 +28,7 @@ export function Signals({ issue }: { issue: Issue }) {
           ))}
         </span>
       )}
+      {issue.reports !== null && issue.reports > 1 && <Reports count={issue.reports} />}
       {issue.blockedBy.length > 0 && <BlockedBy blockers={issue.blockedBy} />}
       {issue.stalled && (
         <span
@@ -40,6 +41,15 @@ export function Signals({ issue }: { issue: Issue }) {
         </span>
       )}
     </>
+  );
+}
+
+function Reports({ count }: { count: number }) {
+  const name = tr(`${count} 个会话反馈过`, `Reported by ${count} sessions`);
+  return (
+    <span className="signal plain" role="img" aria-label={name} title={name}>
+      <MessageSquareWarning /> {count}
+    </span>
   );
 }
 

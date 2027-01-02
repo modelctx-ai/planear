@@ -279,6 +279,7 @@ async function eraseIssues(tx: Tx, ids: string[]) {
   await erase(tx, "issue_relation", "related_id", ids);
   for (const table of [
     "comment",
+    "feedback",
     "question",
     "delivery",
     "claim",
@@ -336,6 +337,11 @@ async function eraseProject(tx: Tx, id: string) {
     "issue_alias",
   ] as const)
     await erase(tx, table, "project_id", [id]);
+  await tx.db
+    .updateTable("workspace")
+    .set({ feedback_project_id: null })
+    .where("feedback_project_id", "=", id)
+    .execute();
   await leaveViews(tx, id);
   await erase(tx, "project", "id", [id]);
 }

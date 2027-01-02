@@ -46,7 +46,7 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
         icon: <PhaseIcon phase={key} />,
       }));
     case "status":
-      return (await read("project.list", {})).flatMap((p) =>
+      return (await readCached("project.list", {})).flatMap((p) =>
         p.statuses.map((s) => ({
           key: s.id,
           label: `${p.key} ${s.name}`,
@@ -65,15 +65,15 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
         ...ESTIMATES.map((points) => ({ key: String(points), label: pointsName(points) })),
       ];
     case "project":
-      return (await read("project.list", {})).map((p) => ({
+      return (await readCached("project.list", {})).map((p) => ({
         key: p.id,
         label: `${p.key} ${p.name}`,
       }));
     case "team":
-      return (await read("team.list", {})).map((t) => ({ key: t.id, label: t.name }));
+      return (await readCached("team.list", {})).map((t) => ({ key: t.id, label: t.name }));
     case "cycle": {
-      const teams = await read("team.list", {});
-      const cycles = await Promise.all(teams.map((t) => read("cycle.list", { team: t.id })));
+      const teams = await readCached("team.list", {});
+      const cycles = await Promise.all(teams.map((t) => readCached("cycle.list", { team: t.id })));
       return [
         { key: "current", label: tr("当前周期", "Current cycle") },
         { key: "empty", label: tr("无周期", "No cycle"), condition: { field, op: "empty" } },
@@ -85,13 +85,13 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
     case "milestone":
       return [
         { key: "empty", label: tr("无里程碑", "No milestone"), condition: { field, op: "empty" } },
-        ...(await read("project.list", {})).flatMap((p) =>
+        ...(await readCached("project.list", {})).flatMap((p) =>
           p.milestones.map((m) => ({ key: m.id, label: `${p.key} ${m.name}` })),
         ),
       ];
     case "project_label":
     case "label": {
-      const labels = await read("label.list", {});
+      const labels = await readCached("label.list", {});
       const options: Option[] = labels.map((l) => ({
         key: l.id,
         label: l.group ? `${l.group.name} / ${l.name}` : l.name,
@@ -144,7 +144,7 @@ async function optionsOf(field: Pick, chosen: string[]): Promise<Option[]> {
         condition: { field, op: "is", value },
       }));
     default: {
-      const members = await read("member.list", {});
+      const members = await readCached("member.list", {});
       const nobody: Option[] =
         field === "assignee"
           ? [

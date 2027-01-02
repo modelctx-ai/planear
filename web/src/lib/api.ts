@@ -143,7 +143,8 @@ export function forget() {
   void kept.removeClient();
 }
 
-/** 页面上已有且没有过时的直接用，否则读取。 */
+const OPENED = Date.now();
+/** 页面上已有且没有过时的直接用，否则读取。上次打开时存下的不算。菜单的选项用它，打开时不必等。 */
 export const readCached = <N extends QueryName>(
   name: N,
   input: QueryInput<N>,
@@ -151,7 +152,7 @@ export const readCached = <N extends QueryName>(
   queryClient.fetchQuery({
     queryKey: [name, input],
     queryFn: () => read(name, input),
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: ({ state }) => (state.dataUpdatedAt < OPENED ? 0 : Number.POSITIVE_INFINITY),
   });
 
 /** enabled 为假时不请求。 */

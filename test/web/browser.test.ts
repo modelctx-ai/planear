@@ -180,7 +180,7 @@ test("筛选、保存视图，再次打开结果相同", async (t) => {
 
   await page.getByRole("button", { name: "存为视图" }).click();
   // 名称按条件先填好。
-  assert.equal(await page.getByLabel("名称").inputValue(), "领域 / 搜索");
+  await until(page, `document.querySelector(".save-view [name=name]").value === "领域 / 搜索"`);
   await page.getByLabel("名称").fill("跨项目搜索");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByRole("heading", { name: "跨项目搜索" }).waitFor();

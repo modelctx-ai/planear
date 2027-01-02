@@ -8,6 +8,7 @@ import { PhaseIcon } from "../ui/icons.tsx";
 import { keyText, useKeys } from "../ui/keys.ts";
 import { ObjectIcon } from "../ui/object-icon.tsx";
 import { attempt } from "../ui/overlay.tsx";
+import { findShown } from "../ui/screen.ts";
 
 type Target = Pick<Favorite, "kind" | "id">;
 
@@ -29,7 +30,7 @@ export function FavoriteButton({
   const favorite = Boolean(data?.some((f) => f.kind === kind && f.id === id));
   const toggle = () => id && void attempt(() => setFavorite({ kind, id }, !favorite));
   // 列表中有当前任务时，按键收藏的是那条任务。
-  const press = () => (document.querySelector("[data-issue].active") ? false : toggle());
+  const press = () => (findShown("[data-issue].active") ? false : toggle());
   useKeys(row ? {} : { "alt+f": press });
   const name = favorite ? tr("取消收藏", "Remove from favorites") : tr("收藏", "Favorite");
   return (

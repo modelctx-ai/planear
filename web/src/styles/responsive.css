@@ -86,7 +86,7 @@ main {
 }
 /* 侧栏收起后，页头左侧留出展开按钮 */
 @media (min-width: 821px) {
-  .nav.folded ~ main {
+  .nav.folded ~ .panes main {
     .nav-toggle {
       display: block;
     }
@@ -302,6 +302,9 @@ main {
 }
 /* 没有输入框的菜单从底部升起，有输入框的会被软键盘挡住，仍贴着触发处 */
 @media (max-width: 560px) {
+  :root {
+    --strip: 0px;
+  }
   .menu.anchored.plain {
     inset: auto 8px 8px !important;
     width: auto;
@@ -333,7 +336,7 @@ main {
   .topic-tools {
     padding-left: var(--gutter);
   }
-  main {
+  .panes {
     grid-row: 1;
   }
   .bottom-nav {
@@ -379,7 +382,10 @@ main {
     height: 20px;
   }
   /* 输入文字或看收件箱里的详情时让出位置 */
-  .shell:has(main :is(textarea, input:not([type="checkbox"], [type="radio"])):focus, .split.chosen)
+  .shell:has(
+      main :is(textarea, input:not([type="checkbox"], [type="radio"])):focus,
+      main:not([style*="display: none"]) .split.chosen
+    )
     .bottom-nav {
     display: none;
   }

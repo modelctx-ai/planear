@@ -88,6 +88,8 @@
   --gutter: 16px;
   /* 页头一栏的高度，吸顶的组名接在它下面。 */
   --bar: 43px;
+  /* 标签栏比主面板原来的上边距多占的高度。手机上没有标签栏。 */
+  --strip: 32px;
   font:
     13px / 1.5 "Inter Variable",
     Inter,

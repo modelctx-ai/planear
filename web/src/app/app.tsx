@@ -1,7 +1,6 @@
 import { useIsRestoring } from "@tanstack/react-query";
-import { PanelLeft } from "lucide-react";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { useLocation } from "wouter";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { Router, useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import {
   forget,
@@ -9,15 +8,13 @@ import {
   SIGNED_IN,
   Unauthenticated,
   useLiveRefresh,
-  useOffline,
   useQuery,
 } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
-import { useScrollMemory } from "../lib/returning.ts";
 import { useStored } from "../lib/stored.ts";
+import { tabLocation } from "../lib/tabs.ts";
 import { Authorize, Device } from "../pages/authorize.tsx";
 import { Join, Login, Reset } from "../pages/login.tsx";
-import { IconButton } from "../ui/controls.tsx";
 import { listenForHolds } from "../ui/hold.ts";
 import { useKeys } from "../ui/keys.ts";
 import { hasOverlay } from "../ui/overlay.tsx";
@@ -31,9 +28,9 @@ import { commandKeys } from "./commands.tsx";
 import { OPEN_KEYS } from "./open.tsx";
 import { openPalette } from "./palette.tsx";
 import { prepareLinks } from "./prepare.tsx";
-import { Routes } from "./routes.tsx";
 import { toggleShortcuts } from "./shortcuts.tsx";
 import { Rail, SettingsNav, Sidebar } from "./sidebar.tsx";
+import { TAB_KEYS, Tabs, useTabClicks } from "./tabs.tsx";
 
 export function App() {
   const [before, setBefore] = useStored<true>("signed in");
@@ -78,7 +75,9 @@ export function App() {
       ) : signedIn && location === "/device" ? (
         <Device />
       ) : signedIn ? (
-        <Workspace />
+        <Router hook={activeLocation}>
+          <Workspace />
+        </Router>
       ) : (
         <Login />
       )}
@@ -87,22 +86,16 @@ export function App() {
   );
 }
 
-/** 断线时提示，恢复后自动消失。 */
-const Offline = () =>
-  useOffline() && (
-    <p className="offline" role="status">
-      {tr("连接已断开，正在重试", "Connection lost. Retrying")}
-    </p>
-  );
+/** 侧栏等跟随当前标签页。 */
+const activeLocation = tabLocation(null);
 
 function Workspace() {
   useLiveRefresh();
   useEffect(listenForHolds, []);
   useEffect(prepareLinks, []);
+  useTabClicks();
   const [location] = useLocation();
-  const pane = useRef<HTMLElement>(null);
   const phone = usePhone();
-  useScrollMemory(pane, location);
   const [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [location]);
   const [hidden, setHidden] = useStored<true>("sidebar");
@@ -119,6 +112,10 @@ function Workspace() {
     if (inInbox) setShownInInbox(folded ? true : null);
     else setHidden(folded ? null : true);
   };
+  // 各标签页的页面不随侧栏重新渲染。
+  const latest = useRef(toggleSidebar);
+  latest.current = toggleSidebar;
+  const unfold = useCallback(() => latest.current(), []);
   const { width, resizer } = useResize("sidebar width", { from: 200, to: 320, usual: 244 });
 
   const project = /^\/project\/([^/]+)/.exec(location)?.[1];
@@ -142,6 +139,7 @@ function Workspace() {
     "[": toggleSidebar,
     "g s": () => navigate("/settings"),
     ...OPEN_KEYS,
+    ...TAB_KEYS,
   });
 
   return (
@@ -170,15 +168,7 @@ function Workspace() {
         onClick={() => setOpen(false)}
       />
       {phone && <BottomNav more={() => setOpen(true)} />}
-      <main ref={pane}>
-        <Offline />
-        <div className="nav-toggle">
-          <IconButton label={tr("展开侧栏 [", "Expand sidebar [")} onClick={toggleSidebar}>
-            <PanelLeft />
-          </IconButton>
-        </div>
-        <Routes />
-      </main>
+      <Tabs toggleSidebar={unfold} />
     </div>
   );
 }

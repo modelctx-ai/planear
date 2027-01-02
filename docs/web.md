@@ -41,6 +41,19 @@ web/src/
 
 `node test/web/speed.ts` 在 300ms 延迟下依次点开各页，打印每页多久显示完。
 
+## 标签页
+
+规则见[站内标签页](ui/tabs.md)。地址栏总是当前标签页的地址，其余的记在 `lib/tabs.ts`，存在 sessionStorage；每条浏览记录写着它属于哪个标签页。页面照常用 `navigate` 和 `Link`，不必知道自己在哪个标签页。
+
+`app/tabs.tsx` 把每个看过的标签页放在各自的 `<main>` 和 `Router` 里，切走的用 React 的 `Activity` 隐藏：DOM 和状态保留，`useEffect` 停下，切回来时重新执行。写页面时因此要注意：
+
+- 隐藏的页面仍在文档里，按选择器找元素用 `ui/screen.ts` 的 `findShown`，不直接用 `document.querySelector`。
+- 模块级的「当前列表」之类要每个标签页一份，用 `lib/tabs.ts` 的 `perTab` 和 `TabId`。
+- 渲染时取地址用 wouter 的 `useLocation`、`useSearch`，不读 `window.location`。
+- 返回用 `lib/returning.ts` 的 `goBack`，不用 `history.back()`，否则可能退到别的标签页。
+
+新的页面类型在 `app/tab-name.tsx` 里给出标签的图标和名称。
+
 ## 窄屏
 
 主区不足 820px 时，任务和项目的属性移到标题之后，未答复的提问和待验收的交付排在属性之前。手机上表格只留状态、健康度和目标日期等看进度要用的列，其余在详情里看；收件箱和讨论先列出条目，点开后占满一屏。
@@ -88,7 +101,7 @@ Windows 和 Linux 上 `⌘` 为 Ctrl，`⌥` 为 Alt。按键名称写作 `mod+s
 | 图表 | mermaid，正文里有图时才加载，画成图片显示，语法有误时显示原文 |
 | 图谱画面 | cytoscape、cytoscape-fcose，打开图谱时才加载 |
 
-任务编号和 `@成员` 自动变成链接，识别规则与服务端的 `src/contract/scan.ts` 一致。指向本站页面的地址不整页刷新，直接粘贴的网址显示所指对象的名称。Agent 照 MCP 写的 `document://<ID>`、`issue://WEB-42`，和只写出的 ID，如 `fil_…`、`doc_…`，同样指到对应的页面或文件并显示名称，单独放在行内代码里的也一样；前面已写了《标题》的，标题本身成为链接。识别规则见 `src/contract/inner-links.ts`。点站内链接在当前页还是新标签页打开，在设置的工作空间页选择，只影响本浏览器；外部链接总是新标签页。
+任务编号和 `@成员` 自动变成链接，识别规则与服务端的 `src/contract/scan.ts` 一致。指向本站页面的地址不整页刷新，直接粘贴的网址显示所指对象的名称。Agent 照 MCP 写的 `document://<ID>`、`issue://WEB-42`，和只写出的 ID，如 `fil_…`、`doc_…`，同样指到对应的页面或文件并显示名称，单独放在行内代码里的也一样；前面已写了《标题》的，标题本身成为链接。识别规则见 `src/contract/inner-links.ts`。点站内链接在当前标签页还是新的[站内标签页](#标签页)打开，在设置的工作空间页选择，只影响本浏览器；外部链接总在浏览器的新标签页打开。
 
 直接粘贴的 GitHub、GitLab、Linear、Notion 等网址显示为图标、类型、编号和标题，如 `issue: #23 标题`；另写了链接文字的原样显示，只加图标。剪贴板里带着标题的链接，粘贴时写成 `[标题](网址)`，见 `common/pasted.ts`。各处的外部链接都用 `common/links.tsx`，识别范围和标题来源见[仓库与链接契约](design/links.md)。网址后紧跟的中文标点不算在网址内。
 

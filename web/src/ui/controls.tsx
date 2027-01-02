@@ -130,7 +130,7 @@ export function Segments<K extends string>({
   value,
   onChange,
 }: {
-  options: Record<K, readonly [name: string, icon: ReactNode]>;
+  options: Partial<Record<K, readonly [name: string, icon: ReactNode]>>;
   value: K;
   onChange: (value: K) => void;
 }) {
@@ -138,7 +138,7 @@ export function Segments<K extends string>({
     <div className="segments">
       {(Object.keys(options) as K[]).map((key) => (
         <button key={key} type="button" aria-pressed={key === value} onClick={() => onChange(key)}>
-          {options[key][1]} {options[key][0]}
+          {options[key]?.[1]} {options[key]?.[0]}
         </button>
       ))}
     </div>

@@ -165,6 +165,20 @@ export const GraphChange = z.object({
 });
 export type GraphChange = z.infer<typeof GraphChange>;
 
+export const GraphQueryRecord = z.object({
+  seq: z.number().int(),
+  query: z.string(),
+  records: z.number().int(),
+  ms: z.number().int(),
+  loadMs: z
+    .number()
+    .int()
+    .describe(tr("其中等待载入图谱的毫秒数", "Milliseconds of it spent loading the graph")),
+  error: z.string().nullable(),
+  at: Timestamp,
+});
+export type GraphQueryRecord = z.infer<typeof GraphQueryRecord>;
+
 const typeInput = z.object({
   name: Name,
   rename: Name.optional(),
@@ -509,8 +523,8 @@ export const graphQueries = {
 
   "graph.view": define(
     tr(
-      "取一片图谱：关系最多的节点，或指定的节点及其直接相连的。不用写语句，图谱很大时也快",
-      "Get part of a graph: the most linked nodes, or given nodes and their direct neighbours. Needs no statement and stays fast on large graphs",
+      "取一片图谱：各类型中关系最多的节点和与它们相连的，或指定的节点及其直接相连的。不用写语句，图谱很大时也快",
+      "Get part of a graph: the most linked nodes of each type with some neighbours, or given nodes and their direct neighbours. Needs no statement and stays fast on large graphs",
     ),
     z.object({
       graph: GraphKey,
@@ -518,8 +532,8 @@ export const graphQueries = {
         .optional()
         .describe(
           tr(
-            "省略时取关系最多的。找不到或已删除的略过",
-            "The most linked ones when omitted. Missing or deleted ones are skipped",
+            "省略时各类型都取一些。找不到或已删除的略过",
+            "Some of each type when omitted. Missing or deleted ones are skipped",
           ),
         ),
       around: z
@@ -576,6 +590,8 @@ export const graphQueries = {
             "Values by column. Empty when the result has only nodes and links",
           ),
         ),
+      records: z.number().int().describe(tr("结果的行数", "Number of result rows")),
+      ms: z.number().int().describe(tr("用了多少毫秒", "Milliseconds taken")),
       truncated: z
         .boolean()
         .describe(
@@ -588,6 +604,19 @@ export const graphQueries = {
         .array(z.string())
         .describe(tr("如用到不存在的类型或属性", "Such as a type or property that does not exist")),
     }),
+  ),
+
+  "graph.queries": define(
+    tr(
+      "图谱最近的查询各用了多久，网页和 Agent 的都在内，用来找出慢的语句",
+      "How long recent queries of a graph took, from the web and from agents. Use it to find slow statements",
+    ),
+    z.object({
+      graph: GraphKey,
+      order: z.enum(["latest", "slowest"]).default("latest"),
+      limit: z.number().int().min(1).max(200).default(50),
+    }),
+    z.array(GraphQueryRecord),
   ),
 
   "graph.problems": define(

@@ -558,6 +558,17 @@ export interface Database {
     session_id: string;
     created_at: string;
   };
+  /** 每次 Cypher 查询用了多久，load_ms 是其中等待载入的时间。 */
+  graph_query: {
+    seq: ColumnType<number, number | undefined, never>;
+    graph_id: string;
+    statement: string;
+    records: number;
+    ms: number;
+    load_ms: number;
+    error: string | null;
+    created_at: string;
+  };
   inbox_item: {
     id: string;
     member_id: string;

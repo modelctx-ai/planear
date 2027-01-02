@@ -1,14 +1,82 @@
-/* 图谱：画面占满主区，详情在右侧，窄屏时从下方升起 */
-main:has(> .explorer) {
+/* 图谱：左侧列出有什么，画面占满其余，详情在右侧，窄屏时从下方升起 */
+main:has(> :is(.graph-browse, .explorer)) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+.graph-browse {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
 }
 .explorer {
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
+}
+.schema {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 18px;
+  width: 248px;
+  padding: 10px var(--gutter) 24px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--page);
+}
+.schema section {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.schema h3 {
+  width: 100%;
+  color: var(--muted);
+  font-weight: 500;
+}
+.schema .chip {
+  max-width: 100%;
+}
+.schema .chip[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.schema-scrim {
+  display: none;
+}
+.result-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px calc(var(--gutter) - 5px) 6px var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+.result-bar .segments {
+  margin: 0;
+}
+.result-bar .segments button {
+  padding: 0 10px;
+}
+.result-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 6px var(--gutter);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+.query-raw {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 12px var(--gutter);
+  overflow: auto;
+  font: 12px / 18px var(--mono);
 }
 .query-bar {
   display: flex;
@@ -29,6 +97,9 @@ main:has(> .explorer) {
   field-sizing: content;
   resize: none;
 }
+.query-bar > .icon:first-child {
+  margin-left: -6px;
+}
 .query-warning {
   margin: 0;
   padding: 7px var(--gutter);
@@ -46,13 +117,12 @@ main:has(> .explorer) {
   padding-right: 340px;
 }
 .query-rows {
-  flex: 0 1 auto;
-  min-height: 72px;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
 }
-.query-rows:has(+ .graph-stage) {
-  max-height: 45%;
-  border-bottom: 1px solid var(--line);
+.query-rows table + table {
+  margin-top: 24px;
 }
 .query-rows :is(th, td) {
   max-width: 420px;
@@ -78,11 +148,11 @@ main:has(> .explorer) {
   position: absolute;
   inset: 0;
 }
-.graph-tools,
 .graph-zoom {
   position: absolute;
   z-index: 1;
   right: 12px;
+  bottom: 12px;
   display: flex;
   flex-direction: column;
   padding: 2px;
@@ -90,12 +160,6 @@ main:has(> .explorer) {
   border-radius: var(--radius-panel);
   background: var(--over);
   box-shadow: var(--shadow-low);
-}
-.graph-tools {
-  top: 12px;
-}
-.graph-zoom {
-  bottom: 12px;
 }
 .legend {
   position: absolute;
@@ -123,13 +187,6 @@ main:has(> .explorer) {
 }
 .legend .chip[aria-pressed="false"] .dot {
   opacity: 0.35;
-}
-.legend-total {
-  padding: 0 6px;
-  border-radius: var(--radius-pill);
-  background: var(--page);
-  color: var(--muted);
-  font-size: var(--text-small);
 }
 .inspector {
   position: absolute;
@@ -267,6 +324,21 @@ a.node-name:hover {
 }
 .table.nodes td:first-child {
   font-weight: 500;
+}
+.table.queries td:first-child {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 12.5px / 20px var(--mono);
+}
+.table.queries th button {
+  color: inherit;
+  font-weight: inherit;
+}
+.query-error {
+  margin-left: 12px;
+  color: var(--danger);
 }
 .problem-nodes {
   display: flex;

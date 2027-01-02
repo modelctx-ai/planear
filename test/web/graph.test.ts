@@ -9,10 +9,19 @@ before(async () => {
 });
 after(() => browser.close());
 
-/** 画面上节点的位置，cytoscape 把实例记在容器上。 */
+/** 节点的位置，cytoscape 把实例记在容器上。等它整个露在画面里。 */
 const CY = `document.querySelector(".graph-canvas")?._cyreg?.cy`;
 async function point(page: Page, node: string) {
-  await until(page, `${CY}?.$id(${JSON.stringify(node)}).length > 0`);
+  await until(
+    page,
+    `(() => {
+      const box = document.querySelector(".graph-canvas");
+      const node = ${CY}?.$id(${JSON.stringify(node)});
+      if (!node?.length || ${CY}.width() !== box.clientWidth) return false;
+      const { x1, y1, x2, y2 } = node.renderedBoundingBox();
+      return x1 >= 0 && y1 >= 0 && x2 <= box.clientWidth && y2 <= box.clientHeight;
+    })()`,
+  );
   const at = (await page.evaluate(`(() => {
     const box = document.querySelector(".graph-canvas").getBoundingClientRect();
     const { x, y } = ${CY}.$id(${JSON.stringify(node)}).renderedPosition();
@@ -119,19 +128,28 @@ test("图谱：带语句的地址直接打开画面，可点选、展开、移�
     page.goto(`${app.url}/graph/${encodeURIComponent(graph)}?q=${encodeURIComponent(query)}`);
   await open("MATCH (s:供应商)-[r]->(p) RETURN s, r, p");
   await shown(page, 2, 1);
+  // 靠右的节点点开后，不会被右侧的详情挡住。
+  await point(page, await id("P1"));
+  await page.evaluate(`(() => {
+    const at = ${CY}.$id(${JSON.stringify(await id("P1"))}).renderedPosition();
+    ${CY}.panBy({ x: ${CY}.width() - 60 - at.x, y: 0 });
+  })()`);
   await page.mouse.click(...(await point(page, await id("P1"))));
   const panel = page.getByRole("complementary", { name: "详情" });
   await panel.getByRole("heading", { name: "屏幕" }).waitFor();
   await page.mouse.dblclick(...(await point(page, await id("P1"))));
   await shown(page, 3, 2);
   // 藏起一类，复制的地址打开后还是这几个。
-  await page.getByRole("button", { name: /^供应商/ }).click();
+  await page
+    .locator(".legend")
+    .getByRole("button", { name: /^供应商/ })
+    .click();
   await shown(page, 2, 1);
   await page.getByRole("button", { name: "复制当前画面的链接" }).click();
   await page.getByText("已复制当前画面的链接").waitFor();
   await page.goto(await page.evaluate("navigator.clipboard.readText()"));
   await shown(page, 2, 1);
-  await page.getByRole("button", { name: /^产品/ }).waitFor();
+  await page.locator(".legend").getByRole("button", { name: /^产品/ }).waitFor();
 
   await open(
     "MATCH (s:供应商) RETURN s.name AS 名称, COUNT { (s)-->() } AS 条数 ORDER BY 条数 DESC",
@@ -178,5 +196,68 @@ test("网络不通时说明原因，重试后画出；画图的文件没下载�
   await page.getByText("这部分没有下载下来").waitFor();
   await page.unroute(/assets\/canvas-/);
   await page.getByRole("button", { name: "刷新页面" }).click();
+  await shown(page, 1, 0);
+});
+
+test("图谱：点左侧的类型、关系和属性各看一小片，换成表和原始内容，耗时记在查询页", async (t) => {
+  const { page, app, world } = await openApp(t, browser);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const agent = world.as("codex/a");
+  const graph = "供应链";
+  await agent.do("graph.create", {
+    name: graph,
+    types: [{ name: "供应商", fields: [{ name: "地区" }] }, { name: "零件" }, { name: "没用到" }],
+    relations: [{ name: "供应" }],
+  });
+  await agent.do("graph.apply", {
+    graph,
+    nodes: [
+      { key: "S1", type: "供应商", name: "华星", fields: { 地区: "苏州" } },
+      { key: "S2", type: "供应商", name: "远东" },
+      { key: "P1", type: "零件", name: "屏幕" },
+    ],
+    links: [{ from: "S1", relation: "供应", to: "P1" }],
+  });
+  await page.goto(`${app.url}/graph/${encodeURIComponent(graph)}`);
+  await shown(page, 3, 1);
+  const schema = page.getByRole("complementary", { name: "图谱内容" });
+  const pick = (name: string) => schema.getByRole("button", { name, exact: true }).click();
+  const totals = page.locator(".result-totals");
+  assert.equal(await schema.getByText("没用到").count(), 0);
+  await pick("供应 1");
+  await shown(page, 2, 1);
+  await totals.getByText("1 条记录").waitFor();
+  await totals.getByText(/毫秒$/).waitFor();
+  await pick("供应商 2");
+  await shown(page, 2, 0);
+
+  // 选定表之后，换一条语句仍是表。
+  await page.getByRole("button", { name: "表", exact: true }).click();
+  await page.getByRole("row", { name: "华星 供应商 S1 苏州" }).waitFor();
+  await pick("地区");
+  await page.getByRole("row", { name: "华星 苏州" }).waitFor();
+  await page.getByRole("button", { name: "华星" }).click();
+  await page
+    .getByRole("complementary", { name: "详情" })
+    .getByRole("heading", { name: "华星" })
+    .waitFor();
+  await page.getByRole("button", { name: "原始" }).click();
+  assert.match(await page.locator(".query-raw").innerText(), /"苏州"/);
+
+  // 窄屏时列表收起，点开盖在画面上，选一项即收起。
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.getByRole("button", { name: "图谱内容" }).waitFor();
+  assert.equal(await schema.count(), 0);
+  await page.getByRole("button", { name: "图谱内容" }).click();
+  await pick("零件 1");
+  await shown(page, 1, 0);
+  assert.equal(await schema.count(), 0);
+
+  const { id } = await agent.read("graph.get", { graph });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${app.url}/graph/${id}/queries`);
+  await page.getByRole("button", { name: "耗时" }).click();
+  await page.getByRole("link", { name: "MATCH (n:`零件`) RETURN n LIMIT 25" }).first().click();
   await shown(page, 1, 0);
 });

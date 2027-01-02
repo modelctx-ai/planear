@@ -7,6 +7,8 @@ import { Explorer } from "../graph/explorer.tsx";
 import { GraphHistory } from "../graph/history.tsx";
 import { Maintenance } from "../graph/maintenance.tsx";
 import { NodeTable } from "../graph/nodes.tsx";
+import { GraphQueries } from "../graph/queries.tsx";
+import { keepSchema, Schema, schemaOpen } from "../graph/schema.tsx";
 import { Structure } from "../graph/structure.tsx";
 import { useRead } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
@@ -108,6 +110,7 @@ function Header({ graph, node }: { graph: GraphDetail; node?: string }) {
               },
               { href: `${base}/structure`, name: tr("结构", "Structure") },
               { href: `${base}/history`, name: tr("改动", "History") },
+              { href: `${base}/queries`, name: tr("查询", "Queries") },
             ]}
           />
         ),
@@ -135,10 +138,36 @@ export function GraphPage({ id, tab }: { id: string; tab?: string | undefined })
         <Structure graph={graph} />
       ) : tab === "history" ? (
         <GraphHistory graph={graph} />
+      ) : tab === "queries" ? (
+        <GraphQueries graph={graph} />
       ) : (
-        <Explorer key={query} graph={graph} query={query} />
+        <Browse graph={graph} query={query} />
       )}
     </>
+  );
+}
+
+function Browse({ graph, query }: { graph: GraphDetail; query: string }) {
+  const [open, setOpen] = useState(schemaOpen);
+  const change = (next: boolean) => {
+    setOpen(next);
+    keepSchema(next);
+  };
+  return (
+    <div className="graph-browse">
+      {open && graph.nodes > 0 && (
+        <>
+          <Schema graph={graph} query={query} close={() => change(false)} />
+          <button
+            type="button"
+            className="schema-scrim"
+            aria-label={tr("收起", "Close")}
+            onClick={() => change(false)}
+          />
+        </>
+      )}
+      <Explorer key={query} graph={graph} query={query} toggleSchema={() => change(!open)} />
+    </div>
   );
 }
 

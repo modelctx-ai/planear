@@ -55,9 +55,12 @@ export async function loadView(db: Db, ids: string[]) {
   };
 }
 
-/** 关系最多的在前，同样多的按名称。没有关系的排在最后。 */
-async function mostLinked(db: Db, graphId: string, limit: number): Promise<string[]> {
-  const counts = liveLinks(db)
+/** 一个节点连同画出来的几个邻居。 */
+const CLUSTER = 4;
+
+/** 每个节点有几条关系，没有的不在其中。 */
+const degrees = (db: Db, graphId: string) =>
+  liveLinks(db)
     .where("l.graph_id", "=", graphId)
     .select(["l.from_id as id", sql<number>`count(*)`.as("count")])
     .groupBy("l.from_id")
@@ -68,29 +71,48 @@ async function mostLinked(db: Db, graphId: string, limit: number): Promise<strin
         .select(["l.to_id as id", sql<number>`count(*)`.as("count")])
         .groupBy("l.to_id"),
     );
-  const linked = await db
-    .selectFrom(counts.as("c"))
-    .innerJoin("graph_node as n", "n.id", "c.id")
-    .select("n.id")
+
+/**
+ * 没有指定节点时的画面。放得下就是全部；放不下时，各类型轮流取关系最多的，再各带几个相连的。
+ * 只取关系最多的会是一片互不相连的点，还可能都是同一类。
+ */
+async function overview(db: Db, graphId: string, limit: number): Promise<string[]> {
+  const ranked = await db
+    .selectFrom("graph_node as n")
+    .leftJoin(degrees(db, graphId).as("c"), "c.id", "n.id")
+    .where("n.graph_id", "=", graphId)
+    .where("n.deleted_at", "is", null)
     .groupBy("n.id")
-    .orderBy(sql`sum(c.count)`, "desc")
+    .select(["n.id", sql<number>`coalesce(sum(c.count), 0)`.as("count")])
+    .select(
+      sql<number>`row_number() over (
+        partition by n.type_id order by coalesce(sum(c.count), 0) desc, n.name, n.id)`.as("place"),
+    )
+    .orderBy("place")
+    .orderBy("count", "desc")
     .orderBy("n.name")
     .orderBy("n.id")
-    .limit(limit)
+    .limit(limit + 1)
     .execute();
-  const ids = linked.map(({ id }) => id);
-  if (ids.length === limit) return ids;
-  const alone = await db
-    .selectFrom("graph_node")
-    .select("id")
-    .where("graph_id", "=", graphId)
-    .where("deleted_at", "is", null)
-    .where("id", "not in", ids)
-    .orderBy("name")
-    .orderBy("id")
-    .limit(limit - ids.length)
+  const ids = ranked.map(({ id }) => id);
+  if (ids.length <= limit) return ids;
+  const hubs = ids.slice(0, Math.ceil(limit / CLUSTER));
+  const near = liveLinks(db)
+    .where("l.from_id", "in", hubs)
+    .select(["l.from_id as hub", "l.to_id as id"])
+    .union(
+      liveLinks(db).where("l.to_id", "in", hubs).select(["l.to_id as hub", "l.from_id as id"]),
+    );
+  const close = await db
+    .selectFrom(near.as("l"))
+    .select("l.id")
+    .select(sql<number>`row_number() over (partition by l.hub order by l.id)`.as("place"))
+    .where("l.id", "not in", hubs)
+    .orderBy("place")
+    .orderBy("l.hub")
+    .limit((CLUSTER - 1) * hubs.length)
     .execute();
-  return [...ids, ...alone.map(({ id }) => id)];
+  return unique([...hubs, ...close.map(({ id }) => id), ...ids]);
 }
 
 /** 与这些直接相连的，同样是关系多的在前。 */
@@ -125,7 +147,7 @@ async function view(db: Db, args: QueryArgs<"graph.view">) {
     const live = args.nodes.map((ref) => found.get(ref)).filter((node) => !node?.deleted_at);
     ids = unique(live.map((node) => node?.id));
     if (args.around && ids.length) ids.push(...(await around(db, ids, limit + 1)));
-  } else ids = await mostLinked(db, graph.id, limit + 1);
+  } else ids = await overview(db, graph.id, limit);
   const { nodes, links, truncated } = await loadView(db, ids.slice(0, limit));
   return { nodes, links, truncated: truncated || ids.length > limit };
 }

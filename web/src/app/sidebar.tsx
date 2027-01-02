@@ -300,7 +300,7 @@ export function Sidebar({ folded, fold }: { folded: boolean; fold: () => void })
           {tr("项目", "Projects")}
         </NavItem>
         <NavItem href="/issues" under="/issues" icon={<List />}>
-          {tr("所有任务", "All issues")}
+          {tr("任务", "Issues")}
         </NavItem>
         <NavItem href="/views" under="/views" icon={<Layers />}>
           {tr("视图", "Views")}

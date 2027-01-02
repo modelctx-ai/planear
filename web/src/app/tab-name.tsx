@@ -50,7 +50,7 @@ const PLACES: Record<string, TabName> = {
   "": { name: tr("等我处理", "Needs attention"), icon: <CircleCheck /> },
   inbox: { name: tr("收件箱", "Inbox"), icon: <Inbox /> },
   my: { name: tr("我的任务", "My issues"), icon: <CircleUser /> },
-  issues: { name: tr("所有任务", "All issues"), icon: <List /> },
+  issues: { name: tr("任务", "Issues"), icon: <List /> },
   search: { name: tr("搜索", "Search"), icon: <Search /> },
   drafts: { name: tr("草稿", "Drafts"), icon: <PencilLine /> },
   projects: { name: tr("项目", "Projects"), icon: <Box /> },

@@ -12,8 +12,8 @@ export function AllIssues({ tab }: { tab?: string | undefined }) {
   const scope = useMemo(() => phaseScope(tab), [tab]);
   return (
     <Browser
-      title={<h1>{tr("所有任务", "All issues")}</h1>}
-      tabs={<Tabs label={tr("所有任务", "All issues")} items={phaseTabs("/issues")} />}
+      title={<h1>{tr("任务", "Issues")}</h1>}
+      tabs={<Tabs label={tr("任务", "Issues")} items={phaseTabs("/issues")} />}
       scope={scope}
       defaults={BY_PHASE}
     />

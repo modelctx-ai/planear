@@ -18,7 +18,7 @@ export function BottomNav({ more }: { more: () => void }) {
       <RailLink href="/inbox" name={tr("收件箱", "Inbox")} count={unread}>
         <Inbox />
       </RailLink>
-      <RailLink href="/issues" under="/issues" name={tr("所有任务", "All issues")}>
+      <RailLink href="/issues" under="/issues" name={tr("任务", "Issues")}>
         <List />
       </RailLink>
       <RailLink href="/search" under="/search" name={tr("搜索", "Search")}>

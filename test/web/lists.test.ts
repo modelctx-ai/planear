@@ -261,10 +261,10 @@ test("手机：底部导航、页签下拉、返回箭头，看板一次一列",
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(app.url);
   const nav = page.getByRole("navigation", { name: "主要入口" });
-  await nav.getByRole("link", { name: "所有任务" }).click();
+  await nav.getByRole("link", { name: "任务", exact: true }).click();
   await row(page, "WEB-45").waitFor();
 
-  const tabs = page.getByRole("navigation", { name: "所有任务" });
+  const tabs = page.getByRole("navigation", { name: "任务", exact: true });
   await tabs.getByRole("button", { name: "全部" }).click();
   await page.getByRole("menuitem", { name: "待整理" }).click();
   await tabs.getByRole("button", { name: "待整理" }).click();
@@ -319,7 +319,7 @@ test("任务以前的地址 /issue/<编号> 转到 /issues，正文里写的也�
   await page.goto(`${old}#later`);
   await page.waitForURL(`${app.url}/issues/WEB-42#later`);
   await page.getByRole("heading", { name: "接入搜索结果高亮" }).waitFor();
-  const all = page.getByRole("link", { name: "所有任务" }).first();
+  const all = page.getByRole("link", { name: "任务", exact: true }).first();
   assert.equal(await all.getAttribute("aria-current"), null);
 
   await page.goto(`${app.url}/document/${document.id}`);

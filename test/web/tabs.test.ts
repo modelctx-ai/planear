@@ -34,7 +34,7 @@ test("⌘ 点击在后台开标签页，切换时各自保留当前行、选择�
   assert.equal(page.url(), `${app.url}/issues`);
   await until(page, `document.querySelectorAll(".tab").length === 4`);
   assert.deepEqual(await names(page), [
-    "所有任务",
+    "任务",
     "WEB-45 修复移动端菜单",
     "WEB-42 接入搜索结果高亮",
     "API-7 验收高亮字段",
@@ -63,7 +63,7 @@ test("⌘ 点击在后台开标签页，切换时各自保留当前行、选择�
   await shown(page).locator(".properties").getByText("紧急").waitFor();
   assert.equal((await world.issue(active ?? "")).priority === "urgent", false);
 
-  await tabOf(page, "所有任务").click();
+  await tabOf(page, "任务").click();
   await page.waitForURL(`${app.url}/issues`);
   await peek.waitFor();
   await bar.waitFor();
@@ -86,16 +86,16 @@ test("后退回到当时的标签页，刷新后都还在，关闭后回到打�
   const next = new URL(page.url()).pathname;
   await page.getByRole("navigation", { name: "导航" }).getByRole("link", { name: "文档" }).click();
   await page.waitForURL(`${app.url}/documents`);
-  assert.deepEqual(await names(page), ["所有任务", "文档"]);
+  assert.deepEqual(await names(page), ["任务", "文档"]);
 
   await page.goBack();
   await page.waitForURL(app.url + next);
   await page.goBack();
   await page.waitForURL(`${app.url}/issues`);
-  assert.equal(await current(page).innerText(), "所有任务");
+  assert.equal(await current(page).innerText(), "任务");
   await page.goForward();
   await page.waitForURL(app.url + next);
-  assert.notEqual(await current(page).innerText(), "所有任务");
+  assert.notEqual(await current(page).innerText(), "任务");
 
   // 有一个标签页的编号不存在时，其他的名称和状态仍然更新。
   await page.evaluate("history.pushState(null, '', '/issues/NONE-1')");
@@ -117,7 +117,7 @@ test("后退回到当时的标签页，刷新后都还在，关闭后回到打�
 
   await page.keyboard.press("Alt+w");
   await page.waitForURL(`${app.url}/issues`);
-  assert.deepEqual(await names(page), ["所有任务"]);
+  assert.deepEqual(await names(page), ["任务"]);
   // 只剩一个时不能关。
   await page.keyboard.press("Alt+w");
   assert.equal(await strip(page).locator(".tab-close").count(), 0);
@@ -128,7 +128,7 @@ test("后退回到当时的标签页，刷新后都还在，关闭后回到打�
   await page.waitForURL(`${app.url}/issues`);
   await page.keyboard.press("Alt+]");
   await page.waitForURL(`${app.url}/`);
-  assert.deepEqual(await names(page), ["所有任务", "等我处理"]);
+  assert.deepEqual(await names(page), ["任务", "等我处理"]);
 });
 
 test("单独打开的详情按 Esc 去上级列表；写到一半的评论换标签页后还在", async (t) => {
@@ -179,11 +179,11 @@ test("标签的菜单与拖动，任务和导航的右键菜单", async (t) => {
     await nav.getByRole("link", { name, exact: true }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "在新标签页打开" }).click();
   }
-  const all = ["所有任务", "WEB-45 修复移动端菜单", "文档", "项目"];
+  const all = ["任务", "WEB-45 修复移动端菜单", "文档", "项目"];
   assert.deepEqual(await names(page), all);
 
   const tab = (name: string) => strip(page).locator(".tab", { hasText: name });
-  await tab("项目").dragTo(tab("所有任务"), { targetPosition: { x: 5, y: 10 } });
+  await tab("项目").dragTo(tab("任务"), { targetPosition: { x: 5, y: 10 } });
   assert.deepEqual(await names(page), ["项目", ...all.slice(0, 3)]);
   assert.equal(page.url(), `${app.url}/issues`);
 
@@ -200,7 +200,7 @@ test("标签的菜单与拖动，任务和导航的右键菜单", async (t) => {
 
   await tab("WEB-45").click({ button: "right" });
   await page.getByRole("menuitem", { name: "关闭右侧标签页" }).click();
-  assert.deepEqual(await names(page), ["项目", "所有任务", "WEB-45 修复移动端菜单"]);
+  assert.deepEqual(await names(page), ["项目", "任务", "WEB-45 修复移动端菜单"]);
   await tab("项目").click({ button: "middle" });
   await tab("WEB-45").click({ button: "right" });
   await page.getByRole("menuitem", { name: "关闭其他标签页" }).click();

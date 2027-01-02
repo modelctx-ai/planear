@@ -420,7 +420,7 @@ test("命令菜单针对当前任务，数字键选优先级，标签连续选�
   await page.waitForURL(/\/search$/);
   await page.keyboard.type("高亮");
   await page.getByRole("link", { name: /WEB-42/ }).waitFor();
-  await page.getByRole("link", { name: /^任务/ }).click();
+  await page.locator("main").getByRole("link", { name: /^任务/ }).click();
   await row(page, "WEB-42").waitFor();
   assert.match(page.url(), /\/search\/issues\?q=/);
 });

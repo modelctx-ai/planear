@@ -224,7 +224,10 @@ const nodeInput = z.object({
     ),
   type: TypeName.optional().describe(tr("新建时必填", "Required for a new node")),
   name: Name.optional().describe(tr("新建时省略则用 key", "Defaults to the key for a new node")),
-  body: z.string().optional().describe(tr("说明，Markdown", "Description in Markdown")),
+  body: z
+    .string()
+    .optional()
+    .describe(tr("说明，Markdown。整段替换", "Description in Markdown. Replaces the whole text")),
   fields,
   source: Source.optional(),
   version: z
@@ -242,6 +245,50 @@ const Written = z.object({
   updated: z.number().int(),
   unchanged: z.number().int().describe(tr("只更新了确认时间", "Only confirmed")),
 });
+/** 一次最多列出的改动和消失的条目。总数另给。 */
+export const GRAPH_LISTED = 200;
+/** 新建的不超过这么多才列出。首次导入全是新建的，列出来只占上下文。 */
+export const GRAPH_ADDED = 50;
+const Entry = {
+  node: z.string().describe(tr("节点的 key，关系则为起点", "Node key, or the link's start")),
+  relation: z.string().nullable(),
+  to: z.string().nullable(),
+};
+const Applied = z.object({
+  nodes: Written,
+  links: Written,
+  added: z
+    .array(z.object(Entry))
+    .describe(
+      tr(
+        `新建的，超过 ${GRAPH_ADDED} 条时不列`,
+        `Created ones, left out when there are more than ${GRAPH_ADDED}`,
+      ),
+    ),
+  changed: z
+    .array(z.object({ ...Entry, changes: Changes }))
+    .describe(
+      tr(
+        `updated 的前后值，至多 ${GRAPH_LISTED} 条`,
+        `Before and after for updated ones, at most ${GRAPH_LISTED}`,
+      ),
+    ),
+  missing: z
+    .object({
+      nodes: z.array(z.object({ key: z.string(), name: z.string(), type: z.string() })),
+      links: z.array(z.object({ from: z.string(), relation: z.string(), to: z.string() })),
+      nodeCount: z.number().int(),
+      linkCount: z.number().int(),
+    })
+    .nullable()
+    .describe(
+      tr(
+        `complete 为 true 时给出：来源相同、这次却没有的。没有删除，核对后自行删除。各至多 ${GRAPH_LISTED} 条，消失节点的关系随它删除，不另列`,
+        `Given when complete is true: same source, but not in this write. Nothing is deleted, so check and delete them yourself. At most ${GRAPH_LISTED} each. Links of a missing node go with it and are not listed`,
+      ),
+    ),
+});
+export type GraphApplied = z.infer<typeof Applied>;
 const nodeKeys = z.array(NodeKey).min(1).max(500);
 const GraphResult = z.object({ graph: GraphDetail });
 
@@ -312,36 +359,81 @@ export const graphOperations = {
 
   "graph.apply": define(
     tr(
-      "写入图谱的节点和关系，没有就新建，已有就合并，可以反复执行。整批成功或整批不变。没有提到的不受影响",
-      "Write nodes and links to a graph. Creates missing ones and merges into existing ones, so it is safe to repeat. All or nothing. Anything not mentioned stays",
+      "写入图谱的节点和关系，没有就新建，已有就合并，可以反复执行。整批成功或整批不变。没有提到的不受影响。数据在文件里时改用 graph.import，不必抄写",
+      "Write nodes and links to a graph. Creates missing ones and merges into existing ones, so it is safe to repeat. All or nothing. Anything not mentioned stays. When the data is in files, use graph.import instead of copying it out",
     ),
     z.object({
       graph: GraphKey,
-      nodes: z.array(nodeInput).max(500).default([]),
+      nodes: z.array(nodeInput).max(20_000).default([]),
       links: z
         .array(z.object({ ...linkEnds, fields, source: Source.optional() }))
-        .max(1000)
+        .max(50_000)
         .default([]),
       source: Source.optional().describe(
         tr("没有单独写明来源的都用它", "Used for everything without its own source"),
       ),
+      complete: z
+        .boolean()
+        .default(false)
+        .describe(
+          tr(
+            "这一次就是这些来源的全部数据。返回的 missing 列出来源里已没有的",
+            "This write is everything those sources hold. missing in the response lists what they no longer have",
+          ),
+        ),
     }),
-    z.object({ nodes: Written, links: Written }),
+    Applied,
+  ),
+
+  "graph.import": define(
+    tr(
+      "从文件写入图谱，数据不经过对话。返回一个 1 小时内有效的网址，用脚本把数据转成 graph.apply 的入参（不含 graph）存为 JSON，再运行 curl --data-binary @data.json 网址。返回与 graph.apply 相同，写错时整批不变，改好用同一网址再传",
+      "Write to a graph from files, without putting the data in the conversation. Returns a URL valid for 1 hour. Convert the data with a script to the input of graph.apply, without graph, save it as JSON and run curl --data-binary @data.json URL. The response is that of graph.apply. On an error nothing is written, so fix the file and send it to the same URL again",
+    ),
+    z.object({ graph: GraphKey }),
+    z.object({
+      url: z
+        .string()
+        .describe(
+          tr(
+            "不带域名时接在 Signal 的网址后面。知道它就能写入，不要写进正文",
+            "Append to the address of Signal when it has no host. Anyone who has it can write, so keep it out of texts",
+          ),
+        ),
+      expiresAt: Timestamp,
+    }),
   ),
 
   "graph_node.merge": define(
     tr(
-      "把重复的节点合并到保留的那个。关系和引用一并移过去，旧 key 以后也指向它",
-      "Merge duplicate nodes into the one to keep. Links and mentions move to it, and the old keys keep pointing to it",
+      "把重复的节点合并到保留的那个。关系、引用和说明一并移过去，两边不同时以保留的为准。旧 key 以后也指向它，再写入时只补空缺",
+      "Merge duplicate nodes into the one to keep. Links, mentions and the description move to it, and its own values win where they differ. The old keys keep pointing to it, and writing with them only fills in what is empty",
     ),
     z.object({ graph: GraphKey, from: z.array(NodeKey).min(1).max(50), into: NodeKey }),
-    z.object({ node: GraphNode }),
+    z.object({
+      node: GraphNode,
+      dropped: z
+        .array(
+          z.object({
+            from: z.string().describe(tr("被合并的节点", "The merged node")),
+            relation: z.string().nullable(),
+            other: z.string().nullable().describe(tr("关系另一端的 key", "Key of the other end")),
+            field: z.string(),
+            kept: ResultValue,
+            dropped: ResultValue,
+          }),
+        )
+        .describe(tr("两边的值不同、没有保留的", "Values that differed and were not kept")),
+    }),
   ),
 
   "graph_node.delete": define(
     tr("删除图谱节点，连同它的关系，可恢复", "Delete graph nodes with their links. Can be undone"),
     z.object({ graph: GraphKey, nodes: nodeKeys }),
-    z.object({ deleted: z.number().int() }),
+    z.object({
+      deleted: z.number().int(),
+      links: z.number().int().describe(tr("随之删除的关系", "Links deleted with them")),
+    }),
   ),
 
   "graph_node.restore": define(
@@ -391,10 +483,7 @@ export const graphQueries = {
       confirmedBefore: text
         .optional()
         .describe(
-          tr(
-            "在此时间之后没有再写入过，ISO 8601。同步完用它找出业务系统里已没有的",
-            "Not written since this time, ISO 8601. After a sync, finds what the source no longer has",
-          ),
+          tr("在此时间之后没有再写入过，ISO 8601", "Not written since this time, ISO 8601"),
         ),
       deleted: z.boolean().default(false).describe(tr("只看已删除的", "Only deleted ones")),
       ...page,
@@ -420,8 +509,8 @@ export const graphQueries = {
 
   "graph.query": define(
     tr(
-      "用只读的 Cypher 查询图谱，如展开周围、找路径、统计。类型是标签，关系是关系类型；属性除自定义的外有 key、name、source、confirmedAt",
-      "Query a graph with read-only Cypher, such as neighbours, paths or counts. Types are labels and relations are relationship types. Besides your own fields, properties are key, name, source and confirmedAt",
+      "用只读的 Cypher 查询图谱，如展开周围、找路径、统计。类型是标签，关系是关系类型。属性直接写，如 n.城市、r.单价，没有 fields 这一层；另有 n.key、n.name、n.body、n.source、n.confirmedAt",
+      "Query a graph with read-only Cypher, such as neighbours, paths or counts. Types are labels and relations are relationship types. Write fields directly, such as n.city or r.price, with no fields level. n.key, n.name, n.body, n.source and n.confirmedAt are there too",
     ),
     z.object({
       graph: GraphKey,

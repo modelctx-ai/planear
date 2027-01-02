@@ -8,12 +8,14 @@ import {
   type StepRecord,
 } from "../contract/index.ts";
 import { localeOf, tr, withLocale } from "../contract/locale.ts";
+import { UPLOAD_PATH } from "../core/index.ts";
 import type { Db } from "../db/open.ts";
 import { createGraphqlHandler } from "../graphql/handler.ts";
 import { createAccountRoutes } from "./account.ts";
 import { authenticate, type CredentialSource } from "./auth.ts";
 import { compress } from "./compress.ts";
 import { sendFile } from "./files.ts";
+import { importGraph } from "./graph-import.ts";
 import { GUIDE_PATH, isGuide, sendGuide } from "./guide.ts";
 import { readBody, readBytes, sendError, sendJson } from "./messages.ts";
 import { challenge, createOAuthRoutes } from "./oauth.ts";
@@ -54,6 +56,7 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
     if (accounts.has(path)) return accounts.handle(path, req, res);
     if (oauth.has(path)) return oauth.handle(path, req, res);
     if (isGuide(path)) return sendGuide(path, req, res);
+    if (path.startsWith(UPLOAD_PATH)) return importGraph({ db, service, record }, req, res);
     const route = path === "/files" || path.startsWith("/files/") ? files : routes.get(path);
     if (!route) {
       if (web && req.method === "GET" && (await sendWeb(web, path, req, res))) return;
@@ -80,7 +83,7 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
         ),
       );
     }
-    await route.handle(req, res, caller);
+    await route.handle(req, res, { ...caller, origin: originOf(req.headers) ?? undefined });
   }
 
   return createServer((req, res) => {

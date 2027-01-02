@@ -23,6 +23,7 @@ export {
 } from "./credentials.ts";
 export { changesWithoutEvents, compileFilter, conditions } from "./filter/index.ts";
 export { parse } from "./input.ts";
+export { findUpload, UPLOAD_PATH } from "./ops/graph-upload.ts";
 export { toHistory } from "./read/history.ts";
 export { loadIssues } from "./read/issue.ts";
 export { readerState } from "./read/notice.ts";

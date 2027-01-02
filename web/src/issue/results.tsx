@@ -7,7 +7,7 @@ import { issuePath } from "../lib/paths.ts";
 import { prepareSoon } from "../lib/prepare.ts";
 import { keepActive, lastActive } from "../lib/returning.ts";
 import { isTouch } from "../ui/hold.ts";
-import { useKeys } from "../ui/keys.ts";
+import { pointAt, useKeys } from "../ui/keys.ts";
 import { type Anchor, type MenuItem, openMenu as showMenu, toast } from "../ui/overlay.tsx";
 import { usePicked } from "../ui/selection.tsx";
 import { Board } from "./board.tsx";
@@ -112,6 +112,7 @@ export function Results({
   useSequence(order);
   const [activeId, setActive] = useState<string | null>(lastActive);
   useEffect(() => keepActive(activeId), [activeId]);
+  const point = (id: string) => pointAt(id !== activeId, () => setActive(id));
   const active = order.find((issue) => issue.id === activeId);
   const ahead = active && issuePath(active);
   useEffect(() => prepareSoon(ahead ?? null), [ahead]);
@@ -295,7 +296,7 @@ export function Results({
           project={project}
           shown={shown}
           activeId={active?.id}
-          onActive={setActive}
+          onActive={point}
           pickingOf={pickingOf}
           drag={drag}
         />
@@ -315,7 +316,7 @@ export function Results({
           sort={sort}
           setSort={(next) => update({ sort: next ? [next] : [] })}
           activeId={active?.id}
-          onActive={setActive}
+          onActive={point}
           pickingOf={pickingOf}
           openMenu={openMenu}
         />
@@ -375,7 +376,7 @@ export function Results({
                           shown={shown}
                           active={!context && issue.id === active?.id}
                           {...(!context && {
-                            onActive: () => setActive(issue.id),
+                            onActive: () => point(issue.id),
                             picking: pickingOf(issue),
                             drag: drag.item(issue, section.key, lane) as RowProps,
                           })}

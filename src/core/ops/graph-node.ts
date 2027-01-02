@@ -1,13 +1,17 @@
 import {
+  GRAPH_ADDED,
+  GRAPH_LISTED,
   invalidInput,
   type OperationArgs,
+  type OperationOutput,
   type ResultFields,
   SignalError,
 } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
-import { required } from "../lookup.ts";
+import { required, unique } from "../lookup.ts";
 import {
   findNodes,
+  liveLinks,
   loadFields,
   loadNodes,
   lookupNodes,
@@ -17,7 +21,14 @@ import {
   typesOf,
 } from "../read/graph.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
-import { changesBetween, flat, GraphLog, mergeFields, openGraph } from "./shared/graph.ts";
+import {
+  changesBetween,
+  flat,
+  type GraphEntry,
+  GraphLog,
+  mergeFields,
+  openGraph,
+} from "./shared/graph.ts";
 import type { Handlers } from "./shared/handlers.ts";
 
 type Apply = OperationArgs<"graph.apply">;
@@ -213,8 +224,11 @@ async function applyLinks(
       .where("to_id", "=", to.id)
       .executeTakeFirst();
     const before: ResultFields = old ? JSON.parse(old.fields) : {};
-    const fields = mergeFields(before, given.fields);
-    const next = { source: source ?? old?.source ?? null, ...flat(fields) };
+    // 与节点一样，用已合并的旧 key 写入时只补空缺的。
+    const alias =
+      old && [from, to].some((node, i) => ![node.key, node.id].includes(i ? given.to : given.from));
+    const fields = alias ? mergeFields(given.fields, before) : mergeFields(before, given.fields);
+    const next = { source: (!alias && source) || old?.source || source || null, ...flat(fields) };
     const changes = changesBetween(old ? { source: old.source, ...flat(before) } : {}, next);
     const values = {
       fields: JSON.stringify(fields),
@@ -243,8 +257,69 @@ async function applyLinks(
   return counts;
 }
 
-/** 把一个节点的关系移到另一个。移过去后重复的并成一条，连到自己的去掉。 */
-async function moveLinks(tx: Tx, fromId: string, intoId: string) {
+/** 来源与这次相同、这次却没有写到的。 */
+async function missingFrom(tx: Tx, graph: Row<"graph">, args: Apply) {
+  const sources = unique([args, ...args.nodes, ...args.links].map(({ source }) => source ?? null));
+  if (!sources.length) {
+    throw invalidInput([
+      {
+        path: "source",
+        message: tr(
+          "complete 为 true 时须写明来源，才知道拿哪些来比",
+          "Give a source with complete, so it is clear what to compare with",
+        ),
+      },
+    ]);
+  }
+  const stale = tx.db
+    .selectFrom("graph_node as n")
+    .where("n.graph_id", "=", graph.id)
+    .where("n.source", "in", sources)
+    .where("n.confirmed_at", "<", tx.at)
+    .where("n.deleted_at", "is", null);
+  const nodes = await stale
+    .innerJoin("graph_type as t", "t.id", "n.type_id")
+    .select(["n.key", "n.name", "t.name as type"])
+    .orderBy("n.key")
+    .execute();
+  const links = await liveLinks(tx.db)
+    .innerJoin("graph_node as x", "x.id", "l.from_id")
+    .innerJoin("graph_node as y", "y.id", "l.to_id")
+    .innerJoin("graph_relation as r", "r.id", "l.relation_id")
+    .select(["x.key as from", "r.name as relation", "y.key as to"])
+    .where("l.graph_id", "=", graph.id)
+    .where("l.source", "in", sources)
+    .where("l.confirmed_at", "<", tx.at)
+    .where("x.id", "not in", stale.select("n.id"))
+    .where("y.id", "not in", stale.select("n.id"))
+    .orderBy("x.key")
+    .orderBy("y.key")
+    .execute();
+  return {
+    nodes: nodes.slice(0, GRAPH_LISTED),
+    links: links.slice(0, GRAPH_LISTED),
+    nodeCount: nodes.length,
+    linkCount: links.length,
+  };
+}
+
+type Dropped = OperationOutput<"graph_node.merge">["dropped"][number];
+/** 两边都有、值却不同的。 */
+const conflicts = (kept: ResultFields, dropped: ResultFields) =>
+  Object.entries(dropped).flatMap(([field, value]) => {
+    const current = kept[field];
+    return current === undefined || current === value
+      ? []
+      : [{ field, kept: current, dropped: value }];
+  });
+
+/** 把一个节点的关系移到另一个。移过去后重复的并成一条，连到自己的去掉。返回没有保留的值。 */
+async function moveLinks(
+  tx: Tx,
+  fromId: string,
+  intoId: string,
+): Promise<{ link: Row<"graph_link">; lost: ReturnType<typeof conflicts> }[]> {
+  const all = [];
   const links = await tx.db
     .selectFrom("graph_link")
     .selectAll()
@@ -265,7 +340,9 @@ async function moveLinks(tx: Tx, fromId: string, intoId: string) {
     const looped = ends.from_id === ends.to_id && link.from_id !== link.to_id;
     if (same || looped) {
       if (same) {
-        const fields = { ...JSON.parse(link.fields), ...JSON.parse(same.fields) };
+        const [mine, kept] = [JSON.parse(link.fields), JSON.parse(same.fields)];
+        all.push({ link, lost: conflicts(kept, mine) });
+        const fields = { ...mine, ...kept };
         await tx.db
           .updateTable("graph_link")
           .set({ fields: JSON.stringify(fields) })
@@ -277,6 +354,7 @@ async function moveLinks(tx: Tx, fromId: string, intoId: string) {
       await tx.db.updateTable("graph_link").set(ends).where("id", "=", link.id).execute();
     }
   }
+  return all;
 }
 
 async function moveReferences(tx: Tx, fromId: string, intoId: string) {
@@ -314,7 +392,20 @@ export const graphNodeOps: Handlers<
     const nodes = await applyNodes(tx, graph, args, known, log);
     const links = await applyLinks(tx, graph, args, known, log);
     await log.save("written");
-    return { data: async () => ({ nodes, links }) };
+    const missing = args.complete ? await missingFrom(tx, graph, args) : null;
+    const keys = new Map([...known.values()].map(({ id, key }) => [id, key]));
+    const entry = ({ node_id, relation, other_id }: GraphEntry) => ({
+      node: required(keys, node_id),
+      relation,
+      to: other_id && required(keys, other_id),
+    });
+    const created = log.of("created");
+    const added = created.length > GRAPH_ADDED ? [] : created.map(entry);
+    const changed = log
+      .of("updated")
+      .slice(0, GRAPH_LISTED)
+      .map((row) => ({ ...entry(row), changes: JSON.parse(row.changes) }));
+    return { data: async () => ({ nodes, links, added, changed, missing }) };
   },
 
   async "graph_node.merge"(tx, args) {
@@ -330,11 +421,31 @@ export const graphNodeOps: Handlers<
     const fieldsOf = await loadFields(tx.db, [into.id, ...merged.map(({ id }) => id)]);
     const before = required(fieldsOf, into.id);
     // 保留的节点优先，缺的依次从其余节点补。
-    const fields = merged.reduce((all, { id }) => mergeFields(required(fieldsOf, id), all), before);
     const body = into.body || merged.find((node) => node.body)?.body || "";
     const source = into.source ?? merged.find((node) => node.source)?.source ?? null;
-    for (const { id, version } of merged) {
-      await moveLinks(tx, id, into.id);
+    const dropped: Dropped[] = [];
+    let kept = before;
+    for (const { id, key, version } of merged) {
+      const own = required(fieldsOf, id);
+      for (const lost of conflicts(kept, own))
+        dropped.push({ from: key, relation: null, other: null, ...lost });
+      kept = mergeFields(own, kept);
+      for (const { link, lost } of await moveLinks(tx, id, into.id)) {
+        if (!lost.length) continue;
+        const end = link.from_id === id ? link.to_id : link.from_id;
+        const other = await tx.db
+          .selectFrom("graph_node")
+          .select("key")
+          .where("id", "=", end)
+          .executeTakeFirstOrThrow();
+        const [relation] = await tx.db
+          .selectFrom("graph_relation")
+          .select("name")
+          .where("id", "=", link.relation_id)
+          .execute();
+        for (const each of lost)
+          dropped.push({ from: key, relation: relation?.name ?? null, other: other.key, ...each });
+      }
       await moveReferences(tx, id, into.id);
       await tx.db
         .updateTable("graph_node")
@@ -348,6 +459,7 @@ export const graphNodeOps: Handlers<
       .set({ body, source, updated_at: tx.at, version: into.version + 1 })
       .where("id", "=", into.id)
       .execute();
+    const fields = kept;
     await saveFields(tx, into.id, fields);
     const changes = changesBetween(
       { body: into.body || null, source: into.source, ...flat(before) },
@@ -359,7 +471,7 @@ export const graphNodeOps: Handlers<
       data: async () => {
         const [node] = await loadNodes(tx.db, await findNodes(tx.db, graph.id, [into.id]));
         if (!node) throw new Error("合并后的节点不见了");
-        return { node };
+        return { node, dropped };
       },
     };
   },
@@ -367,10 +479,12 @@ export const graphNodeOps: Handlers<
   async "graph_node.delete"(tx, args) {
     const graph = await openGraph(tx, args.graph);
     const log = new GraphLog(tx, graph);
+    const before = await countLinks(tx, graph.id);
     const nodes = await setDeleted(tx, graph.id, args.nodes, true);
     for (const id of nodes) log.node("deleted", id);
     await log.save("deleted");
-    return { data: async () => ({ deleted: nodes.length }) };
+    const links = before - (await countLinks(tx, graph.id));
+    return { data: async () => ({ deleted: nodes.length, links }) };
   },
 
   async "graph_node.restore"(tx, args) {
@@ -422,6 +536,14 @@ export const graphNodeOps: Handlers<
 };
 
 /** 返回确实改变了的节点。已是所要状态的跳过。 */
+async function countLinks(tx: Tx, graphId: string) {
+  const { count } = await liveLinks(tx.db)
+    .select((eb) => eb.fn.countAll<number>().as("count"))
+    .where("l.graph_id", "=", graphId)
+    .executeTakeFirstOrThrow();
+  return Number(count);
+}
+
 async function setDeleted(tx: Tx, graphId: string, refs: string[], deleted: boolean) {
   const known = await lookupNodes(tx.db, graphId, refs);
   const missing = refs.filter((ref) => !known.has(ref));

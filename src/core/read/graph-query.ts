@@ -86,16 +86,14 @@ async function load(db: Db, graphId: string): Promise<Database> {
   try {
     const nodes = await db
       .selectFrom("graph_node")
-      .select(["id", "key", "name", "type_id", "source", "confirmed_at"])
+      .select(["id", "key", "name", "type_id", "body", "source", "confirmed_at"])
       .where("graph_id", "=", graphId)
       .where("deleted_at", "is", null)
       .execute();
-    const fields = new Map<string, object>();
-    // 一条语句能带的参数有限。
-    for (let at = 0; at < nodes.length; at += BATCH) {
-      const ids = nodes.slice(at, at + BATCH).map(({ id }) => id);
-      for (const [id, values] of await loadFields(db, ids)) fields.set(id, values);
-    }
+    const fields = await loadFields(
+      db,
+      nodes.map(({ id }) => id),
+    );
     const created = await insert(
       `UNWIND $rows AS row CREATE (n:$(row.type)) SET n = row.properties
        RETURN n._id AS id, elementId(n) AS element`,
@@ -103,7 +101,7 @@ async function load(db: Db, graphId: string): Promise<Database> {
         type: required(types, n.type_id),
         properties: {
           ...fields.get(n.id),
-          ...{ _id: n.id, key: n.key, name: n.name },
+          ...{ _id: n.id, key: n.key, name: n.name, body: n.body || null },
           ...{ source: n.source, confirmedAt: n.confirmed_at },
         },
       })),
@@ -160,7 +158,13 @@ async function query(
   { graph: ref, query: statement, parameters }: QueryArgs<"graph.query">,
 ) {
   const graph = await findGraph(db, ref);
-  const defined = [...(await typesOf(db, graph.id)), ...(await relationsOf(db, graph.id))];
+  const types = await typesOf(db, graph.id);
+  const defined = [...types, ...(await relationsOf(db, graph.id))];
+  const known = [
+    ...["body", "source"],
+    ...defined.map(({ name }) => name),
+    ...types.flatMap(({ fields }) => (JSON.parse(fields) as { name: string }[]).map((f) => f.name)),
+  ];
   const { columns, records, warnings, ends } = await withGraph(db, graph, async (engine) => {
     const connection = engine.connect();
     try {
@@ -189,7 +193,7 @@ async function query(
           .filter(({ category }) => category === "UNRECOGNIZED")
           .map(({ description }) => description)
           // 定义过、还没有数据的不算写错。
-          .filter((text) => !defined.some(({ name }) => text.includes(`\`${name}\``))),
+          .filter((text) => !known.some((name) => text.includes(`\`${name}\``))),
       };
     } catch (error) {
       if (!(error instanceof (await relate()).RelateError) || error.stage === "internal")
@@ -252,6 +256,7 @@ async function query(
       Object.entries(value).flatMap(([name, v]) => (name === "_id" ? [] : [[name, shown(v)]])),
     );
   };
+  const plain = kept.every(isGraphOnly);
   return {
     nodes,
     links: links.slice(0, LINKS).map(
@@ -264,8 +269,8 @@ async function query(
         confirmedAt: l.confirmed_at,
       }),
     ),
-    columns,
-    rows: kept.every(isGraphOnly) ? [] : kept.map((row) => row.map(shown)),
+    columns: plain ? [] : columns,
+    rows: plain ? [] : kept.map((row) => row.map(shown)),
     truncated: records.length > ROWS || all.length > NODES || links.length > LINKS,
     warnings,
   };

@@ -12,6 +12,9 @@ export function pointTo(error: unknown, index: number) {
   if (typeof error === "object" && error) positions.set(error, index);
 }
 
+/** 错在第几步，从 0 数起。 */
+export const positionOf = (error: object) => positions.get(error);
+
 export const failure = (error: unknown): { code: string; message: string } =>
   error instanceof SignalError
     ? { code: error.code, message: error.message }

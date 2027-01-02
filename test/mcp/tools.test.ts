@@ -178,6 +178,7 @@ test("写错时说明怎样改正，整批都不执行", async (t) => {
   });
   assert.equal(failure(wrong).code, "invalid_input");
   assert.match((wrong.content[1] as { text: string }).text, /issue\.move：[\s\S]*issue: string/);
+  assert.match((wrong.content[2] as { text: string }).text, /第 2 步写错，整次调用都没有执行/);
   assert.deepEqual(calls, []);
   await call("signal_write", { calls: [{ ...partial, select: ["*"] }] });
   assert.equal(calls.length, 1);

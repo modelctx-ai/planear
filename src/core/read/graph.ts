@@ -67,17 +67,23 @@ export async function followMerges(db: Db, rows: NodeRow[]): Promise<NodeRow[]> 
   }
 }
 
+/** 一条语句能带的参数有限，也不宜太长。 */
+export function* inChunks<T>(all: T[], size = 5000) {
+  for (let at = 0; at < all.length; at += size) yield all.slice(at, at + size);
+}
+
 /** 按 key 或 ID 取节点，含已删除的。返回原来的写法对应的行，找不到的不在其中。 */
 export async function lookupNodes(db: Db, graphId: string, refs: string[]) {
-  const wanted = unique(refs);
-  const rows = wanted.length
-    ? await db
-        .selectFrom("graph_node")
-        .selectAll()
-        .where("graph_id", "=", graphId)
-        .where((eb) => eb.or([eb("key", "in", wanted), eb("id", "in", wanted)]))
-        .execute()
-    : [];
+  const rows: NodeRow[] = [];
+  for (const wanted of inChunks(unique(refs))) {
+    const found = await db
+      .selectFrom("graph_node")
+      .selectAll()
+      .where("graph_id", "=", graphId)
+      .where((eb) => eb.or([eb("key", "in", wanted), eb("id", "in", wanted)]))
+      .execute();
+    rows.push(...found);
+  }
   const final = await followMerges(db, rows);
   const found = new Map<string, NodeRow>();
   // 后写入的优先：key 恰好是别的节点的 ID 时以 key 为准。
@@ -131,16 +137,16 @@ export async function loadNodeRefs(db: Db, ids: (string | null)[]) {
 
 export async function loadFields(db: Db, ids: string[]): Promise<Map<string, ResultFields>> {
   const fields = new Map<string, ResultFields>(ids.map((id) => [id, {}]));
-  const rows = ids.length
-    ? await db
-        .selectFrom("graph_node_field")
-        .selectAll()
-        .where("node_id", "in", ids)
-        .orderBy("name")
-        .execute()
-    : [];
-  for (const { node_id, name, value } of rows) {
-    required(fields, node_id)[name] = JSON.parse(value);
+  for (const wanted of inChunks(ids)) {
+    const rows = await db
+      .selectFrom("graph_node_field")
+      .selectAll()
+      .where("node_id", "in", wanted)
+      .orderBy("name")
+      .execute();
+    for (const { node_id, name, value } of rows) {
+      required(fields, node_id)[name] = JSON.parse(value);
+    }
   }
   return fields;
 }

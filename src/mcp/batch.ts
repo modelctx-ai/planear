@@ -14,7 +14,7 @@ import { brief, compact, readsWhole, resolvePaths, valueAt } from "./brief.ts";
 import { type Entry, parse, type Result } from "./entries.ts";
 import { fileResult } from "./files.ts";
 import { entryFor, type Gate, type Step, usage } from "./tools.ts";
-import { failure, pointTo } from "./trace.ts";
+import { failure, pointTo, positionOf } from "./trace.ts";
 
 /** 一次调用中的一步，已核对过操作名、字段和引用。 */
 interface Ready {
@@ -225,12 +225,21 @@ export async function runBatch(
 }
 
 /** 整次调用没有执行时的报错。 */
-export function refusal(error: SignalError, localFiles: boolean): CallToolResult {
+export function refusal(error: SignalError, localFiles: boolean, steps: number): CallToolResult {
   const entry = about.get(error);
+  const index = positionOf(error);
+  const notice =
+    steps > 1 &&
+    index !== undefined &&
+    tr(
+      `第 ${index + 1} 步写错，整次调用都没有执行。改好后重发全部步骤。`,
+      `Step ${index + 1} is wrong, so none of this call ran. Fix it and send every step again.`,
+    );
   return {
     content: [
       { type: "text", text: JSON.stringify(error) },
       ...(entry ? [{ type: "text" as const, text: usage([entry], localFiles) }] : []),
+      ...(notice ? [{ type: "text" as const, text: notice }] : []),
     ],
     isError: true,
   };

@@ -48,7 +48,7 @@ export function richText(data: DataTransfer): HTMLElement | null {
     const handle = path && /^\/member\/([^/]+)$/.exec(path)?.[1];
     const text = anchor.textContent.trim();
     if (handle && text.startsWith("@")) anchor.replaceWith(`@${handle}`);
-    else if (path === `/issue/${text}`) anchor.replaceWith(text);
+    else if (path === `/issues/${text}`) anchor.replaceWith(text);
   }
   return body.querySelector(`${BLOCKS}, ${MARKS}`) ? body : null;
 }

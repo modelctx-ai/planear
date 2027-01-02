@@ -110,7 +110,7 @@ description: 做或改网页界面时使用：新建页面或组件，调整布�
 
 ```sh
 npm run build
-node test/web/shoot.ts --out /tmp/before /issues /issue/WEB-43
+node test/web/shoot.ts --out /tmp/before /issues /issues/WEB-43
 # 修改后重新 build，换成 --out /tmp/after 再跑；加 --dark 截深色
 ```
 

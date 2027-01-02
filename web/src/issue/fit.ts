@@ -22,12 +22,35 @@ function fit(rows: HTMLElement[]) {
   }
 }
 
-/** 列表宽度或内容变化时重新安排，名称晚于任务读到的也算。shown 变为真时开始。 */
+/** 离屏幕多近就提前量好。 */
+const NEAR = 400;
+const isNear = (row: HTMLElement) => {
+  const { top, bottom } = row.getBoundingClientRect();
+  return bottom > -NEAR && top < innerHeight + NEAR;
+};
+
+/**
+ * 列表宽度或内容变化时重新安排，名称晚于任务读到的也算。shown 变为真时开始。
+ * 量一行就要排版一行，所以屏幕外的等滚动到附近再量，几百条的列表也能很快打开。
+ */
 export function useFit(list: RefObject<HTMLElement | null>, shown = true) {
   useLayoutEffect(() => {
     const box = shown ? list.current : null;
     if (!box) return;
-    const run = () => fit([...box.querySelectorAll<HTMLElement>(".row")]);
+    const margin = `${NEAR}px`;
+    const entered = new IntersectionObserver(
+      (entries) => fit(entries.flatMap((e) => (e.isIntersecting ? [e.target as HTMLElement] : []))),
+      // 列表在主区里滚动，要用 scrollMargin。不支持的浏览器到了屏幕内才量。
+      { rootMargin: margin, scrollMargin: margin } as IntersectionObserverInit,
+    );
+    let watched = new Set<HTMLElement>();
+    const run = () => {
+      const rows = new Set(box.querySelectorAll<HTMLElement>(".row"));
+      for (const row of watched) if (!rows.has(row)) entered.unobserve(row);
+      for (const row of rows) if (!watched.has(row)) entered.observe(row);
+      watched = rows;
+      fit([...rows].filter(isNear));
+    };
     let width = -1;
     const resized = new ResizeObserver(() => {
       if (box.clientWidth === width) return;
@@ -38,6 +61,7 @@ export function useFit(list: RefObject<HTMLElement | null>, shown = true) {
     const changed = new MutationObserver(run);
     changed.observe(box, { childList: true, characterData: true, subtree: true });
     return () => {
+      entered.disconnect();
       resized.disconnect();
       changed.disconnect();
     };

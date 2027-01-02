@@ -29,6 +29,7 @@ import { FilterBar, FilterButton, openFilterMenu } from "./filter/bar.tsx";
 import { wordsOf } from "./filter/menus.tsx";
 import { filterOf, groupOf } from "./filter/model.ts";
 import { Results } from "./results.tsx";
+import { groupingOf, useGroups } from "./sections.ts";
 import { scopeItem } from "./start.tsx";
 
 type Layout = ViewDisplay["layout"];
@@ -130,6 +131,9 @@ export function Browser({
   /** 选值的菜单里，数量在这个范围内统计。 */
   const within: Filter = { all: [...(scope ? [scope] : []), ...hiding] };
   const { items: found, total, error } = useIssues(visible, display.sort);
+  const { groupBy, subGroupBy } = groupingOf(display);
+  useGroups(visible, groupBy);
+  useGroups(visible, subGroupBy);
   const items = useMemo(() => {
     if (!order || display.sort.length) return found;
     const place = ({ identifier }: Issue) => order.indexOf(identifier);

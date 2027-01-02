@@ -1,9 +1,9 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import { Expand, EyeOff, Link2, Play, Plus, Search, Waypoints, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { GraphDetail, GraphNode } from "../../../src/contract/index.ts";
-import { read } from "../lib/api.ts";
+import { read, useQuery } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { useKeys } from "../ui/keys.ts";

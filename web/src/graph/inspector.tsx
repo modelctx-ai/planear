@@ -29,6 +29,7 @@ import { Markdown } from "../common/markdown.tsx";
 import { createIssue } from "../issue/create.tsx";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { issuePath } from "../lib/paths.ts";
 import { Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
@@ -227,7 +228,7 @@ function Mentions({ of: { mentions } }: { of: GraphNodeDetail }) {
         const key = `${source.kind} ${source.id}`;
         if (issue)
           return (
-            <Link key={key} href={`/issue/${issue.identifier}`} className="ref">
+            <Link key={key} href={issuePath(issue)} className="ref">
               <PhaseIcon phase={issue.phase} />
               <span className="truncate">{issue.title}</span>
             </Link>

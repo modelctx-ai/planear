@@ -1,9 +1,8 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { Search, Trash2, Waypoints } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { GraphDetail } from "../../../src/contract/index.ts";
-import { read, write } from "../lib/api.ts";
+import { read, useInfiniteQuery, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";

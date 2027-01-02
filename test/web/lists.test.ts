@@ -104,7 +104,7 @@ test("用一条回复解决话题：只留问题和结论", async (t) => {
   const { comment } = await codex.do("comment.create", { issue: "WEB-45", body: "菜单宽度？" });
   for (const body of ["先看 320", "定 280"])
     await codex.do("comment.create", { issue: "WEB-45", parent: comment.id, body });
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   const thread = page.locator(".comment", { hasText: "菜单宽度" });
   const reply = thread.locator(".comment-body", { hasText: "定 280" });
   await reply.hover();
@@ -127,7 +127,7 @@ test("一次会话合成一张卡片，连续的属性改动合成一条", async
   const { claim } = await codex.do("issue.claim", { issue: "WEB-45" });
   await codex.do("progress.report", { claim: claim.id, text: "读完样式" });
   await codex.do("claim.release", { claim: claim.id, note: "先停下" });
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   const card = page.locator(".claim-card");
   await card.getByText("已释放").waitFor();
   assert.equal(await card.count(), 1);
@@ -271,12 +271,12 @@ test("手机：底部导航、页签下拉、返回箭头，看板一次一列",
   await page.getByRole("menuitem", { name: "全部" }).click();
 
   await row(page, "WEB-42").getByText("接入搜索结果高亮").click();
-  await page.waitForURL(`${app.url}/issue/WEB-42`);
+  await page.waitForURL(`${app.url}/issues/WEB-42`);
   await nav.waitFor({ state: "detached" });
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await row(page, "WEB-45").waitFor();
   // 直接打开的链接没有可退的，去上一级。
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.getByRole("button", { name: "返回", exact: true }).click();
   await page.waitForURL(`${app.url}/project/WEB/issues`);
 
@@ -289,4 +289,59 @@ test("手机：底部导航、页签下拉、返回箭头，看板一次一列",
   await page.keyboard.press("Control+b");
   const column = await page.locator(".column").first().boundingBox();
   assert.equal(column?.width, 358);
+});
+
+test("指针停过的任务提前读好，点开不整页刷新，也不再等服务端", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  await world.as("codex/a").do("comment.create", { issue: "WEB-45", body: "图标用哪一套？" });
+  await page.goto(`${app.url}/issues`);
+  await page.evaluate("window.kept = 1");
+  await row(page, "WEB-45").hover();
+  const comments = page.waitForResponse(
+    (response) => response.request().postData()?.includes("commentList") === true,
+  );
+  await comments;
+  // 之后一律连不上，页面仍能打开。
+  await page.route("**/graphql", (route) => route.abort());
+  await row(page, "WEB-45").click({ position: { x: 400, y: 12 } });
+  await page.waitForURL(`${app.url}/issues/WEB-45`);
+  await page.locator(".comment", { hasText: "图标用哪一套" }).waitFor({ timeout: 2000 });
+  assert.equal(await page.locator(".loading").count(), 0);
+  assert.equal(await page.evaluate("window.kept"), 1);
+});
+
+test("任务以前的地址 /issue/<编号> 转到 /issues，正文里写的也一样", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const old = `${app.url}/issue/WEB-42`;
+  const { document } = await world
+    .as("lead")
+    .do("document.create", { title: "旧链接", body: `见 ${old}` });
+  await page.goto(`${old}#later`);
+  await page.waitForURL(`${app.url}/issues/WEB-42#later`);
+  await page.getByRole("heading", { name: "接入搜索结果高亮" }).waitFor();
+  const all = page.getByRole("link", { name: "所有任务" }).first();
+  assert.equal(await all.getAttribute("aria-current"), null);
+
+  await page.goto(`${app.url}/document/${document.id}`);
+  await page.locator("main").getByRole("link", { name: "WEB-42", exact: true }).first().click();
+  await page.waitForURL(`${app.url}/issues/WEB-42`);
+});
+
+test("长列表里屏幕外的行，滚动到时同样收起放不下的属性", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const lead = world.as("lead");
+  for (let i = 0; i < 60; i++)
+    await lead.do("issue.create", {
+      project: "WEB",
+      title: `第 ${i} 条，标题长到一行放不下，要和右边的属性争位置`.repeat(2),
+      labels: ["功能", "搜索"],
+      dueDate: "2026-03-01",
+    });
+  await page.setViewportSize({ width: 900, height: 700 });
+  await page.goto(`${app.url}/issues`);
+  const rows = page.locator(".row[data-issue]", { hasText: "标题长到一行放不下" });
+  await rows.first().and(page.locator("[data-fold]")).waitFor();
+  assert.equal(await rows.last().getAttribute("data-fold"), null);
+  await rows.last().scrollIntoViewIfNeeded();
+  await rows.last().and(page.locator("[data-fold]")).waitFor();
 });

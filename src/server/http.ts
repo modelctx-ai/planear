@@ -12,6 +12,7 @@ import type { Db } from "../db/open.ts";
 import { createGraphqlHandler } from "../graphql/handler.ts";
 import { createAccountRoutes } from "./account.ts";
 import { authenticate, type CredentialSource } from "./auth.ts";
+import { compress } from "./compress.ts";
 import { sendFile } from "./files.ts";
 import { GUIDE_PATH, isGuide, sendGuide } from "./guide.ts";
 import { readBody, readBytes, sendError, sendJson } from "./messages.ts";
@@ -55,7 +56,7 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
     if (isGuide(path)) return sendGuide(path, req, res);
     const route = path === "/files" || path.startsWith("/files/") ? files : routes.get(path);
     if (!route) {
-      if (web && req.method === "GET" && (await sendWeb(web, path, res))) return;
+      if (web && req.method === "GET" && (await sendWeb(web, path, req, res))) return;
       return sendError(res, 404, "not_found", tr("没有这个地址", "Not found"));
     }
     const caller = await authenticate(
@@ -123,7 +124,10 @@ function graphqlRoute(service: SignalService, record?: RecordCall): RouteHandler
       { method: req.method ?? "GET", url: req.url ?? "/", headers: req.headers, body },
       { ...caller, session },
     );
-    res.writeHead(init.status, init.statusText, init.headers).end(text);
+    const sent = await compress(req.headers, text ?? "");
+    res
+      .writeHead(init.status, init.statusText, { ...init.headers, ...sent.headers })
+      .end(sent.body);
   };
 }
 

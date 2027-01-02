@@ -21,9 +21,9 @@ export const pathOf = (hit: SearchHit) => {
     case "issue":
     case "question":
     case "delivery":
-      return `/issue/${hit.issue?.identifier}`;
+      return `/issues/${hit.issue?.identifier}`;
     case "comment":
-      return `/issue/${hit.issue?.identifier}#${hit.id}`;
+      return `/issues/${hit.issue?.identifier}#${hit.id}`;
     case "document":
       return `/document/${hit.id}`;
     case "graph_node":
@@ -84,8 +84,8 @@ export async function searchAll(query: string): Promise<MenuItem[]> {
     label: `${issue.identifier} ${issue.title}`,
     icon: <PhaseIcon phase={issue.phase} />,
     section: HIT_GROUPS.issues.name,
-    href: `/issue/${issue.identifier}`,
-    run: () => navigate(`/issue/${issue.identifier}`),
+    href: `/issues/${issue.identifier}`,
+    run: () => navigate(`/issues/${issue.identifier}`),
   }));
   const others = Object.values(HIT_GROUPS).flatMap(({ name, kinds }) =>
     hits

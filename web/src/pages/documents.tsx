@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import { Archive, Ellipsis, FileText, Plus, Search } from "lucide-react";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
@@ -12,7 +12,7 @@ import { Outline } from "../common/outline.tsx";
 import { openVersions } from "../common/versions.tsx";
 import { useFit } from "../issue/fit.ts";
 import { IssueRow } from "../issue/row.tsx";
-import { read, useRead, write } from "../lib/api.ts";
+import { read, useQuery, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { useVisited } from "../lib/recent.ts";
 import { ProjectHeader } from "../project/header.tsx";

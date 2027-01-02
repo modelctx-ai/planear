@@ -368,8 +368,38 @@ test("Cookie 只能从同源页面调用 GraphQL，不能用于 MCP；撤销令�
   assert.equal(await call("/graphql", { origin: base }), 401);
 });
 
+test("较长的返回按客户端接受的方式压缩，较短的和不接受的原样返回", async () => {
+  const issued = await createCredential(db, "lead", "web");
+  const cookie = (await signIn(issued.token)).headers.get("set-cookie")?.split(";")[0] ?? "";
+  const ask = (query: string, encoding: string) =>
+    fetch(`${base}/graphql`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "accept-encoding": encoding,
+        origin: base,
+        cookie,
+      },
+      body: JSON.stringify({ query }),
+    });
+  const schema = "{ __schema { types { name fields { name } } } }";
+  const plain = await ask(schema, "gzip;q=0");
+  assert.equal(plain.headers.get("content-encoding"), null);
+  const text = await plain.text();
+  for (const [accepted, used] of [
+    ["gzip, br", "br"],
+    ["gzip", "gzip"],
+  ] as const) {
+    const packed = await ask(schema, accepted);
+    assert.equal(packed.headers.get("content-encoding"), used);
+    assert.equal(await packed.text(), text);
+  }
+  const short = await ask("{ memberMe { position } }", "gzip, br");
+  assert.equal(short.headers.get("content-encoding"), null);
+});
+
 test("网页文件：页面路径返回首页，缺少的文件为 404，不能越出目录", async () => {
-  const page = await fetch(`${base}/issue/WEB-42`);
+  const page = await fetch(`${base}/issues/WEB-42`);
   assert.match(await page.text(), /Signal/);
   assert.match(page.headers.get("content-security-policy") ?? "", /default-src 'self'/);
   const asset = await fetch(`${base}/assets/app-1.js`);

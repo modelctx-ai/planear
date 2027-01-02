@@ -32,6 +32,7 @@ import { useRead } from "../lib/api.ts";
 import { shortDate } from "../lib/date.ts";
 import { list, tr } from "../lib/i18n.ts";
 import { cycleName, everyName, PRIORITIES, REVIEW_MODES, UNMET } from "../lib/names.ts";
+import { issuePath } from "../lib/paths.ts";
 import { Avatar, LabelChip, sessionName, Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { Dialog, textOf } from "../ui/dialog.tsx";
@@ -57,7 +58,7 @@ import { blockedByMenu, blocksMenu, relatedMenu } from "./relations.tsx";
 import { endClaim, statusMenu } from "./status.tsx";
 
 export const RefRow = ({ issue }: { issue: IssueRef }) => (
-  <Link href={`/issue/${issue.identifier}`} className="ref">
+  <Link href={issuePath(issue)} className="ref">
     <PhaseIcon phase={issue.phase} />
     <span className="identifier">{issue.identifier}</span>
     <span className="truncate">{issue.title}</span>

@@ -16,7 +16,8 @@ import type { IssueDetail } from "../../../src/contract/index.ts";
 import { FavoriteButton } from "../common/favorites.tsx";
 import { useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
-import { issuePath } from "../lib/paths.ts";
+import { issueAt, issuePath } from "../lib/paths.ts";
+import { prepare } from "../lib/prepare.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { useKeys } from "../ui/keys.ts";
 import { showMenu } from "../ui/overlay.tsx";
@@ -99,11 +100,15 @@ const COPIES: ActionId[] = ["copy-id", "copy-branch", "copy-title", "copy-markdo
 function Position({ id }: { id: string }) {
   const [path] = useLocation();
   // 收件箱里也显示详情，那里的上下条是消息。
-  const place = path.startsWith("/issue/") ? placeOf(id) : null;
+  const place = issueAt(path) ? placeOf(id) : null;
   const go = (issue: { identifier: string } | undefined) => () => {
     // 替换而不是新增，返回时直接回到列表。
     if (issue) navigate(issuePath(issue), { replace: true });
   };
+  const next = place?.next && issuePath(place.next);
+  useEffect(() => {
+    if (next) prepare(next);
+  }, [next]);
   useKeys(
     place ? { j: go(place.next), k: go(place.previous), Escape: () => window.history.back() } : {},
   );

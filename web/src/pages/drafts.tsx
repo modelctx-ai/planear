@@ -5,6 +5,7 @@ import { MarkdownLine } from "../common/markdown.tsx";
 import { createIssue } from "../issue/create.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { issuePath } from "../lib/paths.ts";
 import { createDiscussion } from "../project/discussion.tsx";
 import { Time } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
@@ -24,7 +25,7 @@ function resume(draft: Draft, projects: Project[]) {
   const key = projects.find((p) => p.id === (draft.discussion?.projectId ?? draft.projectId))?.key;
   if (draft.kind === "issue") return void createIssue({ draft });
   if (draft.kind === "discussion") return key && createDiscussion(key, draft);
-  if (draft.issue) return navigate(`/issue/${draft.issue.identifier}`);
+  if (draft.issue) return navigate(issuePath(draft.issue));
   if (draft.discussion) navigate(`/project/${key}/discussions/${draft.discussion.id}`);
 }
 

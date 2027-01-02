@@ -122,7 +122,7 @@ test("首页只用键盘连续处理，结果停留片刻，较多时收起其�
 test("评论转为子任务，替别人关注", async (t) => {
   const { app, world, page } = await openApp(t, browser);
   await world.as("lead").do("comment.create", { issue: "WEB-42", body: "还要支持多字段" });
-  await page.goto(`${app.url}/issue/WEB-42`);
+  await page.goto(`${app.url}/issues/WEB-42`);
   await page.locator(".comment").getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("option", { name: "用它新建子任务…" }).click();
   const dialog = page.getByRole("dialog");
@@ -207,20 +207,20 @@ test("快捷键：移动、改优先级、搜索跳转、新建", async (t) => {
   await page.keyboard.press("Control+k");
   await page.keyboard.type("移动端");
   await page.getByRole("option", { name: "WEB-45" }).click();
-  await page.waitForURL(`${app.url}/issue/WEB-45`);
+  await page.waitForURL(`${app.url}/issues/WEB-45`);
 
   await page.keyboard.press("c");
   await page.getByLabel("标题").last().fill("补充埋点");
   await page.keyboard.press("Control+Enter");
   // 停在原页面，从提示打开。
-  assert.equal(page.url(), `${app.url}/issue/WEB-45`);
+  assert.equal(page.url(), `${app.url}/issues/WEB-45`);
   await page.getByRole("button", { name: "打开" }).click();
   await page.getByRole("heading", { name: "补充埋点" }).waitFor();
 });
 
 test("编辑描述时他人先改：保留草稿，再次保存才覆盖", async (t) => {
   const { app, world, page } = await openApp(t, browser);
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.getByRole("button", { name: "添加描述" }).click();
   const editor = page.getByRole("textbox", { name: "描述", exact: true });
   await editor.fill("我的草稿");
@@ -281,7 +281,7 @@ test("讨论、项目概览、活动、表格都能打开，窄屏不横向溢�
   const paths = [
     "/",
     "/issues",
-    "/issue/WEB-43",
+    "/issues/WEB-43",
     "/project/WEB",
     "/inbox",
     "/my/created",
@@ -441,7 +441,7 @@ test("项目：改健康度、看板拖动、时间线，选项下次沿用", as
 test("草稿：评论自动保存，关闭新建任务时保存，发出后消失", async (t) => {
   const { app, world, page } = await openApp(t, browser);
   const lead = world.as("lead");
-  await page.goto(`${app.url}/issue/WEB-42`);
+  await page.goto(`${app.url}/issues/WEB-42`);
   const comment = page.getByRole("textbox", { name: "评论" });
   await comment.fill("写到一半");
   // 不等自动保存就离开。
@@ -515,7 +515,7 @@ test("团队与周期：新建团队、加入项目、排入周期、结束时�
   await page.goto(`${app.url}/project/WEB`);
   await page.getByRole("button", { name: "团队", exact: true }).click();
   await page.getByRole("option", { name: "前端" }).click();
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.getByRole("button", { name: "周期", exact: true }).click();
   await page.getByRole("option", { name: "周期 1" }).click();
 
@@ -549,7 +549,7 @@ test("里程碑与项目标签：概览中新建，任务归入后按里程碑�
   await page.getByRole("option", { name: label.name }).click();
   await page.locator(".properties .chip", { hasText: label.name }).waitFor();
 
-  await page.goto(`${app.url}/issue/WEB-42`);
+  await page.goto(`${app.url}/issues/WEB-42`);
   await page.getByRole("button", { name: "里程碑", exact: true }).click();
   await page.getByRole("option", { name: "公测" }).click();
   await page.goto(`${app.url}/project/WEB`);
@@ -611,7 +611,7 @@ test("成员：新建并拿到一次性令牌，停用后令牌失效且不能�
   await page.getByRole("button", { name: "停用" }).click();
   await page.getByRole("button", { name: "启用" }).waitFor();
   assert.equal(await status(), 401);
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.locator(".properties").getByRole("button", { name: "经办人" }).click();
   await page.getByRole("option", { name: "无经办人" }).waitFor();
   assert.equal(await page.getByRole("option", { name: "designer" }).count(), 0);
@@ -961,7 +961,7 @@ test("Agent 建的复杂视图可在网页逐项修改", async (t) => {
 
 test("截止日期可键入、在月历中点选和清除", async (t) => {
   const { app, world, page } = await openApp(t, browser);
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   const date = page.locator(".properties").getByRole("button", { name: /^截止日期/ });
   const pick = async (text: string, name: string) => {
     await date.click();
@@ -993,7 +993,7 @@ test("列表与首页直接显示被哪条任务、被谁卡住", async (t) => {
   await page.locator('section:has(h2:text("被阻塞")) [data-issue="WEB-42"]').waitFor();
   await page.goto(`${app.url}/issues`);
   await card(page, "WEB-42").getByRole("link", { name: "被 API-7 阻塞" }).click();
-  await page.waitForURL(`${app.url}/issue/API-7`);
+  await page.waitForURL(`${app.url}/issues/API-7`);
 
   await world.as("lead").do("issue.create", {
     project: "WEB",
@@ -1003,7 +1003,7 @@ test("列表与首页直接显示被哪条任务、被谁卡住", async (t) => {
   await page.goto(`${app.url}/issues`);
   await page.getByRole("button", { name: "被 API-7、API-8 阻塞" }).click();
   await page.getByRole("option", { name: /API-8/ }).click();
-  await page.waitForURL(`${app.url}/issue/API-8`);
+  await page.waitForURL(`${app.url}/issues/API-8`);
 });
 
 test("界面语言：默认随浏览器，切换后保留，服务端报错同一种语言", async (t) => {
@@ -1069,7 +1069,7 @@ test("正文按 Markdown 显示，站内链接原地跳转，可在设置中改�
     claim: (await world.issue("WEB-45")).claim?.id ?? "",
     text: "**还差测试**",
   });
-  const issue = `${app.url}/issue/WEB-45`;
+  const issue = `${app.url}/issues/WEB-45`;
   await page.goto(issue);
   const body = page.getByRole("button", { name: "编辑描述" });
   const link = (name: string) => body.getByRole("link", { name, exact: true });
@@ -1096,7 +1096,7 @@ test("正文按 Markdown 显示，站内链接原地跳转，可在设置中改�
     context.waitForEvent("page"),
     link("WEB-42").click({ modifiers: ["ControlOrMeta"] }),
   ]);
-  await modified.waitForURL(`${app.url}/issue/WEB-42`);
+  await modified.waitForURL(`${app.url}/issues/WEB-42`);
   await modified.close();
   await link("高亮规范").click();
   await page.waitForURL(`${app.url}/document/${document.id}`);
@@ -1106,7 +1106,7 @@ test("正文按 Markdown 显示，站内链接原地跳转，可在设置中改�
   await page.getByRole("button", { name: "新标签页" }).click();
   await page.goto(issue);
   const [opened] = await Promise.all([context.waitForEvent("page"), link("WEB-42").click()]);
-  await opened.waitForURL(`${app.url}/issue/WEB-42`);
+  await opened.waitForURL(`${app.url}/issues/WEB-42`);
   assert.equal(page.url(), issue);
 });
 
@@ -1117,7 +1117,7 @@ test("外部链接显示平台、类型、编号和标题，项目可关联仓�
     issue: "WEB-45",
     body: `见 ${issue}，参考[上次的修复](https://github.com/acme/shop/pull/41)，还有 https://linear.app/acme/issue/ENG-12/fix-login；再看 https://example.com/a。\n\n- [ ] 合并 ${issue}\n- [ ] 通知客服\n\n没有权限：https://github.com/acme/private/issues/7`,
   });
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   const body = page.locator(`[id="${comment.id}"] .markdown`);
   const link = body.getByRole("link", { name: "issue: #23 结账页在 Safari 上白屏" }).first();
   await link.waitFor();
@@ -1219,7 +1219,7 @@ test("鼠标停在正文的链接上，可改文字和网址，也可取消链�
     description: `见 ${issue}，任务 WEB-42。`,
     addLinks: [{ title: issue, url: issue }],
   });
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   const body = page.getByRole("button", { name: "编辑描述" });
   const bar = page.getByRole("dialog", { name: "链接" });
   const text = bar.getByLabel("文字");
@@ -1274,7 +1274,7 @@ test("鼠标停在正文的链接上，可改文字和网址，也可取消链�
 
 test("定时重复、提醒、删除与恢复", async (t) => {
   const { app, world, page } = await openApp(t, browser);
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("menuitem", { name: "转换" }).click();
   await page.getByRole("menuitem", { name: "定时重复" }).click();
@@ -1297,7 +1297,7 @@ test("定时重复、提醒、删除与恢复", async (t) => {
   await page.getByRole("option", { name: /停止/ }).click();
   await page.getByText("在任务的菜单中选「定时重复」").waitFor();
 
-  await page.goto(`${app.url}/issue/API-8`);
+  await page.goto(`${app.url}/issues/API-8`);
   await page.getByRole("button", { name: "更多操作" }).waitFor();
   await page.keyboard.press("Control+Backspace");
   await page.getByText("已删除 API-8").waitFor();

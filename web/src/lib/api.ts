@@ -2,11 +2,12 @@ import documents from "virtual:documents";
 import {
   keepPreviousData,
   QueryClient,
+  type QueryKey,
   type UseQueryResult,
-  useInfiniteQuery,
-  useQuery,
+  useInfiniteQuery as useInfinite,
+  useQuery as useOnce,
 } from "@tanstack/react-query";
-import { useEffect, useSyncExternalStore } from "react";
+import { useContext, useEffect, useSyncExternalStore } from "react";
 import type {
   AccessDecision,
   AccessPreview,
@@ -31,6 +32,7 @@ import type {
   WriteResult,
 } from "../../../src/contract/index.ts";
 import { locale, tr } from "./i18n.ts";
+import { Preparing } from "./prepare.ts";
 
 /** 服务端给出的拒绝，按 code 区分 facts。 */
 export class ApiError extends Error {
@@ -94,11 +96,33 @@ const isData = ({ queryKey }: { queryKey: readonly unknown[] }) =>
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      // 有改动时由 useLiveRefresh 标为过时，刚读过的不必重读；看过的页面保留着，回来时直接显示。
+      staleTime: 10_000,
+      gcTime: 30 * 60_000,
       retry: (count, error) =>
         !(error instanceof ApiError || error instanceof Unauthenticated) && count < 2,
     },
   },
 });
+
+/** 提前准备的页面没有挂载，由这里发起读取。已有且没有过时的不再读。 */
+function useAhead(queryKey: QueryKey, enabled: unknown, start: () => Promise<unknown>) {
+  const reads = useContext(Preparing);
+  if (!reads || enabled === false) return;
+  const state = queryClient.getQueryState(queryKey);
+  if (!state || state.status === "pending" || state.isInvalidated) reads.push(start());
+}
+/** 网页里的读取都经过这两个，才能提前准备。 */
+export const useQuery = ((options: Parameters<typeof useOnce>[0]) => {
+  useAhead(options.queryKey, options.enabled, () => queryClient.prefetchQuery(options as never));
+  return useOnce(options);
+}) as typeof useOnce;
+export const useInfiniteQuery = ((options: Parameters<typeof useInfinite>[0]) => {
+  useAhead(options.queryKey, options.enabled, () =>
+    queryClient.prefetchInfiniteQuery(options as never),
+  );
+  return useInfinite(options);
+}) as typeof useInfinite;
 
 /** 页面上已有且没有过时的直接用，否则读取。 */
 export const readCached = <N extends QueryName>(
@@ -168,6 +192,18 @@ export function useIssues(filter: Filter, sort: Sort[] = [], enabled = true) {
   }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
   const items: Issue[] = query.data?.pages.flatMap((page) => page.items) ?? [];
   return { items, total: query.data?.pages[0]?.total, error: query.error };
+}
+
+/** 列表里已经读到的这条任务，详情读到之前先显示它的标题。 */
+export function listedIssue(identifier: string): Issue | undefined {
+  type Page = QueryOutput<"issue.list">;
+  const lists = queryClient.getQueriesData<Page | { pages: Page[] }>({ queryKey: ["issue.list"] });
+  for (const [, data] of lists) {
+    if (!data) continue;
+    const items = "pages" in data ? data.pages.flatMap((page) => page.items) : data.items;
+    const found = items.find((issue) => issue.identifier === identifier);
+    if (found) return found;
+  }
 }
 
 let failures = 0;

@@ -2,6 +2,7 @@ import { FileText, RefreshCw, Star } from "lucide-react";
 import type { Favorite, FavoriteKind } from "../../../src/contract/index.ts";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { issuePath } from "../lib/paths.ts";
 import { IconButton } from "../ui/controls.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
 import { keyText, useKeys } from "../ui/keys.ts";
@@ -46,7 +47,7 @@ export function FavoriteButton({
 export function favoritePath({ kind, id, key }: Favorite): string {
   switch (kind) {
     case "issue":
-      return `/issue/${key}`;
+      return issuePath({ identifier: key ?? id });
     case "project":
       return `/project/${key}`;
     case "view":

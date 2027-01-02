@@ -125,7 +125,12 @@ test("Skills 与资源", async (t) => {
   const w = await World.sample();
   const { client, skills } = await connect(t, w, agent("frontend", "f"));
   const listed = await skills.list();
-  assert.deepEqual(listed.skills.map((s) => s.frontmatter.name).sort(), ["plan", "review", "work"]);
+  assert.deepEqual(listed.skills.map((s) => s.frontmatter.name).sort(), [
+    "graph",
+    "plan",
+    "review",
+    "work",
+  ]);
   for (const { uri } of listed.skills) {
     const { contents } = await client.readResource({ uri });
     const [file] = contents;

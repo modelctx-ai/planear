@@ -16,7 +16,7 @@ import type {
   Team,
 } from "../../../src/contract/index.ts";
 import { read, useRead } from "../lib/api.ts";
-import { list, tr } from "../lib/i18n.ts";
+import { list, plural, tr } from "../lib/i18n.ts";
 import { CLAIM_ENDS, PHASES, PRIORITIES, REVIEW_MODES } from "../lib/names.ts";
 import { Avatar, sessionLabel, sessionName, Time } from "../ui/bits.tsx";
 import { Empty, Failed } from "../ui/page.tsx";
@@ -42,6 +42,7 @@ export const TIMELINE: ListedEventType[] = [
   "delivery.rejected",
   "discussion.updated",
   "document.updated",
+  "graph.updated",
   "project_update.updated",
   "milestone.updated",
   "settings.updated",
@@ -207,6 +208,22 @@ const FIELDS: Record<string, string> = {
   display: tr("显示选项", "display options"),
 };
 
+function graphText({ action, nodes, links }: EventPayloads["graph.updated"]): string {
+  const amount = list([
+    ...(nodes ? [tr(`${nodes} 个节点`, plural(nodes, "node"))] : []),
+    ...(links ? [tr(`${links} 条关系`, plural(links, "link"))] : []),
+  ]);
+  return {
+    created: tr("新建了图谱", "created the graph"),
+    edited: tr("编辑了图谱", "edited the graph"),
+    archived: tr("归档了图谱", "archived the graph"),
+    restored: tr("恢复了图谱", "restored the graph"),
+    defined: tr("修改了图谱的结构", "changed the types and relations"),
+    written: tr(`写入了${amount}`, `wrote ${amount}`),
+    deleted: tr(`删除了${amount}`, `deleted ${amount}`),
+  }[action];
+}
+
 function settingsText(
   { object, id, name, action, changes }: EventPayloads["settings.updated"],
   by: SessionRef | null,
@@ -350,6 +367,8 @@ export function describe(event: HistoryEntry, memberName: (id: unknown) => strin
         archived: tr("归档了文档", "archived the document"),
         restored: tr("恢复了文档", "restored the document"),
       }[event.payload.action];
+    case "graph.updated":
+      return graphText(event.payload);
     case "milestone.updated":
       return tr(
         `${VERBS[event.payload.action]}里程碑“${event.payload.name}”`,
@@ -441,6 +460,8 @@ export function EventLine({
     subject = <DiscussionLink id={event.payload.discussionId} />;
   } else if (event.type === "document.updated") {
     subject = <Link href={`/document/${event.payload.documentId}`}>{event.payload.title}</Link>;
+  } else if (event.type === "graph.updated") {
+    subject = <Link href={`/graph/${event.payload.graphId}`}>{event.payload.name}</Link>;
   }
   return (
     <li className={own ? "event own" : "event"}>

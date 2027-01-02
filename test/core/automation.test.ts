@@ -406,3 +406,31 @@ test("自动清理：手动删除的任务从开启时起算 30 天，下级和�
   const { rows } = await sql`pragma foreign_key_check`.execute(world.db);
   assert.deepEqual(rows, []);
 });
+
+test("自动清理：只被图谱节点引用的附件留下，被清除的正文不再算作提到节点", async () => {
+  const { world, lead, goTo } = await start();
+  const { file } = await lead.do("file.create", {
+    name: "a.txt",
+    type: "text/plain",
+    data: Buffer.from("图纸").toString("base64"),
+  });
+  await lead.do("graph.create", { name: "供应链", types: [{ name: "零件" }] });
+  await lead.do("graph.apply", {
+    graph: "供应链",
+    nodes: [{ key: "P1", type: "零件", name: "屏幕", body: `[图纸](${file.url})` }],
+  });
+  const node = await lead.read("graph.node", { graph: "供应链", node: "P1" });
+  const { issue } = await lead.do("issue.create", {
+    project: "WEB",
+    title: "换供应商",
+    description: `[屏幕](/node/${node.id})，[图纸](${file.url})`,
+  });
+  const references = () => world.db.selectFrom("node_reference").selectAll().execute();
+  assert.equal((await references()).length, 1);
+  await lead.do("workspace.update", { cleanup: true });
+  await lead.do("issue.delete", { issues: [issue.id] });
+  await goTo("2026-03-01");
+  await assert.rejects(world.issue(issue.id), { code: "not_found" });
+  assert.deepEqual(await references(), []);
+  assert.equal((await lead.read("file.get", { file: file.id })).file.id, file.id);
+});

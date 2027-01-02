@@ -8,7 +8,7 @@ import { RailLink, useWaiting } from "./sidebar.tsx";
 export function BottomNav({ more }: { more: () => void }) {
   const [location] = useLocation();
   const { waiting, unread } = useWaiting();
-  if (/^\/(issue|document)\//.test(location)) return null;
+  if (/^\/(issue|document|graph|node)\//.test(location)) return null;
   return (
     <nav className="bottom-nav" aria-label={tr("主要入口", "Main")}>
       <RailLink href="/" name={tr("等我处理", "Needs attention")} count={waiting}>

@@ -11,6 +11,7 @@ import { favoriteOperations, favoriteQueries } from "./favorite.ts";
 import { feedQueries } from "./feed.ts";
 import { fileOperations, fileQueries } from "./file.ts";
 import { followOperations, followQueries } from "./follow.ts";
+import { graphOperations, graphQueries } from "./graph.ts";
 import { inboxOperations, inboxQueries } from "./inbox.ts";
 import { inviteOperations, inviteQueries } from "./invite.ts";
 import { issueOperations, issueQueries } from "./issue.ts";
@@ -57,6 +58,7 @@ export const operations = {
   ...recurrenceOperations,
   ...reminderOperations,
   ...documentOperations,
+  ...graphOperations,
   ...draftOperations,
   ...workspaceOperations,
   ...statusOperations,
@@ -87,6 +89,7 @@ export const queries = {
   ...recurrenceQueries,
   ...reminderQueries,
   ...documentQueries,
+  ...graphQueries,
   ...draftQueries,
   ...workspaceQueries,
   ...viewQueries,

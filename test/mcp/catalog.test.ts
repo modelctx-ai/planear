@@ -123,7 +123,7 @@ test("说明和 Skills 提到的工具和操作都存在", async () => {
   for (const file of await readdir(skills, { recursive: true })) {
     if (file.endsWith("SKILL.md")) texts.push(await readFile(new URL(file, skills), "utf8"));
   }
-  assert.equal(texts.length, 7);
+  assert.equal(texts.length, 9);
   const notTools = new Set(["claim_lost", "review_mode"]);
   for (const text of texts) {
     for (const [name] of text.matchAll(/(?<![\w.])[a-z]+_[a-z_]+(?![\w.])/g)) {

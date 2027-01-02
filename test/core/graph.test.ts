@@ -1,0 +1,386 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type OperationInput, SignalError } from "../../src/contract/index.ts";
+import { World } from "./world.ts";
+
+const rejects = (run: Promise<unknown>, code: string, message?: RegExp) =>
+  assert.rejects(
+    run,
+    (error) =>
+      error instanceof SignalError &&
+      error.code === code &&
+      (!message || message.test(error.message)),
+  );
+
+const graph = "供应链";
+/** 两个供应商、三个零件、一个产品。 */
+async function supply() {
+  const w = await World.sample();
+  const agent = w.as("codex/a");
+  await agent.do("graph.create", {
+    name: graph,
+    types: [
+      {
+        name: "供应商",
+        fields: [{ name: "地区", required: true }, { name: "评级" }],
+        staleDays: 30,
+      },
+      { name: "零件" },
+      { name: "产品" },
+    ],
+    relations: [
+      { name: "供应", from: ["供应商"], to: ["零件"] },
+      { name: "组成", from: ["零件"], to: ["产品"] },
+    ],
+  });
+  const input: OperationInput<"graph.apply"> = {
+    graph,
+    source: "erp.csv",
+    nodes: [
+      { key: "S1", type: "供应商", name: "华星", fields: { 地区: "苏州", 评级: 4 } },
+      { key: "S2", type: "供应商", name: "远东", fields: { 地区: "东莞" } },
+      { key: "P1", type: "零件", name: "屏幕" },
+      { key: "P2", type: "零件", name: "电池" },
+      { key: "P3", type: "零件", name: "外壳" },
+      { key: "M1", type: "产品", name: "平板" },
+    ],
+    links: [
+      { from: "S1", relation: "供应", to: "P1", fields: { 单价: 120.5 } },
+      { from: "S2", relation: "供应", to: "P2" },
+      { from: "P1", relation: "组成", to: "M1" },
+      { from: "P2", relation: "组成", to: "M1" },
+    ],
+  };
+  const first = await agent.do("graph.apply", input);
+  return { w, agent, input, first };
+}
+
+test("写入可反复执行：只合并给出的，没变的只更新确认时间", async () => {
+  const { w, agent, input, first } = await supply();
+  assert.deepEqual(first, {
+    nodes: { created: 6, updated: 0, unchanged: 0 },
+    links: { created: 4, updated: 0, unchanged: 0 },
+  });
+  const before = await agent.read("graph.node", { graph, node: "S1" });
+  const from = await w.seq();
+  const again = await agent.do("graph.apply", input);
+  assert.deepEqual(again.nodes, { created: 0, updated: 0, unchanged: 6 });
+  assert.deepEqual(again.links, { created: 0, updated: 0, unchanged: 4 });
+  assert.equal(await w.seq(), from);
+  const confirmed = await agent.read("graph.node", { graph, node: "S1" });
+  assert.ok(confirmed.confirmedAt > before.confirmedAt);
+  assert.equal(confirmed.version, before.version);
+
+  await agent.do("graph.apply", {
+    graph,
+    nodes: [{ key: "S1", fields: { 评级: null, 付款: "月结" } }],
+  });
+  const node = await agent.read("graph.node", { node: before.id });
+  assert.deepEqual(node.fields, { 付款: "月结", 地区: "苏州" });
+  assert.deepEqual([node.name, node.source], ["华星", "erp.csv"]);
+  assert.deepEqual(
+    node.links.map((l) => [l.direction, l.relation, l.node.name, l.fields]),
+    [["out", "供应", "屏幕", { 单价: 120.5 }]],
+  );
+  const { items } = await agent.read("graph.history", { graph, node: "S1" });
+  assert.deepEqual(
+    items.map((c) => [c.action, c.relation]),
+    [
+      ["updated", null],
+      ["created", "供应"],
+      ["created", null],
+    ],
+  );
+  assert.deepEqual(items[0]?.changes, {
+    "fields.付款": [null, "月结"],
+    "fields.评级": [4, null],
+  });
+});
+
+test("名称写错、两端不符或版本过时，整批不写", async () => {
+  const { agent } = await supply();
+  const apply = (input: object) => agent.do("graph.apply", { graph, ...input });
+  const good = { key: "S9", type: "供应商" };
+  await rejects(
+    apply({ nodes: [good, { key: "X", type: "客户" }] }),
+    "invalid_input",
+    /没有定义 客户.*供应商/,
+  );
+  await rejects(
+    apply({ nodes: [good], links: [{ from: "S9", relation: "供货", to: "P1" }] }),
+    "invalid_input",
+    /没有定义 供货.*供应、组成/,
+  );
+  await rejects(
+    apply({ nodes: [good], links: [{ from: "S9", relation: "供应", to: "M1" }] }),
+    "invalid_input",
+    /平板.*是产品.*只能是 零件/,
+  );
+  await rejects(
+    apply({ nodes: [good], links: [{ from: "S9", relation: "供应", to: "P7" }] }),
+    "not_found",
+  );
+  await rejects(apply({ nodes: [good, { key: "P1", version: 9 }] }), "version_conflict");
+  await rejects(apply({ nodes: [good, good] }), "invalid_input", /重复/);
+  await rejects(apply({ nodes: [good, { key: "N1" }] }), "invalid_input", /须写明类型/);
+  const { total } = await agent.read("graph.nodes", { graph });
+  assert.equal(total, 6);
+
+  // 只写名称时按名称识别，同名的另一类东西要另给 key。
+  await apply({ nodes: [{ name: "苹果", type: "供应商", fields: { 地区: "美国" } }] });
+  await rejects(apply({ nodes: [{ name: "苹果", type: "零件" }] }), "invalid_input", /另给 key/);
+  await apply({ nodes: [{ key: "fruit", name: "苹果", type: "零件" }] });
+});
+
+test("Cypher 查询：展开周围、统计、只读，写入后查到新的", async () => {
+  const { agent } = await supply();
+  const query = async (query: string, parameters = {}) => {
+    const { nodes, links, rows, warnings } = await agent.read("graph.query", {
+      graph,
+      query,
+      parameters,
+    });
+    return { keys: nodes.map((n) => n.key).sort(), links: links.length, rows, warnings };
+  };
+  const around = (depth: string) => `MATCH p = (s {key: $key})-[*${depth}]-() RETURN p`;
+  assert.deepEqual(await query(around("1"), { key: "S1" }), {
+    ...{ keys: ["P1", "S1"], links: 1, rows: [], warnings: [] },
+  });
+  assert.deepEqual((await query(around("1..3"), { key: "S1" })).keys, ["M1", "P1", "P2", "S1"]);
+  // 只返回关系时带上两端。
+  assert.deepEqual((await query("MATCH ()-[r:供应]->() RETURN r")).keys, ["P1", "P2", "S1", "S2"]);
+  assert.deepEqual(
+    (await query("MATCH (s:供应商) WHERE s.评级 >= 4 RETURN s, s.地区 AS 地区")).rows,
+    [[{ key: "S1", name: "华星", type: "供应商" }, "苏州"]],
+  );
+  assert.deepEqual(
+    (await query("MATCH (s:供应商)-[r:供应]->() RETURN s.name, r.单价, s.source ORDER BY s.key"))
+      .rows,
+    [
+      ["华星", 120.5, "erp.csv"],
+      ["远东", null, "erp.csv"],
+    ],
+  );
+  assert.deepEqual((await query("MATCH (n) RETURN count(n) AS n")).rows, [[6]]);
+
+  // 写入、删除之后都查到最新的。
+  await agent.do("graph.apply", { graph, nodes: [{ key: "M2", type: "产品", name: "手机" }] });
+  assert.deepEqual((await query("MATCH (n:产品) RETURN n")).keys, ["M1", "M2"]);
+  await agent.do("graph_node.delete", { graph, nodes: ["M2"] });
+  assert.deepEqual((await query("MATCH (n:产品) RETURN n")).keys, ["M1"]);
+
+  // 写错名称给出提示，定义了但没有数据的不算。
+  await agent.do("graph.define", { graph, types: [{ name: "仓库" }] });
+  assert.deepEqual((await query("MATCH (n:仓库) RETURN n")).warnings, []);
+  assert.match((await query("MATCH (n:工厂) RETURN n")).warnings.join(), /工厂/);
+
+  for (const bad of [
+    "MATCH (n) DETACH DELETE n",
+    "CREATE (n:产品 {key: 'X'})",
+    "MATCH (n RETURN n",
+    "MATCH (n {key: $missing}) RETURN n",
+    "LOAD CSV FROM 'file:///etc/passwd' AS line RETURN line",
+    "LOAD CSV FROM 'http://127.0.0.1/' AS line RETURN line",
+  ])
+    await assert.rejects(query(bad), { code: "invalid_input" }, bad);
+  assert.deepEqual((await query("MATCH (n) RETURN count(n) AS n")).rows, [[6]]);
+});
+
+test("Cypher 查询：放不下时注明，耗时太久会停下", async () => {
+  const { agent } = await supply();
+  const nodes = Array.from({ length: 499 }, (_, i) => ({ key: `N${i}`, type: "零件" }));
+  await agent.do("graph.apply", { graph, nodes });
+  const all = await agent.read("graph.query", { graph, query: "MATCH (n) RETURN n" });
+  assert.deepEqual([all.nodes.length, all.truncated], [500, true]);
+  const query = "MATCH (a), (b), (c), (d) RETURN count(*) AS n";
+  await assert.rejects(agent.read("graph.query", { graph, query }), { code: "invalid_input" });
+});
+
+test("查找：名称命中的在前，按属性、来源和确认时间筛选，逐页读取", async () => {
+  const { w, agent } = await supply();
+  const keys = async (input: object) =>
+    (await agent.read("graph.nodes", { graph, ...input })).items.map((n) => n.key);
+  await agent.do("graph.apply", { graph, nodes: [{ key: "P3", body: "与屏幕一起装配" }] });
+  assert.deepEqual(await keys({ search: "屏幕" }), ["P1", "P3"]);
+  assert.deepEqual(await keys({ search: "苏州" }), ["S1"]);
+  assert.deepEqual(await keys({ fields: { 评级: 4 } }), ["S1"]);
+  assert.deepEqual(await keys({ fields: { 评级: "4" } }), []);
+  assert.deepEqual(await keys({ type: "供应商", source: "erp.csv" }), ["S1", "S2"]);
+  const all = await keys({});
+  const pages = [];
+  for (let cursor: string | undefined; ; ) {
+    const page = await agent.read("graph.nodes", { graph, limit: 4, ...(cursor && { cursor }) });
+    pages.push(...page.items.map((n) => n.key));
+    if (!page.nextCursor) break;
+    cursor = page.nextCursor;
+  }
+  assert.deepEqual(pages, all);
+
+  // 同步时少了的一个，按确认时间找出来再删。
+  const since = new Date(w.clock + 1).toISOString();
+  await agent.do("graph.apply", {
+    graph,
+    source: "erp.csv",
+    nodes: ["S1", "P1", "P2", "P3", "M1"].map((key) => ({ key })),
+  });
+  const gone = await keys({ source: "erp.csv", confirmedBefore: since });
+  assert.deepEqual(gone, ["S2"]);
+  assert.deepEqual(await agent.do("graph_node.delete", { graph, nodes: gone }), { deleted: 1 });
+  assert.deepEqual(await agent.do("graph_node.delete", { graph, nodes: gone }), { deleted: 0 });
+  assert.deepEqual(await keys({ deleted: true }), ["S2"]);
+  assert.equal((await agent.read("graph.node", { graph, node: "P2" })).links.length, 1);
+  await rejects(
+    agent.do("graph.apply", { graph, links: [{ from: "S2", relation: "供应", to: "P3" }] }),
+    "not_found",
+  );
+  // 恢复后关系还在。
+  await agent.do("graph_node.restore", { graph, nodes: ["S2"] });
+  assert.equal((await agent.read("graph.node", { graph, node: "P2" })).links.length, 2);
+});
+
+test("检查：过期、缺属性、多余属性、疑似重复、没有关系、两端不符", async () => {
+  const { w, agent } = await supply();
+  const kinds = async () =>
+    Object.fromEntries(
+      (await agent.read("graph.problems", { graph })).counts.map((c) => [c.kind, c.count]),
+    );
+  assert.deepEqual(await kinds(), { isolated: 1 });
+  await agent.do("graph.apply", {
+    graph,
+    nodes: [{ key: "S3", type: "供应商", name: "华 星", fields: { 电话: "1" } }],
+  });
+  assert.deepEqual(await kinds(), {
+    missing_field: 1,
+    unknown_field: 1,
+    duplicate: 1,
+    isolated: 2,
+  });
+  await agent.do("graph.define", { graph, relations: [{ name: "组成", to: ["供应商"] }] });
+  assert.equal((await kinds()).wrong_ends, 2);
+  w.clock += 31 * 24 * 60 * 60 * 1000;
+  assert.equal((await kinds()).stale, 3);
+  const { items } = await agent.read("graph.problems", { graph, kind: "duplicate" });
+  assert.deepEqual(
+    items.map((p) => p.nodes.map((n) => n.key).sort()),
+    [["S1", "S3"]],
+  );
+});
+
+test("合并重复：关系、引用移过去，旧 key 再次同步只补空缺", async () => {
+  const { w, agent } = await supply();
+  await agent.do("graph.apply", {
+    graph,
+    nodes: [{ key: "S3", type: "供应商", name: "华星电子", fields: { 地区: "昆山", 电话: "1" } }],
+    links: [
+      { from: "S3", relation: "供应", to: "P1" },
+      { from: "S3", relation: "供应", to: "P3" },
+    ],
+  });
+  const old = await agent.read("graph.node", { graph, node: "S3" });
+  const link = `[华星电子](/node/${old.id})`;
+  await agent.do("comment.create", { issue: "WEB-42", body: `先问 ${link}` });
+  const { node } = await agent.do("graph_node.merge", { graph, from: ["S3"], into: "S1" });
+  assert.deepEqual(node.fields, { 地区: "苏州", 电话: "1", 评级: 4 });
+  assert.equal(node.degree, 2);
+  const same = await agent.read("graph.node", { node: old.id });
+  assert.equal(same.key, "S1");
+  assert.equal(same.mentions[0]?.issue?.identifier, "WEB-42");
+  assert.deepEqual(
+    (await w.issue("WEB-42")).nodes.map((n) => n.key),
+    ["S1"],
+  );
+
+  const synced = await agent.do("graph.apply", {
+    graph,
+    nodes: [{ key: "S3", type: "供应商", name: "华星电子", fields: { 地区: "昆山", 传真: "2" } }],
+  });
+  assert.deepEqual(synced.nodes, { created: 0, updated: 1, unchanged: 0 });
+  const after = await agent.read("graph.node", { graph, node: "S1" });
+  assert.deepEqual([after.name, after.fields.地区, after.fields.传真], ["华星", "苏州", "2"]);
+  await rejects(agent.do("graph_node.merge", { graph, from: ["S3"], into: "S1" }), "invalid_input");
+  await rejects(agent.do("graph_node.merge", { graph, from: ["S1"], into: "S1" }), "invalid_input");
+});
+
+test("正文引用节点：任务详情和领取响应带上它，节点列出来源，搜索能找到", async () => {
+  const { w, agent } = await supply();
+  const lead = w.as("lead");
+  const { id, mentions } = await lead.read("graph.node", { graph, node: "S1" });
+  assert.deepEqual(mentions, []);
+  const issue = await w.issue("WEB-42");
+  await lead.do("issue.update", {
+    issue: "WEB-42",
+    version: issue.version,
+    description: `核对 [华星](https://signal.example/node/${id}) 的报价，不是 \`/node/${id}\``,
+  });
+  const [node] = (await w.issue("WEB-42")).nodes;
+  assert.deepEqual([node?.name, node?.type, node?.fields.地区], ["华星", "供应商", "苏州"]);
+  const { document } = await lead.do("document.create", {
+    title: "采购",
+    body: `[x](/node/${id})`,
+  });
+  const sources = (await lead.read("graph.node", { node: id })).mentions;
+  assert.deepEqual(
+    sources.map((m) => m.issue?.identifier ?? m.document?.title),
+    ["采购", "WEB-42"],
+  );
+  await lead.do("document.update", { document: document.id, version: 1, body: "不再提" });
+  assert.equal((await lead.read("graph.node", { node: id })).mentions.length, 1);
+
+  const hits = await lead.read("search", { query: "苏州", kinds: ["graph_node"] });
+  assert.deepEqual(
+    hits.map((h) => [h.id, h.title]),
+    [[id, "华星"]],
+  );
+  await lead.do("graph.archive", { graph });
+  assert.deepEqual(await lead.read("search", { query: "苏州", kinds: ["graph_node"] }), []);
+  await rejects(agent.do("graph.apply", { graph, nodes: [{ key: "S1" }] }), "not_allowed");
+  assert.equal((await w.issue("WEB-42")).nodes.length, 1);
+});
+
+test("定义：改名保留节点，在用的不能移除，名称唯一", async () => {
+  const { agent } = await supply();
+  const define = (input: object) => agent.do("graph.define", { graph, ...input });
+  const { graph: changed } = await define({
+    types: [{ name: "供应商", rename: "厂商" }, { name: "仓库" }],
+    relations: [{ name: "存放", from: ["零件"], to: ["仓库"] }],
+  });
+  assert.deepEqual(
+    changed.types.map((t) => [t.name, t.nodes]),
+    [
+      ["厂商", 2],
+      ["零件", 3],
+      ["产品", 1],
+      ["仓库", 0],
+    ],
+  );
+  assert.deepEqual(changed.relations[0]?.from, ["厂商"]);
+  assert.equal(new Set(changed.types.map((t) => t.color)).size, 4);
+  await rejects(define({ removeTypes: ["零件"] }), "invalid_input", /还有/);
+  await rejects(define({ removeRelations: ["供应"] }), "invalid_input", /还有/);
+  await rejects(define({ types: [{ name: "仓库", rename: "零件" }] }), "invalid_input", /重复/);
+  await rejects(define({ types: [{ name: "甲", rename: "零件" }] }), "invalid_input", /重复/);
+  const { graph: trimmed } = await define({ removeTypes: ["仓库"], removeRelations: ["存放"] });
+  assert.equal(trimmed.types.length, 3);
+
+  await rejects(agent.do("graph.create", { name: graph }), "invalid_input", /已存在/);
+  const { graph: renamed } = await agent.do("graph.update", {
+    graph,
+    version: trimmed.version,
+    name: "采购",
+  });
+  assert.equal(renamed.name, "采购");
+  await rejects(
+    agent.do("graph.update", { graph: "采购", version: trimmed.version, name: "b" }),
+    "version_conflict",
+  );
+});
+
+test("删除关系记入历史，再次删除无变化", async () => {
+  const { w, agent } = await supply();
+  const links = [{ from: "S1", relation: "供应", to: "P1" }];
+  await w.step(() => agent.do("graph_link.delete", { graph, links }), ["graph.updated"]);
+  await w.step(() => agent.do("graph_link.delete", { graph, links }), []);
+  const [last] = (await agent.read("graph.history", { graph, node: "P1" })).items;
+  assert.deepEqual([last?.action, last?.relation, last?.node.key], ["deleted", "供应", "S1"]);
+  assert.equal((await agent.read("graph.get", { graph })).links, 3);
+});

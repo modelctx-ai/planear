@@ -142,6 +142,13 @@ const payloads = {
     title: z.string(),
     action: z.enum(["created", "edited", "archived", "restored"]),
   }),
+  "graph.updated": z.object({
+    graphId: z.string(),
+    name: z.string(),
+    action: z.enum(["created", "edited", "archived", "restored", "defined", "written", "deleted"]),
+    nodes: z.number().int().describe(tr("改动的节点数", "Nodes changed")),
+    links: z.number().int().describe(tr("改动的关系数", "Links changed")),
+  }),
   "project_update.updated": z.object({
     updateId: z.string(),
     health: ProjectHealth,

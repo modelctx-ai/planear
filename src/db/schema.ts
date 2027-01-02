@@ -4,6 +4,7 @@ import type {
   ColorName,
   DraftKind,
   FavoriteKind,
+  GraphAction,
   IconName,
   InboxReason,
   MemberKind,
@@ -453,6 +454,82 @@ export interface Database {
     following: Flag;
   };
   issue_reference: { source_kind: TextSource["kind"]; source_id: string; issue_id: string };
+  /** 正文引用的图谱节点。 */
+  node_reference: { source_kind: TextSource["kind"]; source_id: string; node_id: string };
+  /** 图谱，见 docs/design/graph.md。 */
+  /** version 随名称和说明变，revision 随任何写入变。 */
+  graph: {
+    id: string;
+    name: string;
+    description: string;
+    version: number;
+    revision: number;
+    session_id: string;
+    created_at: string;
+    updated_at: string;
+    archived_at: string | null;
+  };
+  /** 节点类型。fields 为属性定义的 JSON。 */
+  graph_type: {
+    id: string;
+    graph_id: string;
+    name: string;
+    color: ColorName;
+    description: string;
+    fields: string;
+    stale_days: number | null;
+    position: number;
+  };
+  /** from_types、to_types 为类型 ID 的 JSON 数组，空数组表示不限。 */
+  graph_relation: {
+    id: string;
+    graph_id: string;
+    name: string;
+    description: string;
+    from_types: string;
+    to_types: string;
+    position: number;
+  };
+  graph_node: {
+    id: string;
+    graph_id: string;
+    key: string;
+    type_id: string;
+    name: string;
+    body: string;
+    source: string | null;
+    confirmed_at: string;
+    version: number;
+    created_at: string;
+    updated_at: string;
+    deleted_at: string | null;
+    /** 已合并到的节点，此时 deleted_at 也不为空。 */
+    merged_into: string | null;
+  };
+  /** value 为 JSON。 */
+  graph_node_field: { node_id: string; name: string; value: string };
+  graph_link: {
+    id: string;
+    graph_id: string;
+    from_id: string;
+    relation_id: string;
+    to_id: string;
+    fields: string;
+    source: string | null;
+    confirmed_at: string;
+  };
+  /** 节点的改动 other_id 为空；关系的改动 node_id、other_id 为两端。 */
+  graph_change: {
+    seq: ColumnType<number, number | undefined, never>;
+    graph_id: string;
+    node_id: string;
+    other_id: string | null;
+    relation: string | null;
+    action: GraphAction;
+    changes: string;
+    session_id: string;
+    created_at: string;
+  };
   inbox_item: {
     id: string;
     member_id: string;

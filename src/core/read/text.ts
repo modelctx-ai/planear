@@ -1,4 +1,4 @@
-import type { Changes, TextRevision } from "../../contract/index.ts";
+import type { Changes, TextRevision, TextSource } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
 import { findIssue } from "../refs.ts";
 import type { Readers } from "./context.ts";
@@ -32,6 +32,45 @@ async function changesOf(
       replacedAt: event.created_at,
       by: sessions.get(event.session_id ?? "") ?? null,
     };
+  });
+}
+
+/** 逐处正文查出它所在的任务、讨论、文档或项目动态。 */
+export async function loadTextReferences(
+  db: Db,
+  rows: { source_kind: TextSource["kind"]; source_id: string }[],
+) {
+  const idsOf = (kind: TextSource["kind"]) =>
+    rows.flatMap((r) => (r.source_kind === kind ? r.source_id : []));
+  const comments = await db
+    .selectFrom("comment")
+    .select(["id", "issue_id"])
+    .where("id", "in", idsOf("comment"))
+    .execute();
+  const questions = await db
+    .selectFrom("question")
+    .select(["id", "issue_id"])
+    .where("id", "in", idsOf("question"))
+    .execute();
+  const replies = await db
+    .selectFrom("discussion_comment")
+    .select(["id", "discussion_id"])
+    .where("id", "in", idsOf("discussion_comment"))
+    .execute();
+  const issues = new Map([...comments, ...questions].map((c) => [c.id, c.issue_id]));
+  const discussions = new Map(replies.map((c) => [c.id, c.discussion_id]));
+  const topics = rows.map(({ source_kind: kind, source_id: id }) =>
+    topicOf({
+      issue_id: kind === "issue" ? id : (issues.get(id) ?? null),
+      discussion_id: kind === "discussion" ? id : (discussions.get(id) ?? null),
+      document_id: kind === "document" ? id : null,
+      project_update_id: kind === "project_update" ? id : null,
+    }),
+  );
+  const refs = await topicRefs(db, topics);
+  return rows.map((r, i) => {
+    const topic = topics[i] ?? topicOf({});
+    return { source: toTextSource(r.source_kind, r.source_id, topic), ...refs(topic) };
   });
 }
 
@@ -74,32 +113,12 @@ export const textReaders: Readers<"text.revisions" | "issue.references"> = {
   "issue.references": async ({ db }, args) => {
     const issue = await findIssue(db, args.issue);
     const rows = await db
-      .selectFrom("issue_reference as r")
-      .leftJoin("comment as c", (j) =>
-        j.onRef("c.id", "=", "r.source_id").on("r.source_kind", "=", "comment"),
-      )
-      .leftJoin("question as q", (j) =>
-        j.onRef("q.id", "=", "r.source_id").on("r.source_kind", "=", "question"),
-      )
-      .leftJoin("discussion_comment as dc", (j) =>
-        j.onRef("dc.id", "=", "r.source_id").on("r.source_kind", "=", "discussion_comment"),
-      )
-      .select(["r.source_kind", "r.source_id"])
-      .select(["c.issue_id as c_issue", "q.issue_id as q_issue", "dc.discussion_id as dc_topic"])
-      .where("r.issue_id", "=", issue.id)
-      .orderBy("r.source_kind")
-      .orderBy("r.source_id")
+      .selectFrom("issue_reference")
+      .select(["source_kind", "source_id"])
+      .where("issue_id", "=", issue.id)
+      .orderBy("source_kind")
+      .orderBy("source_id")
       .execute();
-    const topics = rows.map((r) => ({
-      issue_id: r.source_kind === "issue" ? r.source_id : (r.c_issue ?? r.q_issue),
-      discussion_id: r.source_kind === "discussion" ? r.source_id : r.dc_topic,
-      document_id: r.source_kind === "document" ? r.source_id : null,
-      project_update_id: r.source_kind === "project_update" ? r.source_id : null,
-    }));
-    const refs = await topicRefs(db, topics);
-    return rows.map((r, i) => {
-      const topic = topicOf(topics[i] ?? {});
-      return { source: toTextSource(r.source_kind, r.source_id, topic), ...refs(topic) };
-    });
+    return loadTextReferences(db, rows);
   },
 };

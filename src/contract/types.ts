@@ -476,6 +476,25 @@ export const Comment = CommentState.extend({
 });
 export type Comment = z.infer<typeof Comment>;
 
+export const GraphRef = z.object({ id: z.string(), name: z.string() });
+export type GraphRef = z.infer<typeof GraphRef>;
+
+export const GraphNodeRef = z.object({
+  id: z
+    .string()
+    .describe(
+      tr(
+        "在正文中写 [名称](/node/<ID>) 即引用该节点",
+        "Write [name](/node/<ID>) in a text to refer to the node",
+      ),
+    ),
+  key: z.string().describe(tr("图谱内唯一", "Unique within the graph")),
+  name: z.string(),
+  type: z.string().describe(tr("类型的名称", "Name of its type")),
+  graph: GraphRef,
+});
+export type GraphNodeRef = z.infer<typeof GraphNodeRef>;
+
 /** 详情，也是领取响应：一次给出开工需要的全部上下文。 */
 export const IssueDetail = Issue.extend({
   description: z.string(),
@@ -533,6 +552,14 @@ export const IssueDetail = Issue.extend({
       tr(
         "正文提到该 Issue 的文档，用 document.get 读取",
         "Documents that mention this issue. Read them with document.get",
+      ),
+    ),
+  nodes: z
+    .array(GraphNodeRef.extend({ fields: ResultFields }))
+    .describe(
+      tr(
+        "描述、验收标准、评论和提问引用的图谱节点，用 graph.node 看它的关系",
+        "Graph nodes referred to in the description, acceptance criteria, comments and questions. Use graph.node for their links",
       ),
     ),
   followers: z

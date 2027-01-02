@@ -33,6 +33,13 @@ const TEXTS = {
   milestone: ["description"],
   draft: ["body", "fields"],
   text_revision: ["body"],
+  graph: ["description"],
+  graph_type: ["description", "fields"],
+  graph_relation: ["description"],
+  graph_node: ["body"],
+  graph_node_field: ["value"],
+  graph_link: ["fields"],
+  graph_change: ["changes"],
   // 描述改动前后的全文在事件里，历史版本由此读出。
   event: ["payload"],
 } satisfies { [T in keyof Database]?: (keyof Database[T])[] };

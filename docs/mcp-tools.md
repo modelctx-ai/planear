@@ -86,6 +86,7 @@ Agent 的每次调用都留下轨迹：操作、入参、错误、耗时、返�
 | `work` | 领取一条 Issue 并做到交付 | `/signal:work WEB-42` |
 | `plan` | 把目标拆成项目、Issue 和依赖 | `/signal:plan` |
 | `review` | 验收待审核的交付 | `/signal:review WEB-42` |
+| `graph` | 把业务数据整理成图谱、查询和维护 | `/signal:graph` |
 
 ## 资源
 

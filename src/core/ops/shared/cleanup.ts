@@ -238,6 +238,7 @@ async function eraseTexts(tx: Tx, owners: string[]) {
   await erase(tx, "text_revision", "target_id", owners);
   await erase(tx, "reaction", "target_id", owners);
   await erase(tx, "issue_reference", "source_id", owners);
+  await erase(tx, "node_reference", "source_id", owners);
   await erase(tx, "inbox_item", "source_id", owners);
   await erase(tx, "draft", "target_id", owners);
   await erase(tx, "favorite", "target_id", owners);

@@ -131,6 +131,18 @@ const SOURCES: Record<SearchKind, Source> = {
     projectId: "u.project_id",
     titleIsContext: true,
   },
+  graph_node: {
+    from: sql`(select n.*, null as project_id,
+        (select string_agg(f.value, ' ') from graph_node_field f where f.node_id = n.id) as fields
+      from graph_node n join graph g on g.id = n.graph_id and g.archived_at is null
+      where n.deleted_at is null) n`,
+    id: "n.id",
+    title: "n.name",
+    body: "n.body",
+    at: "n.updated_at",
+    projectId: "n.project_id",
+    also: ["n.key", "n.fields"],
+  },
 };
 
 interface Found {

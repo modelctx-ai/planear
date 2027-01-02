@@ -1,34 +1,11 @@
 import mermaid from "mermaid";
-import { type ReactNode, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { tr } from "../lib/i18n.ts";
-import { currentTheme } from "../lib/theme.ts";
+import { colorsOf, useDark } from "../lib/theme.ts";
 
-const system = matchMedia("(prefers-color-scheme: dark)");
-const isDark = () => {
-  const theme = currentTheme();
-  return theme === "system" ? system.matches : theme === "dark";
-};
-const watch = (changed: () => void) => {
-  system.addEventListener("change", changed);
-  return () => system.removeEventListener("change", changed);
-};
-
-/** 取样式变量在当前主题下的颜色。 */
 function colors() {
-  const probe = document.body.appendChild(document.createElement("i"));
-  const color = (name: string) => {
-    probe.style.color = `var(--${name})`;
-    return getComputedStyle(probe).color;
-  };
-  const [page, raised, code, line, muted, text] = [
-    "page",
-    "raised",
-    "code",
-    "line",
-    "muted",
-    "text",
-  ].map(color);
-  probe.remove();
+  const names = ["page", "raised", "code", "line", "muted", "text"] as const;
+  const { page, raised, code, line, muted, text } = colorsOf(names);
   return {
     background: page,
     primaryColor: code,
@@ -46,7 +23,7 @@ function colors() {
 /** Mermaid 图。画成图片显示，图中内容不能执行脚本。语法有误时显示原文。 */
 export default function Diagram({ source, fallback }: { source: string; fallback: ReactNode }) {
   const id = useId();
-  const dark = useSyncExternalStore(watch, isDark);
+  const dark = useDark();
   const [image, setImage] = useState<{ src: string; width: number; height: number } | null>(null);
   useEffect(() => {
     let current = true;

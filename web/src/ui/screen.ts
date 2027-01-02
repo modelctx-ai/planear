@@ -7,3 +7,6 @@ const subscribe = (run: () => void) => {
   return () => phone.removeEventListener("change", run);
 };
 export const usePhone = () => useSyncExternalStore(subscribe, () => phone.matches);
+
+/** 侧栏改为盖在页面上滑出的宽度。与 responsive.css 中的 820px 一致。 */
+export const isNarrow = () => matchMedia("(max-width: 820px)").matches;

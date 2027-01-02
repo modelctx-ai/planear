@@ -730,6 +730,24 @@ test("侧栏调宽、收起后滑出；子任务拖动排序；移除的消息�
   await sidebar.waitFor();
   await page.mouse.move(800, 400);
   await sidebar.waitFor({ state: "detached" });
+  const expand = page.getByRole("button", { name: "展开侧栏" });
+  await expand.click();
+  await sidebar.waitFor();
+  await expand.waitFor({ state: "hidden" });
+
+  // 收件箱默认收起，展开后刷新仍在，不影响其他页面。
+  await page.goto(`${app.url}/inbox`);
+  await expand.click();
+  await page.reload();
+  await sidebar.waitFor();
+  await page.keyboard.press("[");
+  await sidebar.waitFor({ state: "detached" });
+  await page.goto(`${app.url}/settings`);
+  await sidebar.waitFor();
+  await page.keyboard.press("[");
+  await sidebar.waitFor({ state: "detached" });
+  await expand.click();
+  await sidebar.waitFor();
 
   await page.goto(`${app.url}/issues/WEB-40`);
   const children = page.locator(".sub-list [data-issue]");

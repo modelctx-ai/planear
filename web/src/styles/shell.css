@@ -300,6 +300,15 @@ main {
 .scrim {
   display: none;
 }
+/* 侧栏收起时在页头左侧，不占高度 */
+.nav-toggle {
+  position: sticky;
+  z-index: 3;
+  top: 9px;
+  left: 10px;
+  width: 26px;
+  height: 0;
+}
 /* 图标按钮的图形与右边距对齐 */
 .bar > :is(.toolbar, .icon):last-child {
   margin-right: -5px;

@@ -1,5 +1,5 @@
 import { Copy, Link2 } from "lucide-react";
-import type { Blockquote, Parents, Root, RootContent, Text } from "mdast";
+import type { Blockquote, Link, Nodes, Parents, Root, RootContent, Text } from "mdast";
 import { findAndReplace } from "mdast-util-find-and-replace";
 import {
   createContext,
@@ -22,6 +22,7 @@ import {
   nodesIn,
   parseLinks,
 } from "../../../src/contract/body-links.ts";
+import { INNER, readInner } from "../../../src/contract/inner-links.ts";
 import { IDENTIFIER, MENTION } from "../../../src/contract/scan.ts";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
@@ -35,6 +36,69 @@ import { LinkContent, TextLink } from "./links.tsx";
 
 /** 图表库较大，正文里有图时才加载。 */
 const Diagram = later(() => import("./diagram.tsx"));
+
+/**
+ * Agent 常照 MCP 的写法引用，如 document://doc_… 或只写 fil_…，都指到对应的页面。
+ * 只写了地址的显示所指内容的名称，单独放在行内代码里的也一样。
+ */
+const linkInner = (keys: ReadonlySet<string>) => () => (tree: Root) => {
+  const pathOf = (value: string) => {
+    const inner = readInner(value);
+    return inner && (!inner.project || keys.has(inner.project)) ? inner.path : null;
+  };
+  const found = new Set<Nodes>();
+  const linkTo = (path: string): Link => {
+    const link: Link = { type: "link", url: path, children: [text(path)] };
+    found.add(link);
+    return link;
+  };
+  const visit = (parent: Parents) => {
+    parent.children.forEach((node, i) => {
+      if (node.type === "inlineCode" && parent.type !== "link") {
+        const path = node.value.startsWith("/") ? null : pathOf(node.value);
+        if (path) parent.children[i] = linkTo(path);
+        return;
+      }
+      if (node.type === "link" || node.type === "image" || node.type === "definition")
+        node.url = readInner(node.url)?.path ?? node.url;
+      if (node.type === "link") {
+        const [label, ...others] = node.children;
+        // 文字也只是地址的，等于没有另写。
+        if (
+          label &&
+          !others.length &&
+          "value" in label &&
+          readInner(label.value)?.path === node.url
+        )
+          node.children = [text(node.url)];
+      } else if ("children" in node) visit(node);
+    });
+  };
+  visit(tree);
+  findAndReplace(
+    tree,
+    [
+      INNER,
+      (value: string) => {
+        const path = pathOf(value);
+        return path !== null && linkTo(path);
+      },
+    ],
+    { ignore: ["link", "linkReference"] },
+  );
+  // 前面已写了《标题》的，标题本身成为链接，不再重复一遍。
+  for (const parent of nodesIn(tree)) {
+    if (!("children" in parent)) continue;
+    parent.children.forEach((node, i) => {
+      const before = parent.children[i - 1];
+      if (node.type !== "link" || !found.has(node) || before?.type !== "text") return;
+      const title = /《[^《》]+》(?=\s*$)/.exec(before.value);
+      if (!title) return;
+      before.value = before.value.slice(0, title.index);
+      node.children = [text(title[0])];
+    });
+  }
+};
 
 /** 任务编号和 @成员 变成链接。只认已有的项目短码和成员，UTF-8 这类文字不受影响。 */
 const linkReferences =
@@ -260,17 +324,13 @@ function CodeBlock({ children }: { children: ReactNode }) {
 function useReferences() {
   const { data: projects } = useRead("project.list", {});
   const { data: members } = useRead("member.list", {});
-  return useMemo(
-    () =>
-      // 两份名单到齐后一起变成链接，点击途中不会换成别的链接。
-      projects && members
-        ? linkReferences(
-            new Set(projects.map((p) => p.key)),
-            new Map(members.map((m) => [m.handle.toLowerCase(), m.name])),
-          )
-        : linkReferences(new Set(), new Map()),
-    [projects, members],
-  );
+  return useMemo(() => {
+    // 两份名单到齐后一起变成链接，点击途中不会换成别的链接。
+    const ready = projects && members;
+    const keys = new Set(ready && projects.map((p) => p.key));
+    const names = new Map(ready && members.map((m) => [m.handle.toLowerCase(), m.name]));
+    return [linkInner(keys), linkReferences(keys, names)];
+  }, [projects, members]);
 }
 
 const REHYPE: Options["rehypePlugins"] = [[rehypeHighlight, { plainText: ["mermaid"] }]];
@@ -279,7 +339,7 @@ const REHYPE: Options["rehypePlugins"] = [[rehypeHighlight, { plainText: ["merma
 export function Markdown({ text, place }: { text: string; place?: TextPlace | undefined }) {
   const references = useReferences();
   const plugins = useMemo(
-    () => [remarkGfm, remarkBreaks, endLinks, foldDetails, references],
+    () => [remarkGfm, remarkBreaks, endLinks, foldDetails, ...references],
     [references],
   );
   const { shown, list } = useChecklist(text, place);
@@ -309,7 +369,7 @@ const INLINE = ["strong", "em", "del", "code", "a"];
 /** 列表、按钮和记录中的一行，只留加粗、代码等行内格式。放在按钮里时不要链接。 */
 export function MarkdownLine({ text, links = false }: { text: string; links?: boolean }) {
   const references = useReferences();
-  const plugins = useMemo(() => [remarkGfm, endLinks, references], [references]);
+  const plugins = useMemo(() => [remarkGfm, endLinks, ...references], [references]);
   return (
     <span className="markdown-line">
       <ReactMarkdown

@@ -1114,6 +1114,64 @@ test("正文按 Markdown 显示，站内链接原地跳转，可在设置中改�
   assert.equal(page.url(), issue);
 });
 
+test("Agent 写的站内地址显示名称，点开到对应的页面或文件", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  const agent = world.as("codex/a");
+  const { document } = await agent.do("document.create", { title: "接手方法", body: "正文" });
+  const { file } = await agent.do("file.create", {
+    name: "核查顺序.tsv",
+    type: "text/tab-separated-values",
+    data: Buffer.from("对象\t原文").toString("base64"),
+  });
+  const { version, id } = await world.issue("WEB-45");
+  const missing = `doc_${"0".repeat(32)}`;
+  await agent.do("issue.update", {
+    issue: "WEB-45",
+    version,
+    description: [
+      `表格用 file.get 读取 ${file.id}。交接见《接手方法》 \`document://${document.id}\`。`,
+      `\`${document.id}\` [另写的文字](document://${document.id}) <document://${document.id}>`,
+      `issue://WEB-42，project://WEB，issue://NONE-1，\`/files/${file.id}\``,
+      `附件 [表](${file.id})，任务 ${id}`,
+      `失效的 ${missing}`,
+    ].join("\n\n"),
+  });
+  const issue = `${app.url}/issues/WEB-45`;
+  await page.goto(issue);
+  const body = page.getByRole("button", { name: "编辑描述" });
+  const link = (name: string) => body.getByRole("link", { name, exact: true });
+  await link("核查顺序.tsv").waitFor();
+  await link("《接手方法》").waitFor();
+  await link("接手方法").nth(1).waitFor();
+  await link("WEB-45").waitFor();
+  const hrefs = await body
+    .getByRole("link")
+    .evaluateAll((links) => links.map((a) => [a.textContent, a.getAttribute("href")]));
+  const at = `/document/${document.id}`;
+  assert.deepEqual(hrefs, [
+    ["核查顺序.tsv", `/files/${file.id}`],
+    ["《接手方法》", at],
+    ["接手方法", at],
+    ["另写的文字", at],
+    ["接手方法", at],
+    ["WEB-42", "/issues/WEB-42"],
+    ["搜索改版", "/project/WEB"],
+    ["表", `/files/${file.id}`],
+    ["WEB-45", `/issues/${id}`],
+    [`/document/${missing}`, `/document/${missing}`],
+  ]);
+  assert.match((await body.textContent()) ?? "", /issue:\/\/NONE-1/);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    link("核查顺序.tsv").click(),
+  ]);
+  assert.equal(download.suggestedFilename(), "核查顺序.tsv");
+  await link("《接手方法》").click();
+  await page.waitForURL(app.url + at);
+  await page.getByRole("heading", { name: "接手方法" }).waitFor();
+});
+
 test("外部链接显示平台、类型、编号和标题，项目可关联仓库", async (t) => {
   const { app, world, page, context } = await openApp(t, browser);
   const issue = "https://github.com/acme/shop/issues/23";

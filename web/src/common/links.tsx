@@ -12,7 +12,7 @@ import { Link } from "wouter";
 import type { LinkItem } from "../../../src/contract/index.ts";
 import { type LinkTarget, readLink } from "../../../src/contract/link-target.ts";
 import { useLinkTitle, useRead } from "../lib/api.ts";
-import { innerPath, linkTarget, sameUrl } from "../lib/links.ts";
+import { fileAt, innerPath, linkTarget, sameUrl } from "../lib/links.ts";
 import { issueAt } from "../lib/paths.ts";
 import { kindName, PlatformIcon } from "../ui/platforms.tsx";
 
@@ -65,13 +65,9 @@ export function LinkContent({ href, children, bare = false, icon }: Props) {
   if (path !== null) return bare ? <Target path={path} /> : children;
   const target = readLink(href);
   if (target && bare) return <External href={href} target={target} />;
-  const shown = target ? (
-    <PlatformIcon {...target} />
-  ) : href.startsWith("/files/") ? (
-    <Paperclip />
-  ) : (
-    icon
-  );
+  const file = fileAt(href);
+  if (file && bare) return <FileName id={file} path={href} />;
+  const shown = target ? <PlatformIcon {...target} /> : file ? <Paperclip /> : icon;
   return shown ? <Labelled icon={shown}>{children}</Labelled> : children;
 }
 
@@ -131,6 +127,7 @@ function Target({ path }: { path: string }) {
   const [, kind = "", key = "", sub, id] = (path.split(/[?#]/)[0] ?? "")
     .split("/")
     .map(decodeURIComponent);
+  if (kind === "issues" && key.startsWith("iss_")) return <IssueName id={key} path={path} />;
   if (issueAt(path.split(/[?#]/)[0] ?? "")) return key;
   if (kind === "document" && key) return <DocumentName id={key} path={path} />;
   if (kind === "view" && key) return <ViewName id={key} path={path} />;
@@ -148,6 +145,13 @@ interface Named {
   id: string;
   path: string;
 }
+const FileName = ({ id, path }: Named) => (
+  <Labelled icon={<Paperclip />}>
+    {useRead("file.get", { file: id, content: false }).data?.file.name ?? path}
+  </Labelled>
+);
+const IssueName = ({ id, path }: Named) =>
+  useRead("issue.get", { issue: id }).data?.identifier ?? path;
 const DocumentName = ({ id, path }: Named) => (
   <>
     <FileText />
@@ -181,7 +185,7 @@ const DiscussionName = ({ id, path }: Named) => (
 const ProjectName = ({ id, path }: Named) => (
   <>
     <Box />
-    {useRead("project.list", {}).data?.find((p) => p.key === id)?.name ?? path}
+    {useRead("project.list", {}).data?.find((p) => p.key === id || p.id === id)?.name ?? path}
   </>
 );
 const TeamName = ({ id, path }: Named) => (

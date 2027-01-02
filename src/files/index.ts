@@ -178,7 +178,7 @@ export function withFiles(files: Files, service: SignalService): SignalService {
     },
     async query(actor, name, input) {
       const result = await service.query(actor, name, input);
-      if (name !== "file.get") return result;
+      if (name !== "file.get" || (input as { content?: boolean }).content === false) return result;
       const { data } = result as ReadResult<{ file: { id: string }; data: string | null }>;
       data.data ??= (await files.read(data.file.id)).toString("base64");
       return result;

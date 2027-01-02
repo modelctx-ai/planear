@@ -71,6 +71,10 @@ export interface Database {
     login: Defaulted<Flag>;
     /** 令牌不过期，为空。 */
     expires_at: Defaulted<string | null>;
+    /** 签发令牌的人。密码登录和命令行签发的为空。 */
+    created_by: Defaulted<string | null>;
+    /** 最近一次使用，精确到几分钟。 */
+    last_used_at: Defaulted<string | null>;
   };
   password: { member_id: string; hash: string; updated_at: string };
   invite: {

@@ -9,6 +9,7 @@ import { tr } from "../../contract/locale.ts";
 import { activeClaim } from "../read/claim.ts";
 import { loadIssue, loadIssues } from "../read/issue.ts";
 import {
+  activeMemberId,
   findActiveMember,
   findCycle,
   findIssue,
@@ -522,7 +523,7 @@ export const issueOps: Handlers<
         accepted_delivery_id: null,
         duplicate_of_id: null,
         ...(cycle?.closed_at && { cycle_id: null }),
-        ...(deliverer ? { assignee_id: deliverer.member_id } : {}),
+        ...(deliverer && { assignee_id: await activeMemberId(tx.db, deliverer.member_id) }),
       });
       const payload = { changes, reason: args.reason };
       const seq = await tx.emit("issue.updated", target(issue), payload);

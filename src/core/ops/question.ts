@@ -55,6 +55,7 @@ export const questionOps: Handlers<"question.ask" | "question.answer" | "questio
         .select("member.id")
         .where("project.id", "=", issue.project_id)
         .where("member.kind", "=", "human")
+        .where("member.disabled_at", "is", null)
         .executeTakeFirst();
       addresseeId = lead?.id ?? null;
     }

@@ -5,7 +5,7 @@ import { loadDeliveries } from "../read/delivery.ts";
 import { loadUnmet } from "../read/dependency.ts";
 import { loadIssue } from "../read/issue.ts";
 import { loadUnseen } from "../read/notice.ts";
-import { findActiveMember, findIssue, type IssueRow } from "../refs.ts";
+import { activeMemberId, findActiveMember, findIssue, type IssueRow } from "../refs.ts";
 import { effectiveReviewMode } from "../review-mode.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
 import {
@@ -286,7 +286,9 @@ export const deliveryOps: Handlers<
     const issue = await findIssue(tx.db, delivery.issueId);
     requireReviewer(tx, issue, delivery.by.id);
     await conclude(tx, delivery.id, { verdict: "rejected", note: args.reason });
-    const changes = await moveTo(tx, issue, "todo", { assignee_id: delivery.by.member.id });
+    const changes = await moveTo(tx, issue, "todo", {
+      assignee_id: await activeMemberId(tx.db, delivery.by.member.id),
+    });
     const seq = await tx.emit("delivery.rejected", target(issue), {
       deliveryId: delivery.id,
       reason: args.reason,

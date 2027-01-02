@@ -3,7 +3,7 @@ import { tr } from "../../contract/locale.ts";
 import { orderIssues, pageWhere } from "../filter/index.ts";
 import { loadUnmet } from "../read/dependency.ts";
 import { readView } from "../read/view.ts";
-import { findIssue, findProject } from "../refs.ts";
+import { activeMemberId, findIssue, findProject } from "../refs.ts";
 import { newId } from "../tx.ts";
 import {
   alreadyClaimed,
@@ -12,6 +12,7 @@ import {
   findActiveClaim,
   openBlockingQuestions,
   requireHeldClaim,
+  revokeClaim,
   startClaim,
 } from "./shared/claim.ts";
 import type { Handlers } from "./shared/handlers.ts";
@@ -40,7 +41,9 @@ export const claimOps: Handlers<
       ["todo"],
       tr("只有待办的任务可以领取", "Only issues in the todo phase can be claimed"),
     );
-    if (issue.assignee_id && issue.assignee_id !== tx.member.id) {
+    // 指给已停用成员的任务没有人会来接，按没有经办人处理。
+    const assignee = await activeMemberId(tx.db, issue.assignee_id);
+    if (assignee && assignee !== tx.member.id) {
       throw new SignalError(
         "assigned_to_other",
         tr(
@@ -48,7 +51,7 @@ export const claimOps: Handlers<
           `${issue.identifier} is assigned to another member`,
         ),
         {
-          assigneeId: issue.assignee_id,
+          assigneeId: assignee,
         },
       );
     }
@@ -87,7 +90,15 @@ export const claimOps: Handlers<
       .where("issue_fact.claimable", "=", 1)
       .where("issue_fact.unfinished_children", "=", 0)
       .where((eb) =>
-        eb.or([eb("issue.assignee_id", "is", null), eb("issue.assignee_id", "=", tx.member.id)]),
+        eb.or([
+          eb("issue.assignee_id", "is", null),
+          eb("issue.assignee_id", "=", tx.member.id),
+          eb(
+            "issue.assignee_id",
+            "in",
+            eb.selectFrom("member").select("member.id").where("disabled_at", "is not", null),
+          ),
+        ]),
       )
       .where(matches)
       .$if(project !== null, (q) => q.where("issue.project_id", "=", project?.id ?? ""));
@@ -135,7 +146,7 @@ export const claimOps: Handlers<
     tx.requireHuman(tr("只有人能收回领取", "Only a human can revoke a claim"));
     const claim = await findActiveClaim(tx, args.claim);
     const issue = await findIssue(tx.db, claim.issue_id);
-    await endClaim(tx, issue, claim, "revoked", args.reason, await moveTo(tx, issue, "todo"));
+    await revokeClaim(tx, issue, claim, args.reason);
     return issueOutcome(tx, issue);
   },
 

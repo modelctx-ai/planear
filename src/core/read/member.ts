@@ -70,6 +70,8 @@ export const toCredential = (row: Row<"credential">): Credential => ({
   revokedAt: row.revoked_at,
   login: Boolean(row.login),
   expiresAt: row.expires_at,
+  createdBy: row.created_by,
+  lastUsedAt: row.last_used_at,
 });
 
 export const memberReaders: Readers<"member.me" | "member.list" | "credential.list"> = {

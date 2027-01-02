@@ -17,7 +17,7 @@
 ## 数据
 
 - `member.handle` 不带 `@`，由小写字母、数字、`-`、`_` 组成，以字母开头，不能是 `me`。
-- 一个成员可有多份凭据。凭据只增加和撤销，不修改。
+- 一个成员可有多份凭据。凭据只增加和撤销，不修改，只更新最近使用的时间。
 - 人的会话标识固定为 `web`，忽略会话请求头。Agent 不能使用 `web`。
 - `member.scope` 是工作范围说明，供他人派活时参考，不限制权限。
 
@@ -38,7 +38,7 @@
 | `signal member create <handle> --kind human\|agent [--name] [--scope]` | 同一事务建立成员和首份凭据 | handle 重复或不合格 |
 | `signal member update <handle> [--name] [--scope]` | 修改显示名或工作范围 | 成员不存在 |
 | `signal credential create <handle> [--name]` | 增加一份凭据 | 成员不存在 |
-| `signal credential revoke <id>` | 下一次请求起失效，已建立的推送和 stdio 进程同样停止 | 凭据不存在或已撤销 |
+| `signal credential revoke <id>` | 留下记录，下一次请求起失效，已建立的推送和 stdio 进程同样停止 | 凭据不存在或已撤销 |
 | `signal member list` | 列出成员和凭据，不含令牌 | — |
 
 mutation 参数为 `input`、`idempotencyKey`、`readUpTo`，返回 `data`、`commitId`、`position`、`notices`、`unread`。query 参数为 `input`，返回 `data`、`position`、`unread`。

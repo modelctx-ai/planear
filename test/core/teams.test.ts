@@ -247,6 +247,54 @@ test("成员：只有人能管理，令牌不进幂等记录，停用即撤销�
   await lead.rejected("member.update", { member: "me", disabled: true }, "not_allowed");
 });
 
+test("停用成员：手里的任务和提问交还出去，不留在没人会来的名下", async () => {
+  const world = await World.sample();
+  const lead = world.as("lead");
+  const bob = { id: "bob", handle: "bob", name: "bob", kind: "human" as const };
+  const at = "2026-01-10T00:00:00.000Z";
+  await world.db
+    .insertInto("member")
+    .values({ ...bob, created_at: at })
+    .execute();
+  await lead.do("project.update", { project: "WEB", version: 1, lead: "@bob" });
+
+  // 正在做的退回待办；还没做的仍指给它，但别人能领取。
+  const claim = await world.claim("codex/a", "API-8");
+  await lead.do("issue.assign", { issue: "WEB-45", assignee: "@codex" });
+  await lead.do("member.update", { member: "@codex", disabled: true });
+  await world.checkInvariants();
+  assert.equal((await world.issue("API-8")).status.phase, "todo");
+  const lost = await world
+    .as("codex/a")
+    .rejected("claim.release", { claim, note: "x" }, "claim_lost");
+  assert.match(String(lost.note), /@codex 已停用/);
+  await world.claim("frontend/a", "WEB-45");
+  const next = await world.as("frontend/b").do("issue.claim_next", {});
+  assert.equal(next?.issue.identifier, "API-8");
+
+  // 交付后才停用的，退回时不再指给它。
+  await lead.do("member.update", { member: "@backend", disabled: true });
+  await lead.do("review.reject", { delivery: await world.pending("API-7"), reason: "缺字段" });
+  assert.equal((await world.issue("API-7")).assignee, null);
+
+  // 等他答复的提问、他负责的项目里的新提问，都改为人人可答。
+  const ask = async () =>
+    (
+      await world
+        .as("frontend/a")
+        .do("question.ask", { issue: "WEB-42", body: "用哪种？", blocking: false })
+    ).question;
+  const before = await ask();
+  assert.equal(before.addressee?.handle, "bob");
+  const waiting = async () => (await lead.read("overview", {})).awaitingAnswer.count;
+  const own = await waiting();
+  await lead.do("member.update", { member: "@bob", disabled: true });
+  assert.equal(await waiting(), own + 1);
+  assert.equal((await ask()).addressee, null);
+  const inbox = world.db.selectFrom("inbox_item").select("id").where("member_id", "=", "bob");
+  assert.equal((await inbox.execute()).length, 1);
+});
+
 test("批量修改项目：全部成功，或全部不改并指出是哪个", async () => {
   const w = await World.sample();
   const lead = w.as("lead");

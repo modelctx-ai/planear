@@ -107,6 +107,10 @@ export async function endClaim(
   });
 }
 
+/** 收回领取，任务退回待办，经办人不变。 */
+export const revokeClaim = async (tx: Tx, issue: IssueRow, claim: Row<"claim">, reason: string) =>
+  endClaim(tx, issue, claim, "revoked", reason, await moveTo(tx, issue, "todo"));
+
 export async function alreadyClaimed(tx: Tx, issue: IssueRow): Promise<SignalError | null> {
   const holder = await holderOf(tx, issue.id);
   if (!holder) return null;

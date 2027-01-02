@@ -8,7 +8,7 @@ import { list, plural, tr } from "../../lib/i18n.ts";
 import { memberPath } from "../../lib/paths.ts";
 import { connectAgent } from "../../team/connect.tsx";
 import { editPassword, invitePeople, offerReset, showSecret } from "../../team/invite.tsx";
-import { Avatar, Time } from "../../ui/bits.tsx";
+import { Avatar, KindTag, Time } from "../../ui/bits.tsx";
 import { AddLine, Inline, Switch } from "../../ui/controls.tsx";
 import { Dialog, textOf } from "../../ui/dialog.tsx";
 import { attempt, openDialog } from "../../ui/overlay.tsx";
@@ -157,7 +157,8 @@ export function MemberSettings() {
               className={member.disabled ? "line disabled" : "line"}
             >
               <Avatar member={member} />
-              <span>{member.name}</span>
+              <span className="truncate">{member.name}</span>
+              <KindTag member={member} />
               <span className="muted">@{member.handle}</span>
               <span className="muted grow truncate">{member.scope}</span>
               {member.admin && <span className="muted">{tr("管理员", "Admin")}</span>}
@@ -241,6 +242,7 @@ export function MemberPage({ handle, own = false }: { handle: string; own?: bool
   return (
     <Page
       title={own ? tr("我的账号", "My account") : member.name}
+      tag={!own && <KindTag member={member} />}
       {...(!own && { parent: { href: "/settings/members", name: tr("成员", "Members") } })}
       actions={
         <>

@@ -7,7 +7,7 @@ import { today } from "../../lib/date.ts";
 import { plural, REGION, tr } from "../../lib/i18n.ts";
 import { createTeam } from "../../team/create.tsx";
 import { invitePeople } from "../../team/invite.tsx";
-import { Avatar, Time } from "../../ui/bits.tsx";
+import { Avatar, KindTag, Time } from "../../ui/bits.tsx";
 import { Choice, IconButton, Inline, Switch } from "../../ui/controls.tsx";
 import { LookButton } from "../../ui/object-icon.tsx";
 import { attempt, openMenu } from "../../ui/overlay.tsx";
@@ -106,7 +106,9 @@ function TeamCard({ team }: { team: Team }) {
         {team.members.map((member) => (
           <div key={member.id} className="line">
             <Avatar member={member} />
-            <span className="grow truncate">{member.name}</span>
+            <span className="truncate">{member.name}</span>
+            <KindTag member={member} />
+            <span className="grow" />
             <IconButton
               label={tr(`移出${member.name}`, `Remove ${member.name}`)}
               onClick={() => void attempt(() => update({ removeMembers: [member.id] }))}

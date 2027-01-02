@@ -169,11 +169,14 @@ export function Loading({
 
 export const Page = ({
   title,
+  tag,
   parent,
   actions,
   children,
 }: {
   title: string;
+  /** 紧跟在标题后面的标签。 */
+  tag?: ReactNode;
   /** 上一级页面。 */
   parent?: { href: string; name: string };
   actions?: ReactNode;
@@ -185,6 +188,7 @@ export const Page = ({
         <Crumbs>
           {parent && <Link href={parent.href}>{parent.name}</Link>}
           <h1>{title}</h1>
+          {tag}
         </Crumbs>
       }
       actions={actions}

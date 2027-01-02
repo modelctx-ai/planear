@@ -11,7 +11,7 @@ import { useRead, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { UNFINISHED } from "../lib/names.ts";
 import { memberPath } from "../lib/paths.ts";
-import { Avatar } from "../ui/bits.tsx";
+import { Avatar, KindTag } from "../ui/bits.tsx";
 import { IconButton, Inline } from "../ui/controls.tsx";
 import { Crumbs, Empty, Loading, PageHeader, Tabs } from "../ui/page.tsx";
 
@@ -42,6 +42,7 @@ export function MemberProfile({ handle, tab }: { handle: string; tab?: string | 
       <Crumbs>
         <Link href="/members">{tr("成员", "Members")}</Link>
         <h1>{member.name}</h1>
+        <KindTag member={member} />
         {agent && (
           <Inline
             label={tr("工作范围", "Scope of work")}
@@ -150,6 +151,7 @@ export function Members({ kind }: { kind?: string | undefined }) {
               <Link href={`/member/${member.handle}`} className="row-title truncate">
                 {member.name}
               </Link>
+              <KindTag member={member} />
               <span className="muted truncate">@{member.handle}</span>
               <span className="grow" />
               <span className="row-labels">

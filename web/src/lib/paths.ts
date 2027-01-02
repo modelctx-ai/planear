@@ -11,6 +11,6 @@ export const cyclePath = (cycle: Pick<Cycle, "teamKey" | "number">) =>
 
 export const memberPath = (handle: string) => `/settings/members/${handle}`;
 
-/** 页面在某个路径之下。任务详情虽在 /issues 之下，但不属于「所有任务」列表。 */
+/** 页面在某个路径之下。任务详情虽在 /issues 之下，但不属于「任务」列表。 */
 export const isUnder = (path: string, parent: string) =>
   path.startsWith(`${parent}/`) && issueAt(path) === null;

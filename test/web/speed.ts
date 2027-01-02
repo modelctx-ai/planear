@@ -7,8 +7,8 @@ import { launch, signIn, startApp } from "./app.ts";
  */
 const [latency = 300, dwell = 150] = process.argv.slice(2).map(Number);
 const PAGES = {
-  所有任务: '.nav a[href="/issues"]',
-  任务: '[data-issue="WEB-43"] a',
+  任务: '.nav a[href="/issues"]',
+  任务详情: '[data-issue="WEB-43"] a',
   项目: '.nav a[href="/projects"]',
   项目详情: 'main a[href="/project/WEB"]',
   项目的任务: 'main a[href="/project/WEB/issues"]',

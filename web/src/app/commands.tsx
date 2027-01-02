@@ -97,7 +97,7 @@ export const PLACES: Command[] = [
     keys: ["g b"],
     run: goIssues("/backlog"),
   },
-  { name: tr("所有任务", "All issues"), icon: <List />, keys: ["g e"], run: goIssues("") },
+  { name: tr("任务", "Issues"), icon: <List />, keys: ["g e"], run: goIssues("") },
   { name: tr("项目", "Projects"), icon: <Box />, keys: ["g p"], run: go("/projects") },
   { name: tr("视图", "Views"), icon: <Layers />, keys: ["g v"], run: go("/views") },
   { name: tr("文档", "Documents"), icon: <FileText />, keys: ["g d"], run: go("/documents") },

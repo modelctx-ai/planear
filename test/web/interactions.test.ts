@@ -75,16 +75,16 @@ test("右键菜单：标为重复；移到其他项目后地址换成新编号",
   await option(page, "WEB-42").click();
   await page.getByText("WEB-45 已标为与 WEB-42 重复").waitFor();
   assert.equal((await world.issue("WEB-45")).duplicateOf?.identifier, "WEB-42");
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.locator(".properties").getByRole("link", { name: "WEB-42" }).waitFor();
 
-  await page.goto(`${app.url}/issue/API-8`);
+  await page.goto(`${app.url}/issues/API-8`);
   await page.getByRole("heading", { name: "统一错误码" }).waitFor();
   await page.getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("menuitem", { name: "更多属性" }).click();
   await page.keyboard.press("Shift+P");
   await option(page, "搜索改版").click();
-  await page.waitForURL(/\/issue\/WEB-\d+$/);
+  await page.waitForURL(/\/issues\/WEB-\d+$/);
   await page.getByRole("heading", { name: "统一错误码" }).waitFor();
 });
 
@@ -116,7 +116,7 @@ test("评论：表情、回复、解决后收起、删除；粘贴图片写进�
   const { comment } = await world
     .as("codex/a")
     .do("comment.create", { issue: "WEB-45", body: "图标用哪一套？" });
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   const thread = page.locator(".comment", { hasText: "图标用哪一套" });
   await thread.hover();
   await thread.getByRole("button", { name: "添加表情" }).click();
@@ -219,7 +219,7 @@ test("项目动态、模板、全局搜索、链接与快捷键帮助", async (t
   await dialog.getByLabel("标题").fill("按钮错位");
   await dialog.getByRole("button", { name: "新建" }).click();
   await page.getByRole("button", { name: "打开" }).click();
-  await page.waitForURL(/\/issue\//);
+  await page.waitForURL(/\/issues\//);
   const created = await world.issue(page.url().split("/").at(-1) ?? "");
   assert.deepEqual([created.priority, created.description], ["high", "重现步骤"]);
 
@@ -248,7 +248,7 @@ test("输入 @ 选择成员、项目、任务和文档；Esc 只收起候选，�
   const { document } = await lead.do("document.create", { title: "高亮[规范]", body: "" });
   await lead.do("member.create", { handle: "old", name: "老张", kind: "agent" });
   await lead.do("member.update", { member: "@old", disabled: true });
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   const list = page.getByRole("listbox");
   const field = page.getByRole("combobox", { name: "评论" }).or(page.getByLabel("评论"));
 
@@ -287,7 +287,7 @@ test("输入 @ 选择成员、项目、任务和文档；Esc 只收起候选，�
   await page.waitForURL(`**/document/${document.id}`);
 
   // 在描述里，Esc 先收起候选，仍在编辑；再按才放弃。
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.getByRole("button", { name: "编辑描述" }).or(page.getByText("添加描述")).click();
   const editor = page.locator("textarea.editing");
   await editor.press("End");
@@ -326,7 +326,7 @@ test("清单直接勾选：连点都保存，保留他人同时改的内容，�
   };
   await write("- [ ] 甲\n- [ ] 乙 @codex\n- [ ] 丙");
   await world.as("codex/a").do("comment.create", { issue: "WEB-45", body: "- [ ] 他人的" });
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   const box = (name: string) => page.getByRole("checkbox", { name });
   await box("他人的").waitFor();
   assert.equal(await box("他人的").isDisabled(), true);
@@ -359,7 +359,7 @@ test("清单直接勾选：连点都保存，保留他人同时改的内容，�
 
 test("网络慢时，按下 ⌘K 后马上输入的字和回车不丢", async (t) => {
   const { app, page } = await openApp(t, browser);
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.getByRole("heading", { name: "修复移动端菜单" }).waitFor();
   await page.route("**/graphql", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -431,13 +431,13 @@ test("任务详情：上下条、数字键答复、逐条新建子任务、随�
   await row(page, "WEB-42").getByRole("link", { name: "接入搜索结果高亮" }).click();
   await page.getByText("5 / 8").waitFor();
   await page.keyboard.press("j");
-  await page.waitForURL(/\/issue\/API-8$/);
+  await page.waitForURL(/\/issues\/API-8$/);
   await page.getByText("6 / 8").waitFor();
   // 返回时直接回到列表。
   await page.goBack();
   await page.waitForURL(`${app.url}/issues`);
 
-  await page.goto(`${app.url}/issue/WEB-43`);
+  await page.goto(`${app.url}/issues/WEB-43`);
   const accept = page.getByRole("button", { name: "通过", exact: true });
   assert.equal(await accept.isDisabled(), true);
   await page.getByText("带建议").waitFor();
@@ -447,7 +447,7 @@ test("任务详情：上下条、数字键答复、逐条新建子任务、随�
   await accept.click();
   await page.getByText("WEB-43 已完成").waitFor();
 
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.locator(".add-parts").getByRole("button", { name: "子任务" }).click();
   const field = page.getByLabel("子任务标题");
   await field.fill("第一步");
@@ -608,7 +608,7 @@ test("描述历史可逐版对照并恢复；导出 CSV；用网址预填新建"
     const { version } = await world.issue("WEB-45");
     await lead.do("issue.update", { issue: "WEB-45", version, description });
   }
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("menuitem", { name: "描述历史" }).click();
   const dialog = page.getByRole("dialog");
@@ -731,7 +731,7 @@ test("侧栏调宽、收起后滑出；子任务拖动排序；移除的消息�
   await page.mouse.move(800, 400);
   await sidebar.waitFor({ state: "detached" });
 
-  await page.goto(`${app.url}/issue/WEB-40`);
+  await page.goto(`${app.url}/issues/WEB-40`);
   const children = page.locator(".sub-list [data-issue]");
   await children.nth(1).waitFor();
   const last = await children.nth(1).getAttribute("data-issue");

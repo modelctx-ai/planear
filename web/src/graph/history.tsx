@@ -1,7 +1,6 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import type { GraphChange, GraphDetail, GraphNodeRef } from "../../../src/contract/index.ts";
-import { read } from "../lib/api.ts";
+import { read, useInfiniteQuery } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { Avatar, sessionName, Time } from "../ui/bits.tsx";
 import { Empty, Failed } from "../ui/page.tsx";

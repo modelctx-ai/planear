@@ -1,7 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import type { Filter, GroupBy, Issue, Phase, Priority } from "../../../src/contract/index.ts";
-import { read, useRead } from "../lib/api.ts";
+import type {
+  Filter,
+  GroupBy,
+  Issue,
+  Phase,
+  Priority,
+  ViewDisplay,
+} from "../../../src/contract/index.ts";
+import { read, useQuery, useRead } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, PHASES, PRIORITIES } from "../lib/names.ts";
 
@@ -118,6 +124,17 @@ function useAllValues(groupBy: GroupBy | null, project: string | undefined, enab
   }, [enabled, groupBy, detail, projects, members, labels, teams]);
 }
 
+const PHASE: GroupBy = { field: "phase" };
+/** 实际采用的分组。看板总要分列，没选时按阶段。 */
+export function groupingOf({ layout, groupBy: chosen, subGroupBy }: ViewDisplay) {
+  const groupBy = chosen ?? (layout === "board" ? PHASE : null);
+  return { groupBy, subGroupBy: groupBy ? subGroupBy : null };
+}
+
+/** 各组的数量。列表页和任务一起读，不等任务到了再读。 */
+export const useGroups = (filter: Filter, groupBy: GroupBy | null) =>
+  useRead("issue.groups", { filter, groupBy: groupBy ?? PHASE }, groupBy !== null);
+
 /** 组的次序与数量由服务端给出，成员在本地归入。 */
 export function useSections(
   items: Issue[],
@@ -129,11 +146,7 @@ export function useSections(
     project,
   }: { board?: boolean; empty?: boolean; project?: string | undefined } = {},
 ): Section[] {
-  const { data } = useRead(
-    "issue.groups",
-    { filter, groupBy: groupBy ?? { field: "phase" } },
-    groupBy !== null,
-  );
+  const { data } = useGroups(filter, groupBy);
   // 看板保留空列，任务才能拖进去。
   const fixed = board && ["phase", "priority", "status"].includes(groupBy?.field ?? "");
   const keysOf = useKeysOf();

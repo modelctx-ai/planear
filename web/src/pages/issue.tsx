@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { IssueDetail } from "../../../src/contract/index.ts";
+import { Link } from "wouter";
+import type { Issue, IssueDetail } from "../../../src/contract/index.ts";
 import { Reactions } from "../common/comments.tsx";
 import { Composer } from "../common/composer.tsx";
 import { Editable } from "../common/editable.tsx";
@@ -12,8 +13,8 @@ import { useIssueKeys } from "../issue/menu.tsx";
 import { Properties } from "../issue/properties.tsx";
 import { QuestionCard } from "../issue/question.tsx";
 import { SubIssues } from "../issue/sub-issues.tsx";
-import { Timeline } from "../issue/timeline.tsx";
-import { useRead, write } from "../lib/api.ts";
+import { Timeline, useTimeline } from "../issue/timeline.tsx";
+import { listedIssue, useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
 import { isOpen } from "../lib/phase.ts";
@@ -22,7 +23,7 @@ import { useStored } from "../lib/stored.ts";
 import { sessionName } from "../ui/bits.tsx";
 import { useKeys } from "../ui/keys.ts";
 import { attempt, toast } from "../ui/overlay.tsx";
-import { Loading } from "../ui/page.tsx";
+import { Crumbs, Loading, PageHeader } from "../ui/page.tsx";
 
 export function IssuePage({ id }: { id: string }) {
   const { data: issue, error } = useRead("issue.get", { issue: id });
@@ -35,7 +36,36 @@ export function IssuePage({ id }: { id: string }) {
       phase: issue.phase,
     },
   );
-  return issue ? <Detail key={issue.id} issue={issue} /> : <Loading error={error} page />;
+  if (issue) return <Detail key={issue.id} issue={issue} />;
+  const listed = !error && listedIssue(id);
+  return listed ? <Opening issue={listed} /> : <Loading error={error} page />;
+}
+
+/** 从列表点开、详情还没读到时，先显示列表里已有的。 */
+function Opening({ issue }: { issue: Issue }) {
+  useTimeline(issue.id);
+  const { data: project } = useRead("project.get", { project: issue.projectId });
+  useRead("reminder.list", {});
+  return (
+    <>
+      <PageHeader
+        title={
+          <Crumbs>
+            <Link href={`/project/${issue.projectKey}/issues`}>
+              {project?.name ?? issue.projectKey}
+            </Link>
+            <span>{issue.identifier}</span>
+          </Crumbs>
+        }
+      />
+      <div className="detail">
+        <article className="content">
+          <h1>{issue.title}</h1>
+          <Loading error={null} />
+        </article>
+      </div>
+    </>
+  );
 }
 
 function Detail({ issue }: { issue: IssueDetail }) {

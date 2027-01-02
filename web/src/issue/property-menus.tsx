@@ -1,7 +1,7 @@
 import type { Issue, IssueDetail, ReviewMode } from "../../../src/contract/index.ts";
 import { labelMenu, memberItems, priorityItems } from "../common/choices.tsx";
 import { dateMenu } from "../common/dates.tsx";
-import { read } from "../lib/api.ts";
+import { read, readCached } from "../lib/api.ts";
 import { shortDate } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
 import { cycleName, REVIEW_MODES } from "../lib/names.ts";
@@ -59,7 +59,7 @@ export async function chooseMilestone(
   current: string | null | undefined,
   run: (id: string | null) => void,
 ): Promise<Menu> {
-  const { milestones } = await read("project.get", { project });
+  const { milestones } = await readCached("project.get", { project });
   return {
     placeholder: tr("里程碑", "Milestone"),
     hint: "⇧M",
@@ -86,8 +86,8 @@ export async function chooseCycle(
   current: string | null | undefined,
   run: (id: string | null) => void,
 ): Promise<Menu> {
-  const { team } = await read("project.get", { project });
-  const cycles = team ? await read("cycle.list", { team: team.id }) : [];
+  const { team } = await readCached("project.get", { project });
+  const cycles = team ? await readCached("cycle.list", { team: team.id }) : [];
   const day = (date: string) => shortDate(new Date(`${date}T00:00:00`));
   return {
     placeholder: tr("周期", "Cycle"),

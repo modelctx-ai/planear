@@ -4,6 +4,7 @@ import { EventLine, LATEST, TIMELINE } from "../common/activity.tsx";
 import { Thread, threadsOf } from "../common/comments.tsx";
 import { useRead, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
+import { issuePath } from "../lib/paths.ts";
 import { ClaimCard, stretchesOf } from "./claim-card.tsx";
 import { createIssue } from "./create.tsx";
 
@@ -38,15 +39,21 @@ function batchesOf(events: HistoryEntry[]): HistoryEntry[][] {
   return batches;
 }
 
-/** 事件与评论按发生顺序合并。 */
-export function Timeline({ issue }: { issue: IssueDetail }) {
+/** 从列表点开时已知道是哪一条，和详情一起读。 */
+export function useTimeline(issue: string) {
   const { data: history } = useRead("event.list", {
-    issue: issue.id,
+    issue,
     before: LATEST,
     types: TIMELINE,
     limit: 200,
   });
-  const { data: comments } = useRead("comment.list", { issue: issue.id });
+  const { data: comments } = useRead("comment.list", { issue });
+  return { history, comments };
+}
+
+/** 事件与评论按发生顺序合并。 */
+export function Timeline({ issue }: { issue: IssueDetail }) {
+  const { history, comments } = useTimeline(issue.id);
   const { data: members = [] } = useRead("member.list", {});
   const [open, setOpen] = useState(false);
 
@@ -89,7 +96,7 @@ export function Timeline({ issue }: { issue: IssueDetail }) {
         <Thread
           root={root}
           replies={replies}
-          link={`/issue/${issue.identifier}`}
+          link={issuePath(issue)}
           moreOf={({ body }) => [
             {
               key: "issue",

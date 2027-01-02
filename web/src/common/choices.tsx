@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import type { Label, LabelRef, Priority } from "../../../src/contract/index.ts";
-import { read, write } from "../lib/api.ts";
+import { readCached, write } from "../lib/api.ts";
 import { tr } from "../lib/i18n.ts";
 import { PRIORITIES } from "../lib/names.ts";
 import { Avatar, Dot, labelColor } from "../ui/bits.tsx";
@@ -32,7 +32,10 @@ export async function memberItems(
   run: (id: string | null) => void,
   empty = tr("无经办人", "No assignee"),
 ): Promise<MenuItem[]> {
-  const [me, members] = await Promise.all([read("member.me", {}), read("member.list", {})]);
+  const [me, members] = await Promise.all([
+    readCached("member.me", {}),
+    readCached("member.list", {}),
+  ]);
   const recent = [me.id, ...recentlyChosen()];
   const rank = (id: string) => (recent.includes(id) ? recent.indexOf(id) : recent.length);
   const ordered = members
@@ -69,7 +72,7 @@ export async function labelMenu(
   save: (change: LabelChange) => Promise<unknown>,
   hint?: string,
 ): Promise<Menu> {
-  let labels = await read("label.list", {});
+  let labels = await readCached("label.list", {});
   let chosen = new Set(current.map((l) => l.id));
   const order = new Set(chosen);
   // 一次只提交一个，后一个等前一个完成。

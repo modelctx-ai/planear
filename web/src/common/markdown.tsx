@@ -47,7 +47,7 @@ const linkReferences =
           (value: string, key: string) =>
             keys.has(key) && {
               type: "link",
-              url: `/issue/${value}`,
+              url: `/issues/${value}`,
               children: [{ type: "text", value }],
             },
         ],

@@ -21,5 +21,7 @@ export function innerPath(href: string): string | null {
   if (!href.startsWith("/") && !URL.canParse(href)) return null;
   const url = new URL(href, location.origin);
   if (url.origin !== location.origin || url.pathname.startsWith("/files/")) return null;
-  return url.pathname + url.search + url.hash;
+  // 任务以前的地址是 /issue/<编号>。
+  const path = url.pathname.replace(/^\/issue\//, "/issues/");
+  return path + url.search + url.hash;
 }

@@ -43,7 +43,7 @@ import { useHeld } from "../issue/working.tsx";
 import { signOut, useRead, write } from "../lib/api.ts";
 import { LANGUAGES, type Language, language, plural, setLanguage, tr } from "../lib/i18n.ts";
 import { cycleName } from "../lib/names.ts";
-import { cyclePath } from "../lib/paths.ts";
+import { cyclePath, isUnder } from "../lib/paths.ts";
 import { useStored } from "../lib/stored.ts";
 import { applyTheme, currentTheme, THEMES, type Theme } from "../lib/theme.ts";
 import { createDocument } from "../pages/documents.tsx";
@@ -199,7 +199,7 @@ export function RailLink({
   children: ReactNode;
 }) {
   const [location] = useLocation();
-  const current = location === href || (under !== undefined && location.startsWith(`${under}/`));
+  const current = location === href || (under !== undefined && isUnder(location, under));
   const label = count ? `${name} ${count}` : name;
   return (
     <Link href={href} aria-label={label} title={label} aria-current={current ? "page" : undefined}>
@@ -600,7 +600,7 @@ function NavItem({
 }) {
   const [location] = useLocation();
   const current =
-    [href, ...also].includes(location) || (under !== undefined && location.startsWith(`${under}/`));
+    [href, ...also].includes(location) || (under !== undefined && isUnder(location, under));
   return (
     <Link
       href={href}

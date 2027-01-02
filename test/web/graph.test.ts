@@ -73,7 +73,7 @@ test("图谱：定义类型、新建节点和关系，在任务里用 @ 引用�
   await page.getByRole("option", { name: "华星" }).click();
   await shown(page, 2, 1);
 
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.getByRole("button", { name: /^(添加|编辑)描述$/ }).click();
   const field = page.locator('main textarea[aria-label="描述"]');
   await field.fill("");

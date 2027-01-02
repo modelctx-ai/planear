@@ -6,7 +6,7 @@ import { launch, signIn, startApp } from "./app.ts";
 
 /**
  * 用标准样例给页面截图，每次数据相同，便于对比改动前后。先运行 npm run build。
- *   node test/web/shoot.ts --out /tmp/before [--dark] /issues /issue/WEB-43
+ *   node test/web/shoot.ts --out /tmp/before [--dark] /issues /issues/WEB-43
  */
 const { values, positionals } = parseArgs({
   allowPositionals: true,

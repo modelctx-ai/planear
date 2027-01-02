@@ -4,6 +4,7 @@ import type { Claim, Issue } from "../../../src/contract/index.ts";
 import { useRead } from "../lib/api.ts";
 import { between } from "../lib/date.ts";
 import { tr } from "../lib/i18n.ts";
+import { issuePath } from "../lib/paths.ts";
 import { sessionLabel } from "../ui/bits.tsx";
 import { IconButton } from "../ui/controls.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
@@ -33,7 +34,7 @@ export function HeldRow({ issue }: { issue: Held }) {
     <div className="row held-row" data-issue={issue.identifier}>
       <span className="identifier truncate">{sessionLabel(session)}</span>
       <PhaseIcon phase={issue.phase} />
-      <Link href={`/issue/${issue.identifier}`} className="row-title truncate">
+      <Link href={issuePath(issue)} className="row-title truncate">
         <span className="identifier">{issue.identifier}</span> {issue.title}
       </Link>
       <span className="muted truncate said">{progress?.text}</span>

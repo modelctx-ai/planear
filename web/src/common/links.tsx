@@ -13,6 +13,7 @@ import type { LinkItem } from "../../../src/contract/index.ts";
 import { type LinkTarget, readLink } from "../../../src/contract/link-target.ts";
 import { useLinkTitle, useRead } from "../lib/api.ts";
 import { innerPath, linkTarget, sameUrl } from "../lib/links.ts";
+import { issueAt } from "../lib/paths.ts";
 import { kindName, PlatformIcon } from "../ui/platforms.tsx";
 
 interface Props {
@@ -130,7 +131,7 @@ function Target({ path }: { path: string }) {
   const [, kind = "", key = "", sub, id] = (path.split(/[?#]/)[0] ?? "")
     .split("/")
     .map(decodeURIComponent);
-  if (kind === "issue" && key) return key;
+  if (issueAt(path.split(/[?#]/)[0] ?? "")) return key;
   if (kind === "document" && key) return <DocumentName id={key} path={path} />;
   if (kind === "view" && key) return <ViewName id={key} path={path} />;
   if (kind === "graph" && key) return <GraphName id={key} path={path} />;

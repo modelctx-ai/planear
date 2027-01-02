@@ -2,13 +2,14 @@ import { CircleCheck, Inbox, List, MenuIcon, Plus, Search } from "lucide-react";
 import { useLocation } from "wouter";
 import { createIssue } from "../issue/create.tsx";
 import { tr } from "../lib/i18n.ts";
+import { issueAt } from "../lib/paths.ts";
 import { RailLink, useWaiting } from "./sidebar.tsx";
 
 /** 手机上代替图标栏。详情页把位置让给内容，输入文字时由样式隐藏。 */
 export function BottomNav({ more }: { more: () => void }) {
   const [location] = useLocation();
   const { waiting, unread } = useWaiting();
-  if (/^\/(issue|document|graph|node)\//.test(location)) return null;
+  if (issueAt(location) || /^\/(document|graph|node)\//.test(location)) return null;
   return (
     <nav className="bottom-nav" aria-label={tr("主要入口", "Main")}>
       <RailLink href="/" name={tr("等我处理", "Needs attention")} count={waiting}>

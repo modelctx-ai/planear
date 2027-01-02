@@ -210,9 +210,12 @@ export function createTraces(
   };
 }
 
-/** 读轨迹前先写完手头的，Agent 才能立即看到自己刚做的事。 */
+/** 读轨迹前先写完手头的，Agent 才能立即看到自己刚做的事。反馈要带上刚做的事，同样如此。 */
 export const withTraces = (service: SignalService, traces: Traces): SignalService => ({
-  execute: (...args) => service.execute(...args),
+  async execute(actor, name, input, options) {
+    if (name === "feedback.submit") await traces.flush();
+    return service.execute(actor, name, input, options);
+  },
   async query(actor, name, input) {
     if (name.startsWith("trace.")) await traces.flush();
     return service.query(actor, name, input);

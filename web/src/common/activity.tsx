@@ -145,6 +145,8 @@ function changesText(changes: Changes, memberName: (id: unknown) => string): str
     stallMinutes: tr("停滞时限", "stall limit"),
     guidance: tr("给 Agent 的说明", "guidance for agents"),
   };
+  if (changes.reports)
+    parts.push(tr(`第 ${after("reports")} 次反馈`, `reported it, report ${after("reports")}`));
   const names = Object.entries(edited).flatMap(([field, name]) => (changes[field] ? [name] : []));
   if (names.length) parts.push(tr(`修改了${list(names)}`, `edited ${list(names)}`));
   if (changes.progress)
@@ -182,6 +184,7 @@ const SETTINGS: Record<SettingsObject, string> = {
 const FIELDS: Record<string, string> = {
   timeZone: tr("时区", "time zone"),
   archiveMonths: tr("自动归档", "auto-archive"),
+  feedbackProject: tr("反馈存到的项目", "project for feedback"),
   cleanupSince: tr("自动清理", "automatic cleanup"),
   guidance: tr("给 Agent 的说明", "guidance for agents"),
   cycleSchedule: tr("周期排期", "cycle schedule"),

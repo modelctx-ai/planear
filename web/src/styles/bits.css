@@ -59,6 +59,9 @@
 .signal.urgent {
   color: var(--danger);
 }
+.signal.plain {
+  color: var(--muted);
+}
 .health {
   display: inline-flex;
   color: var(--muted);

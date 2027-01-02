@@ -7,6 +7,7 @@ import { discussionOps } from "./discussion.ts";
 import { documentOps } from "./document.ts";
 import { draftOps } from "./draft.ts";
 import { favoriteOps } from "./favorite.ts";
+import { feedbackOps } from "./feedback.ts";
 import { fileOps } from "./file.ts";
 import { followOps } from "./follow.ts";
 import { graphOps } from "./graph.ts";
@@ -43,6 +44,7 @@ export const handlers: Handlers<OperationName> = {
   ...documentOps,
   ...draftOps,
   ...favoriteOps,
+  ...feedbackOps,
   ...fileOps,
   ...followOps,
   ...graphOps,

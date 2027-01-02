@@ -84,6 +84,7 @@ const ISSUE = [
   "blockedBy.identifier",
   "blockedBy.assignee",
   "awaitingAnswerFrom",
+  "reports",
   "version",
 ];
 const under = (prefix: string, fields: string[]) => fields.map((field) => `${prefix}.${field}`);
@@ -140,6 +141,7 @@ const RECEIPT = [
   "nextDue",
   "url",
   "problems",
+  "reports",
   "version",
 ];
 const NAMED = ["identifier", "key"];

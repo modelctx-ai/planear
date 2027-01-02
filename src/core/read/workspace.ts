@@ -3,13 +3,19 @@ import type { Db } from "../../db/open.ts";
 import type { Readers } from "./context.ts";
 
 export async function readWorkspace(db: Db): Promise<Workspace> {
-  const row = await db.selectFrom("workspace").selectAll().executeTakeFirstOrThrow();
+  const row = await db
+    .selectFrom("workspace")
+    .leftJoin("project", "project.id", "workspace.feedback_project_id")
+    .selectAll("workspace")
+    .select("project.key as feedback_project")
+    .executeTakeFirstOrThrow();
   return {
     name: row.name,
     timeZone: row.time_zone,
     archiveMonths: row.archive_months,
     cleanupSince: row.cleanup_since,
     guidance: row.guidance,
+    feedbackProject: row.feedback_project,
   };
 }
 

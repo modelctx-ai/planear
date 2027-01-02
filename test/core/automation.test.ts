@@ -434,3 +434,19 @@ test("自动清理：只被图谱节点引用的附件留下，被清除的正�
   assert.deepEqual(await references(), []);
   assert.equal((await lead.read("file.get", { file: file.id })).file.id, file.id);
 });
+
+test("自动清理：存放反馈的项目清除后，反馈一并清除，去处空出来", async () => {
+  const { world, lead, goTo, archive } = await archived();
+  await detach(world);
+  await lead.do("workspace.update", { feedbackProject: "API" });
+  const { issue } = await world
+    .as("codex")
+    .do("feedback.submit", { problem: "筛选难写", suggestion: "给例子" });
+  await lead.do("issue.cancel", { issue: issue.id, reason: "不做" });
+  await lead.do("issue.archive", { issue: issue.id });
+  await archive();
+  await goTo("2026-06-01");
+  await goTo("2026-07-15");
+  assert.deepEqual(await world.db.selectFrom("feedback").selectAll().execute(), []);
+  assert.equal((await lead.read("workspace.get", {})).feedbackProject, null);
+});

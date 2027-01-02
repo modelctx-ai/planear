@@ -71,6 +71,12 @@ Agent 的每次调用都留下轨迹：操作、入参、错误、耗时、返�
 
 先从 `failures` 找写错最多的，从 `operations` 找 `repeats` 和 `chars` 最大的，再读整个会话的经过：`trace.list` 列出会话，可按任务或成员筛选，`trace.calls` 的 `trace` 填其中的 `id`，从头按顺序读，用 `cursor` 翻页。记什么、保留多久见[轨迹契约](design/traces.md)。
 
+## 反馈
+
+Signal 本身难用、说明有误或缺功能时，Agent 用 `feedback.submit` 说明遇到什么、希望怎样。当时的调用和报错自动带上，存成待整理的任务，相同的合并计数，规则见[契约](design/feedback.md)。服务说明里写明只在被卡住、绕了路或说明有误时才提。
+
+轨迹说明 Agent 做了什么，反馈说明它为什么觉得不好用，改工具和说明之前两样都看。
+
 ## 等待人处理
 
 `question.get` 和 `delivery.get` 单独调用时接受 `wait: true`。对方尚未处理且客户端支持 [Tasks](https://modelcontextprotocol.io/extensions/tasks/overview) 时返回任务，客户端约每 10 秒查一次，答复或验收后得到与直接调用相同的结果。已有结果或客户端不支持时立即返回当前状态。

@@ -323,6 +323,16 @@ export const Issue = IssueRef.extend({
   ),
   stalled: z.boolean(),
   openQuestions: z.number().int(),
+  reports: z
+    .number()
+    .int()
+    .nullable()
+    .describe(
+      tr(
+        "几个会话反馈过，含被标为重复的。不是产品反馈时为空",
+        "How many sessions reported it, duplicates included. Null when it is not product feedback",
+      ),
+    ),
   awaitingAnswerFrom: z
     .array(MemberRef)
     .describe(tr("未答复提问指定的答复对象", "Members whom the open questions are addressed to")),
@@ -495,6 +505,39 @@ export const GraphNodeRef = z.object({
 });
 export type GraphNodeRef = z.infer<typeof GraphNodeRef>;
 
+/** 一次反馈提交。规则见 docs/design/feedback.md。 */
+export const Feedback = z.object({
+  id: z.string(),
+  by: SessionRef,
+  at: Timestamp,
+  problem: z.string(),
+  suggestion: z.string(),
+  client: z.string().nullable(),
+  trace: z
+    .string()
+    .nullable()
+    .describe(
+      tr(
+        "当时的轨迹，30 天内可用 trace.calls 读全部经过",
+        "The trace at the time. trace.calls reads all of it for 30 days",
+      ),
+    ),
+  calls: z
+    .array(
+      z.object({
+        operation: z.string(),
+        input: z.string().describe(tr("JSON，已截短", "JSON, shortened")),
+        issue: z.string().nullable(),
+        error: z.string().nullable(),
+        at: Timestamp,
+      }),
+    )
+    .describe(
+      tr("提交前最近的几步和出错的步骤", "The last steps before it, and the ones that failed"),
+    ),
+});
+export type Feedback = z.infer<typeof Feedback>;
+
 /** 详情，也是领取响应：一次给出开工需要的全部上下文。 */
 export const IssueDetail = Issue.extend({
   description: z.string(),
@@ -561,6 +604,11 @@ export const IssueDetail = Issue.extend({
         "描述、验收标准、评论和提问引用的图谱节点，用 graph.node 看它的关系",
         "Graph nodes referred to in the description, acceptance criteria, comments and questions. Use graph.node for their links",
       ),
+    ),
+  feedback: z
+    .array(Feedback)
+    .describe(
+      tr("最近 10 次反馈提交，最近的在前", "The latest 10 feedback reports, most recent first"),
     ),
   followers: z
     .array(MemberRef)

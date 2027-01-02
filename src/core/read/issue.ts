@@ -1,6 +1,6 @@
 import type { Issue } from "../../contract/index.ts";
 import type { Db } from "../../db/open.ts";
-import { pageIssues } from "../filter/index.ts";
+import { pageIssues, reportsOf } from "../filter/index.ts";
 import { required, unique } from "../lookup.ts";
 import { loadClaim, selectClaims, toClaim } from "./claim.ts";
 import type { Readers } from "./context.ts";
@@ -61,7 +61,7 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
     .select(["status.name as status_name", "status.phase"])
     .select(["project.key as project_key", "project.stall_minutes"])
     .select(["issue_fact.blocked", "issue_fact.claimable", "issue_fact.open_questions"])
-    .select("issue_fact.open_blocking_questions")
+    .select(["issue_fact.open_blocking_questions", reportsOf.as("reports")])
     .where("issue.id", "in", ids)
     .execute();
   const questions = await db
@@ -150,6 +150,7 @@ export async function loadIssues(db: Db, ids: string[], now: Date): Promise<Issu
         i.open_blocking_questions === 0 &&
         now.getTime() - Date.parse(claim.last_write_at) > i.stall_minutes * 60_000,
       openQuestions: i.open_questions,
+      reports: Number(i.reports) || null,
       awaitingAnswerFrom: questions.flatMap((q) =>
         q.issue_id === i.id && q.addressee_id ? [required(members, q.addressee_id)] : [],
       ),

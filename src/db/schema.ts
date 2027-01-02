@@ -32,6 +32,21 @@ export interface Database {
     /** 自动清理开启的时间，为空时关闭。 */
     cleanup_since: Defaulted<string | null>;
     guidance: Defaulted<string>;
+    /** 反馈的去处，为空表示还没有。 */
+    feedback_project_id: Defaulted<string | null>;
+  };
+  /** 一次反馈提交，calls 为当时经过的副本。 */
+  feedback: {
+    id: string;
+    issue_id: string;
+    session_id: string;
+    problem: string;
+    suggestion: string;
+    match_key: string;
+    client: string | null;
+    trace_id: string | null;
+    calls: string;
+    created_at: string;
   };
   member: {
     id: string;

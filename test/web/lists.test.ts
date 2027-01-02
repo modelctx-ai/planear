@@ -345,3 +345,32 @@ test("长列表里屏幕外的行，滚动到时同样收起放不下的属性",
   await rows.last().scrollIntoViewIfNeeded();
   await rows.last().and(page.locator("[data-fold]")).waitFor();
 });
+
+test("刷新后先显示存下的内容，连不上服务端也能看；退出后清除", async (t) => {
+  const { app, page } = await openApp(t, browser);
+  await page.goto(`${app.url}/issues`);
+  await row(page, "WEB-45").waitFor();
+  /** 浏览器里存下的全部内容。 */
+  const stored = `new Promise((done) => {
+    const opening = indexedDB.open("keyval-store");
+    opening.onsuccess = () => {
+      const reading = opening.result.transaction("keyval").objectStore("keyval").get("signal");
+      reading.onsuccess = () => done(JSON.stringify(reading.result?.clientState.queries ?? []));
+    };
+  })`;
+  await until(page, `${stored}.then((text) => text.includes("WEB-45"))`);
+
+  await page.route("**/graphql", (route) => route.abort());
+  await page.reload();
+  await row(page, "WEB-45").waitFor({ timeout: 2000 });
+  await page.getByText("连接已断开").waitFor();
+  await row(page, "WEB-45").waitFor();
+  await page.unroute("**/graphql");
+
+  await page.reload();
+  await page.getByRole("button", { name: "我的账户：lead" }).click();
+  await page.getByRole("menuitem", { name: "退出登录" }).click();
+  await page.getByRole("button", { name: "用令牌登录" }).waitFor();
+  await page.waitForTimeout(2500);
+  assert.equal(await page.evaluate(stored), "[]");
+});

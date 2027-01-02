@@ -1,9 +1,11 @@
+import { useIsRestoring } from "@tanstack/react-query";
 import { Menu as MenuIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { navigate } from "wouter/use-browser-location";
 import {
-  readCached,
+  forget,
+  readMe,
   SIGNED_IN,
   Unauthenticated,
   useLiveRefresh,
@@ -36,13 +38,13 @@ import { Rail, SettingsNav, Sidebar } from "./sidebar.tsx";
 export function App() {
   const [before, setBefore] = useStored<true>("signed in");
   const {
-    data: signedIn,
+    data: checked,
     error,
     isPlaceholderData: assumed,
   } = useQuery({
     queryKey: SIGNED_IN,
     queryFn: () =>
-      readCached("member.me", {}).then(
+      readMe().then(
         () => true,
         (reason) => {
           if (reason instanceof Unauthenticated) return false;
@@ -54,12 +56,17 @@ export function App() {
     ...(before && { placeholderData: true }),
   });
   useEffect(() => {
-    if (signedIn !== undefined && !assumed) setBefore(signedIn || null);
-  }, [signedIn, assumed]);
+    if (checked === undefined || assumed) return;
+    setBefore(checked || null);
+    if (!checked) forget();
+  }, [checked, assumed]);
   const [location] = useLocation();
-  if (error) return <Empty>{error.message}</Empty>;
+  const restoring = useIsRestoring();
+  // 连不上时照样显示存下的内容，另有断线提示。
+  const signedIn = error && before ? true : checked;
+  if (error && !before) return <Empty>{error.message}</Empty>;
   const standalone = ["/join", "/reset", "/authorize", "/device"].includes(location);
-  if (signedIn === undefined || (assumed && standalone)) return null;
+  if (restoring || signedIn === undefined || (assumed && standalone)) return null;
   return (
     <>
       {location === "/join" ? (

@@ -1,7 +1,8 @@
 import { launch, signIn, startApp } from "./app.ts";
 
 /**
- * 在有延迟的网络下依次点开各页，打印从点击到不再空白、到内容齐全各用多久。先运行 npm run build。
+ * 在有延迟的网络下依次点开各页，打印从点击到不再空白、到内容齐全各用多久，导航栏是否保留，
+ * 以及点击后请求了什么。先运行 npm run build。
  *   node test/web/speed.ts [每个请求的延迟，默认 300] [点击前指针停留多久，默认 150]
  */
 const [latency = 300, dwell = 150] = process.argv.slice(2).map(Number);
@@ -45,22 +46,42 @@ try {
     downloadThroughput: -1,
     uploadThroughput: -1,
   });
-  await page.reload();
-  await page.getByRole("heading", { name: "等我处理" }).waitFor();
+  let asked: string[] = [];
+  page.on("request", (request) => {
+    const body = request.postData() ?? "";
+    const name = /result:(\w+)/.exec(body)?.[1];
+    // 每秒一次的检查不算。
+    if (name && !(name === "eventList" && body.includes('"input":{}'))) asked.push(name);
+  });
+  const reload = async () => {
+    const start = Date.now();
+    await page.reload();
+    await page.getByRole("heading", { name: "等我处理" }).waitFor();
+    console.log(`刷新后首页出现：${Date.now() - start}ms`);
+  };
+  await reload();
+  await page.waitForTimeout(3000);
+  await page.evaluate('document.querySelector(".nav").kept = true');
   for (const round of ["第一次", "再次"]) {
     for (const [name, link] of Object.entries(PAGES)) {
       await page.locator(link).first().hover();
       await page.waitForTimeout(dwell);
       await page.evaluate(WATCH);
+      asked = [];
       await page.locator(link).first().click();
       await page.waitForTimeout(1600);
       const frames = (await page.evaluate("window.frames_")) as [number, number, boolean][];
       const size = frames.at(-1)?.[1];
       const blank = frames.findLast(([, , loading]) => loading)?.[0] ?? 0;
       const partial = frames.findLast(([, length]) => length !== size)?.[0] ?? 0;
-      console.log(`${round} ${name}：空白 ${Math.round(blank)}ms，内容齐 ${Math.round(partial)}ms`);
+      const kept = await page.evaluate('document.querySelector(".nav").kept === true');
+      console.log(
+        `${round} ${name}：空白 ${Math.round(blank)}ms，内容齐 ${Math.round(partial)}ms，` +
+          `导航${kept ? "保留" : "重建"}，请求 ${asked.length} ${asked.join(" ")}`,
+      );
     }
   }
+  await reload();
 } finally {
   await browser.close();
   await app.close();

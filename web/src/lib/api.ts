@@ -2,11 +2,12 @@ import documents from "virtual:documents";
 import {
   keepPreviousData,
   QueryClient,
+  type QueryKey,
   type UseQueryResult,
-  useInfiniteQuery,
-  useQuery,
+  useInfiniteQuery as useInfinite,
+  useQuery as useOnce,
 } from "@tanstack/react-query";
-import { useEffect, useSyncExternalStore } from "react";
+import { useContext, useEffect, useSyncExternalStore } from "react";
 import type {
   AccessDecision,
   AccessPreview,
@@ -31,6 +32,8 @@ import type {
   WriteResult,
 } from "../../../src/contract/index.ts";
 import { locale, tr } from "./i18n.ts";
+import { kept } from "./kept.ts";
+import { Preparing } from "./prepare.ts";
 
 /** 服务端给出的拒绝，按 code 区分 facts。 */
 export class ApiError extends Error {
@@ -88,19 +91,60 @@ export const SIGNED_IN = ["signed-in"];
 const PREVIEW = "link.preview";
 const LINK = "account-link";
 /** 链接标题来自外部平台，本站的改动不影响它。 */
-const isData = ({ queryKey }: { queryKey: readonly unknown[] }) =>
+export const isData = ({ queryKey }: { queryKey: readonly unknown[] }) =>
   queryKey[0] !== SIGNED_IN[0] && queryKey[0] !== PREVIEW && queryKey[0] !== LINK;
+
+const FRESH = 10_000;
 
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      // 有改动时由 useLiveRefresh 标为过时，刚读过的不必重读；看过的页面保留着，回来时直接显示。
+      staleTime: FRESH,
+      gcTime: 24 * 60 * 60_000,
       retry: (count, error) =>
         !(error instanceof ApiError || error instanceof Unauthenticated) && count < 2,
     },
   },
 });
 
-/** 页面上已有且没有过时的直接用，否则读取。 */
+/** 提前准备的页面没有挂载，由这里发起读取。已有且没有过时的不再读。 */
+function useAhead(queryKey: QueryKey, enabled: unknown, start: () => Promise<unknown>) {
+  const reads = useContext(Preparing);
+  if (!reads || enabled === false) return;
+  const state = queryClient.getQueryState(queryKey);
+  const old = state && (state.isInvalidated || Date.now() - state.dataUpdatedAt > FRESH);
+  if (!state || state.status === "pending" || (old && state.status === "success"))
+    reads.push(start());
+}
+/** 网页里的读取都经过这两个，才能提前准备。 */
+export const useQuery = ((options: Parameters<typeof useOnce>[0]) => {
+  useAhead(options.queryKey, options.enabled, () => queryClient.prefetchQuery(options as never));
+  return useOnce(options);
+}) as typeof useOnce;
+export const useInfiniteQuery = ((options: Parameters<typeof useInfinite>[0]) => {
+  useAhead(options.queryKey, options.enabled, () =>
+    queryClient.prefetchInfiniteQuery(options as never),
+  );
+  return useInfinite(options);
+}) as typeof useInfinite;
+
+/** 核对是否仍登录。上次留下的不算数。 */
+export const readMe = () =>
+  queryClient.fetchQuery({
+    queryKey: ["member.me", {}],
+    queryFn: () => read("member.me", {}),
+    staleTime: 0,
+  });
+
+/** 退出或登录失效后，清掉读过的内容，包括存在浏览器里的。 */
+export function forget() {
+  queryClient.removeQueries({ predicate: isData });
+  void kept.removeClient();
+}
+
+const OPENED = Date.now();
+/** 页面上已有且没有过时的直接用，否则读取。上次打开时存下的不算。菜单的选项用它，打开时不必等。 */
 export const readCached = <N extends QueryName>(
   name: N,
   input: QueryInput<N>,
@@ -108,7 +152,7 @@ export const readCached = <N extends QueryName>(
   queryClient.fetchQuery({
     queryKey: [name, input],
     queryFn: () => read(name, input),
-    staleTime: Number.POSITIVE_INFINITY,
+    staleTime: ({ state }) => (state.dataUpdatedAt < OPENED ? 0 : Number.POSITIVE_INFINITY),
   });
 
 /** enabled 为假时不请求。 */
@@ -168,6 +212,18 @@ export function useIssues(filter: Filter, sort: Sort[] = [], enabled = true) {
   }, [hasNextPage, isFetchingNextPage, isError, fetchNextPage]);
   const items: Issue[] = query.data?.pages.flatMap((page) => page.items) ?? [];
   return { items, total: query.data?.pages[0]?.total, error: query.error };
+}
+
+/** 列表里已经读到的这条任务，详情读到之前先显示它的标题。 */
+export function listedIssue(identifier: string): Issue | undefined {
+  type Page = QueryOutput<"issue.list">;
+  const lists = queryClient.getQueriesData<Page | { pages: Page[] }>({ queryKey: ["issue.list"] });
+  for (const [, data] of lists) {
+    if (!data) continue;
+    const items = "pages" in data ? data.pages.flatMap((page) => page.items) : data.items;
+    const found = items.find((issue) => issue.identifier === identifier);
+    if (found) return found;
+  }
 }
 
 let failures = 0;
@@ -278,6 +334,5 @@ export const decideAccess = async (decision: AccessDecision): Promise<string | n
 
 export async function signOut() {
   await fetch("/session", { method: "DELETE" });
-  queryClient.removeQueries({ predicate: isData });
   queryClient.setQueryData(SIGNED_IN, false);
 }

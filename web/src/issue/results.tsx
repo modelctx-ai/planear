@@ -1,9 +1,10 @@
 import { ChevronRight, SquareCheck } from "lucide-react";
 import { type HTMLAttributes, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
-import type { Filter, GroupBy, Issue, ViewDisplay } from "../../../src/contract/index.ts";
+import type { Filter, Issue, ViewDisplay } from "../../../src/contract/index.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { issuePath } from "../lib/paths.ts";
+import { prepareSoon } from "../lib/prepare.ts";
 import { keepActive, lastActive } from "../lib/returning.ts";
 import { isTouch } from "../ui/hold.ts";
 import { useKeys } from "../ui/keys.ts";
@@ -19,7 +20,14 @@ import { useManualOrder } from "./manual.ts";
 import { openIssueMenu, useIssueKeys } from "./menu.tsx";
 import { Peek, usePeeking } from "./peek.tsx";
 import { IssueRow, onContextMenu, type Picking } from "./row.tsx";
-import { nest, type Section, useAncestors, useKeysOf, useSections } from "./sections.ts";
+import {
+  groupingOf,
+  nest,
+  type Section,
+  useAncestors,
+  useKeysOf,
+  useSections,
+} from "./sections.ts";
 import { IssueSelection } from "./selection.tsx";
 import { useSequence } from "./sequence.ts";
 import { TableView } from "./table.tsx";
@@ -38,8 +46,7 @@ export function Results({
   project: string | undefined;
 }) {
   const board = display.layout === "board";
-  const groupBy: GroupBy | null = display.groupBy ?? (board ? PHASE : null);
-  const subGroupBy = groupBy ? display.subGroupBy : null;
+  const { groupBy, subGroupBy } = groupingOf(display);
   const all = useSections(items, filter, groupBy, {
     board,
     empty: display.emptyGroups && groupBy !== null,
@@ -106,6 +113,8 @@ export function Results({
   const [activeId, setActive] = useState<string | null>(lastActive);
   useEffect(() => keepActive(activeId), [activeId]);
   const active = order.find((issue) => issue.id === activeId);
+  const ahead = active && issuePath(active);
+  useEffect(() => prepareSoon(ahead ?? null), [ahead]);
   const step = (by: number) => {
     const index = order.findIndex((issue) => issue.id === activeId);
     const next = order[index < 0 ? 0 : Math.max(0, Math.min(order.length - 1, index + by))];
@@ -402,6 +411,5 @@ const Fold = ({
   </button>
 );
 
-const PHASE: GroupBy = { field: "phase" };
 type RowProps = HTMLAttributes<HTMLDivElement>;
 const rowOf = (issue: Issue) => document.querySelector(`[data-issue="${issue.identifier}"]`);

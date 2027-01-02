@@ -35,7 +35,7 @@ const paste = (page: Page, data: Record<string, string>) =>
 
 test("正文编辑：快捷键与工具条、续写列表、插入菜单、粘贴，Esc 保存后离开", async (t) => {
   const { page, app } = await openApp(t, browser);
-  await page.goto(`${app.url}/issue/WEB-45`);
+  await page.goto(`${app.url}/issues/WEB-45`);
   await page.getByRole("button", { name: /^(添加|编辑)描述$/ }).click();
 
   await write(page, "按类型分组显示", "类型");
@@ -96,7 +96,7 @@ test("正文编辑：快捷键与工具条、续写列表、插入菜单、粘�
   await write(page, "");
   await paste(page, {
     "text/plain": "标题 一 二 WEB-42",
-    "text/html": `<meta charset="utf-8"><b style="font-weight:normal"><h2>标题</h2><ul><li>一</li><li><strong>二</strong></li></ul><p><a href="${app.url}/issue/WEB-42">WEB-42</a></p><table><tr><th>列</th></tr><tr><td>值</td></tr></table></b>`,
+    "text/html": `<meta charset="utf-8"><b style="font-weight:normal"><h2>标题</h2><ul><li>一</li><li><strong>二</strong></li></ul><p><a href="${app.url}/issues/WEB-42">WEB-42</a></p><table><tr><th>列</th></tr><tr><td>值</td></tr></table></b>`,
   });
   for (let i = 0; i < 40 && !(await written(page)); i++) await page.waitForTimeout(50);
   assert.equal(await written(page), "## 标题\n\n- 一\n- **二**\n\nWEB-42\n\n| 列 |\n| - |\n| 值 |");

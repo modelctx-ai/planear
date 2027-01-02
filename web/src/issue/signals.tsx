@@ -4,6 +4,7 @@ import { navigate } from "wouter/use-browser-location";
 import type { Blocker, Issue } from "../../../src/contract/index.ts";
 import { list, tr } from "../lib/i18n.ts";
 import { UNMET } from "../lib/names.ts";
+import { issuePath } from "../lib/paths.ts";
 import { Avatar, sessionName } from "../ui/bits.tsx";
 import { PhaseIcon } from "../ui/icons.tsx";
 import { openMenu } from "../ui/overlay.tsx";
@@ -68,7 +69,7 @@ function BlockedBy({ blockers }: { blockers: Blocker[] }) {
   };
   if (blockers.length === 1) {
     return (
-      <Link href={`/issue/${first.identifier}`} draggable={false} {...props}>
+      <Link href={issuePath(first)} draggable={false} {...props}>
         {content}
       </Link>
     );
@@ -82,7 +83,7 @@ function BlockedBy({ blockers }: { blockers: Blocker[] }) {
         label: `${b.identifier} ${b.title}`,
         icon: <PhaseIcon phase={b.phase} />,
         end: <Avatar member={who(b)} />,
-        run: () => navigate(`/issue/${b.identifier}`),
+        run: () => navigate(issuePath(b)),
       })),
     });
   return (

@@ -1,4 +1,3 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link } from "wouter";
 import type {
@@ -15,7 +14,7 @@ import type {
   SettingsObject,
   Team,
 } from "../../../src/contract/index.ts";
-import { read, useRead } from "../lib/api.ts";
+import { read, useInfiniteQuery, useRead } from "../lib/api.ts";
 import { list, plural, tr } from "../lib/i18n.ts";
 import { CLAIM_ENDS, PHASES, PRIORITIES, REVIEW_MODES } from "../lib/names.ts";
 import { Avatar, sessionLabel, sessionName, Time } from "../ui/bits.tsx";
@@ -447,7 +446,7 @@ export function EventLine({
     texts
   );
   let subject: ReactNode = showIssue && event.identifier && (
-    <Link href={`/issue/${event.identifier}`}>{event.identifier}</Link>
+    <Link href={`/issues/${event.identifier}`}>{event.identifier}</Link>
   );
   const project = projects.find((p) => p.id === event.projectId);
   if (project && !event.identifier) {

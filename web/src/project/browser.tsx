@@ -1,10 +1,10 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
 import { Box, ChartGantt, Columns3, List, ListFilter, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { navigate } from "wouter/use-browser-location";
 import type { EndedRange, ProjectDisplay, ProjectView, Team } from "../../../src/contract/index.ts";
 import { SaveViewButtons, SaveViewForm } from "../common/views.tsx";
-import { read, useRead, write } from "../lib/api.ts";
+import { read, useQuery, useRead, write } from "../lib/api.ts";
 import { plural, tr } from "../lib/i18n.ts";
 import { ENDED } from "../lib/names.ts";
 import {

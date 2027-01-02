@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   type GraphQLField,
   type GraphQLOutputType,
@@ -47,6 +48,10 @@ export function createDocuments(): Record<string, string> {
 export const documents = (): Plugin => ({
   name: "signal-documents",
   resolveId: (id) => (id === ID ? `\0${ID}` : undefined),
-  load: (id) =>
-    id === `\0${ID}` ? `export default ${JSON.stringify(createDocuments())}` : undefined,
+  load: (id) => {
+    if (id !== `\0${ID}`) return;
+    const text = JSON.stringify(createDocuments());
+    const version = createHash("sha256").update(text).digest("hex").slice(0, 12);
+    return `export default ${text};\nexport const version = "${version}";`;
+  },
 });

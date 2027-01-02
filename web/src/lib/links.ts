@@ -16,6 +16,13 @@ export const sameUrl = (text: string, href: string): boolean =>
   text === href ||
   (URL.canParse(text) && URL.canParse(href) && new URL(text).href === new URL(href).href);
 
+/** 本站附件的 ID。 */
+export const fileAt = (href: string): string | null => {
+  const url = URL.parse(href, location.origin);
+  if (url?.origin !== location.origin) return null;
+  return /^\/files\/(\w+)$/.exec(url.pathname)?.[1] ?? null;
+};
+
 /** 指向本站页面的地址返回其路径，其他返回空。附件由服务端直接提供，不算页面。 */
 export function innerPath(href: string): string | null {
   if (!href.startsWith("/") && !URL.canParse(href)) return null;

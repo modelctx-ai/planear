@@ -44,7 +44,7 @@ const TEXTS = {
   event: ["payload"],
 } satisfies { [T in keyof Database]?: (keyof Database[T])[] };
 
-/** 正文中引用到的附件 ID。 */
+/** 正文中引用到的附件 ID，只写了 ID 的也算。 */
 export async function mentionedFiles(db: Db): Promise<Set<string>> {
   const found = new Set<string>();
   for (const [table, columns] of Object.entries(TEXTS)) {
@@ -52,10 +52,10 @@ export async function mentionedFiles(db: Db): Promise<Set<string>> {
       const rows = await db
         .selectFrom(table as "comment")
         .select(`${column as "body"} as text`)
-        .where(column as "body", "like", "%/files/%")
+        .where(column as "body", "like", "%fil_%")
         .execute();
       for (const { text } of rows)
-        for (const [, id = ""] of text.matchAll(/\/files\/(\w+)/g)) found.add(id);
+        for (const [id] of text.matchAll(/fil_[0-9a-f]{32}/g)) found.add(id);
     }
   }
   return found;

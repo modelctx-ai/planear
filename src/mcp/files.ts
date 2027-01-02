@@ -62,9 +62,10 @@ const isText = (type: string) => type.startsWith("text/") || type === "applicati
 
 /** 图片和文字以模型能直接读的形式返回，不放 base64。其他类型只返回说明。 */
 export function fileResult(result: Record<string, unknown>): CallToolResult {
-  const { file, data } = result.data as { file: File; data: string };
+  const { file, data } = result.data as { file: File; data: string | null };
   const body = { ...result, data: { file, data: null } };
   const content: CallToolResult["content"] = [{ type: "text", text: JSON.stringify(body) }];
+  if (data === null) return { content, structuredContent: body };
   if (IMAGES.has(file.type)) content.push({ type: "image", data, mimeType: file.type });
   if (isText(file.type)) {
     content.push({ type: "text", text: Buffer.from(data, "base64").toString("utf8") });

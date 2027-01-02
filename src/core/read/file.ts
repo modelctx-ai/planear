@@ -36,6 +36,7 @@ export async function loadFile(db: Db, id: string): Promise<File> {
 export const fileReaders: Readers<keyof typeof fileQueries> = {
   "file.get": async ({ db }, args) => {
     const file = await loadFile(db, args.file);
+    if (args.content === false) return { file, data: null };
     const { data, store } = await db
       .selectFrom("file")
       .select(["data", "store"])

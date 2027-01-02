@@ -288,7 +288,7 @@ test("自动清理：归档满 3 个月删除，可整体恢复，30 天后彻�
     body: `见 [a](${file.url}) 和 [b](${shared.url})`,
   });
   await lead.do("comment.create", { issue: "API-7", parent: comment.id, body: "@frontend 看看" });
-  await lead.do("comment.create", { issue: "WEB-45", body: `[b](${shared.url})` });
+  await lead.do("comment.create", { issue: "WEB-45", body: `另见 ${shared.id}` });
   const { discussion } = await lead.do("discussion.create", {
     project: "API",
     title: "接口取舍",

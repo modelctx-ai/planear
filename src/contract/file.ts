@@ -55,7 +55,18 @@ export const fileOperations = {
 export const fileQueries = {
   "file.get": define(
     tr("读取正文中引用的图片或附件", "Read an image or attachment referenced in a text"),
-    z.object({ file: FileKey }),
+    z.object({
+      file: FileKey,
+      content: z
+        .boolean()
+        .optional()
+        .describe(
+          tr(
+            "填 false 时不返回内容，只要名称、类型和大小",
+            "Set to false to leave out the content and get only the name, type and size",
+          ),
+        ),
+    }),
     z.object({ file: File, data: z.string().nullable().describe("base64") }),
   ),
 } as const;

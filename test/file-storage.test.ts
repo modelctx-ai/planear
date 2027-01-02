@@ -82,7 +82,7 @@ async function open(name: string) {
     Buffer.from((await service.query(actor, "file.get", { file })).data.data ?? "", "base64");
   const remove = (service: SignalService, file: string) =>
     service.execute(actor, "file.delete", { file });
-  return { db, path, core, upload, load, remove, local: localStore(`${path}-files`) };
+  return { db, path, core, actor, upload, load, remove, local: localStore(`${path}-files`) };
 }
 
 const row = (db: Db, id: string) =>
@@ -95,7 +95,7 @@ const altered = (store: FileStore, changes: Partial<FileStore>): FileStore => ({
 });
 
 test("上传后内容在目录中，数据库不留副本；删除后两边都没有", async () => {
-  const { db, path, core, upload, load, remove, local } = await open("local");
+  const { db, path, core, actor, upload, load, remove, local } = await open("local");
   const service = withFiles(createFiles(db, local), core);
   const content = randomBytes(1000);
   const id = await upload(service, content);
@@ -103,6 +103,9 @@ test("上传后内容在目录中，数据库不留副本；删除后两边都�
   assert.deepEqual([stored?.store, stored?.data.length, stored?.size], ["local", 0, 1000]);
   assert.deepEqual(await readdir(`${path}-files`), [`${id}.1`]);
   assert.deepEqual(await load(service, id), content);
+  const { file, data } = (await service.query(actor, "file.get", { file: id, content: false }))
+    .data;
+  assert.deepEqual([file.name, data], ["a.bin", null]);
   await remove(service, id);
   assert.deepEqual(await readdir(`${path}-files`), []);
   assert.equal(await row(db, id), undefined);

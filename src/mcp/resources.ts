@@ -11,6 +11,7 @@ import {
   type Filter,
   type IssueDetail,
   type IssueRef,
+  linkSource,
   type Project,
   type SessionRef,
   SignalError,
@@ -147,8 +148,9 @@ const by = ({ member, name, key }: SessionRef) =>
   member.kind === "human" ? `@${member.handle}` : `@${member.handle}/${name ?? key}`;
 const note = (text: string) => tr(`（${text}）`, ` (${text})`);
 const colon = () => tr("：", ": ");
+/** Agent 会照抄，因此直接写成链接。 */
 const documentLine = (d: Pick<DocumentRef, "id" | "title">) =>
-  `- ${d.title}${note(`document://${d.id}`)}`;
+  `- ${linkSource(d.title, `document://${d.id}`)}`;
 const line = (i: IssueRef) => `- ${i.identifier} ${i.title}${note(i.phase)}`;
 const section = (title: string, body: string | string[]) => {
   const text = Array.isArray(body) ? body.join("\n") : body.trim();

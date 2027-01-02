@@ -48,7 +48,7 @@ export const INSTRUCTIONS = tr(
 省上下文：要做几件事就放进一次调用，用 select 只取要用的字段，统计用 issue.groups。
 notices.unseen 是人的新输入，先处理，再把响应的 position 作为下次的 readUpTo。unread 是收件箱未读数，大于 0 时用 inbox.list 查看指派、提及、回复和提问，处理后用 inbox.mark_read 标已读。
 出错时返回 code、message、facts。claim_lost 表示领取已结束，停止工作。already_claimed、assigned_to_other、blocked 表示换一条，不要自动接管。human_required 表示停下等人，不要绕过。
-正文里引用外部的 Issue、PR、文档时写成 [标题](网址)，标题用你在那个平台读到的，Issue 和 PR 前面带上编号；读不到就只写网址。
+正文里引用外部的 Issue、PR、文档时写成 [标题](网址)，标题用你在那个平台读到的，Issue 和 PR 前面带上编号；读不到就只写网址。引用 Signal 里的内容时，Issue 写编号，文档写 [标题](/document/<ID>)，文件写 [文件名](/files/<ID>)，不要只写 ID。
 新建前先用 search 搜索，避免重复。做事时发现的新工作用 issue.create 记录，并填 discoveredFrom。
 Signal 本身把你卡住、让你绕了路或说明有误时，用 feedback.submit 说明遇到什么、希望怎样，然后继续手上的事。没遇到就不提。
 完整做法见 Skills：work 领取到交付、plan 拆分任务、review 验收、graph 整理业务数据图谱，也可读取资源 skill://work/SKILL.md 等。issue://WEB-42、project://WEB、view://<ID>、document://<ID> 可直接读取。`,
@@ -59,7 +59,7 @@ Signal 本身把你卡住、让你绕了路或说明有误时，用 feedback.sub
 Save context: put several steps in one call, use select to get only the fields you need, and count with issue.groups.
 notices.unseen is new input from humans. Handle it first, then pass the response's position as the next readUpTo. When unread is above 0, read inbox.list, and use inbox.mark_read once handled.
 Errors return code, message and facts. claim_lost: stop working. already_claimed, assigned_to_other, blocked: pick another issue, do not take over on your own. human_required: stop and wait for a human.
-Refer to external issues, pull requests and documents as [title](URL), with the title you read there, starting with the number for issues and pull requests. If you cannot read it, write the bare URL.
+Refer to external issues, PRs and documents as [title](URL), with the title you read there, number first for issues and PRs, or the bare URL if unreadable. In Signal, write WEB-42, [title](/document/<ID>) or [name](/files/<ID>), not bare IDs.
 Use search before creating anything. Record new work you discover with issue.create and fill in discoveredFrom.
 If Signal itself blocks you, costs you a detour or documents something wrong, send feedback.submit and carry on.
 Skills give the full procedures: work, plan, review, graph (business data). They are also resources such as skill://work/SKILL.md. issue://WEB-42, project://WEB, view://<ID> and document://<ID> can be read directly.`,

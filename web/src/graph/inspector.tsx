@@ -25,6 +25,8 @@ import type {
   GraphNodeRef,
   ResultFields,
 } from "../../../src/contract/index.ts";
+import { readInner } from "../../../src/contract/inner-links.ts";
+import { TextLink } from "../common/links.tsx";
 import { Markdown } from "../common/markdown.tsx";
 import { createIssue } from "../issue/create.tsx";
 import { useRead } from "../lib/api.ts";
@@ -43,6 +45,22 @@ export const nodeText = ({ id, name }: Pick<GraphNodeRef, "id" | "name">) =>
   `[${name.replaceAll(/[\\[\]]/g, "\\$&")}](/node/${id})`;
 
 const URL_VALUE = /^https?:\/\/\S+$/;
+/** 值是网址或站内地址时可以点开。 */
+function FieldText({ text }: { text: string }) {
+  const inner = readInner(text)?.path;
+  if (inner)
+    return (
+      <TextLink href={inner} bare>
+        {inner}
+      </TextLink>
+    );
+  if (!URL_VALUE.test(text)) return text;
+  return (
+    <a href={text} target="_blank" rel="noreferrer">
+      {text}
+    </a>
+  );
+}
 const Fields = ({ fields }: { fields: ResultFields }) => {
   const entries = Object.entries(fields);
   if (!entries.length) return null;
@@ -58,12 +76,8 @@ const Fields = ({ fields }: { fields: ResultFields }) => {
               ) : (
                 tr("否", "No")
               )
-            ) : URL_VALUE.test(String(value)) ? (
-              <a href={String(value)} target="_blank" rel="noreferrer">
-                {String(value)}
-              </a>
             ) : (
-              String(value)
+              <FieldText text={String(value)} />
             )}
           </dd>
         </div>

@@ -7,10 +7,12 @@ import {
   type GraphNode,
   type GraphNodeDetail,
   type GraphNodeRef,
+  innerPathsIn,
   invalidInput,
   linksIn,
   type QueryArgs,
   type ResultFields,
+  readInner,
   SignalError,
 } from "../../contract/index.ts";
 import { tr } from "../../contract/locale.ts";
@@ -26,13 +28,16 @@ import { loadTextReferences } from "./text.ts";
 type NodeRow = Row<"graph_node">;
 
 const NODE_LINK = /^(?:https?:\/\/[^/]+)?\/node\/(nod_[0-9a-f]{32})(?:[/?#]|$)/;
-/** 正文链接所指的节点。 */
+/** 正文所指的节点，没写成链接的 ID 也算。 */
 export const nodeIdsIn = (texts: string[]) =>
   unique(
     texts
-      .filter((text) => text.includes("/node/nod_"))
-      .flatMap(linksIn)
-      .map(({ url }) => NODE_LINK.exec(url)?.[1]),
+      .filter((text) => text.includes("nod_"))
+      .flatMap((text) => [
+        ...linksIn(text).map(({ url }) => readInner(url)?.path ?? url),
+        ...innerPathsIn(text),
+      ])
+      .map((url) => NODE_LINK.exec(url)?.[1]),
   );
 
 export async function findGraph(db: Db, ref: string): Promise<Row<"graph">> {

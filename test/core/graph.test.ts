@@ -538,7 +538,7 @@ test("正文引用节点：任务详情和领取响应带上它，节点列出�
   assert.deepEqual([node?.name, node?.type, node?.fields.地区], ["华星", "供应商", "苏州"]);
   const { document } = await lead.do("document.create", {
     title: "采购",
-    body: `[x](/node/${id})`,
+    body: `按 node://${id}`,
   });
   const sources = (await lead.read("graph.node", { node: id })).mentions;
   assert.deepEqual(

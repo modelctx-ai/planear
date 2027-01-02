@@ -22,6 +22,7 @@ export * from "./filter.ts";
 export * from "./follow.ts";
 export * from "./graph.ts";
 export * from "./inbox.ts";
+export * from "./inner-links.ts";
 export * from "./invite.ts";
 export * from "./issue.ts";
 export * from "./issue-group.ts";

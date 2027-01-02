@@ -518,6 +518,15 @@ export interface Database {
     source: string | null;
     confirmed_at: string;
   };
+  /** 持有网址的人在到期前可以用 member 的身份写入这个图谱。 */
+  graph_upload: {
+    token_hash: string;
+    graph_id: string;
+    member_id: string;
+    credential_id: string | null;
+    session_key: string;
+    expires_at: string;
+  };
   /** 节点的改动 other_id 为空；关系的改动 node_id、other_id 为两端。 */
   graph_change: {
     seq: ColumnType<number, number | undefined, never>;

@@ -60,6 +60,15 @@ test("写入可反复执行：只合并给出的，没变的只更新确认时�
   assert.deepEqual(first, {
     nodes: { created: 6, updated: 0, unchanged: 0 },
     links: { created: 4, updated: 0, unchanged: 0 },
+    added: [
+      ...["S1", "S2", "P1", "P2", "P3", "M1"].map((node) => ({ node, relation: null, to: null })),
+      { node: "S1", relation: "供应", to: "P1" },
+      { node: "S2", relation: "供应", to: "P2" },
+      { node: "P1", relation: "组成", to: "M1" },
+      { node: "P2", relation: "组成", to: "M1" },
+    ],
+    changed: [],
+    missing: null,
   });
   const before = await agent.read("graph.node", { graph, node: "S1" });
   const from = await w.seq();
@@ -173,6 +182,11 @@ test("Cypher 查询：展开周围、统计、只读，写入后查到新的", a
   await agent.do("graph.define", { graph, types: [{ name: "仓库" }] });
   assert.deepEqual((await query("MATCH (n:仓库) RETURN n")).warnings, []);
   assert.match((await query("MATCH (n:工厂) RETURN n")).warnings.join(), /工厂/);
+  assert.match((await query("MATCH (n) RETURN n.fields")).warnings.join(), /fields/);
+  const noted = "MATCH (n) WHERE n.body IS NOT NULL RETURN n.key, n.body";
+  assert.deepEqual(await query(noted), { keys: [], links: 0, rows: [], warnings: [] });
+  await agent.do("graph.apply", { graph, nodes: [{ key: "S1", body: "账期 60 天" }] });
+  assert.deepEqual((await query(noted)).rows, [["S1", "账期 60 天"]]);
 
   for (const bad of [
     "MATCH (n) DETACH DELETE n",
@@ -225,8 +239,14 @@ test("查找：名称命中的在前，按属性、来源和确认时间筛选�
   });
   const gone = await keys({ source: "erp.csv", confirmedBefore: since });
   assert.deepEqual(gone, ["S2"]);
-  assert.deepEqual(await agent.do("graph_node.delete", { graph, nodes: gone }), { deleted: 1 });
-  assert.deepEqual(await agent.do("graph_node.delete", { graph, nodes: gone }), { deleted: 0 });
+  assert.deepEqual(await agent.do("graph_node.delete", { graph, nodes: gone }), {
+    deleted: 1,
+    links: 1,
+  });
+  assert.deepEqual(await agent.do("graph_node.delete", { graph, nodes: gone }), {
+    deleted: 0,
+    links: 0,
+  });
   assert.deepEqual(await keys({ deleted: true }), ["S2"]);
   assert.equal((await agent.read("graph.node", { graph, node: "P2" })).links.length, 1);
   await rejects(
@@ -272,14 +292,22 @@ test("合并重复：关系、引用移过去，旧 key 再次同步只补空缺
     graph,
     nodes: [{ key: "S3", type: "供应商", name: "华星电子", fields: { 地区: "昆山", 电话: "1" } }],
     links: [
-      { from: "S3", relation: "供应", to: "P1" },
+      { from: "S3", relation: "供应", to: "P1", fields: { 单价: 99 } },
       { from: "S3", relation: "供应", to: "P3" },
     ],
   });
   const old = await agent.read("graph.node", { graph, node: "S3" });
   const link = `[华星电子](/node/${old.id})`;
   await agent.do("comment.create", { issue: "WEB-42", body: `先问 ${link}` });
-  const { node } = await agent.do("graph_node.merge", { graph, from: ["S3"], into: "S1" });
+  const { node, dropped } = await agent.do("graph_node.merge", {
+    graph,
+    from: ["S3"],
+    into: "S1",
+  });
+  assert.deepEqual(dropped, [
+    { from: "S3", relation: null, other: null, field: "地区", kept: "苏州", dropped: "昆山" },
+    { from: "S3", relation: "供应", other: "P1", field: "单价", kept: 120.5, dropped: 99 },
+  ]);
   assert.deepEqual(node.fields, { 地区: "苏州", 电话: "1", 评级: 4 });
   assert.equal(node.degree, 2);
   const same = await agent.read("graph.node", { node: old.id });
@@ -293,12 +321,57 @@ test("合并重复：关系、引用移过去，旧 key 再次同步只补空缺
   const synced = await agent.do("graph.apply", {
     graph,
     nodes: [{ key: "S3", type: "供应商", name: "华星电子", fields: { 地区: "昆山", 传真: "2" } }],
+    links: [{ from: "S3", relation: "供应", to: "P1", fields: { 单价: 99, 起订: 10 } }],
   });
+  const supplied = await agent.read("graph.query", {
+    graph,
+    query: "MATCH ({key: 'S1'})-[r]->({key: 'P1'}) RETURN r.`单价`, r.`起订`",
+  });
+  assert.deepEqual(supplied.rows, [[120.5, 10]]);
   assert.deepEqual(synced.nodes, { created: 0, updated: 1, unchanged: 0 });
   const after = await agent.read("graph.node", { graph, node: "S1" });
   assert.deepEqual([after.name, after.fields.地区, after.fields.传真], ["华星", "苏州", "2"]);
   await rejects(agent.do("graph_node.merge", { graph, from: ["S3"], into: "S1" }), "invalid_input");
   await rejects(agent.do("graph_node.merge", { graph, from: ["S1"], into: "S1" }), "invalid_input");
+});
+
+test("同步：列出改动，以及来源里已没有的节点和关系，自己不删", async () => {
+  const { agent, input } = await supply();
+  await agent.do("graph.apply", {
+    graph,
+    nodes: [{ key: "X1", type: "零件", name: "手工加的" }],
+    links: [{ from: "S1", relation: "供应", to: "P3", source: "手工" }],
+  });
+  const [s1, , ...rest] = input.nodes ?? [];
+  const sync = {
+    graph,
+    source: "erp.csv",
+    nodes: [{ ...s1, fields: { 地区: "昆山", 评级: 4 } }, ...rest],
+    links: (input.links ?? []).filter(({ from }) => from !== "S2" && from !== "P2"),
+    complete: true,
+  };
+  const { nodes, changed, missing } = await agent.do("graph.apply", sync);
+  assert.deepEqual(nodes, { created: 0, updated: 1, unchanged: 4 });
+  assert.deepEqual(changed, [
+    { node: "S1", relation: null, to: null, changes: { "fields.地区": ["苏州", "昆山"] } },
+  ]);
+  // S2 供应 P2 随 S2 删除，不另列；别的来源不受影响。
+  assert.deepEqual(missing, {
+    nodes: [{ key: "S2", name: "远东", type: "供应商" }],
+    links: [{ from: "P2", relation: "组成", to: "M1" }],
+    nodeCount: 1,
+    linkCount: 1,
+  });
+  const removed = await agent.do("graph_node.delete", { graph, nodes: ["S2"] });
+  assert.deepEqual(removed, { deleted: 1, links: 1 });
+  await agent.do("graph_link.delete", { graph, links: missing?.links ?? [] });
+  const again = await agent.do("graph.apply", sync);
+  assert.deepEqual([again.missing?.nodeCount, again.missing?.linkCount], [0, 0]);
+  await rejects(
+    agent.do("graph.apply", { graph, complete: true, nodes: [{ key: "P1" }] }),
+    "invalid_input",
+    /来源/,
+  );
 });
 
 test("正文引用节点：任务详情和领取响应带上它，节点列出来源，搜索能找到", async () => {

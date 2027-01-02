@@ -14,6 +14,8 @@ export interface Actor {
   session: { key: string; name?: string };
   /** 长期连接附上所用凭据，撤销后随即失效。每次请求都重新认证的入口不必给。 */
   credentialId?: string | undefined;
+  /** 客户端访问本服务所用的网址，如 https://signal.example.com。经 stdio 接入时没有。 */
+  origin?: string | undefined;
 }
 
 /** 已通过认证的调用者。session 为空表示客户端没有声明会话，由接口层补充或拒绝。 */

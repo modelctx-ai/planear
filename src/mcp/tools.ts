@@ -138,9 +138,16 @@ const GATE_TEXT: Record<Gate, string> = {
 function gateTool(caller: Caller, gate: Gate): Tool {
   const common = sketches(gate);
   const known = common && `\n${tr("常用入参：", "Common inputs: ")}${common}`;
+  const listing =
+    gate === "signal_read"
+      ? `${tr(
+          "；issue.list{filter?,sort?,limit?}，按项目筛选时 filter 写 ",
+          "; issue.list{filter?,sort?,limit?}, with this filter for one project: ",
+        )}{"field":"project","op":"in","values":["WEB"]}`
+      : "";
   return {
     name: gate,
-    description: `${GATE_TEXT[gate]}\n${tr("操作：", "Operations: ")}${namesFor(caller, gate)}${known}`,
+    description: `${GATE_TEXT[gate]}\n${tr("操作：", "Operations: ")}${namesFor(caller, gate)}${known}${listing}`,
     inputSchema: inputSchema(gateInput) as Tool["inputSchema"],
     annotations: {
       readOnlyHint: gate === "signal_read",

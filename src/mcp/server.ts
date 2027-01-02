@@ -145,7 +145,7 @@ export function createMcpServer(options: McpOptions, caller: Caller): McpServer 
     } catch (error) {
       if (error instanceof SignalError) {
         blame(log, name, given, error);
-        return refusal(error, localFiles);
+        return refusal(error, localFiles, log.length);
       }
       if (error instanceof ProtocolError) {
         blame(log, name, given, { code: "invalid_input", message: error.message });

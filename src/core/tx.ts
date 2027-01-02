@@ -44,6 +44,9 @@ export class Tx {
   seq: number;
   /** 最近一次写入的事件，供派生事件引用为起因。 */
   lastEventId: string | null = null;
+  /** 客户端访问本服务所用的网址，不知道时为空串。 */
+  readonly origin: string;
+  readonly credentialId: string | null;
   readonly #deferred: (() => Promise<void>)[] = [];
 
   private constructor(
@@ -52,7 +55,13 @@ export class Tx {
     member: Row<"member"> | null,
     session: Row<"session"> | null,
     seq: number,
+    {
+      origin = "",
+      credentialId = null,
+    }: { origin?: string | undefined; credentialId?: string | null | undefined } = {},
   ) {
+    this.origin = origin;
+    this.credentialId = credentialId;
     this.db = db;
     this.now = now;
     this.at = now.toISOString();
@@ -84,7 +93,7 @@ export class Tx {
       )
       .returningAll()
       .executeTakeFirstOrThrow();
-    return new Tx(db, now, member, session, await latestSeq(db));
+    return new Tx(db, now, member, session, await latestSeq(db), actor);
   }
 
   /** 服务端定时执行的操作。需要创建人时给出 member，例如定时任务的设定者。 */

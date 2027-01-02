@@ -35,7 +35,7 @@ export async function issueCredential(
   return { credential, token };
 }
 
-type Identity = Required<Omit<Caller, "session">> & { login: number };
+type Identity = Required<Omit<Caller, "session" | "origin">> & { login: number };
 
 const notExpired = (eb: ExpressionBuilder<Database, "credential">) =>
   eb.or([

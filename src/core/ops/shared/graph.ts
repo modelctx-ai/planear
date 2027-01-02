@@ -23,17 +23,17 @@ export async function openGraph(tx: Tx, ref: string): Promise<Row<"graph">> {
   return { ...graph, revision };
 }
 
+export interface GraphEntry {
+  node_id: string;
+  other_id: string | null;
+  relation: string | null;
+}
+
 /** 一次写入的改动，最后一并记入历史，并写一条带数目的事件。 */
 export class GraphLog {
   readonly #tx: Tx;
   readonly #graph: Row<"graph">;
-  readonly #rows: {
-    node_id: string;
-    other_id: string | null;
-    relation: string | null;
-    action: GraphAction;
-    changes: string;
-  }[] = [];
+  readonly #rows: (GraphEntry & { action: GraphAction; changes: string })[] = [];
 
   constructor(tx: Tx, graph: Row<"graph">) {
     this.#tx = tx;
@@ -58,6 +58,10 @@ export class GraphLog {
       action,
       changes: JSON.stringify(changes),
     });
+  }
+
+  of(action: GraphAction) {
+    return this.#rows.filter((row) => row.action === action);
   }
 
   async save(action: EventPayloads["graph.updated"]["action"]) {

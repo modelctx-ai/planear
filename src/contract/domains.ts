@@ -99,6 +99,7 @@ export const domainOf: Record<OperationName | QueryName, Domain> = {
   "graph.restore": "graph",
   "graph.define": "graph",
   "graph.apply": "graph",
+  "graph.import": "graph",
   "graph.nodes": "graph",
   "graph.node": "graph",
   "graph.query": "graph",

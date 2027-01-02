@@ -45,6 +45,7 @@ export const workspaceOps: Handlers<"workspace.update"> = {
       requireOpenProject(feedback);
     }
     const after = {
+      ...current,
       name: args.name ?? current.name,
       timeZone,
       archiveMonths: args.archiveMonths === undefined ? current.archiveMonths : args.archiveMonths,

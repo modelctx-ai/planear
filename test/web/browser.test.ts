@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { request } from "node:http";
 import { after, before, test } from "node:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { TasksClientExtension } from "@modelcontextprotocol/client/ext/tasks";
@@ -1170,6 +1171,70 @@ test("Agent 写的站内地址显示名称，点开到对应的页面或文件",
   await link("《接手方法》").click();
   await page.waitForURL(app.url + at);
   await page.getByRole("heading", { name: "接手方法" }).waitFor();
+});
+
+test("用本站别的地址写的网址也是站内链接，图片照常显示", async (t) => {
+  const { app, world, page } = await openApp(t, browser);
+  // Agent 经公网域名访问过。fetch 不能改 Host。
+  const away = "https://signal.test";
+  await new Promise<void>((resolve, reject) =>
+    request(
+      `${app.url}/graphql`,
+      {
+        method: "POST",
+        headers: {
+          host: "signal.test",
+          "x-forwarded-proto": "https",
+          "signal-session": "a",
+          authorization: `Bearer ${app.agent.token}`,
+          "content-type": "application/json",
+        },
+      },
+      (response) => response.resume().on("end", resolve),
+    )
+      .on("error", reject)
+      .end(JSON.stringify({ query: "{__typename}" })),
+  );
+  const agent = world.as("codex/a");
+  const { document } = await agent.do("document.create", { title: "接手方法", body: "正文" });
+  const { file } = await agent.do("file.create", {
+    name: "图.png",
+    type: "image/png",
+    data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  });
+  const { version } = await world.issue("WEB-45");
+  const at = `/document/${document.id}`;
+  await agent.do("issue.update", {
+    issue: "WEB-45",
+    version,
+    description: [
+      `${away}${at} [另写](${away}/issues/WEB-42) ${away}${file.url}`,
+      `${away}/mcp ${away} https://other.test${at}`,
+      `![图](${away}${file.url})`,
+    ].join("\n\n"),
+  });
+  await page.goto(`${app.url}/issues/WEB-45`);
+  const body = page.getByRole("button", { name: "编辑描述" });
+  await body.getByRole("link", { name: "接手方法" }).waitFor();
+  await body.getByRole("link", { name: "图.png" }).waitFor();
+  const hrefs = await body
+    .getByRole("link")
+    .evaluateAll((links) => links.map((a) => [a.textContent, a.getAttribute("href")]));
+  assert.deepEqual(hrefs, [
+    ["接手方法", at],
+    ["另写", "/issues/WEB-42"],
+    ["图.png", file.url],
+    [`${away}/mcp`, `${away}/mcp`],
+    [away, away],
+    [`https://other.test${at}`, `https://other.test${at}`],
+    ["", file.url],
+  ]);
+  await until(page, `document.querySelector(".markdown img")?.naturalWidth === 1`);
+  await body.getByRole("link", { name: "接手方法" }).click();
+  await page.waitForURL(app.url + at);
+  // 本机地址换个人打开就是别的服务，不记。
+  const { addresses } = await world.as("lead").read("workspace.get", {});
+  assert.deepEqual(addresses, [away]);
 });
 
 test("外部链接显示平台、类型、编号和标题，项目可关联仓库", async (t) => {

@@ -9,6 +9,7 @@ export async function readWorkspace(db: Db): Promise<Workspace> {
     .selectAll("workspace")
     .select("project.key as feedback_project")
     .executeTakeFirstOrThrow();
+  const addresses = await db.selectFrom("address").select("origin").orderBy("origin").execute();
   return {
     name: row.name,
     timeZone: row.time_zone,
@@ -16,6 +17,7 @@ export async function readWorkspace(db: Db): Promise<Workspace> {
     cleanupSince: row.cleanup_since,
     guidance: row.guidance,
     feedbackProject: row.feedback_project,
+    addresses: addresses.map(({ origin }) => origin),
   };
 }
 

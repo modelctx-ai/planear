@@ -8,7 +8,7 @@ import {
   type StepRecord,
 } from "../contract/index.ts";
 import { localeOf, tr, withLocale } from "../contract/locale.ts";
-import { UPLOAD_PATH } from "../core/index.ts";
+import { rememberAddresses, UPLOAD_PATH } from "../core/index.ts";
 import type { Db } from "../db/open.ts";
 import { createGraphqlHandler } from "../graphql/handler.ts";
 import { createAccountRoutes } from "./account.ts";
@@ -49,6 +49,7 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
 
   const accounts = createAccountRoutes(db);
   const oauth = createOAuthRoutes(db, service);
+  const remember = rememberAddresses(db);
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const path = (req.url ?? "/").split("?", 1)[0] as string;
@@ -90,7 +91,9 @@ export function createHttpServer({ db, service, mcp, record, web }: ServerOption
             ),
       );
     }
-    await route.handle(req, res, { ...caller, origin: originOf(req.headers) ?? undefined });
+    const origin = originOf(req.headers) ?? undefined;
+    if (origin) await remember(origin);
+    await route.handle(req, res, { ...caller, origin });
   }
 
   return createServer((req, res) => {

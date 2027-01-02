@@ -3,6 +3,7 @@ import { tr } from "../../contract/locale.ts";
 import { findDocument, loadDocument } from "../read/document.ts";
 import { findProject } from "../refs.ts";
 import { newId, type Row, type Tx } from "../tx.ts";
+import { requirePresentProject } from "./shared/archive.ts";
 import type { Handlers } from "./shared/handlers.ts";
 import { publish } from "./shared/publish.ts";
 import { keepRevision } from "./shared/text.ts";
@@ -24,6 +25,8 @@ const emit = (
 
 async function setArchived(tx: Tx, id: string, archived: boolean) {
   const document = await findDocument(tx.db, id);
+  if (!archived && document.project_id)
+    requirePresentProject(await findProject(tx.db, document.project_id));
   if ((document.archived_at !== null) !== archived) {
     await tx.db
       .updateTable("document")
@@ -40,6 +43,7 @@ export const documentOps: Handlers<
 > = {
   async "document.create"(tx, args) {
     const project = args.project ? await findProject(tx.db, args.project) : null;
+    if (project) requirePresentProject(project);
     const id = newId("doc");
     const document = await tx.db
       .insertInto("document")
@@ -81,10 +85,9 @@ export const documentOps: Handlers<
     }
     const title = args.title ?? document.title;
     const body = args.body ?? document.body;
-    const projectId =
-      args.project === undefined
-        ? document.project_id
-        : args.project && (await findProject(tx.db, args.project)).id;
+    const project = args.project ? await findProject(tx.db, args.project) : null;
+    if (project) requirePresentProject(project);
+    const projectId = args.project === undefined ? document.project_id : (project?.id ?? null);
     const rewritten = title !== document.title || body !== document.body;
     if (!rewritten && projectId === document.project_id) return documentOutcome(tx, document.id);
     if (rewritten) await keepRevision(tx, document.id, document.title, document.body);

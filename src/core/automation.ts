@@ -2,6 +2,13 @@ import { SignalError } from "../contract/index.ts";
 import { dayOf } from "./filter/day.ts";
 import { createDueIssue } from "./ops/recurrence.ts";
 import { archiveStale } from "./ops/shared/archive.ts";
+import {
+  deleteProject,
+  projectsToDelete,
+  projectsToPurge,
+  purgeIssues,
+  purgeProject,
+} from "./ops/shared/cleanup.ts";
 import { runCycleSchedule } from "./ops/shared/cycle.ts";
 import { deliverReminders, notifyDue } from "./ops/shared/due.ts";
 import { readWorkspace } from "./read/workspace.ts";
@@ -9,7 +16,7 @@ import { type CoreOptions, commit } from "./service.ts";
 import { requireMember, Tx } from "./tx.ts";
 
 /**
- * 按时间发生的事：定时任务、周期排期、到期与提醒、自动归档。每分钟执行一次，可重复执行，
+ * 按时间发生的事：定时任务、周期排期、到期与提醒、自动归档与清理。每分钟执行一次，可重复执行，
  * 停机期间错过的在下次执行时补上。每项各自一个事务，一项失败不影响其他。
  */
 export function createAutomation({ db, now = () => new Date(), onCommit }: CoreOptions) {
@@ -46,5 +53,11 @@ export function createAutomation({ db, now = () => new Date(), onCommit }: CoreO
     await attempt(null, notifyDue);
     await attempt(null, deliverReminders);
     await attempt(null, archiveStale);
+
+    for (const id of await projectsToDelete(db, now()))
+      await attempt(null, (tx) => deleteProject(tx, id));
+    await attempt(null, purgeIssues);
+    for (const id of await projectsToPurge(db, now()))
+      await attempt(null, (tx) => purgeProject(tx, id));
   };
 }

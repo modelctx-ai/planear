@@ -1,6 +1,7 @@
 import { Settings } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
+import { Deleted } from "../common/deleted.tsx";
 import { FavoriteButton } from "../common/favorites.tsx";
 import { viewMenu } from "../common/views.tsx";
 import { useRead } from "../lib/api.ts";
@@ -46,7 +47,11 @@ export function ProjectTitle({ project }: { project: string }) {
       >
         <Settings />
       </Link>
-      {data?.archivedAt && <span className="muted">{tr("已归档", "Archived")}</span>}
+      {data?.archivedAt && (
+        <span className="muted">
+          {data.deletedAt ? <Deleted at={data.deletedAt} /> : tr("已归档", "Archived")}
+        </span>
+      )}
     </Crumbs>
   );
 }

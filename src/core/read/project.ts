@@ -101,6 +101,7 @@ export async function loadProjects(db: Db, id?: string): Promise<Project[]> {
       updatedAt: p.updated_at,
       endedAt: p.ended_at,
       archivedAt: p.archived_at,
+      deletedAt: p.deleted_at,
     };
   });
 }
@@ -112,7 +113,8 @@ export const projectReaders: Readers<"project.list" | "project.get"> = {
     if (args.filter) filters.push(await resolveProjectFilter(db, args.filter, me));
     return (await loadProjects(db)).filter(
       (project) =>
-        (project.archivedAt !== null) === args.archived &&
+        (project.deletedAt !== null) === args.deleted &&
+        (args.deleted || (project.archivedAt !== null) === args.archived) &&
         filters.every((filter) => matchesProject(project, filter, me.id)),
     );
   },

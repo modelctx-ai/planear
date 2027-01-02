@@ -38,6 +38,7 @@ export function Editable({
     setDraft(null);
     onClose?.();
   };
+  /** 正在保存或已存好。存好到输入框消失之前还会收到按键，再存一次会与自己冲突。 */
   const saving = useRef(false);
 
   const finish = async () => {
@@ -60,7 +61,6 @@ export function Editable({
           true,
         );
       } else toast(error instanceof Error ? error.message : String(error), true);
-    } finally {
       saving.current = false;
     }
   };
@@ -89,7 +89,10 @@ export function Editable({
       />
     );
   }
-  const edit = () => setDraft({ text: value, version });
+  const edit = () => {
+    saving.current = false;
+    setDraft({ text: value, version });
+  };
   if (title) {
     return (
       <h1 className="editable">
